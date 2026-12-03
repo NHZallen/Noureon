@@ -21,6 +21,8 @@
     "sync:counts": "node scripts/sync-counts.mjs",
     "check:shell": "node scripts/check-shell-boundaries.mjs",
     "lint": "eslint .",
+    "perf": "node scripts/perf-bench.mjs",
+    "perf:check": "node scripts/perf-bench.mjs --compare docs/perf/baseline.json",
     "check:sizes": "node scripts/check-file-sizes.mjs",
     "check:version": "node scripts/check-version-consistency.mjs",
     "check:authorship": "node scripts/check-commit-authorship.mjs",

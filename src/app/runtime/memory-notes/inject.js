@@ -14,7 +14,7 @@ import { createBm25Index } from './bm25.js';
 import { LIMITS, NOTE_KINDS, UNCATEGORIZED, isActive, noteSearchTexts } from './notes.js';
 import { categoryIds, kindFor } from './categories.js';
 import { standingNotes } from './standing.js';
-import { terms } from './tokenize.js';
+import { terms, termsOfRepeated } from './tokenize.js';
 
 /**
  * The slip is attached only above this: how much of the question a note covers, and how many strong words it shares (two; or one when that word names one thing in the
@@ -42,7 +42,7 @@ const slipCandidates = (notes) => notes.filter((note) => isActive(note) && !note
 export function selectPrefetch(notes, question, { minNorm = PREFETCH.minNorm, minStrong = PREFETCH.minStrong, soleNorm = PREFETCH.soleNorm, max = PREFETCH.maxNotes } = {}) {
   const candidates = slipCandidates(notes);
   if (!candidates.length) return [];
-  const index = createBm25Index(candidates.map((note) => ({ id: note.id, terms: noteSearchTexts(note).flatMap((text) => terms(text)) })));
+  const index = createBm25Index(candidates.map((note) => ({ id: note.id, terms: noteSearchTexts(note).flatMap((text) => termsOfRepeated(text)) })));
   const byId = new Map(candidates.map((note) => [note.id, note]));
   return index.search(terms(question), { limit: max, minNorm, accept: (hit) => clears(hit, { minStrong, soleNorm }) }).map((hit) => ({ note: byId.get(hit.id), norm: hit.norm }));
 }
@@ -96,7 +96,7 @@ export function buildPrefetch({ notes, question, history = [], options = PREFETC
 export function searchNotes(notes, query, { limit = 5 } = {}) {
   const candidates = notes.filter(isActive);
   if (!candidates.length) return [];
-  const index = createBm25Index(candidates.map((note) => ({ id: note.id, terms: noteSearchTexts(note).flatMap((text) => terms(text)) })));
+  const index = createBm25Index(candidates.map((note) => ({ id: note.id, terms: noteSearchTexts(note).flatMap((text) => termsOfRepeated(text)) })));
   const byId = new Map(candidates.map((note) => [note.id, note]));
   return index.search(terms(query), { limit: Math.min(Math.max(1, limit), 10), minNorm: 0.12 }).map((hit) => {
     const note = byId.get(hit.id);

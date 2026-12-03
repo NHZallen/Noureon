@@ -60,7 +60,8 @@ export function createHistoryIndex({ clean = (text) => text, scan = null } = {})
   const byConversation = new Map();
   let bm25 = null;
   let all = [];
-  let byId = new Map();
+  // The pieces by their id are made at the first search after the index was made again, not when it is made (some callers only count or list the pieces).
+  let byId = null;
   let dirty = true;
 
   // The terms of the pieces of a conversation are worked out once, when the index first needs them, and kept with the conversation until it changes: a new message in one chat
@@ -72,7 +73,7 @@ export function createHistoryIndex({ clean = (text) => text, scan = null } = {})
 
   const rebuild = () => {
     all = [...byConversation.values()].flatMap((entry) => entry.pieces);
-    byId = new Map(all.map((piece) => [piece.id, piece]));
+    byId = null;
     const documents = [];
     for (const entry of byConversation.values()) {
       const lists = termsOf(entry);
@@ -143,6 +144,7 @@ export function createHistoryIndex({ clean = (text) => text, scan = null } = {})
     search(question, { excludeConversationId = '', allow = null, limit = 2, minNorm = 0.25, minStrong = 2, coverage = 0.6, soleNorm = 0.3 } = {}) {
       if (dirty) rebuild();
       if (!bm25) return [];
+      if (!byId) byId = new Map(all.map((piece) => [piece.id, piece]));
       const queryTerms = terms(question);
       const queryStrong = new Set(queryTerms.filter(isStrongTerm)).size;
       if (!queryStrong) return [];

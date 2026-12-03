@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBm25Index } from '../../src/app/runtime/memory-notes/bm25.js';
-import { isStrongTerm, jaccard, overlapCoefficient, plainWords, terms, termSet } from '../../src/app/runtime/memory-notes/tokenize.js';
+import { isStrongTerm, jaccard, overlapCoefficient, plainWords, terms, termSet, termsOfRepeated } from '../../src/app/runtime/memory-notes/tokenize.js';
 
 const words = (text) => terms(text).filter((term) => term.startsWith('w:')).map((term) => term.slice(2));
 const pieces = (text) => terms(text).filter((term) => term.startsWith('b:')).map((term) => term.slice(2));
@@ -64,18 +64,20 @@ test('BM25 ranks the text that shares the words first, says how much of the ques
   assert.deepEqual(createBm25Index([]).search(terms('x')), []);
 });
 
-test('the terms of a short text are kept, the answer is a copy, and a long text gives the same terms as it would uncached', () => {
-  const first = terms('使用者喜歡簡短的回答 travel plans');
+test('the terms of a text that comes again and again are kept: the same terms as terms(), the answer is a copy, a long text is not kept', () => {
+  const text = '使用者喜歡簡短的回答 travel plans';
+  const first = termsOfRepeated(text);
+  assert.deepEqual(first, terms(text));
   first.push('x:changed');
   first.length = 0;
-  const again = terms('使用者喜歡簡短的回答 travel plans');
+  const again = termsOfRepeated(text);
   assert.ok(again.length > 3 && !again.includes('x:changed'), 'a change of the answer does not reach the next one');
-  assert.deepEqual(terms('使用者喜歡簡短的回答 travel plans'), again);
+  assert.deepEqual(again, terms(text));
   const long = `${'travel plans for the weekend and 台北的旅行 '.repeat(40)}`;
   assert.ok(long.length > 600);
-  assert.deepEqual(terms(long), terms(long));
-  assert.deepEqual(terms(null), []);
-  assert.deepEqual(terms(''), []);
+  assert.deepEqual(termsOfRepeated(long), terms(long));
+  assert.deepEqual(termsOfRepeated(null), []);
+  assert.deepEqual(termsOfRepeated(''), []);
 });
 
 test('the index gives the same hits whatever the order of its texts is looked at in (scores of the same words are the same)', () => {

@@ -36,7 +36,8 @@ export function createHistorySearch({ db, now = () => Date.now(), fetchImpl = (.
     const cacheKey = sharedProject ? `shared:${sharedProject}:${userId}` : userId;
     const held = cache.get(cacheKey);
     if (held && now() - held.at < limits.cacheMs) return held;
-    const index = createHistoryIndex({ clean: summarizeFileBlocks });
+    // The index of a person that is read again after the minute is the same one, told what changed: the chats that did not change are not cut and worded again (update compares each by its signature).
+    const index = held?.index || createHistoryIndex({ clean: summarizeFileBlocks });
     const conversations = await conversationsOf(userId, sharedProject);
     index.update(conversations);
     const entry = { at: now(), index, projects: new Map(conversations.map((conversation) => [conversation.id, conversation.projectId || ''])) };

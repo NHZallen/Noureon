@@ -1,52 +1,68 @@
 {
   "node": "v22.23.5",
-  "at": "2026-12-03T18:55:03.299Z",
+  "at": "2026-12-03T19:20:07.588Z",
   "benchmarks": {
     "tokenize-mixed": {
       "name": "tokenize-mixed",
-      "median": 301.791,
-      "min": 289.087,
-      "max": 442.176,
+      "median": 313.029,
+      "min": 293.514,
+      "max": 365.746,
       "rounds": 9,
-      "output": "c4936c97d870"
+      "output": "0575b4b20c12"
+    },
+    "bm25-build": {
+      "name": "bm25-build",
+      "median": 124.401,
+      "min": 104.724,
+      "max": 149.817,
+      "rounds": 7,
+      "output": "2de49ac0fce2"
     },
     "bm25-search": {
       "name": "bm25-search",
-      "median": 11351.197,
-      "min": 10486.352,
-      "max": 12554.127,
+      "median": 2800.809,
+      "min": 2528.011,
+      "max": 3232.548,
       "rounds": 9,
       "output": "ad3a87f6f06d"
     },
+    "notes-prefetch": {
+      "name": "notes-prefetch",
+      "median": 100.64,
+      "min": 79.914,
+      "max": 119.8,
+      "rounds": 9,
+      "output": "2008b3a72505"
+    },
     "history-index-build": {
       "name": "history-index-build",
-      "median": 1852.285,
-      "min": 1760.503,
-      "max": 1919.559,
+      "median": 2001.092,
+      "min": 1937.774,
+      "max": 2522.921,
       "rounds": 5,
       "output": "8d675b72c346"
     },
     "history-index-incremental": {
       "name": "history-index-incremental",
-      "median": 1928.02,
-      "min": 1683.186,
-      "max": 2486.74,
+      "median": 298.607,
+      "min": 240.596,
+      "max": 396.67,
       "rounds": 9,
       "output": "b379cd6e025e"
     },
     "history-index-search": {
       "name": "history-index-search",
-      "median": 4084.845,
-      "min": 3894.032,
-      "max": 4408.295,
+      "median": 807.386,
+      "min": 721.245,
+      "max": 853.283,
       "rounds": 9,
       "output": "dee2d7cb3a1a"
     }
   },
   "static": {
     "files": 12,
-    "bytes": 1055857,
-    "gzip": 326088,
-    "js": 293897
+    "bytes": 1056089,
+    "gzip": 326209,
+    "js": 294018
   }
 }

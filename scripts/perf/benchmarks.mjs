@@ -20,9 +20,17 @@ const hits = (found) => found.map((hit) => `${hit.conversationId}:${hit.at}:${hi
 
 export const BENCHMARKS = [
   {
+    // The cutting itself, with no help from the memory of short texts: every text of every round is new (a number is added to it), so nothing can be answered from what was kept.
     name: 'tokenize-mixed',
-    setup: () => { const random = seeded(11); return Array.from({ length: 3000 }, () => words(random, 80)); },
-    run: (texts) => texts.reduce((sum, text) => sum + terms(text).length, 0)
+    setup: () => { const random = seeded(11); return { texts: Array.from({ length: 3000 }, () => words(random, 80)), round: 0 }; },
+    prepare: (context) => { context.round += 1; return context.round; },
+    run: (context, round) => context.texts.reduce((sum, text) => sum + terms(`${text} r${round}`).length, 0)
+  },
+  {
+    name: 'bm25-build',
+    setup: () => { const random = seeded(19); return Array.from({ length: 8000 }, (_, id) => ({ id: `d${id}`, terms: terms(words(random, 60)) })); },
+    rounds: 7,
+    run: (documents) => createBm25Index(documents).size
   },
   {
     name: 'bm25-search',

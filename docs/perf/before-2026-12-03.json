@@ -4,11 +4,11 @@
   "benchmarks": {
     "tokenize-mixed": {
       "name": "tokenize-mixed",
-      "median": 301.791,
-      "min": 289.087,
-      "max": 442.176,
+      "median": 311.177,
+      "min": 265.69,
+      "max": 349.74,
       "rounds": 9,
-      "output": "c4936c97d870"
+      "output": "0575b4b20c12"
     },
     "bm25-search": {
       "name": "bm25-search",
@@ -41,6 +41,22 @@
       "max": 4408.295,
       "rounds": 9,
       "output": "dee2d7cb3a1a"
+    },
+    "notes-prefetch": {
+      "name": "notes-prefetch",
+      "median": 1027.393,
+      "min": 974.489,
+      "max": 1079.019,
+      "rounds": 9,
+      "output": "2008b3a72505"
+    },
+    "bm25-build": {
+      "name": "bm25-build",
+      "median": 133.351,
+      "min": 93.487,
+      "max": 169.373,
+      "rounds": 7,
+      "output": "2de49ac0fce2"
     }
   },
   "static": {

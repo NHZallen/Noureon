@@ -60,6 +60,24 @@ test('the conversations are read once for a while, and a database that fails giv
   assert.deepEqual(await broken.forReply({ userId: USER })('puppy', 3), []);
 });
 
+test('after the minute the index is told what changed: a new chat is found, a chat that was deleted is gone, an unchanged one is still there', async () => {
+  let clock = 0;
+  const NEW = '55555555-5555-4555-8555-555555555555';
+  let read = HISTORY_READ;
+  const db = { rpc: async () => read };
+  const history = createHistorySearch({ db, logger: quiet, now: () => clock });
+  assert.equal((await history.forReply({ userId: USER })('puppy not eating', 5))[0].conversationId, DOGS);
+  assert.deepEqual(await history.forReply({ userId: USER })('gardening tomatoes watering', 5), []);
+  clock = 61_000;
+  read = {
+    conversations: [{ id: DOGS, updated_at: '2026-10-02T00:00:00.000Z' }, { id: NEW, updated_at: '2026-10-03T00:00:00.000Z' }],
+    messages: [message(DOGS, 1, 'user', 'My puppy has not eaten for two days, the vet was worried'), message(NEW, 1, 'user', 'How often should I do the watering of my tomatoes in the garden, gardening tips')]
+  };
+  assert.equal((await history.forReply({ userId: USER })('gardening tomatoes watering', 5))[0].conversationId, NEW, 'a chat that came is found');
+  assert.equal((await history.forReply({ userId: USER })('puppy not eating', 5))[0].conversationId, DOGS, 'an unchanged chat is still there');
+  assert.deepEqual(await history.forReply({ userId: USER })('quarterly tax filing invoice', 5), [], 'a chat that was deleted is gone');
+});
+
 test('with the vectors synced and a key for this run, the question is turned into a vector and the nearest pieces are put together with the keywords', async () => {
   const pieceId = `${DOGS}:0:0`;
   const text = 'My puppy has not eaten for two days, the vet was worried';
