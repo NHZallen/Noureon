@@ -8,6 +8,7 @@ import { createFileSkeleton } from '../../ui/files/file-skeleton.js';
 import { takeArrival } from './arriving-messages.js';
 import { loadImageWait } from '../../ui/image-wait/image-wait-markup.js';
 import { greetingHtml } from '../../ui/greeting/greeting.js';
+import { clipText } from '../utils/clip-text.js';
 
 // How far above the bottom of the chat the newest words are kept while a message is typed in (the message box lies over its end).
 const FOLLOW_MARGIN_PX = 160;
@@ -307,7 +308,7 @@ export function createMessageListLifecycle({
             ) {
                 const textPart = message.parts.find(part => part.text);
                 if (textPart) {
-                    conversation.title = textPart.text.substring(0, 30) || getText('newChat') || '新對話';
+                    conversation.title = clipText(textPart.text, 30) || getText('newChat') || '新對話';
                     elements.headerTitle.textContent = conversation.title;
                 }
             }

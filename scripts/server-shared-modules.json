@@ -695,6 +695,10 @@
     {
       "path": "src/app/runtime/shell/current-model-json.js",
       "note": "Reviewed 2026-11-13: no browser globals, no imports (the JSON in an answer of a model; the server uses it to read the title of a conversation: server/conversation-naming.js)."
+    },
+    {
+      "path": "src/app/runtime/utils/clip-text.js",
+      "note": "Reviewed 2026-12-03: pure function, no browser globals, no imports (a cut of a text that never splits a pair of UTF-16 units; the title of a conversation: server/conversation-naming.js)."
     }
   ]
 }

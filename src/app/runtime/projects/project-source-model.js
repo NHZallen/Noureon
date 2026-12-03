@@ -2,6 +2,7 @@
 // [file], addedAt } (`kind`: a typed text, a file whose text was read, or a picture; `file` is the original kept for a picture or a scan, given to a model that can see it); the list is a column of the folder, so it is synced with it. Pure: no window, no document, no browser storage (the sync and the server may use it).
 
 import { normalizeSourceUrl } from '../../../data/project-source-url.js';
+import { clipText } from '../utils/clip-text.js';
 
 export const PROJECT_SOURCES_MAX = 20;
 /** The most characters of one source, and of all the sources of a project; and the most bytes of one kept original, and of all of them in a project. */
@@ -59,7 +60,7 @@ export function normalizeSource(value) {
   return {
     id: id.slice(0, 80),
     kind,
-    title: String(value.title ?? '').replace(/\s+/g, ' ').trim().slice(0, PROJECT_SOURCE_TITLE_MAX),
+    title: clipText(String(value.title ?? '').replace(/\s+/g, ' ').trim(), PROJECT_SOURCE_TITLE_MAX),
     mime: String(value.mime ?? '').slice(0, 120),
     size,
     text: text.trim() ? text : '',

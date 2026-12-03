@@ -1,5 +1,6 @@
 // Branch Chat (docs/superpowers/specs/2026-11-06-project-sharing-design.md, §5.2): a new conversation that starts as a copy of another one up to and including one reply, and goes its own way
 // from there. The conversation it came from is never touched. The files of the messages are the same files (the cloud keeps the same bytes once), so a branch costs no space.
+import { clipText } from '../utils/clip-text.js';
 
 /** Parts a branch cannot carry on: a research that was not finished has nobody to run it here (only its finished report comes along). */
 const keepPart = (part) => part && !part.researchPlan;
@@ -33,7 +34,7 @@ export function branchConversation({ conversation, messageIndex, title, uuid = (
   const at = now();
   return {
     id: uuid(),
-    title: String(title || conversation.title || '').slice(0, 200),
+    title: clipText(String(title || conversation.title || ''), 200),
     messages,
     model: conversation.model,
     provider: conversation.provider,
@@ -57,6 +58,6 @@ export function branchConversation({ conversation, messageIndex, title, uuid = (
     deletedAt: null,
     unsentMessage: '',
     // For good: the tag "Branch" is drawn from it, and it travels with the conversation to the other devices.
-    branchedFrom: { conversationId: conversation.id, messageId: source.id, copied: messages.length, at, title: String(conversation.title || '').slice(0, 200), ...(by ? { by: String(by).slice(0, 100) } : {}) }
+    branchedFrom: { conversationId: conversation.id, messageId: source.id, copied: messages.length, at, title: clipText(String(conversation.title || ''), 200), ...(by ? { by: String(by).slice(0, 100) } : {}) }
   };
 }

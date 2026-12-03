@@ -18,7 +18,8 @@ export function supersede(note, { text, keywords, observedAt, source, validUntil
     keywords: keywords && keywords.length ? keywords : note.keywords,
     observedAt,
     updatedAt: now(),
-    validUntil: validUntil === undefined ? note.validUntil : validUntil,
+    // What a model gives as a date may be anything ('next Friday', a number): only a date that can be read is kept, else the note has none (a note whose date cannot be read would end at once).
+    validUntil: validUntil === undefined ? note.validUntil : (typeof validUntil === 'string' && !Number.isNaN(Date.parse(validUntil)) ? validUntil : null),
     // A different fact starts again from one sighting.
     evidenceCount: 1,
     source: source ? { ...note.source, ...source } : note.source

@@ -3,6 +3,7 @@
 // continue it; nothing of the sharer's conversation is touched. When the person's cloud space cannot hold the files, only the text is copied.
 
 import { hydrateSharedSnapshot } from '../../share-page/share-assets.js';
+import { clipText } from '../utils/clip-text.js';
 
 const FILE_KEYS = ['inlineData', 'fileData', 'sandboxFile', 'generatedImage', 'video_url', 'image_url', 'file'];
 const MARKER = '__astraSharedAsset';
@@ -75,7 +76,7 @@ export async function importSharedConversation({ code, read, quota = async () =>
   const at = now();
   const conversation = {
     id: uuid(),
-    title: String(share.snapshot.title || share.title || '').slice(0, 200) || 'Shared conversation',
+    title: clipText(String(share.snapshot.title || share.title || ''), 200) || 'Shared conversation',
     messages: messages.map((message, index) => ({ id: uuid(), role: message.role === 'user' ? 'user' : 'model', parts: parts[index], createdAt: message.createdAt || at, status: 'complete' })).filter((message) => message.parts.length > 0),
     model: defaults.model,
     provider: defaults.provider,

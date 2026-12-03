@@ -8,6 +8,7 @@
 import { createMemoryModelRunner } from '../src/app/runtime/shell/memory-model-runner.js';
 import { parseJsonAnswer } from '../src/app/runtime/shell/current-model-json.js';
 import { createModelAccess } from './model-access.js';
+import { clipText } from '../src/app/runtime/utils/clip-text.js';
 
 export const NAMING = Object.freeze({ delayMs: 30_000, maxPromptChars: 6_000, maxPlaceholderChars: 200, maxTitleChars: 120 });
 
@@ -16,7 +17,7 @@ const SCHEMA = { type: 'OBJECT', properties: { title: { type: 'STRING' } }, prop
 /** One line, trimmed, without the quotes models like to put around a title; '' when there is nothing to keep. */
 export function cleanTitle(value, max = NAMING.maxTitleChars) {
   const line = String(value ?? '').replace(/\s+/g, ' ').trim().replace(/^["“”'‘’「」『』]+|["“”'‘’「」『』]+$/g, '').trim();
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${clipText(line, max - 1).trimEnd()}…` : line;
 }
 
 const isTextModel = (model) => Boolean(model) && model.category !== 'image_generation' && model.outputModality !== 'image';

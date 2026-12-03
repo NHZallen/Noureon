@@ -3,6 +3,7 @@
 
 import { officeKindOf } from '../../ui/files/office-text/office-text.js';
 import { PROJECT_SOURCE_CHARS_MAX, PROJECT_SOURCE_FILE_BYTES_MAX } from './project-source-model.js';
+import { clipText } from '../utils/clip-text.js';
 
 /** The biggest file that is read (bytes): the text is cut at 100 000 characters anyway, and an original that is kept is at most this big too. */
 export const PROJECT_SOURCE_FILE_MAX_BYTES = PROJECT_SOURCE_FILE_BYTES_MAX;
@@ -36,7 +37,7 @@ const clean = (text) => String(text ?? '').replace(/\r\n?/g, '\n').replaceAll(St
 export async function readSourceFile(file) {
   if (!file.size && sourceFileKind(file) !== 'text') return { ok: false, code: 'empty' };
   if (file.size > PROJECT_SOURCE_FILE_MAX_BYTES) return { ok: false, code: 'too_big' };
-  const base = { title: String(file.name || '').slice(0, 120), mime: String(file.type || ''), size: Number(file.size) || 0 };
+  const base = { title: clipText(String(file.name || ''), 120), mime: String(file.type || ''), size: Number(file.size) || 0 };
   if (sourceFileKind(file) !== 'text') return { ok: true, ...base, text: '', truncated: false, original: true };
   let text;
   try {

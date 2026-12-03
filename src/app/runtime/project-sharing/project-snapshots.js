@@ -10,6 +10,7 @@ const SOURCE_TEXT_MAX = 200;
 
 import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
 import { stripCitationMarkers } from '../../ui/citations/citation-model.js';
+import { clipText } from '../utils/clip-text.js';
 
 // What a message says, without the record of what the model did (the ```noureon-run block at the start of a reply): it is taken away before the words are cut short, since a cut block has no end and
 // would show as its JSON in the list of the chats.
@@ -20,7 +21,7 @@ const said = (message) => {
 
 /** A chat as a line of the list: the title, who wrote it and the last two things said (only their first words). */
 export const lightChat = (chat = {}) => ({
-  id: String(chat.id || ''), title: String(chat.title || '').slice(0, 200), authorId: chat.authorId || '', authorName: chat.authorName || '',
+  id: String(chat.id || ''), title: clipText(String(chat.title || ''), 200), authorId: chat.authorId || '', authorName: chat.authorName || '',
   createdAt: chat.createdAt || '', updatedAt: chat.updatedAt || chat.lastUpdatedAt || '', light: true,
   ...(chat.branchedFrom && typeof chat.branchedFrom === 'object' ? { branchedFrom: chat.branchedFrom } : {}),
   messages: (chat.messages || []).filter((message) => said(message).trim()).slice(-2).map((message) => ({ id: message.id, role: message.role, parts: [{ text: said(message).slice(0, SAID_MAX) }] }))

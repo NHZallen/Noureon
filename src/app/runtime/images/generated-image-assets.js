@@ -3,6 +3,7 @@ import { createImageFileName } from '../../ui/files/file-name-policy.js';
 import { settlePicture, settlePictures } from '../../ui/files/picture-loading.js';
 import { saveWithShareSheet } from './picture-blob.js';
 import { withIntrinsicSize } from './svg-writer.js';
+import { clipText } from '../utils/clip-text.js';
 
 // A drawing kept before every drawing was given a size (only a viewBox, or its own 300 or 512) is shown at the size every picture has: its text is brought to it when it is read, the file kept is not touched.
 const withPictureSize = async (descriptor, blob) => {
@@ -135,7 +136,7 @@ export function createGeneratedImageAssetStore({
       size: blob.size,
       createdAt: new Date().toISOString()
     };
-    if (title) descriptor.title = String(title).replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (title) descriptor.title = clipText(String(title).replace(/\s+/g, ' ').trim(), 80);
     if (aspectRatio) descriptor.aspectRatio = aspectRatio;
     try {
       const bitmap = typeof createImageBitmap === 'function' && mediaType !== 'image/svg+xml' ? await createImageBitmap(blob) : null;
