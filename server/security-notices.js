@@ -54,7 +54,7 @@ export function originLines({ device = '', ip = '', location = '' } = {}) {
 
 /** The subject, the text and the HTML of the mail for one event. */
 export function securityNoticeMailFor({ event, time, appUrl = 'https://noureon.com', origin = {}, target = {} }) {
-  const entry = SECURITY_EVENTS[event];
+  const entry = Object.hasOwn(SECURITY_EVENTS, event) ? SECURITY_EVENTS[event] : null;
   if (!entry) throw new SecurityNoticeError('Unknown event.', 'invalid_event');
   const when = `When: ${stamp(time)}`;
   // A sign-out of one device names that device and the address it was on; the lines about where the request came from then say so.
@@ -90,7 +90,7 @@ export function createSecurityNotices({ mailer, appUrl, limit = SECURITY_NOTICE_
 
   /** `email`: the address of the account (from the sign-in service). Resolves { sent } (false when the account has no address that can be used). */
   async function send({ userId, email, event, origin = {}, target = {} }) {
-    if (!SECURITY_EVENTS[event]) throw new SecurityNoticeError('Unknown event.', 'invalid_event');
+    if (!Object.hasOwn(SECURITY_EVENTS, event)) throw new SecurityNoticeError('Unknown event.', 'invalid_event');
     if (!mailer?.configured) throw new SecurityNoticeError('Mail is not set up on the server.', 'unavailable');
     if (!email) return { sent: false };
     if (!limiter.take(userId)) throw new SecurityNoticeError('Too many notices this hour.', 'rate_limited');

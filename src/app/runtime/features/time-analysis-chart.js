@@ -64,7 +64,7 @@ export function createTimeAnalysisChart({ document, elements: ALL_ELEMENTS, getC
     const setupTimeAnalysis = async () => {
         const { timeAnalysisYearSelect, timeAnalysisMonthSelect, timeAnalysisDaySelect } = ALL_ELEMENTS;
         // (What the chart needs of a message is when it was sent and who sent it: those are kept, not the messages.)
-        const allMessages = (await sentMessages()).map(m => new Date(m.createdAt));
+        const allMessages = (await sentMessages()).filter(m => m?.createdAt != null && m.createdAt !== '').map(m => new Date(m.createdAt)).filter(d => !Number.isNaN(d.getTime()));
         const years = [...new Set(allMessages.map(d => d.getFullYear()))].sort((a,b) => b-a);
         const uiLanguage = runtimeConfigAccess.getUiLanguage();
         timeAnalysisYearSelect.innerHTML = `<option value="">${i18n[uiLanguage].all || '全部'}</option>`;

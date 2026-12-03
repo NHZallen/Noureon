@@ -29,7 +29,7 @@ export function createOfficePdfConverter({ host, derived, log = () => {}, limits
     available,
     /** { mimeType: 'application/pdf', name, data } for the file `inline` ({ mimeType, name, data: base64 }) of the person, or null. */
     async convert({ userId, inline, signal }) {
-      const extension = EXTENSIONS[inline?.mimeType];
+      const extension = Object.hasOwn(EXTENSIONS, inline?.mimeType) ? EXTENSIONS[inline.mimeType] : undefined;
       if (!available || !extension || typeof inline?.data !== 'string') return null;
       const bytes = Buffer.from(inline.data, 'base64');
       if (!bytes.byteLength || bytes.byteLength > limits.maxInputBytes) return null;

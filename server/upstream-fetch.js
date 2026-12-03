@@ -47,7 +47,7 @@ export function createUpstreamFetch({ fetchImpl = fetch, timeoutMs = 45_000 } = 
       const query = new URL(path, 'https://app.invalid').searchParams;
       const format = query.get('format') || 'chat';
       // Google's form names the model in the path (the stream as lines of text, `alt=sse`).
-      const target = format === 'gemini' && OPENCODE_MODEL_ID.test(query.get('model') || '') ? `/models/${query.get('model')}:streamGenerateContent?alt=sse` : OPENCODE_PATHS[format];
+      const target = format === 'gemini' && OPENCODE_MODEL_ID.test(query.get('model') || '') ? `/models/${query.get('model')}:streamGenerateContent?alt=sse` : (Object.hasOwn(OPENCODE_PATHS, format) ? OPENCODE_PATHS[format] : undefined);
       if (!target) return reply(400, { error: 'Unknown format' });
       // OpenCode refuses a request with no session id: a request without one gets one here.
       const sent = String(new Headers(init?.headers).get('x-opencode-session') || '');
