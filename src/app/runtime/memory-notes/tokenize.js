@@ -63,10 +63,29 @@ export const normalizeText = (text) => String(text ?? '').normalize('NFKC').toLo
 /** Whether a term is a word that carries meaning (a word of at least two characters, not one of the little words): what "this note has something to do with it" is counted by. */
 export const isStrongTerm = (term) => term.startsWith('w:') && term.length > 3 && !STOP.has(term.slice(2));
 
+// The terms of the short texts that come again and again (the notes, a question, a keyword: the prefetch of every message cuts all the notes of the person again) are kept, so that a text
+// is cut once. A long text (a piece of a past conversation) is not kept here: the index of the history keeps its own. The answer is a copy, the caller may change it.
+const MEMO_MAX_CHARS = 600;
+const MEMO_MAX_ENTRIES = 5000;
+const memo = new Map();
+
 /**
  * The terms of a text, in order (a term twice if the word is twice): words (`w:`) and, for Chinese, Japanese and Korean, the two-character pieces of every run of characters (`b:`).
  */
 export function terms(text) {
+  const key = typeof text === 'string' ? text : null;
+  if (key !== null && key.length <= MEMO_MAX_CHARS) {
+    const kept = memo.get(key);
+    if (kept) return kept.slice();
+    const cut = cutTerms(key);
+    if (memo.size >= MEMO_MAX_ENTRIES) memo.delete(memo.keys().next().value);
+    memo.set(key, cut);
+    return cut.slice();
+  }
+  return cutTerms(text);
+}
+
+function cutTerms(text) {
   const source = normalizeText(text);
   if (!source.trim()) return [];
   const out = [];

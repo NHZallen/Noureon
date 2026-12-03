@@ -20,6 +20,7 @@ const idf = (documents, containing) => Math.log(1 + (documents - containing + 0.
  * texts) holds: a word that names one thing in the notebook ("柴犬") is a surer sign than a word many notes have ("工作").
  */
 export function createBm25Index(documents, { k1 = K1, b = B, specificDf = 1 } = {}) {
+  // The postings of a term are two lists side by side (the documents that hold it and how many times each does), so that going through them makes no small array for each one.
   const postings = new Map();
   const lengths = [];
   const ids = [];
@@ -30,41 +31,70 @@ export function createBm25Index(documents, { k1 = K1, b = B, specificDf = 1 } = 
     for (const term of entry.terms) counts.set(term, (counts.get(term) || 0) + 1);
     for (const [term, count] of counts) {
       let list = postings.get(term);
-      if (!list) postings.set(term, (list = []));
-      list.push([index, count]);
+      if (!list) postings.set(term, (list = { docs: [], counts: [] }));
+      list.docs.push(index);
+      list.counts.push(count);
     }
   });
   const total = documents.length;
   const averageLength = total ? lengths.reduce((sum, length) => sum + length, 0) / total || 1 : 1;
+  // The share of the length of each text in its score does not depend on the question: it is worked out once.
+  const lengthParts = new Float64Array(total);
+  for (let index = 0; index < total; index += 1) lengthParts[index] = 1 - b + b * (lengths[index] / averageLength);
+  // The work places of a search (a score, the number of strong words and of specific ones for each text, and which texts this question reached) are kept between searches and
+  // told apart by a number for each search, so a search does not make a map for each text it reaches nor clear a place it does not use. A search runs from its start to its end at once.
+  const mark = new Int32Array(total);
+  const scoreOf = new Float64Array(total);
+  const strongOf = new Int32Array(total);
+  const specificOf = new Int32Array(total);
+  const reached = new Int32Array(total);
+  let generation = 0;
 
   function search(queryTerms, { limit = 5, minNorm = 0, minStrong = 0, accept = null } = {}) {
     const query = [...new Set(queryTerms)];
     if (!query.length || !total) return [];
+    if (generation >= 2147483646) { mark.fill(0); generation = 0; }
+    generation += 1;
     let bound = 0;
-    const scores = new Map();
-    const strong = new Map();
-    const specific = new Map();
+    let count = 0;
     for (const term of query) {
       const list = postings.get(term);
       if (!list) continue;
-      const weight = idf(total, list.length) * boostOf(term);
+      const { docs, counts } = list;
+      const weight = idf(total, docs.length) * boostOf(term);
       bound += weight * (k1 + 1);
-      for (const [index, count] of list) {
-        const lengthPart = 1 - b + b * (lengths[index] / averageLength);
-        scores.set(index, (scores.get(index) || 0) + weight * ((count * (k1 + 1)) / (count + k1 * lengthPart)));
-        if (isStrongTerm(term)) {
-          let found = strong.get(index);
-          if (!found) strong.set(index, (found = new Set()));
-          found.add(term);
-          if (list.length <= specificDf) specific.set(index, (specific.get(index) || 0) + 1);
+      // Each term is looked at once per question and holds a text once, so the number of strong words a text shares is a count.
+      const strongTerm = isStrongTerm(term);
+      const specificTerm = strongTerm && docs.length <= specificDf;
+      for (let at = 0; at < docs.length; at += 1) {
+        const index = docs[at];
+        const occurrences = counts[at];
+        const part = weight * ((occurrences * (k1 + 1)) / (occurrences + k1 * lengthParts[index]));
+        if (mark[index] !== generation) {
+          mark[index] = generation;
+          scoreOf[index] = part;
+          strongOf[index] = 0;
+          specificOf[index] = 0;
+          reached[count] = index;
+          count += 1;
+        } else scoreOf[index] += part;
+        if (strongTerm) {
+          strongOf[index] += 1;
+          if (specificTerm) specificOf[index] += 1;
         }
       }
     }
-    return [...scores]
-      .map(([index, score]) => ({ id: ids[index], score, norm: bound > 0 ? Math.min(1, score / bound) : 0, strong: strong.get(index)?.size || 0, specific: specific.get(index) || 0 }))
-      .filter((hit) => hit.norm >= minNorm && hit.strong >= minStrong && (!accept || accept(hit)))
-      .sort((left, right) => right.score - left.score)
-      .slice(0, Math.max(0, limit));
+    const found = [];
+    for (let at = 0; at < count; at += 1) {
+      const index = reached[at];
+      const score = scoreOf[index];
+      const norm = bound > 0 ? Math.min(1, score / bound) : 0;
+      if (norm < minNorm || strongOf[index] < minStrong) continue;
+      const hit = { id: ids[index], score, norm, strong: strongOf[index], specific: specificOf[index] };
+      if (accept && !accept(hit)) continue;
+      found.push(hit);
+    }
+    return found.sort((left, right) => right.score - left.score).slice(0, Math.max(0, limit));
   }
 
   return { search, size: total };

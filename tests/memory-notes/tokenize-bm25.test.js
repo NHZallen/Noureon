@@ -63,3 +63,27 @@ test('BM25 ranks the text that shares the words first, says how much of the ques
   assert.deepEqual(index.search([]), []);
   assert.deepEqual(createBm25Index([]).search(terms('x')), []);
 });
+
+test('the terms of a short text are kept, the answer is a copy, and a long text gives the same terms as it would uncached', () => {
+  const first = terms('使用者喜歡簡短的回答 travel plans');
+  first.push('x:changed');
+  first.length = 0;
+  const again = terms('使用者喜歡簡短的回答 travel plans');
+  assert.ok(again.length > 3 && !again.includes('x:changed'), 'a change of the answer does not reach the next one');
+  assert.deepEqual(terms('使用者喜歡簡短的回答 travel plans'), again);
+  const long = `${'travel plans for the weekend and 台北的旅行 '.repeat(40)}`;
+  assert.ok(long.length > 600);
+  assert.deepEqual(terms(long), terms(long));
+  assert.deepEqual(terms(null), []);
+  assert.deepEqual(terms(''), []);
+});
+
+test('the index gives the same hits whatever the order of its texts is looked at in (scores of the same words are the same)', () => {
+  const documents = ['alpha beta gamma', 'beta beta delta', 'gamma delta epsilon alpha alpha', 'zeta'].map((text, id) => ({ id: `d${id}`, terms: terms(text) }));
+  const index = createBm25Index(documents);
+  const first = index.search(terms('alpha beta'), { limit: 5 });
+  const second = index.search(terms('alpha beta'), { limit: 5 });
+  assert.deepEqual(first, second, 'a search leaves nothing behind for the next');
+  assert.deepEqual(index.search(terms('zeta'), { limit: 5 }).map((hit) => hit.id), ['d3']);
+  assert.deepEqual(index.search(terms('nothing here'), { limit: 5 }), []);
+});

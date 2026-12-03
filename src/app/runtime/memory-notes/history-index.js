@@ -60,11 +60,25 @@ export function createHistoryIndex({ clean = (text) => text, scan = null } = {})
   const byConversation = new Map();
   let bm25 = null;
   let all = [];
+  let byId = new Map();
   let dirty = true;
+
+  // The terms of the pieces of a conversation are worked out once, when the index first needs them, and kept with the conversation until it changes: a new message in one chat
+  // does not cut the words of the other chats again (that was most of the time of making the index again).
+  const termsOf = (entry) => {
+    if (!entry.terms) entry.terms = entry.pieces.map((piece) => terms(piece.text));
+    return entry.terms;
+  };
 
   const rebuild = () => {
     all = [...byConversation.values()].flatMap((entry) => entry.pieces);
-    bm25 = all.length ? createBm25Index(all.map((piece) => ({ id: piece.id, terms: terms(piece.text) }))) : null;
+    byId = new Map(all.map((piece) => [piece.id, piece]));
+    const documents = [];
+    for (const entry of byConversation.values()) {
+      const lists = termsOf(entry);
+      entry.pieces.forEach((piece, at) => documents.push({ id: piece.id, terms: lists[at] }));
+    }
+    bm25 = documents.length ? createBm25Index(documents) : null;
     dirty = false;
   };
 
@@ -132,7 +146,6 @@ export function createHistoryIndex({ clean = (text) => text, scan = null } = {})
       const queryTerms = terms(question);
       const queryStrong = new Set(queryTerms.filter(isStrongTerm)).size;
       if (!queryStrong) return [];
-      const byId = new Map(all.map((piece) => [piece.id, piece]));
       const taken = new Set();
       const found = [];
       const accept = (candidate) => (candidate.strong >= minStrong && candidate.strong / queryStrong >= coverage)

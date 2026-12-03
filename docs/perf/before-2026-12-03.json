@@ -1,0 +1,52 @@
+{
+  "node": "v22.23.5",
+  "at": "2026-12-03T18:55:03.299Z",
+  "benchmarks": {
+    "tokenize-mixed": {
+      "name": "tokenize-mixed",
+      "median": 301.791,
+      "min": 289.087,
+      "max": 442.176,
+      "rounds": 9,
+      "output": "c4936c97d870"
+    },
+    "bm25-search": {
+      "name": "bm25-search",
+      "median": 11351.197,
+      "min": 10486.352,
+      "max": 12554.127,
+      "rounds": 9,
+      "output": "ad3a87f6f06d"
+    },
+    "history-index-build": {
+      "name": "history-index-build",
+      "median": 1852.285,
+      "min": 1760.503,
+      "max": 1919.559,
+      "rounds": 5,
+      "output": "8d675b72c346"
+    },
+    "history-index-incremental": {
+      "name": "history-index-incremental",
+      "median": 1928.02,
+      "min": 1683.186,
+      "max": 2486.74,
+      "rounds": 9,
+      "output": "b379cd6e025e"
+    },
+    "history-index-search": {
+      "name": "history-index-search",
+      "median": 4084.845,
+      "min": 3894.032,
+      "max": 4408.295,
+      "rounds": 9,
+      "output": "dee2d7cb3a1a"
+    }
+  },
+  "static": {
+    "files": 12,
+    "bytes": 1055857,
+    "gzip": 326088,
+    "js": 293897
+  }
+}

@@ -1,6 +1,7 @@
 // The benchmarks: each is a piece of the app that runs again and again (a search, an index, a tokenizer) with a fixed input. A new hot spot gets a new entry here before it is changed.
 import { createBm25Index } from '../../src/app/runtime/memory-notes/bm25.js';
 import { createHistoryIndex } from '../../src/app/runtime/memory-notes/history-index.js';
+import { selectPrefetch } from '../../src/app/runtime/memory-notes/inject.js';
 import { terms } from '../../src/app/runtime/memory-notes/tokenize.js';
 import { conversations, seeded, words } from './data.mjs';
 
@@ -31,6 +32,16 @@ export const BENCHMARKS = [
       return { index, queries: QUESTIONS.map((question) => terms(question)) };
     },
     run: ({ index, queries }) => { const out = []; for (let round = 0; round < 40; round += 1) for (const query of queries) out.push(index.search(query, { limit: 5 }).map((hit) => hit.id).join(',')); return out.slice(0, 16); }
+  },
+  {
+    // What every message sent does with the notes of the person: all of them are cut into terms, the index is made, the question is searched (inject.js selectPrefetch).
+    name: 'notes-prefetch',
+    setup: () => {
+      const random = seeded(17);
+      const notes = Array.from({ length: 400 }, (_, id) => ({ id: `n${id}`, text: words(random, 14), keywords: words(random, 3).split(' '), hint: '', kind: 'fact', status: 'active', surface: 'normal', observedAt: '2026-11-01T00:00:00Z', createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' }));
+      return { notes, questions: QUESTIONS };
+    },
+    run: ({ notes, questions }) => { const out = []; for (let round = 0; round < 6; round += 1) for (const question of questions) out.push(selectPrefetch(notes, question, { minNorm: 0.05, minStrong: 1, soleNorm: 0.1, max: 3 }).map((hit) => `${hit.note.id}:${hit.norm.toFixed(6)}`).join(',')); return out.slice(0, 16); }
   },
   {
     name: 'history-index-build',
