@@ -1,5 +1,6 @@
 import { forEachConversationMessages } from '../kernel/on-demand-loading.js';
 import { highlightText } from '../reply/search-text-formatting.js';
+import { normalizeKeywords, countOccurrences } from '../reply/search-keywords.js';
 import { createMediaAttachmentRenderer } from '../messages/media-attachment-renderer.js';
 import { createMediaPreviewLifecycle } from '../messages/media-preview-lifecycle.js';
 import { createUploadedFilePreviewLifecycle } from '../features/uploaded-file-preview-lifecycle.js';
@@ -128,15 +129,15 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
                 weightedKeywords.forEach(kw => {
                     const keywordLower = kw.keyword.toLowerCase();
                     maxPossibleScore += kw.weight * 10;
-                    if (conv.title.toLowerCase().includes(keywordLower)) {
+                    if (String(conv.title || '').toLowerCase().includes(keywordLower)) {
                         totalScore += kw.weight * 10;
                         foundKeywords.add(keywordLower);
                     }
                     conversationMessages.forEach((msg, msgIndex) => {
-                        msg.parts.forEach(part => {
+                        (Array.isArray(msg.parts) ? msg.parts : []).forEach(part => {
                             if (part.text && part.text.toLowerCase().includes(keywordLower)) {
                                 foundKeywords.add(keywordLower);
-                                const occurrences = (part.text.toLowerCase().match(new RegExp(keywordLower, 'g')) || []).length;
+                                const occurrences = countOccurrences(part.text.toLowerCase(), keywordLower);
                                 totalScore += kw.weight * occurrences * 0.5;
                                 const recencyWeight = (msgIndex + 1) / totalMessages;
                                 totalScore += kw.weight * recencyWeight * 2;
@@ -158,7 +159,7 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
                     totalScore *= (1 + coverageRatio);
                     let finalScore = Math.min(100, Math.round((totalScore / maxPossibleScore) * 100 * 3));
                     finalScore = Math.min(99, finalScore);
-                    const allKeywordsQuery = weightedKeywords.map(kw => kw.keyword).join('|');
+                    const allKeywordsQuery = weightedKeywords.map(kw => kw.keyword);
                     results.push({
                         conv,
                         titleHTML: highlightText(conv.title, allKeywordsQuery),
@@ -227,8 +228,8 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
         let results = [];
         if (scope === 'natural') {
             try {
-                const weightedKeywords = await generateSearchKeywords(query);
-                if (!weightedKeywords || weightedKeywords.length === 0) {
+                const weightedKeywords = normalizeKeywords(await generateSearchKeywords(query));
+                if (weightedKeywords.length === 0) {
                     throw new Error(getText('keywordGenerationFailed', 'Keyword generation failed.'));
                 }
                 results = await calculateRelevanceScores(weightedKeywords, superseded);
@@ -246,13 +247,13 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
                     let matchFound = false;
                     let titleHTML = escapeHTML(conv.title);
                     let snippetHTML = '';
-                    if (searchIn.includes('title') && conv.title.toLowerCase().includes(lowerCaseQuery)) {
+                    if (searchIn.includes('title') && String(conv.title || '').toLowerCase().includes(lowerCaseQuery)) {
                         matchFound = true;
                         titleHTML = highlightText(conv.title, query);
                     }
                     if (searchIn.includes('content')) {
                         for (const msg of (Array.isArray(conversationMessages) ? conversationMessages : [])) {
-                            for (const part of msg.parts) {
+                            for (const part of (Array.isArray(msg.parts) ? msg.parts : [])) {
                                 if (part.text && part.text.toLowerCase().includes(lowerCaseQuery)) {
                                     matchFound = true;
                                     const text = part.text;
