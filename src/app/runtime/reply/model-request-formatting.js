@@ -2,7 +2,13 @@ import { asksForCurrentFacts } from '../features/auto-web-search.js';
 
 const TAVILY_QUERY_CHAR_LIMIT = 380;
 
-export const getSearchCurrentDate = () => new Date().toISOString().slice(0, 10);
+/** The calendar day of `date` where the code runs, as YYYY-MM-DD (the day the person sees on their wall, not the UTC day: in Taipei the UTC day is still yesterday until 8 in the morning). */
+export const localDate = (date = new Date()) => {
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+export const getSearchCurrentDate = () => localDate();
 
 export const isWorldCupQuery = (value = '') => /(\bworld cup\b|\bfifa\b|世界盃|世界杯|美加墨)/i.test(String(value || ''));
 

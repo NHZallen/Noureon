@@ -5,6 +5,7 @@
 // earlier messages (model-request-formatting.js).
 
 import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
+import { localDate } from './model-request-formatting.js';
 
 const RECENT_MESSAGES = 6;
 const USER_MESSAGE_CHARS = 500;
@@ -50,7 +51,7 @@ export const buildRewritePrompt = ({ text, messages, now = new Date() }) => {
     .filter((line) => !/: $/.test(line));
   return [
     INSTRUCTION,
-    `Today is ${now.toISOString().slice(0, 10)}.`,
+    `Today is ${localDate(now)}.`,
     ...(history.length ? ['', '# Earlier in the conversation', ...history] : []),
     '',
     '# Latest user message',

@@ -8,7 +8,7 @@ import { loaderInstruction } from '../../../data/skill-tool.js';
 import { loaderEndEvent, loaderStepEvent, sandboxText } from '../sandbox/sandbox-texts.js';
 import { hostOf } from '../../ui/sandbox/run-sources.js';
 import { keepToolResult, withoutImages } from '../../../data/tool-result.js';
-import { resultDate } from '../reply/model-request-formatting.js';
+import { localDate, resultDate } from '../reply/model-request-formatting.js';
 import { absoluteLinks, findPassages, pageWindow } from './web-page-text.js';
 import { steerTurnFields } from '../reply/steer-queue.js';
 
@@ -62,7 +62,7 @@ const PAGE_CHARS = 10_000;
 const SNIPPET_CHARS = 700;
 const RESULTS_SHOWN = 8;
 
-export const researchGuidance = (today = new Date().toISOString().slice(0, 10)) => [
+export const researchGuidance = (today = localDate()) => [
   `You can search the web (web_search), open pages (open_page) and look for a word in a page (find_in_page). Today is ${today}. Use these tools to find and read pages; Python, if you have it, is for working on what they bring.`,
   'Search when the answer depends on facts that may have changed or that you do not know. Do not search for what you already know well.',
   'Research like a person who needs the real answer, not the first plausible one:',
