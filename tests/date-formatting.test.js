@@ -13,6 +13,11 @@ test('full timestamp formatting returns empty text for missing or empty input', 
   assert.equal(formatFullTimestamp(null), '');
 });
 
+test('full timestamp formatting gives nothing for a date that cannot be read, not NaN-NaN-NaN', () => {
+  assert.equal(formatFullTimestamp('not a date'), '');
+  assert.equal(formatFullTimestamp({}), '');
+});
+
 test('full timestamp formatting preserves the legacy local date format', () => {
   assert.equal(formatFullTimestamp('2026-06-03T04:05:30'), '2026-06-03 04:05');
 });

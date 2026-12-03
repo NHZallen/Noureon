@@ -35,12 +35,38 @@
 - **P1 掃描：** 依 A 到I 類逐一掃，把候選寫進第 5 節。
 - **P2 驗證：** 每個候選用一支小腳本或測試重現；不能重現的標「不是漏洞」並寫原因。
 - **P3 修復：** 一個漏洞一個 commit；測試與修復放同一個 commit。
-- **P4 結果：** 更新第 6 節；跑完整檢查；推到 `staging`。
+- **P4 結果：** 更新第 5 節；跑完整檢查；推到 `staging`。
 
-## 5. 候選（掃描中陸續寫入）
+## 5. 結果（每個漏洞都有改前會失敗、改後通過的測試）
 
-見第 6 節的表（候選驗證後直接進表，不是漏洞的列在「不是漏洞」）。
+| # | 類別 | 漏洞 | 怎麼會發生 | 修法 | 測試 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | E 伺服器 | **一個不用登入的請求就能讓伺服器程序停掉。** `GET // HTTP/1.1` 這種網址解析器讀不了的請求行，`new URL(...)` 在 `try` 之外丟錯，變成沒人接的 Promise 拒絕；Node 預設會讓程序結束，那個請求也永遠沒有回應 | `server/app.js`、`sandbox-host/runner/http.js` 都有 | 讀不了就回 400 並記錄，伺服器繼續服務 | `tests/server/server-app.test.js`、`tests/sandbox-host/runner.test.js` |
+| 2 | E 伺服器 | 請求的內容是合法 JSON 但不是物件（`null`、`7`、`[]`），多數路由直接 `body.askId`，丟 `TypeError` 變成 500 | 回 500「內部錯誤」而不是 400，還會誤報成伺服器故障 | `readJson` 只接受物件，其他回 400 | 同上 |
+| 3 | A 正規表示式 | 自然語言搜尋把模型給的關鍵字直接做成正規表示式。關鍵字是 `C++`、`(`、`?` 就丟 `SyntaxError`，整個搜尋失敗；空字串關鍵字會讓每個對話都命中 | `search-upload-sidebar-lifecycle.js` | 關鍵字當純文字數；空的丟掉；權重不是數字就當 1 | `tests/search-keywords.test.js` |
+| 4 | 邏輯 | 自然語言搜尋的結果「高亮」從沒生效：把關鍵字用 `\|` 串成一個字串，再被當成純文字跳脫，只有整串剛好出現才會標 | 同上 | `highlightText` 接受關鍵字清單，逐一標，長的先 | 同上 |
+| 5 | F 日期 | 告訴模型「今天是幾號」用的是 UTC 日期。台北在早上 8 點前，模型被告知的是昨天，搜尋「最新」「今天」會偏一天 | `getSearchCurrentDate`、搜尋改寫、研究指引 | 改用使用者所在地的日期（伺服器的程序時區是 UTC，行為不變） | `tests/edge/local-date.test.js` |
+| 6 | C 截斷 | 對話標題用 `.slice(0, n)` 截，可能把一個表情符號切成一半，留下單獨的代理字元。雲端同步把標題寫進資料庫時可能被拒絕 | 第一則訊息的暫時標題（30 字）、分支、分享匯入、專案快照、伺服器命名等 8 處 | `clipText` 不切在一對字元中間 | `tests/edge/clip-text.test.js` |
+| 7 | 邏輯 | 記憶筆記用「更新」改寫時，模型給的 `validUntil` 不是日期（「下週五」），原樣存進筆記；下一次 `expire` 會把它當成 1970 年而立刻封存，剛寫好的筆記就消失 | `supersede.js`（新增走了正規化，更新沒有） | 更新也只收讀得出來的日期，否則沒有期限 | `tests/edge/memory-valid-until.test.js` |
+| 8 | E 輸入 | 用使用者給的名字查一般物件的表：`constructor`、`toString`、`__proto__` 都「查得到」。`POST /v1/security-notice {"event":"constructor"}` 通過驗證，之後丟 `TypeError`（500）；Office 檔案類型、OpenCode 格式同理 | `security-notices.js`、`office-pdf.js`、`upstream-fetch.js` | `Object.hasOwn` | `tests/edge/proto-keys.test.js` |
+| 9 | 邏輯 | 沒有日期（`createdAt` 缺或讀不出）的訊息在時間分析裡變成一個叫「NaN」的年份；年份用字串排序 | `time-distribution-chart-data.js`、`time-analysis-chart.js` | 沒有日期的不算，年份數字排序 | `tests/edge/time-distribution.test.js` |
+| 10 | 串流 | 模型串流的**最後一個事件**如果後面沒有換行（有些代理不送最後的換行）就被丟掉，回覆少最後一段；`data:{...}`（冒號後沒空格，規格允許）整行被略過 | `stream-api-call.js` 的 `consumeOpenAiCompatibleStream`（伺服器的 NDJSON 讀取器與 MCP 讀取器本來就處理了） | 串流結束時處理剩下的一行；冒號後的空格可有可無 | `tests/edge/sse-stream.test.js`（含在每個位元組處切開的測試） |
+| 11 | B 空集合／大小 | 試算表公式的範圍沒有上限：`SUM(Data!A1:XFD1048576)` 要走 170 億格，頁面卡住好幾分鐘；`MIN`／`MAX` 用 `Math.min(...values)`，範圍超過約十二萬格會因參數太多而得到 `#VALUE!` | `formula-engine.js` | 超過 200 萬格的範圍交給開檔的程式去算（不存快取值）；`MIN`／`MAX` 改成迴圈 | `tests/edge/formula-ranges.test.js` |
+| 12 | 邏輯 | 刪除於的時間在日期讀不出來時顯示 `NaN-NaN-NaN NaN:NaN` | `date-formatting.js` | 讀不出來就是空字串 | `tests/date-formatting.test.js` |
 
-## 6. 結果
+### 掃過但不是漏洞（或不改）
 
-（執行中填寫）
+- **匯出函式餵怪輸入的掃描（I 類）**：用腳本對 `server/` 與 `src/app/runtime/` 的匯出函式餵 `undefined`、`null`、空字串、超長字串、`NaN` 等，得到約 240 個會丟 `TypeError` 的函式；絕大多數是呼叫方式本來就必須給物件的函式（把 `undefined` 當成設定物件），不是資料邊界。名單我只挑出可能吃到外部資料的幾個看過（`parseOutline`、`reportSources`、`originLines` 等，都由內部呼叫並先檢查過），沒有逐一證明其餘的。
+- **投影片、文件產生器**：把範例簡報的每一頁逐項清空、改空字串、放超長文字、放 0、負數與 1e15，版面都沒有非有限數字或丟錯（`normalizeDocumentSpec` 已經擋住）。
+- **記憶系統的分詞與 BM25**：三千段隨機字串（含代理字元、零寬字元、NUL）都得到穩定、非空的結果。
+- **`new RegExp(`的其他 25 處**：模式都是常數或已跳脫。
+- **XSS**：用規則掃（`innerHTML`／`insertAdjacentHTML` 加 `${}` 而且沒有跳脫函式）只剩 7 處；看過放使用者名字的問候語（已跳脫）、研究卡與搜尋結果（已跳脫），其餘是常數文字。沒有對全部 243 處逐一證明。
+- **啟動時設定的 JSON 壞掉會丟錯、整頁打不開**：這是現有測試明確寫下的選擇（「unreadable ones are an error」，避免用預設值蓋掉還能救的設定），所以**沒有改**；要改成「用預設值開啟」是 Allen 的決定。
+- **`GET /mcp/callback` 的 `outcome.error` 若為 `undefined` 會被寫成字串 `undefined`**：只在連接器回傳不完整結果時發生，沒有安全影響，未改。
+- **同步合併規則**（`cloud-sync-v2-merge.js` 等）：只讀不改，沒有發現與規則不符的地方。
+
+### 沒做到的事（照實寫）
+
+- 這不是「所有」。一千多個檔案沒有逐行讀完；掃到的是上面列的類別。沒有找到不代表沒有。
+- 沒有對真實 Supabase 驗證「單獨的代理字元會讓寫入被拒」這個前提（不能碰真實專案）；#6 的修法本身無害（只是不切在字元中間）。
+- 沒有瀏覽器端的實機操作（搜尋對話框的高亮、時間分析圖表）；這兩項靠單元測試與既有的 DOM 測試。

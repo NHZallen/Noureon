@@ -7,8 +7,8 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&'
 export const highlightText = (text, query) => {
   if (!text) return text;
   // `query` is one text, or a list of texts (the keywords of a natural-language search): each is looked for as plain text, the longest first.
-  const queries = (Array.isArray(query) ? query : [query]).filter((item) => typeof item === 'string' && item).sort((a, b) => b.length - a.length);
-  if (!queries.length) return escapeHtml(text);
+  const queries = Array.isArray(query) ? query.filter((item) => typeof item === 'string' && item).sort((a, b) => b.length - a.length) : [query];
+  if (!queries.length || !queries[0]) return escapeHtml(text);
   try {
     const safeQuery = queries.map((item) => item.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|');
     const regex = new RegExp(safeQuery, 'gi');
