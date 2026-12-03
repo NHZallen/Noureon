@@ -13,9 +13,9 @@ const CROUTON_ALPHA = 'stealth/crouton-alpha';
 
 // The Gemini models of Google's own API; the same ones reached through OpenRouter (one key instead of Google's) have the same list prices and release day (`google/<id>`).
 const GEMINI_RELEASES = {
-    // Gemini 4 Hydrogen and Gemini 4 Carbon (the owner's probe of 2026-11-13): $1.5 / $7.5 and $2 / $10 per million tokens (OpenRouter's prices, which are Google's list prices).
+    // Gemini 4 Hydrogen: $1.5 / $7.5 per million tokens. Gemini 4 Carbon: $2 / $10 until 2026-11-30 and $4 / $20 from 2026-12-01 (NOU-13): the price in force is used here and in the texts of the model.
     'gemini-4-hydrogen': { releasedAt: 20261113, outputPricePerMillion: 7.5 },
-    'gemini-4-carbon': { releasedAt: 20261113, outputPricePerMillion: 10 },
+    'gemini-4-carbon': { releasedAt: 20261113, outputPricePerMillion: 20 },
     // Gemini 4 Neon took the place of Gemini 4 Argon and Gemini 3.5 Flash Lite (the owner, 2026-11-23): released 2026-11-18, $3 in and $15 out per million (Google's list price, the same at OpenRouter).
     'gemini-4-neon': { releasedAt: 20261118, outputPricePerMillion: 15 }
 };
