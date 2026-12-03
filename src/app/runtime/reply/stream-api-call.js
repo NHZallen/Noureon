@@ -603,31 +603,43 @@ const consumeGeminiStream = async ({ reader, decoder, onChunk, warn, collector =
   return fullText;
 };
 
-const consumeOpenAiCompatibleStream = async ({ reader, decoder, onChunk, collector = createOpenAiCollector() }) => {
+/** The payload of one line of a server-sent stream (`data: {...}`, or `data:{...}`: the space after the colon is optional), or null for any other line. */
+const dataOfLine = (line) => {
+  if (!line.startsWith('data:')) return null;
+  const rest = line.slice(5);
+  return rest.startsWith(' ') ? rest.slice(1) : rest;
+};
+
+export const consumeOpenAiCompatibleStream = async ({ reader, decoder, onChunk, collector = createOpenAiCollector() }) => {
   let buffer = '';
   let fullText = '';
+  const handle = (line) => {
+    const data = dataOfLine(line);
+    if (data === null) return false;
+    if (data.trim() === '[DONE]') return true;
+    try {
+      const parsed = JSON.parse(data);
+      const textChunk = collector.add(parsed);
+      if (textChunk) {
+        fullText += textChunk;
+        onChunk(textChunk);
+      }
+    } catch {
+      // Preserve the legacy silent-ignore behavior for malformed SSE data.
+    }
+    return false;
+  };
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split('\n');
     buffer = lines.pop();
-    for (const line of lines) {
-      if (!line.startsWith('data: ')) continue;
-      const data = line.substring(6);
-      if (data.trim() === '[DONE]') break;
-      try {
-        const parsed = JSON.parse(data);
-        const textChunk = collector.add(parsed);
-        if (textChunk) {
-          fullText += textChunk;
-          onChunk(textChunk);
-        }
-      } catch {
-        // Preserve the legacy silent-ignore behavior for malformed SSE data.
-      }
-    }
+    for (const line of lines) if (handle(line)) break;
   }
+  // The last line of a stream that ends without a line break is an event too (a proxy that does not send the final newline); it is read when the stream is over.
+  buffer += decoder.decode();
+  if (buffer) handle(buffer);
   return fullText;
 };
 
