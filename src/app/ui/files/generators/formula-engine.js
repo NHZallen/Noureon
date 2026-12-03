@@ -7,6 +7,8 @@
 import { parseCellAddress } from './spreadsheet-spec.js';
 
 export class Unsupported extends Error {}
+
+const MAX_RANGE_CELLS = 2_000_000;
 const error = (code) => ({ error: code });
 const isError = (value) => Boolean(value && typeof value === 'object' && 'error' in value);
 
@@ -164,8 +166,9 @@ const round = (value, digits, mode) => {
 const FUNCTIONS = {
   SUM: (args) => numbersIn(args).reduce((sum, value) => sum + value, 0),
   AVERAGE: (args) => { const values = numbersIn(args); if (!values.length) throw error('#DIV/0!'); return values.reduce((sum, value) => sum + value, 0) / values.length; },
-  MIN: (args) => { const values = numbersIn(args); return values.length ? Math.min(...values) : 0; },
-  MAX: (args) => { const values = numbersIn(args); return values.length ? Math.max(...values) : 0; },
+  // (A loop, not Math.min(...values): a range of a hundred thousand cells is more arguments than a call can take.)
+  MIN: (args) => { const values = numbersIn(args); let least = values[0] ?? 0; for (const value of values) if (value < least) least = value; return least; },
+  MAX: (args) => { const values = numbersIn(args); let most = values[0] ?? 0; for (const value of values) if (value > most) most = value; return most; },
   COUNT: (args) => args.flatMap(flatten).filter((value) => typeof value === 'number').length,
   COUNTA: (args) => args.flatMap(flatten).filter((value) => value != null && value !== '').length,
   COUNTBLANK: (args) => args.flatMap(flatten).filter((value) => value == null || value === '').length,
@@ -276,6 +279,8 @@ export function evaluateWorkbook(workbook) {
       from = { row: 0, column: column(fromText) };
       to = { row: sheet.rows.length, column: column(toText) };
     }
+    // A range of the size of a whole sheet (A1:XFD1048576) is not walked cell by cell here: a page would stop for minutes. The program that opens the file works it out.
+    if ((Math.abs(to.row - from.row) + 1) * (Math.abs(to.column - from.column) + 1) > MAX_RANGE_CELLS) throw new Unsupported('range too large');
     const rows = [];
     for (let row = Math.min(from.row, to.row); row <= Math.max(from.row, to.row); row += 1) {
       const values = [];
