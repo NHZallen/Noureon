@@ -63,11 +63,15 @@ async function readJson(request, maxBytes, { optional = false } = {}) {
     chunks.push(chunk);
   }
   if (optional && size === 0) return {};
+  let body;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
     throw new RequestError(ERROR_CODES.badRequest, 'The body is not valid JSON.');
   }
+  // Every route reads fields of an object: `null`, a number or a list is a bad request here, not a crash further down.
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError(ERROR_CODES.badRequest, 'The body must be a JSON object.');
+  return body;
 }
 
 /**
@@ -131,7 +135,15 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), now
   return async function handle(request, response) {
     const origin = String(request.headers.origin || '');
     const began = now();
-    const url = new URL(request.url || '/', 'http://local');
+    // A request line the URL parser cannot read (`GET // HTTP/1.1`) is answered, never thrown: a throw out of here is a rejection nobody catches, which stops the whole server.
+    let url;
+    try {
+      url = new URL(request.url || '/', 'http://local');
+    } catch {
+      send(response, 400, { error: { code: ERROR_CODES.badRequest, message: 'The address is not valid.' } }, origin);
+      log('request', { route: `${request.method} (invalid address)`, status: 400, ms: now() - began });
+      return;
+    }
     const route = `${request.method} ${url.pathname}`;
     let status = 0;
     try {

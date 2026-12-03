@@ -62,7 +62,12 @@ export function createHandler({ manager, config, log = () => {} }) {
   };
 
   return async function handle(request, response) {
-    const url = new URL(request.url || '/', 'http://local');
+    let url;
+    try {
+      url = new URL(request.url || '/', 'http://local');
+    } catch {
+      return json(response, 400, { error: { code: 'bad_request', message: 'The address is not valid.' } });
+    }
     const route = `${request.method} ${url.pathname.replace(/\/[0-9a-f]{24}(?=\/|$)/, '/:id')}`;
     try {
       if (route === 'GET /healthz') return json(response, 200, { ok: true });

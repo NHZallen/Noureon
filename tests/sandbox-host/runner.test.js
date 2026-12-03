@@ -630,3 +630,30 @@ sandboxTest('a start that Docker refuses once (the name of the container just ki
     await done();
   }
 });
+
+test('the runner answers an address the URL parser cannot read with 400 and goes on', async () => {
+  const { connect } = await import('node:net');
+  const h = harness();
+  const server = createServer(createHandler({ manager: h.manager, config: h.config }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const rejections = [];
+  const watch = (error) => rejections.push(error);
+  process.on('unhandledRejection', watch);
+  try {
+    const got = await new Promise((resolve) => {
+      let text = '';
+      const socket = connect(server.address().port, '127.0.0.1', () => socket.write('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'));
+      socket.on('data', (data) => { text += data; });
+      socket.on('close', () => resolve(text));
+      setTimeout(() => socket.destroy(), 1500);
+    });
+    assert.match(got, /^HTTP\/1\.1 400 /);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(rejections, []);
+    assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/healthz`)).status, 200);
+  } finally {
+    process.off('unhandledRejection', watch);
+    await new Promise((resolve) => server.close(resolve));
+    await h.done();
+  }
+});

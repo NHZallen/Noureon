@@ -582,3 +582,42 @@ test('POST /v1/shares makes a share of a conversation and POST /v1/shares/:id/re
     assert.equal(response.status, 503, 'a server without sharing says so');
   });
 });
+
+test('an address the URL parser cannot read is answered with 400 and the server keeps answering', async () => {
+  const { connect } = await import('node:net');
+  await withServer(async ({ base }) => {
+    const port = new URL(base).port;
+    const raw = (line) => new Promise((resolve) => {
+      let got = '';
+      const socket = connect(Number(port), '127.0.0.1', () => socket.write(`${line}\r\nHost: x\r\nConnection: close\r\n\r\n`));
+      socket.on('data', (data) => { got += data; });
+      socket.on('close', () => resolve(got));
+      setTimeout(() => { socket.destroy(); }, 1500);
+    });
+    const rejections = [];
+    const watch = (error) => rejections.push(error);
+    process.on('unhandledRejection', watch);
+    try {
+      for (const line of ['GET // HTTP/1.1', 'GET //[ HTTP/1.1', 'POST http:// HTTP/1.1']) {
+        assert.match(await raw(line), /^HTTP\/1\.1 400 /, line);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      process.off('unhandledRejection', watch);
+    }
+    assert.deepEqual(rejections, []);
+    assert.equal((await fetch(`${base}/healthz`)).status, 200);
+  });
+});
+
+test('a body that is JSON but not an object is a bad request, not a server error', async () => {
+  await withServer(async ({ base }) => {
+    for (const body of ['null', '7', '"text"', '[]']) {
+      const response = await post(base, body);
+      assert.equal(response.status, 400, body);
+      assert.equal((await response.json()).error.code, 'bad_request');
+    }
+    const answer = await fetch(`${base}/v1/runs/${USER}/net`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` }, body: 'null' });
+    assert.equal(answer.status, 400);
+  }, { runs: { answerNet: async () => ({ ok: true }) } });
+});
