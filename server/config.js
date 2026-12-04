@@ -69,6 +69,9 @@ export function loadConfig(env = process.env) {
   if (!/^[^\s<>,;"]{1,64}@[^\s<>,;"]{1,255}$/.test(waitlistTo)) problems.push('WAITLIST_TO must be an email address');
   if (!/^[^\s<>,;"]{1,64}@[^\s<>,;"]{1,255}$/.test(reportTo)) problems.push('REPORT_TO must be an email address');
   for (const [name, value] of [['APP_URL', appUrl], ['CONNECTOR_REDIRECT_URI', connectorRedirectUri], ['CONNECTOR_CLIENT_ID', connectorClientId]]) if (!/^https:\/\/[^\s]+$/i.test(value)) problems.push(`${name} must be an https address`);
+  // The numbers of the server (server/metrics.js) are given at /metricsz to whoever holds this token; with none set the address does not exist.
+  const metricsToken = String(env.METRICS_TOKEN || '');
+  if (metricsToken && metricsToken.length < 24) problems.push('METRICS_TOKEN is too short (at least 24 characters)');
   // The browser agent (server/browser-config.js): off unless its address, its secret and somebody on its list are all set.
   const browser = readBrowserConfig(env, problems);
   if (problems.length) throw new Error(`Server settings are not right: ${problems.join('; ')}`);
@@ -89,6 +92,7 @@ export function loadConfig(env = process.env) {
     connectorAllowed: Object.freeze(connectorAllowed),
     browser,
     mailKey,
+    metricsToken,
     mailFrom,
     waitlistTo,
     reportTo,

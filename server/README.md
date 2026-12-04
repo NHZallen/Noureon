@@ -44,6 +44,7 @@
 | `BROWSER_ENABLED` | 選填：設成 `false` 一鍵關閉瀏覽器代理（主伺服器停止自己開的瀏覽器並保存登入狀態），其他情況在上面三個都設好時就是開的 |
 | `BROWSER_MAX_ACTIONS` | 選填：一次回覆最多幾次瀏覽器操作；沒設或 0 就不限 |
 | `RESEND_API_KEY`、`MAIL_FROM`、`WAITLIST_TO` | 選填：候補申請的通知信。`RESEND_API_KEY` 是 resend.com 的 API 金鑰（只放在這裡），`MAIL_FROM` 是寄件人（預設 `Noureon <noreply@noureon.com>`，網域要先在 Resend 驗證），`WAITLIST_TO` 是收信的客服信箱（預設 `support@noureon.com`）。沒有金鑰時按「申請候補」會顯示無法送出 |
+| `METRICS_TOKEN` | 選填（至少 24 字元）：設了才有 `GET /metricsz`（要帶 `Authorization: Bearer <這個值>`），給 Prometheus 一類的工具讀。內容是每個路由的請求數、狀態類別、耗時分佈與沒有被接住的錯誤數；標籤只有方法、路徑形狀（id 換成 `:id`）和狀態類別，沒有人、內容、金鑰或查詢字串。沒設就沒有這個位址（404） |
 | `PORT` | 選填，預設 8080 |
 
 **服務金鑰、主金鑰與沙盒密鑰只能放在 Coolify 的環境變數裡，不要寫進程式碼、不要貼到對話或日誌。**

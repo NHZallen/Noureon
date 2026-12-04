@@ -4,6 +4,8 @@ import { bearerToken, createTokenVerifier } from './auth.js';
 import { createLogger } from './log.js';
 import { ERROR_CODES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { createRateLimiter } from './rate-limit.js';
+import { createMetrics, routeLabel } from './metrics.js';
+import { timingSafeEqual } from 'node:crypto';
 import { validateRunSpec } from './run-spec.js';
 import { CREDENTIAL_NAME, CredentialError } from './cli-credentials.js';
 import { ConnectorError } from './mcp/connections.js';
@@ -96,7 +98,7 @@ export function clientAddress(request) {
 }
 
 /** Returns the function that answers one request: `(request, response) => Promise<void>`. */
-export function createApp({ config, fetchImpl = fetch, log = createLogger(), now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null } = {}) {
+export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null } = {}) {
   const verify = createTokenVerifier({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetchImpl, now });
   const startLimiter = createRateLimiter({ limit: LIMITS.createPerMinute, windowMs: 60_000, now });
   const credentialLimiter = createRateLimiter({ limit: 30, windowMs: 60_000, now });
@@ -141,6 +143,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), now
       url = new URL(request.url || '/', 'http://local');
     } catch {
       send(response, 400, { error: { code: ERROR_CODES.badRequest, message: 'The address is not valid.' } }, origin);
+      metrics.recordRequest({ route: `${request.method} (invalid address)`, status: 400, ms: now() - began });
       log('request', { route: `${request.method} (invalid address)`, status: 400, ms: now() - began });
       return;
     }
@@ -155,6 +158,15 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), now
       }
       const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); } };
       if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext)) return;
+      if (route === 'GET /metricsz' && config.metricsToken) {
+        const given = Buffer.from(String(request.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+        const expected = Buffer.from(config.metricsToken);
+        if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new RequestError(ERROR_CODES.unauthorized, 'Not allowed.');
+        response.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
+        response.end(metrics.render());
+        status = 200;
+        return;
+      }
       if (route === 'GET /healthz') {
         send(response, 200, { ok: true, protocol: PROTOCOL_VERSION, build: config.build, runs: Boolean(runs), sandbox: runs?.sandboxState?.() || 'off', uptimeSeconds: Math.round((now() - startedAt) / 1000) }, origin);
         status = 200;
@@ -658,10 +670,12 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), now
         if (!response.headersSent) fail(response, error.code, error.message, origin, error.extra);
       } else {
         status = 500;
+        metrics.recordError('request_failed');
         log('request_failed', { route, name: error?.name || 'Error' });
         if (!response.headersSent) fail(response, ERROR_CODES.internal, 'Something went wrong.', origin);
       }
     } finally {
+      metrics.recordRequest({ route: routeLabel(request.method, url.pathname), status, ms: now() - began });
       log('request', { route, status, ms: now() - began });
     }
   };

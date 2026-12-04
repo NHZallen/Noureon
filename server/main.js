@@ -10,6 +10,7 @@ import { createConnectorService, createDbClientStore } from './mcp/connections.j
 import { createMailer } from './mailer.js';
 import { createKeyVault } from './key-vault.js';
 import { createLogger } from './log.js';
+import { createMetrics } from './metrics.js';
 import { LIMITS } from './protocol.js';
 import { createRunManager } from './runs.js';
 import { createRunStore } from './run-store.js';
@@ -36,6 +37,19 @@ import { getFontKit } from './slides/font-kit.js';
 import { executeVisionCheck } from './vision-check.js';
 
 const log = createLogger();
+const metrics = createMetrics();
+// A rejection or an exception that nothing caught is counted and said (the name and the code, never the message: it may hold what a request held), and the process goes on:
+// one broken request must not take the replies of everybody else with it. An exception that is not a rejection leaves the process in an unknown state, so that one is said and the process ends
+// (the host starts it again, and the replies that were running are taken up).
+process.on('unhandledRejection', (reason) => {
+  metrics.recordError('unhandled_rejection');
+  log('unhandled_rejection', { name: reason?.name || 'Error', code: reason?.code || '' });
+});
+process.on('uncaughtException', (error) => {
+  metrics.recordError('uncaught_exception');
+  log('uncaught_exception', { name: error?.name || 'Error', code: error?.code || '' });
+  process.exit(1);
+});
 let config;
 try {
   config = loadConfig();
@@ -102,7 +116,7 @@ if (config.runsConfigured) {
   }
 }
 
-const server = createServer(createApp({ config, log, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser }));
+const server = createServer(createApp({ config, log, metrics, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser }));
 // A long request (a reply that streams) is never cut by these; the replies themselves run apart from the request.
 server.requestTimeout = 60_000;
 server.headersTimeout = 30_000;
