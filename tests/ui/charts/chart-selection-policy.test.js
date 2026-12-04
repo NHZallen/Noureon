@@ -7,7 +7,7 @@ import {
   getChartTypeSpecificGuidance,
   getCompactChartGuidance,
   SUPPORTED_GUIDANCE_TYPES
-} from '../../../src/app/ui/charts/chart-selection-policy.js';
+} from '../../../src/shared/charts/chart-selection-policy.js';
 
 test('no chartable text returns none guidance', () => {
   assert.deepEqual(getChartGuidanceMode('請翻譯這句話：hello world'), { mode: 'none', type: null });

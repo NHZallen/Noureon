@@ -6,7 +6,7 @@
 // Nothing here measures text; splitting over-long slides is the layout
 // engine's job. Normalisation only guarantees shape, types and hard limits.
 
-import { normalizeChartSchema } from '../../../app/ui/charts/chart-schema.js';
+import { normalizeChartSchema } from '../../charts/chart-schema.js';
 import { normalizeDesign } from './design-params.js';
 import { normalizeIconName } from './icons.js';
 import { detectDocumentLanguage, normalizeLanguage } from './language.js';

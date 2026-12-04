@@ -9,8 +9,8 @@ import { eligibleVisionFiles, freeDecks } from '../../src/shared/files/vision/vi
 import { parseVisionResponse } from '../../src/shared/files/vision/vision-prompt.js';
 import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult, slideOutline } from '../../src/shared/files/vision/vision-free.js';
 import { VISION_TEXTS, visionText } from '../../src/shared/files/vision/vision-texts.js';
-import { layoutFreePresentation } from '../../src/app/ui/sandbox/free-slide-layout.js';
-import { readPresentation } from '../../src/app/ui/sandbox/pptx-reader.js';
+import { layoutFreePresentation } from '../../src/shared/sandbox/free-slide-layout.js';
+import { readPresentation } from '../../src/shared/sandbox/pptx-reader.js';
 import { createDom } from '../behaviours/helpers/create-dom.js';
 
 const deck = new Blob([readFileSync(new URL('./fixtures/free-deck.pptx', import.meta.url))]);

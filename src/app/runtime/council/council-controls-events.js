@@ -2,7 +2,7 @@
 // and the combining model, the saved groups, the search box, the depth slider and its keys, and Escape. `ui` is the panel's own state
 // (its page, the search text, the open extra options, the group being edited), shared with the lifecycle that draws it.
 
-import { GROUP_NAME_LIMIT } from '../../ui/model-picker/model-groups.js';
+import { GROUP_NAME_LIMIT } from '../../../shared/model-picker/model-groups.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
 
 export function bindCouncilControlEvents(container, {

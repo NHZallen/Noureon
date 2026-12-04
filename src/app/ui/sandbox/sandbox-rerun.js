@@ -13,7 +13,7 @@ import {
   getSandboxFilePart,
   latestRunFiles,
   registerSandboxFileParts
-} from './sandbox-files.js';
+} from '../../../shared/sandbox/sandbox-files.js';
 
 export async function rerunSandboxFiles({ trigger, language = 'zh-TW', getSandbox }) {
   const messageElement = trigger?.closest?.('[data-message-index]');

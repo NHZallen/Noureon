@@ -4,7 +4,7 @@
 // already on the page, so nothing is fetched. Images are re-encoded as PNG or
 // JPEG (what every PowerPoint version opens) and capped in size.
 
-import { encodeBase64, sandboxFileBytes } from '../sandbox/sandbox-files.js';
+import { encodeBase64, sandboxFileBytes } from '../../../shared/sandbox/sandbox-files.js';
 
 const THUMB_SELECTOR = '.user-message .message-media-thumb:not(.message-media-video) img';
 const MAX_SIDE = 2400;

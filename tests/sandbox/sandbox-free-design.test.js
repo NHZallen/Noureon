@@ -6,7 +6,7 @@ import JSZip from 'jszip';
 import { getSandboxGuidance } from '../../src/app/runtime/sandbox/sandbox-guidance.js';
 import { SANDBOX_FONTS } from '../../src/app/runtime/sandbox/sandbox-fonts.js';
 import { FONT_FAMILIES } from '../../src/shared/files/design/fonts.js';
-import { embedFontsInRunOutputs, scanOfficeFonts } from '../../src/app/ui/sandbox/office-fonts.js';
+import { embedFontsInRunOutputs, scanOfficeFonts } from '../../src/shared/sandbox/office-fonts.js';
 
 test('Advanced mode designs Office files freely unless a template was chosen', () => {
   const free = getSandboxGuidance({ designs: { deck: 'auto', document: 'auto' } });
@@ -89,7 +89,7 @@ const makeDeck = async ({ listed = false, notes = true } = {}) => {
 };
 
 test('a PowerPoint file from Python gets its notes master listed, which the iPhone preview needs', async () => {
-  const { listNotesMaster, embedOfficeFonts } = await import('../../src/app/ui/sandbox/office-fonts.js');
+  const { listNotesMaster, embedOfficeFonts } = await import('../../src/shared/sandbox/office-fonts.js');
   const zip = await JSZip.loadAsync(await makeDeck());
   assert.equal(await listNotesMaster(zip), true);
   const xml = await zip.file('ppt/presentation.xml').async('string');

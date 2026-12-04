@@ -1,7 +1,7 @@
 // The few facts about a conversation that the lists need and that would otherwise be found by reading its messages. They are made when the stub is
 // written (workspace-store-v2.js `stubFlags`) and kept in the stub as `__flags`.
 
-import { messageIsCouncilTurn } from '../../ui/council/council-record.js';
+import { messageIsCouncilTurn } from '../../../shared/council/council-record.js';
 import { chatPreview } from '../projects/chat-preview.js';
 
 export function conversationStubFlags(conversation) {

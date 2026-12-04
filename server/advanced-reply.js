@@ -4,7 +4,7 @@
 
 import { embedRunFonts } from './office-fonts.js';
 import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
-import { DOCUMENT_PREFIX, sandboxDocumentBlocks, sandboxDocumentNames, sandboxFileType, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../src/app/ui/sandbox/sandbox-files.js';
+import { DOCUMENT_PREFIX, sandboxDocumentBlocks, sandboxDocumentNames, sandboxFileType, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../src/shared/sandbox/sandbox-files.js';
 
 // A file the store could not take is still handed over in the message when it is this small; larger ones are listed as not saved.
 const INLINE_FALLBACK_BYTES = 5 * 1024 * 1024;

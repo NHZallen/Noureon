@@ -7,7 +7,7 @@ import {
   getChartTypeSpecificGuidance,
   getCompactChartGuidance
 } from '../src/app/ui/charts/chart-authoring-guidance.js';
-import { SUPPORTED_GUIDANCE_TYPES } from '../src/app/ui/charts/chart-selection-policy.js';
+import { SUPPORTED_GUIDANCE_TYPES } from '../src/shared/charts/chart-selection-policy.js';
 
 test('compact chart authoring guidance keeps output rules and selection policy short', () => {
   const guidance = getCompactChartGuidance();

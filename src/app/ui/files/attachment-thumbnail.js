@@ -24,7 +24,7 @@ export async function previewableBlob(file, family, { window = globalThis.window
     Object.defineProperty(blob, 'presentation', { value: await buildFreePresentation(blob, { JSZip, window }), configurable: true });
   }
   if (family === 'excel' && !blob.workbook) {
-    const [{ readWorkbookLayout }, JSZip] = await Promise.all([import('../sandbox/xlsx-reader.js'), loadJsZip()]);
+    const [{ readWorkbookLayout }, JSZip] = await Promise.all([import('../../../shared/sandbox/xlsx-reader.js'), loadJsZip()]);
     Object.defineProperty(blob, 'workbook', { value: { layout: await readWorkbookLayout(blob, { JSZip, DOMParser: window?.DOMParser }) }, configurable: true });
   }
   return blob;

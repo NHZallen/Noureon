@@ -19,9 +19,9 @@ import {
   registerSandboxFileParts,
   sandboxFileType,
   withoutDuplicatedFileBlocks
-} from '../../src/app/ui/sandbox/sandbox-files.js';
+} from '../../src/shared/sandbox/sandbox-files.js';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
-import { cellPosition, displayNumber, readWorkbookLayout } from '../../src/app/ui/sandbox/xlsx-reader.js';
+import { cellPosition, displayNumber, readWorkbookLayout } from '../../src/shared/sandbox/xlsx-reader.js';
 import { createDom } from '../behaviours/helpers/create-dom.js';
 
 const bytes = (text) => new TextEncoder().encode(text);

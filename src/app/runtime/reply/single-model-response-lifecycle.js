@@ -9,7 +9,7 @@
 import { sendMarks } from './send-marks.js';
 import { lookableVideoParts, prepareChatVideos, withChatVideoNotes } from '../messages/chat-video.js';
 import { getPageTranscription } from '../memory-store/memory-ref.js';
-import { addNumberedSources } from '../../ui/citations/source-numbering.js';
+import { addNumberedSources } from '../../../shared/citations/source-numbering.js';
 import { watchCitations } from '../../ui/citations/citation-pills.js';
 import { patchHTML } from '../../ui/dom/patch-html.js';
 import { getRuntimeText } from '../i18n/runtime-texts.js';

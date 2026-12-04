@@ -3,7 +3,7 @@ import { applyFileCards, prepareFileBlocksForMarkdown, setFileMarkdownRenderer }
 import { applyCitationPills } from '../../ui/citations/citation-pills.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { createSandboxRunElement } from '../../ui/sandbox/sandbox-run-view.js';
-import { describeSandboxFile, latestRunFiles, referencedAssetNames } from '../../ui/sandbox/sandbox-files.js';
+import { describeSandboxFile, latestRunFiles, referencedAssetNames } from '../../../shared/sandbox/sandbox-files.js';
 import { getRuntimeTexts } from '../i18n/runtime-texts.js';
 import { markNumericColumns } from '../../ui/markdown/table-columns.js';
 

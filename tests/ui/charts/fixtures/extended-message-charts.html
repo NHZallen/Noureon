@@ -17,7 +17,7 @@
   <script type="module">
     import { createChartPlaceholderElement } from '/src/app/ui/charts/chart-markdown-placeholders.js';
     import { mountChartPlaceholder, observeMessageCharts } from '/src/app/ui/charts/chart-renderer.js';
-    import { normalizeChartSchema } from '/src/app/ui/charts/chart-schema.js';
+    import { normalizeChartSchema } from '/src/shared/charts/chart-schema.js';
 
     const samples = [
       { type: 'stackedBar', title: 'Monthly sources (nested model payload)', unit: 'items', data: { labels: ['Jan', 'Feb', 'Mar'], datasets: [{ label: 'Direct', data: [120, 104, 142] }, { label: 'Organic', data: [80, 96, 84] }, { label: 'Ads', data: [40, 54, 48] }] } },

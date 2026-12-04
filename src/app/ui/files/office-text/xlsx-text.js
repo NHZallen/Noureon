@@ -2,7 +2,7 @@
 // formatted), the first row as the header. A formula that has no saved value (a file a program wrote) is shown as its formula. The rows and columns the
 // preview reader keeps (1000 and 60) are what is sent; a sheet that has more says so.
 
-import { readWorkbookLayout } from '../../sandbox/xlsx-reader.js';
+import { readWorkbookLayout } from '../../../../shared/sandbox/xlsx-reader.js';
 import { markdownTable } from './xml-tools.js';
 
 const shown = (cell) => cell?.display || (cell?.formula ? `=${cell.formula}` : '');

@@ -1,4 +1,4 @@
-import { registerSandboxFileParts } from '../../ui/sandbox/sandbox-files.js';
+import { registerSandboxFileParts } from '../../../shared/sandbox/sandbox-files.js';
 import { withRunFilesListed } from '../../../shared/run-record/sandbox-run-block.js';
 import { renderGeneratedImageSet } from '../images/generated-image-set.js';
 

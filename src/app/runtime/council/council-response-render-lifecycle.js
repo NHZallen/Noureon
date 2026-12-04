@@ -1,6 +1,6 @@
 import { patchHTML } from '../../ui/dom/patch-html.js';
 import { formatSandboxRunBlock, hasSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
-import { withCouncilRecord } from '../../ui/council/council-record.js';
+import { withCouncilRecord } from '../../../shared/council/council-record.js';
 
 export async function runCouncilResponseRenderLifecycle({
   contentDiv,

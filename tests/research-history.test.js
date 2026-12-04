@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { executeReply } from '../server/executor.js';
-import { researchReportsForApi } from '../src/app/ui/research/research-history.js';
+import { researchReportsForApi } from '../src/shared/research/research-history.js';
 
 const report = { title: 'Batteries', text: '# Batteries\n\nClaim [1].', sources: [{ n: 1, url: 'https://a.example/x', title: 'A page' }, { n: 2, url: 'https://b.example' }] };
 

@@ -4,7 +4,7 @@
 // loaded when first needed, so a server without them still starts and the files are simply left as they are.
 
 import { readFile } from 'node:fs/promises';
-import { embedFontsInRunOutputs } from '../src/app/ui/sandbox/office-fonts.js';
+import { embedFontsInRunOutputs } from '../src/shared/sandbox/office-fonts.js';
 
 const FONT_DIR = new URL('../src/assets/fonts/', import.meta.url);
 const SUBSETTER = new URL('../node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm', import.meta.url);

@@ -11,10 +11,6 @@
     "src/app/runtime/shell/memory-model-runner.js",
     "src/app/runtime/shell/model-registry.js",
     "src/app/runtime/shell/opencode-models.js",
-    "src/app/ui/charts/chart-schema.js",
-    "src/app/ui/charts/chart-selection-policy.js",
-    "src/app/ui/citations/source-numbering.js",
-    "src/app/ui/council/council-record.js",
     "src/app/ui/files/file-authoring-guidance.js",
     "src/app/ui/files/file-block-model.js",
     "src/app/ui/files/file-block-protocol.js",
@@ -31,16 +27,6 @@
     "src/app/ui/files/office-text/xlsx-text.js",
     "src/app/ui/files/office-text/xml-tools.js",
     "src/app/ui/files/previews/slide-chart-preview.js",
-    "src/app/ui/files/previews/slide-preview.js",
-    "src/app/ui/model-picker/model-groups.js",
-    "src/app/ui/research/research-history.js",
-    "src/app/ui/sandbox/free-slide-layout.js",
-    "src/app/ui/sandbox/office-fonts.js",
-    "src/app/ui/sandbox/pptx-chart-reader.js",
-    "src/app/ui/sandbox/pptx-reader.js",
-    "src/app/ui/sandbox/pptx-shapes.js",
-    "src/app/ui/sandbox/pptx-styles.js",
-    "src/app/ui/sandbox/sandbox-files.js",
-    "src/app/ui/sandbox/xlsx-reader.js"
+    "src/app/ui/files/previews/slide-preview.js"
   ]
 }

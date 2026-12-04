@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import test from 'node:test';
 
-import { messageIsCouncilTurn, withCouncilRecord } from '../src/app/ui/council/council-record.js';
+import { messageIsCouncilTurn, withCouncilRecord } from '../src/shared/council/council-record.js';
 import { encodeWorkspaceConversationShadow, decodeWorkspaceConversationShadow } from '../src/app/sync/cloud-sync-v2-codecs.js';
 
 const council = { mode: 'deliberation', members: [{ id: 'a', name: 'A', status: 'done' }], stages: [{ key: 'firstRound', ms: 4000, done: 1 }] };

@@ -6,7 +6,7 @@ import { normalizePermissions, normalizeToolModels } from '../../../data/tool-mo
 import { normalizeStamps } from '../../../data/cli-settings-merge.js';
 import { normalizeSkillIds, normalizeSkillStamps } from '../../../data/skill-settings-merge.js';
 import { normalizeSettingsStamps } from '../../../data/settings-merge.js';
-import { normalizeCouncilGroups, normalizeRecentModelIds } from '../../ui/model-picker/model-groups.js';
+import { normalizeCouncilGroups, normalizeRecentModelIds } from '../../../shared/model-picker/model-groups.js';
 import { normalizeSearchProvider } from './search-provider.js';
 import { normalizeLocalKeyPolicy } from '../security/local-key-policy.js';
 import { normalizeDecisionModel } from '../decisions/decision-models.js';

@@ -3,7 +3,7 @@
 // the main page when the panel was closed or the council is off, no group being edited once it is gone).
 
 import { buildModelGroups, getModelCompany } from '../../ui/model-picker/model-picker-groups.js';
-import { GROUP_LIMIT, GROUP_NAME_LIMIT, councilMatchesGroup, pickRecentModels } from '../../ui/model-picker/model-groups.js';
+import { GROUP_LIMIT, GROUP_NAME_LIMIT, councilMatchesGroup, pickRecentModels } from '../../../shared/model-picker/model-groups.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
 import { prepareModelSwitcherModels } from '../features/model-switcher-lifecycle.js';
 import { opencodeModelReadsPdf } from '../shell/opencode-models.js';

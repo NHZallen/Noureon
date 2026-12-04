@@ -4,7 +4,7 @@
 import { sandboxText } from '../sandbox/sandbox-texts.js';
 import { noteToolEnd, noteWebStep, toolOfEvent } from '../../../shared/run-record/sandbox-run-block.js';
 import { lookupSkill, openSkillFiles } from '../skill/skill-bridge.js';
-import { collectSandboxInputs, createSandboxFileParts, sandboxDocumentBlocks, sandboxDocumentNames, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../../ui/sandbox/sandbox-files.js';
+import { collectSandboxInputs, createSandboxFileParts, sandboxDocumentBlocks, sandboxDocumentNames, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../../../shared/sandbox/sandbox-files.js';
 
 // Advanced mode (Python in the browser) is loaded only for replies that use it.
 const loadSandboxReply = () => Promise.all([

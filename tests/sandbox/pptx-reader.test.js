@@ -6,9 +6,9 @@ import JSZip from 'jszip';
 
 import { createEstimatingMeasurer } from '../../src/shared/files/design/text-layout.js';
 import { renderPresentationSlides } from '../../src/app/ui/files/previews/slide-preview.js';
-import { layoutFreePresentation } from '../../src/app/ui/sandbox/free-slide-layout.js';
-import { readChartSpace } from '../../src/app/ui/sandbox/pptx-chart-reader.js';
-import { readPresentation } from '../../src/app/ui/sandbox/pptx-reader.js';
+import { layoutFreePresentation } from '../../src/shared/sandbox/free-slide-layout.js';
+import { readChartSpace } from '../../src/shared/sandbox/pptx-chart-reader.js';
+import { readPresentation } from '../../src/shared/sandbox/pptx-reader.js';
 import { createDom } from '../behaviours/helpers/create-dom.js';
 
 // A deck python-pptx wrote (default template, 4:3): title and content

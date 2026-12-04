@@ -5,7 +5,7 @@ import {
   SUPPORTED_CHART_TYPES,
   normalizeChartSchema,
   parseAndNormalizeChartSchema
-} from '../../../src/app/ui/charts/chart-schema.js';
+} from '../../../src/shared/charts/chart-schema.js';
 
 test('valid bar chart schema passes and normalizes', () => {
   const result = normalizeChartSchema({

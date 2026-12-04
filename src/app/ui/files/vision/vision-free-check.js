@@ -22,7 +22,7 @@ export async function checkFreeDeck({
   streamApiCall, document, window, getActiveConversation, addMessageToUI, saveAppData, showNotification, crypto
 }) {
   const [{ loadSandboxFileBlob }, { buildFreePresentation }, { loadArchiveVendor }, { runSandboxFix }] = await Promise.all([
-    import('../../sandbox/sandbox-files.js'),
+    import('../../../../shared/sandbox/sandbox-files.js'),
     import('../../sandbox/free-presentation.js'),
     import('../../../vendors/archive-vendor.js'),
     import('../../sandbox/sandbox-fix.js')

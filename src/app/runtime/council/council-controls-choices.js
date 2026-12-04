@@ -1,7 +1,7 @@
 // The choices the model picker makes outside the council (council-controls-lifecycle.js): choosing the model of a conversation (with
 // the terms a hidden or stealth model asks to be accepted first), and the depth slider of how much the model thinks.
 
-import { noteModelsUsed as noteRecent } from '../../ui/model-picker/model-groups.js';
+import { noteModelsUsed as noteRecent } from '../../../shared/model-picker/model-groups.js';
 import { chooseEffort, switchEffort } from '../shell/reasoning-memory.js';
 
 export function createPickerChoices({

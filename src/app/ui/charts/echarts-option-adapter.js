@@ -1,4 +1,4 @@
-import { normalizeChartSchema } from './chart-schema.js';
+import { normalizeChartSchema } from '../../../shared/charts/chart-schema.js';
 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const asArray = (value) => Array.isArray(value) ? value : (value == null ? [] : [value]);

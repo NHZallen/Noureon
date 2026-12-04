@@ -2,8 +2,8 @@
 // free-presentation.js), with the app's fonts measured through a canvas.
 
 import { createCanvasMeasurer, createEstimatingMeasurer } from '../../src/shared/files/design/text-layout.js';
-import { layoutFreePresentation } from '../../src/app/ui/sandbox/free-slide-layout.js';
-import { readPresentation } from '../../src/app/ui/sandbox/pptx-reader.js';
+import { layoutFreePresentation } from '../../src/shared/sandbox/free-slide-layout.js';
+import { readPresentation } from '../../src/shared/sandbox/pptx-reader.js';
 
 /** Resolves { layout, fontAlias, measure, fonts } for the deck in `bytes`. Throws when the file is not a readable presentation. */
 export async function buildFreePresentation(bytes, { kit }) {

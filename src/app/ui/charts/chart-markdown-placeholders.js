@@ -1,4 +1,4 @@
-import { parseAndNormalizeChartSchema } from './chart-schema.js';
+import { parseAndNormalizeChartSchema } from '../../../shared/charts/chart-schema.js';
 import { parseAndNormalizeEChartsOption } from './echarts-option-adapter.js';
 
 const CHART_CODE_CLASS_PATTERN = /(?:^|\s)language-(chart|json|javascript|js)(?:\s|$)/;

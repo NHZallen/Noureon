@@ -3,7 +3,7 @@ import {
   getChartGuidanceMode,
   getChartTypeSpecificGuidance,
   getCompactChartGuidance
-} from './chart-selection-policy.js';
+} from '../../../shared/charts/chart-selection-policy.js';
 
 export {
   getChartAuthoringGuidance,

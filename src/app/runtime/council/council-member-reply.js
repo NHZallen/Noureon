@@ -3,7 +3,7 @@
 // changes things is the synthesizer's. The pages every member meets share one list of numbers, so [3] is the same page in every answer, in the synthesis
 // and in the saved message. Shared by the page and the server (no DOM).
 
-import { addNumberedSources } from '../../ui/citations/source-numbering.js';
+import { addNumberedSources } from '../../../shared/citations/source-numbering.js';
 
 export { createMemberSteps } from './council-member-steps.js';
 

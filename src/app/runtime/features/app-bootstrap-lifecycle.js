@@ -5,7 +5,7 @@ import { createP2PLifecycle } from './p2p-lifecycle.js';
 import { openWhenBuilt, prepareWhenIdle } from './open-settings-when-built.js';
 import { installFileCardInteractions } from '../../ui/files/file-card-interactions.js';
 import { fitPopoverToViewport, fitPopoverWhileOpen } from '../../ui/dom/fit-popover-to-viewport.js';
-import { collectSandboxInputs, setSandboxFileHooks } from '../../ui/sandbox/sandbox-files.js';
+import { collectSandboxInputs, setSandboxFileHooks } from '../../../shared/sandbox/sandbox-files.js';
 import { installCodeHighlighting } from '../../ui/code/code-highlighting.js';
 import { installScrollbarArrows } from '../../ui/scroll/scrollbar-arrows.js';
 import { SERVICES, getService } from '../services.js';

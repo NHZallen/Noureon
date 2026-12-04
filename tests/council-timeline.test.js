@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { councilMemberNumbers, councilStageKeys, councilTimelineHTML, formatCouncilTime } from '../src/app/ui/council/council-timeline.js';
-import { withCouncilRecord } from '../src/app/ui/council/council-record.js';
+import { withCouncilRecord } from '../src/shared/council/council-record.js';
 import { liftSandboxRunBlock, normalizeCouncilRecord } from '../src/shared/run-record/sandbox-run-block.js';
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
 

@@ -10,10 +10,10 @@
 // here (for example a cloud copy that could not be downloaded) shows as
 // "not on this device" with a way to run the code again.
 
-import { registerFileBlock, rememberGeneratedFileSize } from '../files/file-block-model.js';
-import { scanFileBlocks } from '../files/file-block-protocol.js';
-import { sanitizeFileName } from '../files/file-name-policy.js';
-import { ARCHIVE_EXTENSIONS, resolveFileType } from '../files/file-type-registry.js';
+import { registerFileBlock, rememberGeneratedFileSize } from '../../app/ui/files/file-block-model.js';
+import { scanFileBlocks } from '../../app/ui/files/file-block-protocol.js';
+import { sanitizeFileName } from '../../app/ui/files/file-name-policy.js';
+import { ARCHIVE_EXTENSIONS, resolveFileType } from '../../app/ui/files/file-type-registry.js';
 
 // Binary types Python can produce that the text-file registry does not know.
 const BINARY_TYPES = Object.freeze({

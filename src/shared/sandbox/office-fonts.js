@@ -6,7 +6,7 @@
 // also gets its notes master listed (what the iPhone's preview needs).
 // Loaded on demand.
 
-import { FONT_FAMILIES, fontSource } from '../../../shared/files/design/fonts.js';
+import { FONT_FAMILIES, fontSource } from '../files/design/fonts.js';
 
 const decodeXml = (text) => text
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")

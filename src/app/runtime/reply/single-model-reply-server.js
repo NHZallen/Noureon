@@ -5,7 +5,7 @@
 import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
 import { getRuntimeText } from '../i18n/runtime-texts.js';
 import { cliIdsForReply } from '../cli/cli-state.js';
-import { registerSandboxFileParts } from '../../ui/sandbox/sandbox-files.js';
+import { registerSandboxFileParts } from '../../../shared/sandbox/sandbox-files.js';
 import { recordEvent, recordFiles, recordHistory, recordUsed } from '../memory-store/memory-trace.js';
 
 // What the server says it is doing with the message's files and addresses, as the stage the wait row draws (the page's own names for them).

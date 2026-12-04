@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getTaskDurationDays } from '../../../src/app/ui/charts/gantt-chart.js';
-import { normalizeChartSchema } from '../../../src/app/ui/charts/chart-schema.js';
+import { normalizeChartSchema } from '../../../src/shared/charts/chart-schema.js';
 import { createChartFixtureAsync, dispatchChartPointer } from './chart-test-helpers.js';
 
 const chart = {

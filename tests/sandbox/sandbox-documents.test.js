@@ -12,7 +12,7 @@ import { buildDocumentModel } from '../../src/app/ui/files/generators/document-m
 import { generateDocxFile } from '../../src/app/ui/files/generators/docx-file.js';
 import { createFontSubsetter } from '../../src/shared/files/generators/font-embedding.js';
 import { composePdf } from '../../src/app/ui/files/generators/pdf-file.js';
-import { createSandboxFileParts, referencedAssetNames, sandboxDocumentBlocks, sandboxDocumentNames, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../../src/app/ui/sandbox/sandbox-files.js';
+import { createSandboxFileParts, referencedAssetNames, sandboxDocumentBlocks, sandboxDocumentNames, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../../src/shared/sandbox/sandbox-files.js';
 
 // A 1 × 1 PNG.
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';

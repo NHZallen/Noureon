@@ -6,7 +6,7 @@ import { shareTagsHtml } from '../share/share-ref.js';
 import { isHighRiskCustomNouras } from '../nouras/nouras-policy.js';
 import { createTemporaryChatLifecycle } from '../features/temporary-chat-lifecycle.js';
 import { visionRetryOffered } from '../features/vision-retry-state.js';
-import { messageIsCouncilTurn } from '../../ui/council/council-record.js';
+import { messageIsCouncilTurn } from '../../../shared/council/council-record.js';
 
 const REQUIRED_DEPENDENCIES = [
   'window',

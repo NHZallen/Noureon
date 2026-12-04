@@ -12,7 +12,7 @@ import {
   normalizeCouncilGroups,
   normalizeRecentModelIds,
   pickRecentModels
-} from '../src/app/ui/model-picker/model-groups.js';
+} from '../src/shared/model-picker/model-groups.js';
 
 const known = new Set(['a', 'b', 'c', 'd', 'e', 'f']);
 const options = { isKnownModel: (id) => known.has(id), maxMembers: 3 };

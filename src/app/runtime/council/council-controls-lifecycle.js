@@ -14,7 +14,7 @@ import {
   newGroupId,
   nextGroupNumber,
   noteModelsUsed as noteRecent
-} from '../../ui/model-picker/model-groups.js';
+} from '../../../shared/model-picker/model-groups.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
 import { getModelDisplayName } from '../shell/model-registry.js';
 import { bindCouncilControlEvents } from './council-controls-events.js';

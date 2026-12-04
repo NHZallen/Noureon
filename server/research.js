@@ -8,9 +8,9 @@ import { normalizePageReads, normalizeTinyfishSearch } from '../src/app/runtime/
 import { createResearchCalls, researchGuidance, RESEARCH_TOOLS } from '../src/app/runtime/features/web-research-reply.js';
 import { createWebResearchTools } from '../src/app/runtime/features/web-research-tools.js';
 import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.js';
-import { addNumberedSources } from '../src/app/ui/citations/source-numbering.js';
-import { parseAndNormalizeChartSchema } from '../src/app/ui/charts/chart-schema.js';
-import { getCompactChartGuidance } from '../src/app/ui/charts/chart-selection-policy.js';
+import { addNumberedSources } from '../src/shared/citations/source-numbering.js';
+import { parseAndNormalizeChartSchema } from '../src/shared/charts/chart-schema.js';
+import { getCompactChartGuidance } from '../src/shared/charts/chart-selection-policy.js';
 import { hostOf } from '../src/shared/run-record/run-sources.js';
 import { getErrorMessage, readErrorBody, ReplyError, scrubMessage } from './executor.js';
 import { createModelAccess, DEFAULT_GENERATION } from './model-access.js';

@@ -4,7 +4,7 @@ import { skillMark, toolIconMarkup } from '../../ui/cli/cli-icons.js';
 import { getCliTool } from '../../../data/cli-catalog.js';
 import { renderComposerToolIcon } from '../../composer-tool-icons.js';
 import { renderLinkChipHTML, splitAtAddresses } from '../../ui/links/link-chip.js';
-import { registerSandboxFileParts } from '../../ui/sandbox/sandbox-files.js';
+import { registerSandboxFileParts } from '../../../shared/sandbox/sandbox-files.js';
 import { liftSandboxRunBlock, withRunFilesListed } from '../../../shared/run-record/sandbox-run-block.js';
 import { replySourcesButtonHTML } from '../../ui/citations/citation-pills.js';
 import { imageThumbsPlaceholder } from '../../ui/image-wait/image-wait-markup.js';

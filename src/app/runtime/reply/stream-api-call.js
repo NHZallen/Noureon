@@ -3,7 +3,7 @@ import { NOURAS_REQUEST_PURPOSE, resolveNourasInstructions, shouldApplyNouras } 
 import { memoryScopeOf, projectIdOf, projectInstructionTextFor } from '../projects/project-instructions.js';
 import { compactFileHistoryForApi } from '../../ui/files/file-history-compaction.js';
 import { compactSandboxRunsForApi } from '../../../shared/run-record/sandbox-run-block.js';
-import { researchReportsForApi } from '../../ui/research/research-history.js';
+import { researchReportsForApi } from '../../../shared/research/research-history.js';
 import { applyGeminiTools, applyOpenAiTools, applyResponsesTools, createGeminiCollector, createOpenAiCollector, createResponsesCollector, modelThinkingKind } from '../features/tool-call-formats.js';
 import { applyAnthropicTools, createAnthropicCollector } from './anthropic-messages-format.js';
 import { opencodeErrorMessage } from './opencode-errors.js';
@@ -116,7 +116,7 @@ const getRuntimeChartAuthoringGuidance = async (inputText) => {
   const decided = verdictOf(decisionsFor(inputText), 'chart');
   if (decided === false) return '';
   if (decided === null && !mayNeedChartGuidance(String(inputText || ''))) return '';
-  const { getChartAuthoringGuidance, getCompactChartGuidance } = await import('../../ui/charts/chart-selection-policy.js');
+  const { getChartAuthoringGuidance, getCompactChartGuidance } = await import('../../../shared/charts/chart-selection-policy.js');
   return getChartAuthoringGuidance(inputText) || (decided ? getCompactChartGuidance() : '');
 };
 
