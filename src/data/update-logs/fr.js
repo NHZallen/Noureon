@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.2": [
+    "<strong>Notes de version de Noureon 20.1.2</strong>",
+    "Cette version corrige la liste des onglets après qu’un onglet a été fermé par l’agent de navigation.",
+    "<strong>Principales modifications</strong>",
+    "<ul><li><strong>Agent de navigation : </strong>la fermeture d’un onglet ne répond plus qu’une fois l’onglet vraiment disparu de la liste ; auparavant, la liste demandée juste après pouvait encore contenir l’onglet qui venait d’être fermé, et le modèle agissait sur un onglet déjà fermé.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Aucune action n’est nécessaire, et cette version ne comporte aucune mise à jour de la base de données.</li></ul>"
+  ],
   "20.1.1": [
     "<strong>Notes de version de Noureon 20.1.1</strong>",
     "Cette version corrige une série d’erreurs dans des cas limites et accélère la recherche dans la mémoire.",

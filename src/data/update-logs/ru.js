@@ -1,6 +1,14 @@
 // The update notes in Russian (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.2": [
+    "<strong>Примечания к выпуску Noureon 20.1.2</strong>",
+    "В этой версии исправлен список вкладок после того, как агент-браузер закрывает вкладку.",
+    "<strong>Основные изменения</strong>",
+    "<ul><li><strong>Агент-браузер: </strong>закрытие вкладки теперь возвращает ответ только после того, как вкладка действительно исчезла из списка; раньше список, запрошенный сразу после, мог ещё содержать только что закрытую вкладку, и модель действовала с уже закрытой вкладкой.</li></ul>",
+    "<strong>Совместимость</strong>",
+    "<ul><li>Никаких действий не требуется, обновления базы данных в этой версии нет.</li></ul>"
+  ],
   "20.1.1": [
     "<strong>Примечания к выпуску Noureon 20.1.1</strong>",
     "В этой версии исправлен ряд ошибок в граничных случаях и ускорен поиск по памяти.",

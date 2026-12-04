@@ -2,6 +2,18 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.1.2",
+    date: "2026-12-04",
+    content: [
+      "<strong>Noureon 20.1.2 發布說明</strong>",
+      "本版本修正瀏覽器代理關閉分頁後的分頁清單。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>瀏覽器代理：</strong>關閉分頁時，會等到分頁真的從清單消失才回應；以前緊接著的分頁清單可能還有剛關掉的分頁，模型會對已經關掉的分頁再操作一次。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>不需要任何操作，本版本不含資料庫更新。</li></ul>"
+    ]
+  },
+  {
     version: "20.1.1",
     date: "2026-12-04",
     content: [

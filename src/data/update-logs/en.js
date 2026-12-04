@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.2": [
+    "<strong>Noureon 20.1.2 Release Notes</strong>",
+    "This version fixes the list of tabs after the browser agent closes one.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Browser agent: </strong>closing a tab now answers only when the tab is really gone from the list; before, the list asked for right after could still hold the tab that was just closed, and the model would act on a tab that was already closed.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing needs to be done, and this version has no database update.</li></ul>"
+  ],
   "20.1.1": [
     "<strong>Noureon 20.1.1 Release Notes</strong>",
     "This version fixes a set of edge-case errors and makes the search of the memory faster.",

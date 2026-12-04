@@ -1,6 +1,14 @@
 // The update notes in Spanish (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.2": [
+    "<strong>Notas de la versión de Noureon 20.1.2</strong>",
+    "Esta versión corrige la lista de pestañas después de que el agente de navegación cierra una.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Agente de navegación: </strong>cerrar una pestaña ahora responde solo cuando la pestaña ha desaparecido de verdad de la lista; antes, la lista pedida justo después aún podía contener la pestaña recién cerrada, y el modelo actuaba sobre una pestaña ya cerrada.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hace falta hacer nada, y esta versión no incluye ninguna actualización de la base de datos.</li></ul>"
+  ],
   "20.1.1": [
     "<strong>Notas de la versión de Noureon 20.1.1</strong>",
     "Esta versión corrige una serie de errores en casos límite y acelera la búsqueda en la memoria.",
