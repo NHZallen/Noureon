@@ -729,6 +729,11 @@ export async function runAction(action, devtools = 'http://127.0.0.1:9222') {
         if (!action.tabId) throw new Error('tabId is needed');
         await pickTab(cdp, action.tabId); // checks that it is a tab of this browser
         await cdp.send('Target.closeTarget', { targetId: action.tabId });
+        // The browser closes a tab a moment after it says so: the answer waits until the tab is gone from the list (at most 3 s), or the next list the model asks for still holds it and it closes a tab that is already closed.
+        for (let waited = 0; waited < 3000; waited += 50) {
+          if (!(await pagesOf(cdp)).some((page) => page.targetId === action.tabId)) break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
         return { ok: true };
       }
       throw new Error('unknown tabs operation');
