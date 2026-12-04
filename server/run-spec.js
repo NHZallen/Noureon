@@ -11,6 +11,7 @@ import { SKILL_DESCRIPTION_MAX, isSkillName } from '../src/data/skill-format.js'
 import { MAX_LISTED_SKILLS, listedSkills } from '../src/data/skill-tool.js';
 import { IMAGE_PERMISSIONS } from '../src/data/tool-models.js';
 import { LANGUAGES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
+import { custom, integer, listOf, literal, object, optional, reportTo, string } from '../src/app/runtime/utils/schema.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLES = ['user', 'model', 'system'];
@@ -36,16 +37,13 @@ const CLOUD_ASSET = '__astraCloudAsset';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 // A model as the page gives it (the council's members, the translator of documents): the provider, the id and what the page knows about it.
+const MODEL_OF = object({
+  provider: literal(...COUNCIL_PROVIDERS),
+  id: string({ min: 1, max: 200, }),
+  info: custom((info) => isObject(info) && JSON.stringify(info).length <= 16_384, 'must be an object of at most 16 KB')
+});
 function checkModelOf(model, path, fail) {
-  if (!isObject(model)) {
-    fail(path, 'must be an object');
-    return null;
-  }
-  if (!COUNCIL_PROVIDERS.includes(model.provider)) fail(`${path}.provider`, `must be one of ${COUNCIL_PROVIDERS.join(', ')}`);
-  if (!text(model.id, 200)) fail(`${path}.id`, 'must be a short text');
-  if (!isObject(model.info) || JSON.stringify(model.info).length > 16_384) fail(`${path}.info`, 'must be an object of at most 16 KB');
-  for (const name of Object.keys(model)) if (!['provider', 'id', 'info'].includes(name)) fail(`${path}.${name}`, 'is not a known field');
-  return { provider: model.provider, id: model.id, info: model.info };
+  return reportTo(MODEL_OF, model, path, fail);
 }
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max;
 
@@ -105,24 +103,16 @@ function normalizeProjectFiles(value) {
 
 // A text model that draws pictures by itself (src/data/tool-models.js): the picture model (OpenRouter's images endpoint) and whether the person is asked
 // before each picture. The key of the picture model is `secrets.imageKey`.
+const IMAGE_GENERATION = object({
+  model: object({
+    provider: literal(...IMAGE_PROVIDERS),
+    id: string({ min: 1, max: 200 }),
+    info: custom((info) => isObject(info) && JSON.stringify(info).length <= 16_384, 'must be an object of at most 16 KB')
+  }),
+  permission: literal(...IMAGE_PERMISSIONS)
+});
 function checkImageGeneration(value, path, fail) {
-  if (!isObject(value)) {
-    fail(path, 'must be an object');
-    return null;
-  }
-  for (const name of Object.keys(value)) if (!['model', 'permission'].includes(name)) fail(`${path}.${name}`, 'is not a known field');
-  const model = value.model;
-  let kept = null;
-  if (!isObject(model)) fail(`${path}.model`, 'must be an object');
-  else {
-    if (!IMAGE_PROVIDERS.includes(model.provider)) fail(`${path}.model.provider`, `a picture is made with ${IMAGE_PROVIDERS.join(' or ')}`);
-    if (!text(model.id, 200)) fail(`${path}.model.id`, 'must be a short text');
-    if (!isObject(model.info) || JSON.stringify(model.info).length > 16_384) fail(`${path}.model.info`, 'must be an object of at most 16 KB');
-    for (const name of Object.keys(model)) if (!['provider', 'id', 'info'].includes(name)) fail(`${path}.model.${name}`, 'is not a known field');
-    kept = { provider: model.provider, id: model.id, info: model.info };
-  }
-  if (!IMAGE_PERMISSIONS.includes(value.permission)) fail(`${path}.permission`, `must be one of ${IMAGE_PERMISSIONS.join(', ')}`);
-  return kept ? { model: kept, permission: value.permission } : null;
+  return reportTo(IMAGE_GENERATION, value, path, fail);
 }
 
 const isInteger = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -136,18 +126,39 @@ const isFileMarker = (value) => isObject(value) && isObject(value[CLOUD_ASSET]) 
  * The reply a visual check asked for again is about (`kind: 'vision'`, the button of a check that did not finish): its id, its text, the
  * presentations Python made in it, and the files to look at again.
  */
+const VISION_FILE_PART = custom((part) => {
+  const file = part?.sandboxFile;
+  return isObject(file) && text(file.id, 200) && text(file.name, 300) && (typeof file.data === 'string' || isFileMarker(file.data));
+}, 'must be a file Python made');
+const VISION_SOURCE = object({
+  messageId: string({ min: 1, max: 100, }),
+  text: string({ max: LIMITS.maxSystemInstructionChars }),
+  parts: listOf(VISION_FILE_PART, { max: 40, message: 'must be a list of at most 40 files', perItem: true }),
+  fileIds: listOf(string({ min: 1, max: 200 }), { min: 1, max: 20, message: 'must be a list of 1 to 20 file ids' })
+});
 function checkVisionSource(source, fail) {
-  if (!isObject(source)) return fail('source', 'must be an object');
-  for (const name of Object.keys(source)) if (!['messageId', 'text', 'parts', 'fileIds'].includes(name)) fail(`source.${name}`, 'is not a known field');
-  if (!text(source.messageId, 100)) fail('source.messageId', 'must be an id');
-  if (typeof source.text !== 'string' || source.text.length > LIMITS.maxSystemInstructionChars) fail('source.text', `must be a text of at most ${LIMITS.maxSystemInstructionChars} characters`);
-  if (!Array.isArray(source.parts) || source.parts.length > 40) fail('source.parts', 'must be a list of at most 40 files');
-  else source.parts.forEach((part, index) => {
-    const file = part?.sandboxFile;
-    if (!isObject(file) || !text(file.id, 200) || !text(file.name, 300) || !(typeof file.data === 'string' || isFileMarker(file.data))) fail(`source.parts[${index}]`, 'must be a file Python made');
-  });
-  if (!Array.isArray(source.fileIds) || source.fileIds.length === 0 || source.fileIds.length > 20 || !source.fileIds.every((id) => text(id, 200))) fail('source.fileIds', 'must be a list of 1 to 20 file ids');
+  reportTo(VISION_SOURCE, source, 'source', fail);
 }
+
+// What the page may ask of an image model, field by field. The page offers 1 to 10 in its Count menu; '' for a size means the model sets its own (it is left out of the request to the provider); a GIF
+// (GPT Image 2.6) has the number of frames the page offers (2 to 16) and the time of one in milliseconds (20 to 2000).
+const shortText = (max) => string({ min: 1, max, });
+const IMAGE_CONFIG = object({
+  aspectRatio: custom((value) => IMAGE_ASPECT_RATIOS.includes(value), 'is not a ratio the app offers'),
+  resolution: optional(custom((value) => value === '' || IMAGE_RESOLUTIONS.includes(value), 'is not a size the app offers')),
+  n: optional(integer({ min: 1, max: 10 })),
+  size: optional(shortText(40)),
+  quality: optional(shortText(40)),
+  outputFormat: optional(shortText(20)),
+  background: optional(shortText(20)),
+  reasoningEffort: optional(shortText(40)),
+  outputCompression: optional(integer({ min: 0, max: 100 })),
+  svgWriter: optional(custom((value) => value === true, 'must be true when given')),
+  frameCount: optional(integer({ min: 2, max: 16 })),
+  frameDuration: optional(integer({ min: 20, max: 2000 })),
+  seed: optional(custom((value) => Number.isSafeInteger(value), 'must be a whole number')),
+  provider: optional(custom((value) => isObject(value) && JSON.stringify(value).length <= 4096, 'must be an object of at most 4 KB'))
+});
 
 /** A request for an image (`kind: 'image'`): the prompt, the size and shape, the pictures to start from, and the key. */
 function validateImageSpec(input) {
@@ -188,22 +199,7 @@ function validateImageSpec(input) {
     if (!isObject(image.config)) fail('image.config', 'must be an object');
     else {
       const given = image.config;
-      for (const name of Object.keys(given)) if (!IMAGE_CONFIG_FIELDS.includes(name)) fail(`image.config.${name}`, 'is not a known field');
-      if (!IMAGE_ASPECT_RATIOS.includes(given.aspectRatio)) fail('image.config.aspectRatio', 'is not a ratio the app offers');
-      // '' (the model sets its own size) is left out of the request to the provider.
-      if (given.resolution !== undefined && given.resolution !== '' && !IMAGE_RESOLUTIONS.includes(given.resolution)) fail('image.config.resolution', 'is not a size the app offers');
-      // The page offers 1 to 10 in its Count menu.
-      if (given.n !== undefined && !isInteger(given.n, 1, 10)) fail('image.config.n', 'must be a whole number from 1 to 10');
-      for (const [name, max] of [['size', 40], ['quality', 40], ['outputFormat', 20], ['background', 20], ['reasoningEffort', 40]]) {
-        if (given[name] !== undefined && !text(given[name], max)) fail(`image.config.${name}`, `must be a short text (at most ${max} characters)`);
-      }
-      if (given.outputCompression !== undefined && !isInteger(given.outputCompression, 0, 100)) fail('image.config.outputCompression', 'must be a whole number from 0 to 100');
-      // A GIF (GPT Image 2.6): the number of frames the page offers (2 to 16) and the time of one in milliseconds (20 to 2000).
-      if (given.svgWriter !== undefined && given.svgWriter !== true) fail('image.config.svgWriter', 'must be true when given');
-      if (given.frameCount !== undefined && !isInteger(given.frameCount, 2, 16)) fail('image.config.frameCount', 'must be a whole number from 2 to 16');
-      if (given.frameDuration !== undefined && !isInteger(given.frameDuration, 20, 2000)) fail('image.config.frameDuration', 'must be a whole number from 20 to 2000');
-      if (given.seed !== undefined && !Number.isSafeInteger(given.seed)) fail('image.config.seed', 'must be a whole number');
-      if (given.provider !== undefined && (!isObject(given.provider) || JSON.stringify(given.provider).length > 4096)) fail('image.config.provider', 'must be an object of at most 4 KB');
+      reportTo(IMAGE_CONFIG, given, 'image.config', fail);
       config = Object.fromEntries(IMAGE_CONFIG_FIELDS.filter((name) => given[name] !== undefined && given[name] !== '').map((name) => [name, given[name]]));
       if (SVG_TEXT_PROVIDERS.includes(model?.provider) && !(given.svgWriter === true && given.outputFormat === 'svg')) fail('model.provider', 'is for an SVG written by a text model only');
     }

@@ -108,6 +108,36 @@ export function object(shape, { unknown = 'error' } = {}) {
   };
 }
 
+/** Any value for which `test` says yes; `message` says what was wanted. @param {(value: unknown) => boolean} test @param {string} message @returns {Schema<any>} */
+export function custom(test, message) {
+  return { check: (value, path = '') => (test(value) ? good(value) : fail(path, message)) };
+}
+
+/** A list with at least `min` and at most `max` items (`perItem`: the bad ones are named one by one), said with one message (the way a request names it: "a list of 1 to 20 file ids"). @template T @param {Schema<T>} item @param {{ min?: number, max?: number, message?: string }} options @returns {Schema<T[]>} */
+export function listOf(item, { min = 0, max = 1000, message = `must be a list of ${min} to ${max} items`, perItem = false } = {}) {
+  return {
+    check(value, path = '') {
+      if (!Array.isArray(value) || value.length < min || value.length > max) return fail(path, message);
+      // `perItem`: a bad item is named by its own place (`parts[2]`) and its own message; otherwise the list is the one that is wrong.
+      /** @type {{ path: string, message: string }[]} */
+      const errors = [];
+      value.forEach((entry, index) => {
+        const result = item.check(entry, perItem ? `${path}[${index}]` : path);
+        if (result.ok !== true && (perItem || errors.length === 0)) errors.push(...(perItem ? failures(result) : [{ path, message }]));
+      });
+      return errors.length ? { ok: false, errors } : good(value);
+    }
+  };
+}
+
+/** Runs a schema at `path` for code that collects its problems with `fail(path, message)`; gives the value, or null when there were problems. @template T @param {Schema<T>} schema @param {unknown} value @param {string} path @param {(path: string, message: string) => void} report @returns {T | null} */
+export function reportTo(schema, value, path, report) {
+  const result = schema.check(value, path);
+  if (result.ok === true) return result.value;
+  for (const error of failures(result)) report(error.path, error.message);
+  return null;
+}
+
 /** @template T @param {Schema<T>} schema @param {unknown} value @returns {Result<T>} */
 export function parse(schema, value) {
   return schema.check(value, '');
