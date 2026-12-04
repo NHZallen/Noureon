@@ -42,6 +42,7 @@ import { createProjectFileTextReader } from './project-file-text.js';
 import { createMemoryModelRunner } from '../src/app/runtime/shell/memory-model-runner.js';
 import { MODELS } from '../src/app/runtime/shell/model-registry.js';
 import { placePictures } from '../src/data/picture-interleave.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const CHECKPOINT_VERSION = 1;
 
@@ -102,7 +103,7 @@ export class ReplyError extends Error {
  * With CLI tools, `credentials` (server/cli-credentials.js) gives the person's secure credentials for them, and `netControl` is what the run manager
  * answers the person's questions about sites with (it is given the function that does so once the sandbox is there).
  */
-export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = () => {}, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = () => {}, watching = () => false, onUpdate = () => {}, onLive = () => {}, onCheckpoint = async () => {}, onProblem = () => {}, fetchImpl = fetch, now = Date.now }) {
+export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
   const resume = spec.tools.advanced ? null : resumeFrom;
   const mode = spec.tools.webSearch;
   const language = spec.request.language;

@@ -9,6 +9,7 @@ import { transcriptTextPart } from '../src/app/runtime/transcription/transcript-
 import { createServerMediaToolbox } from './ffmpeg-runner.js';
 import { DEFAULT_WHISPER_SIZE, WHISPER_SIZES, whisperModelOf } from '../src/app/runtime/transcription/whisper-audio.js';
 import { createServerWhisper } from './whisper-runner.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const SERVER_STT_PROVIDERS = Object.freeze(['openrouter', 'gemini', 'whisper']);
 const isTimed = (mimeType) => /^(audio|video)\//i.test(String(mimeType || ''));
@@ -21,7 +22,7 @@ const whisper = () => (sharedWhisper ||= createServerWhisper());
  * `parts` of the message and `spec.tools.transcription` ({ provider }); `key` is the key of the provider for this reply. `loadFile(entry)` resolves the bytes of a video of the message that is kept in the
  * person's cloud (or null). Resolves the parts (new objects for the ones changed; the same list when nothing was done). `onPhase()` is told when the work begins.
  */
-export async function transcribeServerParts({ parts, spec, key = '', signal, loadFile = async () => null, onPhase = () => {}, language = '', toolbox = createServerMediaToolbox({ signal }), createRunner = () => whisper(), fetchImpl, logger = console }) {
+export async function transcribeServerParts({ parts, spec, key = '', signal, loadFile = async () => null, onPhase = noop, language = '', toolbox = createServerMediaToolbox({ signal }), createRunner = () => whisper(), fetchImpl, logger = console }) {
   const setting = spec.tools?.transcription;
   if (!setting || !SERVER_STT_PROVIDERS.includes(setting.provider)) return parts;
   const size = WHISPER_SIZES.includes(setting.model) ? setting.model : DEFAULT_WHISPER_SIZE;

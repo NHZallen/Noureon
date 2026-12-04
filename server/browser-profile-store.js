@@ -3,6 +3,7 @@
 // `browser_profiles` for the plain facts (size, when it was last used, sites to log out of). Browser-host never sees a key: this module opens the archive to hand it
 // over and seals what comes back.
 
+import { noop } from '../src/app/runtime/utils/noop.js';
 export const PROFILE_BUCKET = 'browser-profiles';
 export const PROFILE_PURPOSE = 'browser-profile';
 export const PROFILE_OBJECT = 'profile';
@@ -21,7 +22,7 @@ export class BrowserProfileError extends Error {
   }
 }
 
-export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImpl = fetch, now = Date.now, maxBytes = PROFILE_MAX_BYTES, ttlMs = PROFILE_TTL_MS, timeoutMs = 120_000, log = () => {} }) {
+export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImpl = fetch, now = Date.now, maxBytes = PROFILE_MAX_BYTES, ttlMs = PROFILE_TTL_MS, timeoutMs = 120_000, log = noop }) {
   const auth = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
   const pathOf = (userId) => {
     if (!USER_ID.test(String(userId || ''))) throw new BrowserProfileError('That is not a person.', 'bad_user');

@@ -9,6 +9,7 @@ import { buildTavilySearchQuery, formatTavilySearchPacket, normalizePageReads, n
 import { createWebResearchTools } from '../src/app/runtime/features/web-research-tools.js';
 import { getRuntimeText } from '../src/app/runtime/i18n/runtime-texts.js';
 import { searchProviderLabel } from '../src/app/runtime/kernel/search-provider.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 const textOf = (parts) => parts
   .map((part) => part.text || (part.inlineData ? `[${part.inlineData.name || part.inlineData.mimeType || 'attachment'}]` : ''))
@@ -20,7 +21,7 @@ const textOf = (parts) => parts
  * `access` is what server/model-access.js resolves; `errorFor(message)` makes the error a failed search ends the reply with (the same as the
  * page, where a search that fails ends the reply with its message). Pages found go to `onSources`; `onSearching(source)` says which search source the search is made with, as it begins.
  */
-export async function withSearchPacket({ parts, history, access, signal, onSources = () => {}, onSearching = () => {}, errorFor = (message) => new Error(message), createTools = createWebResearchTools, getErrorMessage, readErrorBody }) {
+export async function withSearchPacket({ parts, history, access, signal, onSources = noop, onSearching = noop, errorFor = (message) => new Error(message), createTools = createWebResearchTools, getErrorMessage, readErrorBody }) {
   const { config, keyFor, language, modelInfo, streamApiCall, upstreamFetch } = access;
   const source = config.searchProvider === 'tinyfish' ? 'tinyfish' : 'tavily';
   if (!keyFor(source)) throw errorFor(getRuntimeText(language, source === 'tinyfish' ? 'tinyfishKeyRequired' : 'tavilyKeyRequired'));

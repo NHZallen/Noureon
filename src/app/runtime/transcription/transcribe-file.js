@@ -5,6 +5,7 @@
 
 import { AUDIO_WINDOW, formatTime } from '../../../data/project-media.js';
 import { collapseLoops, isSilentWav } from './speech-guards.js';
+import { noop } from '../utils/noop.js';
 
 export const TRANSCRIPT = Object.freeze({ pieceSeconds: AUDIO_WINDOW.length, maxSeconds: 3600, parallel: 3 });
 /** The most characters a transcript keeps (a source of a project keeps 100 000). */
@@ -25,7 +26,7 @@ export const transcriptLines = (pieces) => pieces.filter((piece) => piece.text).
  * `media` is what the toolbox opened (`audioWindow(start)`, `probe()`); `transcriber` is createTranscriber(...). Resolves { text (the lines), model, seconds (what was covered), failed (pieces left out) } or
  * { text: '' } when the file has no sound. `onProgress({ done, total })` is told after each piece.
  */
-export async function transcribeMedia({ media, transcriber, duration = 0, language = '', signal, onProgress = () => {} }) {
+export async function transcribeMedia({ media, transcriber, duration = 0, language = '', signal, onProgress = noop }) {
   const probed = await media.probe();
   if (!probed.hasAudio) return { text: '', model: transcriber.model, seconds: 0, failed: 0 };
   const starts = pieceStarts(duration || probed.duration);

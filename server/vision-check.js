@@ -22,6 +22,7 @@ import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.
 import { collectInputFiles, createStepEvents, finishAdvancedReply } from './advanced-reply.js';
 import { createModelAccess } from './model-access.js';
 import { scrubMessage } from './executor.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 const REVIEW_TIMEOUT_MS = 480_000;
 const FIX_TIMEOUT_MS = 1_200_000;
@@ -92,8 +93,8 @@ const failureReason = ({ error, timedOut, language }) => {
  * Resolves { checked, written: [message ids] }.
  */
 export async function executeVisionCheck({
-  spec, secrets, signal, userId, files, sandboxHost = null, decks = new Map(), onLive = () => {}, writeMessage, getKit, fetchImpl = fetch,
-  now = Date.now, createId = () => crypto.randomUUID(), onProblem = () => {}
+  spec, secrets, signal, userId, files, sandboxHost = null, decks = new Map(), onLive = noop, writeMessage, getKit, fetchImpl = fetch,
+  now = Date.now, createId = () => crypto.randomUUID(), onProblem = noop
 }) {
   const language = spec.request.language;
   const model = spec.model.info;

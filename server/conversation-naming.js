@@ -9,6 +9,7 @@ import { createMemoryModelRunner } from '../src/app/runtime/shell/memory-model-r
 import { parseJsonAnswer } from '../src/app/runtime/shell/current-model-json.js';
 import { createModelAccess } from './model-access.js';
 import { clipText } from '../src/app/runtime/utils/clip-text.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const NAMING = Object.freeze({ delayMs: 30_000, maxPromptChars: 6_000, maxPlaceholderChars: 200, maxTitleChars: 120 });
 
@@ -27,7 +28,7 @@ const isTextModel = (model) => Boolean(model) && model.category !== 'image_gener
  * request (it returns false when it is not taken); `flush()` is called when the run ends, so that a run that is over before the wait is up names the conversation now
  * (the key is then let go with the run).
  */
-export function createRunNaming({ db, userId, spec, secrets, fetchImpl = (...args) => globalThis.fetch(...args), setTimer = setTimeout, clearTimer = clearTimeout, delayMs = NAMING.delayMs, log = () => {} }) {
+export function createRunNaming({ db, userId, spec, secrets, fetchImpl = (...args) => globalThis.fetch(...args), setTimer = setTimeout, clearTimer = clearTimeout, delayMs = NAMING.delayMs, log = noop }) {
   const model = spec.model?.info;
   let taken = null;
   let timer = null;

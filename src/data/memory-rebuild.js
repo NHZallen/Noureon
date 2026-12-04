@@ -5,6 +5,7 @@
 
 import { runCurator, worthCurating } from './memory-curator.js';
 import { categoriesOf } from '../app/runtime/memory-notes/categories.js';
+import { noop } from '../app/runtime/utils/noop.js';
 
 export const REBUILD = Object.freeze({ conversations: 30, userMessages: 12, maxChars: 6000, maxFailuresInARow: 3 });
 
@@ -51,7 +52,7 @@ export function pickConversations(conversations, { limit = REBUILD.conversations
  * when there is none). `shouldStop()` is asked between conversations. `onProgress({ done, total, conversationId, added, skipped })` after each. With `clearFirst` the notes go first (what the person
  * deleted stays as it was). Resolves { done, total, added, failed, stopped, error? }; a model that fails three times in a row ends it.
  */
-export async function rebuildFromHistory({ conversations, store, callModel, limit = REBUILD.conversations, skip = 0, clearFirst = false, shouldStop = () => false, onProgress = () => {}, createId, now = () => new Date().toISOString() }) {
+export async function rebuildFromHistory({ conversations, store, callModel, limit = REBUILD.conversations, skip = 0, clearFirst = false, shouldStop = () => false, onProgress = noop, createId, now = () => new Date().toISOString() }) {
   const chosen = pickConversations(conversations, { limit, skip });
   if (clearFirst) await store.clearAll({ keepTombstones: true });
   let added = 0;

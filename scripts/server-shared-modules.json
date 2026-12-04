@@ -703,6 +703,10 @@
     {
       "path": "src/app/runtime/utils/schema.js",
       "note": "Reviewed 2026-12-04: pure functions, no browser globals, no imports (the shape of a request body, said once and checked; server/route-bodies.js)."
+    },
+    {
+      "path": "src/app/runtime/utils/noop.js",
+      "note": "Reviewed 2026-12-04: one function that does nothing, no imports, no browser globals (the default of a callback that may be left out)."
     }
   ]
 }

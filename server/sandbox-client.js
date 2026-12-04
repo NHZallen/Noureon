@@ -4,6 +4,7 @@
 //
 // The secret of the runner is only ever sent to it; it is never in an error message, a log line or anything written to a person.
 
+import { noop } from '../src/app/runtime/utils/noop.js';
 export class SandboxHostError extends Error {
   constructor(message, { stage = '', code = 'sandbox-load-failed', status = 0 } = {}) {
     super(message);
@@ -107,7 +108,7 @@ export function createSandboxHost({ url, token, fetchImpl = fetch, inputLimitByt
   }
 
   /** A sandbox for one reply. `onProgress({ stage: 'output', stream, text })` hears what the code prints. */
-  function getSandbox({ onProgress = () => {}, language: replyLanguage = language, signal: replySignal } = {}) {
+  function getSandbox({ onProgress = noop, language: replyLanguage = language, signal: replySignal } = {}) {
     let id = null;
     let starting = null;
     let stopped = false;

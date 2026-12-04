@@ -2,6 +2,7 @@
 // of its tools going back to the model), where they are taken and put into the request after those answers. A message that no boundary took by the end of the reply is `left`.
 // Shared by the page and the server: it uses no browser API.
 
+import { noop } from '../utils/noop.js';
 export const MAX_STEERS = 20;
 export const MAX_STEER_CHARS = 2000;
 
@@ -9,7 +10,7 @@ export const MAX_STEER_CHARS = 2000;
  * `onTaken({ text, at, id })` is told for each message when it is taken. `setBatchHandler(fn)`: `fn(items, context)` is told once for the messages one boundary took (the server cuts the
  * reply there and starts the next message), with what the loop that took them gave (the steps it has run so far).
  */
-export function createSteerQueue({ onTaken = () => {}, now = Date.now } = {}) {
+export function createSteerQueue({ onTaken = noop, now = Date.now } = {}) {
   const pending = [];
   const taken = [];
   let supported = false;

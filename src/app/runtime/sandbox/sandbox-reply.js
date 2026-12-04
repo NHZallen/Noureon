@@ -11,6 +11,7 @@ import { RESEARCH_TOOLS, createResearchCalls, researchGuidance } from '../featur
 import { loaderInstruction } from '../../../data/skill-tool.js';
 import { keepToolResult } from '../../../data/tool-result.js';
 import { steerTurnFields } from '../reply/steer-queue.js';
+import { noop } from '../utils/noop.js';
 
 const MODEL_TEXT_CHARS = 10_000;
 const MAX_CRASHES = 2;
@@ -71,7 +72,7 @@ const describeProgress = (language, message) => {
 export async function runSandboxReply({
   streamApiCall,
   requestParts,
-  onChunk = () => {},
+  onChunk = noop,
   signal,
   requestOptions = {},
   getSandbox,
@@ -94,12 +95,12 @@ export async function runSandboxReply({
   cli: cliTools = [],
   // Asks the person for the login a tool needs, in a window of the app: ({ toolId }) => Promise<{ provided }>. Only the server has it.
   askCredentials = null,
-  onStatus = () => {},
+  onStatus = noop,
   // What the person adds while the reply is made (reply/steer-queue.js), or null: taken after each round of tool answers.
   steer = null,
   // What happens in each run, for the work window: { type: 'step', n, title, code },
   // { type: 'output', n, stream, text } and { type: 'step-end', n, ok, error, files, elapsedMs }.
-  onEvent = () => {}
+  onEvent = noop
 }) {
   // The model's name in the status lines, so the wait says who is working.
   const model = requestOptions.modelInfo?.name || requestOptions.modelInfo?.id || 'AI';
@@ -145,8 +146,8 @@ export async function runSandboxReply({
   };
 
   // Set per round: starts the wait for the model to go quiet (see WRITING_AFTER_MS), and ends it.
-  let watchSilence = () => {};
-  let stopWatching = () => {};
+  let watchSilence = noop;
+  let stopWatching = noop;
   // What the model says about a step is in the call's `note`, so any text it writes is the answer and shows as it comes.
   const emit = (chunk) => {
     if (!chunk) return;

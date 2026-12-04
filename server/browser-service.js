@@ -8,8 +8,9 @@ import { createBrowserSessions } from './browser-sessions.js';
 import { createBrowserLogins } from './browser-logins.js';
 import { createBrowserInvites } from './browser-invites.js';
 import { createBrowserHealth } from './browser-health.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
-export function createBrowserService({ config, db, vault, url, serviceKey, log = () => {}, fetchImpl = fetch, mailer = null, alertTo = '' }) {
+export function createBrowserService({ config, db, vault, url, serviceKey, log = noop, fetchImpl = fetch, mailer = null, alertTo = '' }) {
   if (!config?.enabled) return null;
   const host = createBrowserHostClient({ url: config.hosts[0], secret: config.secret, fetchImpl });
   const profiles = createBrowserProfileStore({ db, vault, url, serviceKey, fetchImpl, log });

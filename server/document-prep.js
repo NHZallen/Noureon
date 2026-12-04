@@ -10,6 +10,7 @@ import { buildTavilySearchQuery, formatTavilySearchPacket, normalizePageReads, n
 import { COUNCIL_RESPONSE_CHAR_LIMIT, COUNCIL_RETRY_DELAY_MS, modelSupportsUploadedFile, modelSupportsVision, modelUsesTavilySearch } from '../src/app/runtime/shell/model-registry.js';
 import { opencodeModelReadsOfficeViaPdf } from '../src/app/runtime/shell/opencode-models.js';
 import { createServerOfficeReader } from './office-deps.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 // The stages the page's code names, and what the pages that watch are told.
 const PHASES = Object.freeze({ fileReading: 'reading', documentTranslation: 'translating', linkedPages: 'links' });
@@ -26,8 +27,8 @@ export async function withDocumentPrep({
   access,
   userId = '',
   signal,
-  onPhase = () => {},
-  onSources = () => {},
+  onPhase = noop,
+  onSources = noop,
   errorFor = (message) => new Error(message),
   getErrorMessage,
   readErrorBody,

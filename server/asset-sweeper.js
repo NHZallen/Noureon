@@ -14,12 +14,13 @@
 // It only reports at first (log `asset_orphans_found`); files are removed when the environment says `ASSET_SWEEP=delete`, so the first real
 // removal is the owner's choice after reading what was found.
 
+import { noop } from '../src/app/runtime/utils/noop.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FIRST_RUN_MS = 2 * 60 * 1000;
 const BATCH = 500;
 const MAX_BATCHES = 20;
 
-export function createAssetSweeper({ db, files, bundles = null, derived = null, avatars = null, log = () => {}, mode = 'report', setTimer = setTimeout, setRepeat = setInterval, clearRepeat = clearInterval, clearTimer = clearTimeout }) {
+export function createAssetSweeper({ db, files, bundles = null, derived = null, avatars = null, log = noop, mode = 'report', setTimer = setTimeout, setRepeat = setInterval, clearRepeat = clearInterval, clearTimer = clearTimeout }) {
   let first = null;
   let repeat = null;
   let running = false;

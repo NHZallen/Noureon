@@ -13,6 +13,7 @@ import { runStartErrorCode } from './run-store.js';
 import { executeVisionCheck, visionFiles, visionNoteMetadata } from './vision-check.js';
 import { visionText } from '../src/shared/files/vision/vision-texts.js';
 import { createSteerQueue } from '../src/app/runtime/reply/steer-queue.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 const HEARTBEAT_MS = 15_000;
 // How long the learning of the memory after a reply may take before the run is let go.
@@ -60,7 +61,7 @@ export function createRunManager({
   vision = { available: async () => false, execute: executeVisionCheck, getKit: async () => null },
   limits = LIMITS,
   fetchImpl = fetch,
-  log = () => {},
+  log = noop,
   now = Date.now,
   execute = executeReply,
   executeDeepResearch = executeResearch,

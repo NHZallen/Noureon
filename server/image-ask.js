@@ -3,6 +3,7 @@
 // which count as a refusal. The same as the question about a tool of a connector (server/mcp/ask.js): the answer comes back from any page that watches the reply.
 
 import { randomUUID } from 'node:crypto';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const IMAGE_ASK_WAIT_MS = 10 * 60 * 1000;
 
@@ -11,11 +12,11 @@ export const IMAGE_ASK_WAIT_MS = 10 * 60 * 1000;
  * reply waited, so the reply's own clock and time limit do not count it. Returns { ask(kind, payload, accepts, onId), answer(askId, value) } (`onId(id)` is told the question's id before it is shown):
  * `accepts(value)` says whether an answer is one the question takes (a kind of question has its own).
  */
-export function createImageAsk({ emit, signal = null, waitMs = IMAGE_ASK_WAIT_MS, now = Date.now, onWaited = () => {} }) {
+export function createImageAsk({ emit, signal = null, waitMs = IMAGE_ASK_WAIT_MS, now = Date.now, onWaited = noop }) {
   const pending = new Map();
   return {
     /** Resolves the answer, 'timeout', or 'cancel' (the reply was stopped while it waited). */
-    async ask(kind, payload, accepts, onId = () => {}) {
+    async ask(kind, payload, accepts, onId = noop) {
       const id = randomUUID();
       onId(id);
       const began = now();

@@ -15,6 +15,7 @@ import { hostOf } from '../src/shared/run-record/run-sources.js';
 import { getErrorMessage, readErrorBody, ReplyError, scrubMessage } from './executor.js';
 import { createModelAccess, DEFAULT_GENERATION } from './model-access.js';
 import { ERROR_CODES } from './protocol.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const RESEARCH_CHECKPOINT_VERSION = 1;
 
@@ -263,10 +264,10 @@ export async function executeResearch({
   resume = null,
   controls = createResearchControls(),
   limits = RESEARCH_LIMITS,
-  onUpdate = () => {},
-  onLive = () => {},
+  onUpdate = noop,
+  onLive = noop,
   onCheckpoint = async () => {},
-  onProblem = () => {},
+  onProblem = noop,
   fetchImpl = fetch,
   now = Date.now,
   setTimer = setTimeout,
@@ -332,10 +333,10 @@ export async function executeResearch({
   else signal?.addEventListener?.('abort', onRunAbort, { once: true });
   const aborted = () => main.signal.aborted;
 
-  let wake = () => {};
+  let wake = noop;
   const nudge = () => {
     const call = wake;
-    wake = () => {};
+    wake = noop;
     call();
   };
   const sleep = (ms) => new Promise((resolve) => {
@@ -346,7 +347,7 @@ export async function executeResearch({
     let timer = null;
     const done = () => {
       if (timer) clearTimer(timer);
-      wake = () => {};
+      wake = noop;
       main.signal.removeEventListener('abort', done);
       resolve();
     };

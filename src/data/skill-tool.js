@@ -5,6 +5,7 @@
 
 import { SKILL_NAME_MAX, isSkillName } from './skill-format.js';
 import { MAX_LISTED_FILES, skillFilesNote } from './skill-files-note.js';
+import { noop } from '../app/runtime/utils/noop.js';
 
 export const LOAD_SKILL_TOOL = Object.freeze({
   name: 'load_skill',
@@ -90,7 +91,7 @@ const sealedFile = (text) => String(text ?? '').replace(/<\/skill-file/gi, '<\\/
  * a skill already loaded, the limit). `tools` are the tools worth offering now (empty when the limits are reached); `noteFor(call)` says what a call is
  * about ({ name } or { name, path }) for the step list.
  */
-export function createSkillLoader({ available, lookup, readFile = null, canRun = false, onLoad = () => {}, maxLoads = MAX_SKILL_LOADS, maxReads = MAX_SKILL_FILE_READS }) {
+export function createSkillLoader({ available, lookup, readFile = null, canRun = false, onLoad = noop, maxLoads = MAX_SKILL_LOADS, maxReads = MAX_SKILL_FILE_READS }) {
   const listed = listedSkills(available);
   const names = new Set(listed.map((skill) => skill.name));
   // A skill the user asked for with "/" was given whole already: it is loaded from the start (its files are looked up when one is read).

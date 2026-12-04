@@ -5,6 +5,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { MODELS } from '../src/app/runtime/shell/model-registry.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const SHARE_LIMITS = Object.freeze({ shares: 30, snapshotBytes: 5 * 1024 * 1024, assetBytes: 100 * 1024 * 1024, messages: 2000 });
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -39,7 +40,7 @@ export function textForShare(text, role) {
   return `${formatSandboxRunBlock({ ...others, ...(tools.length ? { tools } : {}) })}${rest}`;
 }
 
-export function createShares({ db, store, log = () => {}, now = Date.now, limits = SHARE_LIMITS, setRepeat = setInterval, clearRepeat = clearInterval, reportMail = null } = {}) {
+export function createShares({ db, store, log = noop, now = Date.now, limits = SHARE_LIMITS, setRepeat = setInterval, clearRepeat = clearInterval, reportMail = null } = {}) {
   let repeat = null;
 
   /**

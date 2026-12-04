@@ -9,6 +9,7 @@
 // viewers never leave the server: the page gets a one-time session token and the path of the WebSocket.
 
 import { ERROR_CODES } from './protocol.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 const ID = '([A-Za-z0-9][A-Za-z0-9_-]{7,63})';
 const VIEWER = '([A-Za-z0-9_-]{1,64})';
@@ -18,7 +19,7 @@ const RATIOS = new Set(['4:3', '16:9', 'portrait']);
  * `browser`: the service of server/browser-service.js (or null). Returns an async function (request, context) -> true when the request was one of these routes (answered), false when it is not;
  * the context is { url, authenticate(request) -> { id }, readJson(request, max, options), send(status, body), fail(code, message, extra) (throws) } from the request handler of app.js.
  */
-export function createBrowserLiveRoutes({ browser, limiter = null, log = () => {} }) {
+export function createBrowserLiveRoutes({ browser, limiter = null, log = noop }) {
   const routes = [
     { method: 'POST', re: new RegExp(`^/v1/browser/${ID}/viewer$`), run: ({ user, match }) => browser.sessions.viewer(match[1], user.id).then((body) => [200, body]) },
     { method: 'DELETE', re: new RegExp(`^/v1/browser/${ID}/viewer/${VIEWER}$`), run: ({ user, match, url }) => browser.sessions.closeViewer(match[1], user.id, match[2], { reconnecting: url?.searchParams?.get('reconnect') === '1' }).then(() => [200, { ok: true }]) },

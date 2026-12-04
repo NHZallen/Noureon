@@ -15,6 +15,7 @@ import { createModelAccess } from './model-access.js';
 import { createSvgTextAsker } from '../src/app/runtime/images/svg-text-ask.js';
 import { SVG_DIRECT_PROVIDERS } from '../src/app/runtime/images/svg-writer.js';
 import { ERROR_CODES } from './protocol.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 // A picture that cannot be kept is tried again this many times (a moment apart) before the image is given up.
 const SAVE_RETRIES = 2;
@@ -27,7 +28,7 @@ const toDataUrl = (bytes, mimeType) => `data:${mimeType};base64,${Buffer.from(by
  * kept). `keepPrompt` writes the prompt into each part, `title` a few words for the file name. `apiKey` is the picture model's key, `inputReferences` the pictures to start from as data addresses, `secrets` what the message of a failure must not show.
  * The same for an image of its own (executeImage) and for a picture a text model draws by itself (image-tool.js). `generate(request, makePictures)` stands in for the picture maker when it is given.
  */
-export async function drawPictures({ apiKey, model, provider = 'openrouter', prompt, config = {}, inputReferences = [], groups = null, aspectRatio = '', keepPrompt = false, title = '', signal, files, userId, fetchImpl = fetch, onProblem = () => {}, secrets = {}, generate = null, askText = null, modelInfo = null, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function drawPictures({ apiKey, model, provider = 'openrouter', prompt, config = {}, inputReferences = [], groups = null, aspectRatio = '', keepPrompt = false, title = '', signal, files, userId, fetchImpl = fetch, onProblem = noop, secrets = {}, generate = null, askText = null, modelInfo = null, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   let result;
   try {
     // `generate` makes the pictures some other way (the frames of a GIF edited and put back, below); it is given what the picture maker gets.
@@ -91,8 +92,8 @@ export async function executeImage({
   files,
   fetchImpl = fetch,
   now = Date.now,
-  onUpdate = () => {},
-  onProblem = () => {},
+  onUpdate = noop,
+  onProblem = noop,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 }) {
   const startedAt = now();

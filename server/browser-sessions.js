@@ -7,6 +7,7 @@
 // runs are stopped by the host's own idle and time limits, and their login state is lost for that run (the last periodic save stays).
 
 import { randomBytes } from 'node:crypto';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export class BrowserSessionError extends Error {
   constructor(message, code = 'failed') {
@@ -39,7 +40,7 @@ export function tabActionOf(request) {
 
 const HOLD_GRACE_MS = 60_000;
 
-export function createBrowserSessions({ host, profiles, log = () => {}, now = Date.now, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), saveEveryMs = 5 * 60_000, sweepEveryMs = 60 * 60_000, tickMs = 30_000, makeId = () => `b${randomBytes(12).toString('hex')}` }) {
+export function createBrowserSessions({ host, profiles, log = noop, now = Date.now, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), saveEveryMs = 5 * 60_000, sweepEveryMs = 60 * 60_000, tickMs = 30_000, makeId = () => `b${randomBytes(12).toString('hex')}` }) {
   const byId = new Map();
   const byUser = new Map();
   let timer = null;

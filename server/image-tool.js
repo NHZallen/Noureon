@@ -13,6 +13,7 @@ import { isAnimatedOrVectorType } from '../src/app/runtime/images/image-formats.
 import { IMAGE_ASPECT_RATIOS, resolveSupportedAspectRatio, resolveSupportedResolution } from '../src/app/runtime/images/image-generation-config.js';
 import { makeThumbnail } from './picture-thumb.js';
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 /** Pictures asked for in one reply (each call may make several). */
 export const MAX_IMAGE_CALLS = 4;
@@ -140,7 +141,7 @@ const refName = (ref) => (ref ? `round ${ref.round}, ${ref.source === 'user' ? '
  * `onPictures(parts)` is given the `generatedImage` parts as soon as they are kept. `onWaited(ms)` is told how long the reply waited for the person.
  * Returns the loader and `answer(askId, value)` for the person's answers.
  */
-export function createImageToolLoader({ spec, secrets, userId, files, signal = null, fetchImpl = fetch, language = 'zh-TW', emit = () => {}, onPictures = () => {}, onWaited = () => {}, now = Date.now, waitMs, maxCalls = MAX_IMAGE_CALLS, wait }) {
+export function createImageToolLoader({ spec, secrets, userId, files, signal = null, fetchImpl = fetch, language = 'zh-TW', emit = noop, onPictures = noop, onWaited = noop, now = Date.now, waitMs, maxCalls = MAX_IMAGE_CALLS, wait }) {
   const { model, permission } = spec.tools.imageGeneration;
   const info = model.info || {};
   const modelName = String(info.name || model.id);

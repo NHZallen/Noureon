@@ -2,6 +2,7 @@
 // 300 ms while it streams, and a last write that says how it ended. Writes go one after another, so a slow one never lets an
 // older text arrive after a newer one.
 
+import { noop } from '../src/app/runtime/utils/noop.js';
 export const WRITE_INTERVAL_MS = 300;
 
 export function createMessageWriter({
@@ -15,9 +16,9 @@ export function createMessageWriter({
   now = () => Date.now(),
   setTimer = setTimeout,
   clearTimer = clearTimeout,
-  onError = () => {},
+  onError = noop,
   // Called after a write that says how the reply ended (not the streaming ones), so the log can tell it landed.
-  onWritten = () => {},
+  onWritten = noop,
   // A last write that fails is tried again this many times (a moment apart) before the caller hears of it.
   retries = 3,
   retryWait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

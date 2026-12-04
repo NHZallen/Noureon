@@ -9,6 +9,7 @@ import { makeThumbnail } from './picture-thumb.js';
 import { LoginError, originOf } from './browser-logins.js';
 import { EXECUTABLE_FILE, pageSubject, pageTakesCard, tripwireFor } from './browser-tripwire.js';
 import { createBrowserPlan, planText, MAX_PLAN_TASKS, MAX_TASK_CHARS } from './browser-plan.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 const tool = (name, description, properties = {}, required = []) => Object.freeze({ name, description, parameters: Object.freeze({ type: 'object', properties, ...(required.length ? { required } : {}) }) });
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -93,7 +94,7 @@ const retryable = (error) => ['timeout', 'unreachable'].includes(error?.code) ||
  * `sessions` (server/browser-sessions.js): current(userId), open(userId, { conversationId }), waitReady(id, userId, { onPoll, signal }), action(id, userId, action), close(id, userId).
  * `emit(event)` sends a step event; `signal` is the stop of the reply. `maxActions` 0 is no limit.
  */
-export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = () => {}, maxActions = 0, autoLook = true, keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, taskMaxMs = 7_200_000, warnBeforeMs = 0, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, autoLook = true, keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, taskMaxMs = 7_200_000, warnBeforeMs = 0, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let actions = 0;
   // The person pressed the cross of the card: the browser is closed for this reply, and every call says so (BROWSER_ENDED_BY_USER).
   let userEnded = false;

@@ -7,12 +7,13 @@ import { loaderInstruction } from '../../../data/skill-tool.js';
 import { keepToolResult } from '../../../data/tool-result.js';
 import { loaderEndEvent, loaderStepEvent } from '../sandbox/sandbox-texts.js';
 import { steerTurnFields } from './steer-queue.js';
+import { noop } from '../utils/noop.js';
 
 /**
  * `loader` is createSkillLoader(...) (skill-tool.js). `onEvent({ type: 'skill', name, label })` is told when a skill is being loaded (the label says so in
  * `language`). Resolves { text, calls }.
  */
-export async function runSkillsReply({ streamApiCall, requestParts, onChunk = () => {}, signal, requestOptions = {}, loader, language = 'zh-TW', onEvent = () => {}, steer = null }) {
+export async function runSkillsReply({ streamApiCall, requestParts, onChunk = noop, signal, requestOptions = {}, loader, language = 'zh-TW', onEvent = noop, steer = null }) {
   const toolTurns = [];
   let text = '';
   const guidance = loaderInstruction(loader);

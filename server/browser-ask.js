@@ -10,6 +10,7 @@
 //   kind 'takeover' { domain, reason }                                                                   answer { decision: 'done' | 'cancel' }  (the person works the browser themselves, then gives it back)
 
 import { randomUUID } from 'node:crypto';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const BROWSER_ASK_WAIT_MS = 10 * 60 * 1000;
 const LOGIN_METHODS = new Set(['password', 'google', 'apple', 'passkey', 'sms', 'takeover']);
@@ -69,7 +70,7 @@ const KINDS = {
  * `emit(event)` tells the pages ({ type: 'browser', event: 'ask' | 'answer', … }); `signal` is the reply's stop; `onWaited(ms)` says how long the reply waited, so the reply's clock and
  * time limit do not count it. Returns { ask(kind, info), answer(askId, answer), cancelAll() }.
  */
-export function createBrowserAsk({ emit, signal = null, waitMs = BROWSER_ASK_WAIT_MS, now = Date.now, onWaited = () => {}, makeId = randomUUID }) {
+export function createBrowserAsk({ emit, signal = null, waitMs = BROWSER_ASK_WAIT_MS, now = Date.now, onWaited = noop, makeId = randomUUID }) {
   const pending = new Map();
   return {
     /** Resolves what the person answered ({ decision } / { method, … }), or { timeout: true } (nobody answered in time) or { cancelled: true } (the reply was stopped). */

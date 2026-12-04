@@ -4,13 +4,14 @@
 // for a few looks (a load that goes up and down around its limit is one trouble, not many). What a mail says is only numbers (how many browsers, how many waiting, the load) and the kind of trouble: nothing of
 // what anybody is doing. A look that cannot send mail is only logged.
 
+import { noop } from '../src/app/runtime/utils/noop.js';
 const MINUTE = 60_000;
 
 /**
  * deps: host ({ health() }), mailer ({ configured, send }), to (the address), log, now, intervalMs, thresholds { downAfter: looks in a row, queue: people waiting, load: the load of the machine (1 minute) },
  * setTimer/clearTimer. Returns { start(), stop(), look() } (`look()` does one look and resolves what it found).
  */
-export function createBrowserHealth({ host, mailer, to, log = () => {}, now = Date.now, intervalMs = MINUTE, thresholds = {}, setTimer = setInterval, clearTimer = clearInterval, mailEveryMs = {} }) {
+export function createBrowserHealth({ host, mailer, to, log = noop, now = Date.now, intervalMs = MINUTE, thresholds = {}, setTimer = setInterval, clearTimer = clearInterval, mailEveryMs = {} }) {
   // `lasting`: how many looks in a row a trouble must be there before it is told; `calm`: how many looks in a row it must be gone before "well again" is said.
   const limit = { downAfter: 3, queue: 5, load: 6, loadPerCpu: 1.5, queueLasting: 3, loadLasting: 5, calm: 5, ...thresholds };
   const every = { down: 60 * MINUTE, queue: 3 * 60 * MINUTE, load: 6 * 60 * MINUTE, ...(typeof mailEveryMs === 'object' ? mailEveryMs : {}) };

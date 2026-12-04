@@ -11,6 +11,7 @@ import { keepToolResult, withoutImages } from '../../../data/tool-result.js';
 import { localDate, resultDate } from '../reply/model-request-formatting.js';
 import { absoluteLinks, findPassages, pageWindow } from './web-page-text.js';
 import { steerTurnFields } from '../reply/steer-queue.js';
+import { noop } from '../utils/noop.js';
 
 export const WEB_SEARCH_TOOL = Object.freeze({
   name: 'web_search',
@@ -142,8 +143,8 @@ export function createResearchCalls({
   language = 'zh-TW',
   maxCalls = MAX_RESEARCH_CALLS,
   signal,
-  onEvent = () => {},
-  onSources = () => {},
+  onEvent = noop,
+  onSources = noop,
   // Where a reply that was interrupted had got to (what `snapshot()` gave): the calls made so far and the pages numbered.
   resume = null,
   // The numbers of the pages, when they are shared with others (the members of a council: a page has the same number in every answer).
@@ -327,7 +328,7 @@ export function createResearchCalls({
 export async function runWebResearchReply({
   streamApiCall,
   requestParts,
-  onChunk = () => {},
+  onChunk = noop,
   signal,
   requestOptions = {},
   searchWeb,
@@ -336,12 +337,12 @@ export async function runWebResearchReply({
   maxCalls = MAX_RESEARCH_CALLS,
   today,
   // { type: 'searching', label }, { type: 'sources', sources }, { type: 'answering', more }, { type: 'answered' }.
-  onEvent = () => {},
-  onSources = () => {},
+  onEvent = noop,
+  onSources = noop,
   // A reply taken up again after an interruption: { toolTurns, text, research } as `onRound` last reported them.
   resume = null,
   // Called after every round of calls with what is needed to take the reply up again from there.
-  onRound = () => {},
+  onRound = noop,
   // The skills the model may load next to searching: createSkillLoader(...) (data/skill-tool.js), or null. `onEvent` is told { type: 'skill', name, label }.
   skills = null,
   // Shared numbers of the pages (see createResearchCalls), or null.

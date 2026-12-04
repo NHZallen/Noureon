@@ -10,6 +10,7 @@ import { OAuthError, buildAuthorizationUrl, discover, exchangeCode, hashState, p
 import { McpError, createMcpClient } from './client.js';
 import { createNativeClient } from './native/index.js';
 import { createRateLimiter } from '../rate-limit.js';
+import { noop } from '../../src/app/runtime/utils/noop.js';
 
 const TABLE = 'user_mcp_connections';
 const PENDING_MS = 10 * 60 * 1000;
@@ -62,7 +63,7 @@ export function effectiveState(connector, row, toolName) {
   return TOOL_STATES.includes(set) ? set : defaultToolState(connector, toolName);
 }
 
-export function createConnectorService({ db, vault, fetchImpl = fetch, now = Date.now, config, log = () => {} }) {
+export function createConnectorService({ db, vault, fetchImpl = fetch, now = Date.now, config, log = noop }) {
   const locks = new Map();
   const metadataKept = new Map();
 

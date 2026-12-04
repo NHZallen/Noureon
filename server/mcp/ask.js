@@ -3,6 +3,7 @@
 // as the question about a site (sandbox-host) and the window for a tool's login (server/executor.js): the answer comes back from any page that watches the reply.
 
 import { randomUUID } from 'node:crypto';
+import { noop } from '../../src/app/runtime/utils/noop.js';
 
 export const CONNECTOR_ASK_WAIT_MS = 10 * 60 * 1000;
 const MAX_SHOWN_ARGS_CHARS = 4000;
@@ -22,7 +23,7 @@ export function shownArguments(args) {
  * `emit(event)` tells the pages (the events { type: 'connector', event: 'ask' | 'answer', ... }); `signal` is the reply's stop; `onWaited(ms)` is told how long the
  * reply waited, so the reply's own clock and time limit do not count it. Returns { ask(info), answer(askId, decision) }.
  */
-export function createConnectorAsk({ emit, signal = null, waitMs = CONNECTOR_ASK_WAIT_MS, now = Date.now, onWaited = () => {} }) {
+export function createConnectorAsk({ emit, signal = null, waitMs = CONNECTOR_ASK_WAIT_MS, now = Date.now, onWaited = noop }) {
   const pending = new Map();
   return {
     /** Resolves 'once', 'always', 'deny', 'timeout' or 'cancel' (the reply was stopped while it waited). */

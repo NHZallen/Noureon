@@ -4,6 +4,7 @@
 // and in the saved message. Shared by the page and the server (no DOM).
 
 import { addNumberedSources } from '../../../shared/citations/source-numbering.js';
+import { noop } from '../utils/noop.js';
 
 export { createMemberSteps } from './council-member-steps.js';
 
@@ -117,7 +118,7 @@ export function createCouncilMembers({
      * One answer of a member (a first answer or one of the deliberation): `onChunk` is told the words as they come (for the progress), `onStep` each search,
      * page, skill or connector read ({ kind, label }), `onRetry` when it is tried again after a failure. Resolves the text.
      */
-    async answer({ modelInfo, parts, requestOptions = {}, signal, searchOn = false, onChunk = () => {}, onStep = () => {}, onRetry = () => {} }) {
+    async answer({ modelInfo, parts, requestOptions = {}, signal, searchOn = false, onChunk = noop, onStep = noop, onRetry = noop }) {
       try {
         return await once({ modelInfo, parts, requestOptions, signal, searchOn, onChunk, onStep });
       } catch (firstError) {

@@ -5,6 +5,7 @@
 import { renderSlideSvg } from '../../src/app/ui/files/previews/slide-preview.js';
 import { groupReviewedSlides, MAX_REVIEWED_SLIDES } from '../../src/shared/files/vision/vision-sheet-plan.js';
 import { aliasOf } from './font-kit.js';
+import { noop } from '../../src/app/runtime/utils/noop.js';
 
 const LABELS = Object.freeze({ 'zh-TW': '第 {number} 頁', en: 'Slide {number}', fr: 'Diapositive {number}', ru: 'Слайд {number}', es: 'Diapositiva {number}' });
 const SHEET = Object.freeze({ width: 1600, height: 956, cellWidth: 800, cellHeight: 450, rowHeight: 478 });
@@ -61,7 +62,7 @@ const dataUrl = (buffer) => `data:image/jpeg;base64,${buffer.toString('base64')}
  * Four numbered slides per JPEG, up to the first 24 slides. Resolves { images: [base64 JPEG], checkedSlides, totalSlides }.
  * `onSlide({ index, total, number, url })` and `onSheet({ index, total, url })` show the work as it happens (small pictures).
  */
-export async function renderContactSheets(presentation, { kit, language = 'zh-TW', signal, onSlide = () => {}, onSheet = () => {} }) {
+export async function renderContactSheets(presentation, { kit, language = 'zh-TW', signal, onSlide = noop, onSheet = noop }) {
   const { createCanvas, loadImage } = await import('@napi-rs/canvas');
   const { layout } = presentation;
   const selected = layout.slides.slice(0, MAX_REVIEWED_SLIDES);

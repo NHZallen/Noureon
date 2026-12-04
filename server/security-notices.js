@@ -6,6 +6,7 @@
 
 import { createRateLimiter } from './rate-limit.js';
 import { renderMail } from './mail-layout.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const SECURITY_NOTICE_LIMIT = 10;
 const HOUR = 60 * 60 * 1000;
@@ -85,7 +86,7 @@ export function securityNoticeMailFor({ event, time, appUrl = 'https://noureon.c
   };
 }
 
-export function createSecurityNotices({ mailer, appUrl, limit = SECURITY_NOTICE_LIMIT, now = Date.now, log = () => {} } = {}) {
+export function createSecurityNotices({ mailer, appUrl, limit = SECURITY_NOTICE_LIMIT, now = Date.now, log = noop } = {}) {
   const limiter = createRateLimiter({ limit, windowMs: HOUR, now });
 
   /** `email`: the address of the account (from the sign-in service). Resolves { sent } (false when the account has no address that can be used). */

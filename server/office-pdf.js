@@ -19,11 +19,12 @@ if done.returncode != 0:
     print(done.stderr.decode('utf-8', 'replace')[:300], file=sys.stderr)
     sys.exit(1)
 `;
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 const base64 = (bytes) => Buffer.from(bytes).toString('base64');
 
 /** `host` is the sandbox host (server/sandbox-client.js), `derived` the cache (derived-pdf-store.js). */
-export function createOfficePdfConverter({ host, derived, log = () => {}, limits = OFFICE_PDF_LIMITS }) {
+export function createOfficePdfConverter({ host, derived, log = noop, limits = OFFICE_PDF_LIMITS }) {
   const available = Boolean(host?.configured);
   return {
     available,

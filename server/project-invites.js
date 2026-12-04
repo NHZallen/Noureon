@@ -4,6 +4,7 @@
 
 import { createRateLimiter } from './rate-limit.js';
 import { renderMail } from './mail-layout.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const INVITE_MAIL_LIMIT = 20;
 const HOUR = 60 * 60 * 1000;
@@ -45,7 +46,7 @@ export function inviteMailFor({ inviter, project, role, url }) {
   };
 }
 
-export function createProjectInvites({ db, mailer, appUrl, limit = INVITE_MAIL_LIMIT, now = Date.now, log = () => {} } = {}) {
+export function createProjectInvites({ db, mailer, appUrl, limit = INVITE_MAIL_LIMIT, now = Date.now, log = noop } = {}) {
   const limiter = createRateLimiter({ limit, windowMs: HOUR, now });
   const link = (code) => `${String(appUrl || 'https://noureon.com').replace(/\/+$/, '')}/join/${code}`;
 

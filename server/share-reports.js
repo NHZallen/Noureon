@@ -2,6 +2,7 @@
 // for each share to the owner of the service (REPORT_TO). What the readers wrote is plain text in a plain mail. A mail that cannot be sent puts its reports back, to be told of next time.
 
 import { renderMail } from './mail-layout.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 const LABELS = { view: '唯讀', continue: '可接著聊' };
 const oneLine = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -85,7 +86,7 @@ export function restoredMailFor(row) {
   };
 }
 
-export function createShareReportMailer({ db, mailer, to, appUrl, log = () => {}, now = Date.now }) {
+export function createShareReportMailer({ db, mailer, to, appUrl, log = noop, now = Date.now }) {
   /** One pass; resolves how many mails were sent. Never throws. */
   async function mailOnce() {
     if (!mailer?.configured || !to) return 0;

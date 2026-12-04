@@ -47,6 +47,7 @@ import { executeReply, getErrorMessage, readErrorBody, ReplyError, scrubMessage,
 import { ERROR_CODES, LIMITS } from './protocol.js';
 import { combineLoaders, createConnectorLoader } from './mcp/tool-loader.js';
 import { createUpstreamFetch } from './upstream-fetch.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const COUNCIL_CHECKPOINT_VERSION = 2;
 // What the memory of finished calls may hold in the checkpoint (the checkpoint is limited to 6 MB): a call after that is not remembered.
@@ -83,10 +84,10 @@ export async function executeCouncil({
   secrets,
   signal,
   resume = null,
-  onUpdate = () => {},
-  onLive = () => {},
+  onUpdate = noop,
+  onLive = noop,
   onCheckpoint = async () => {},
-  onProblem = () => {},
+  onProblem = noop,
   fetchImpl = fetch,
   now = Date.now,
   callTimeoutMs = LIMITS.councilCallMs,
@@ -107,7 +108,7 @@ export async function executeCouncil({
   netControl = null,
   credentialControl = null,
   connectorControl = null,
-  onPaused = () => {}
+  onPaused = noop
 }) {
   const language = spec.request.language;
   const startedAt = now() - (Number(resume?.elapsedMs) || 0);

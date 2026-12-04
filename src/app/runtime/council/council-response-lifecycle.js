@@ -3,6 +3,7 @@ import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
 import { resolveInvokedSkills } from '../skill/skill-bridge.js';
 import { invokedSkillsInstruction, skillNamesOfParts } from '../../../data/skill-prompt.js';
 import { createMemberSteps } from './council-member-steps.js';
+import { noop } from '../utils/noop.js';
 
 export function createCouncilResponseLifecycle({
   getSearchCurrentDate,
@@ -253,10 +254,10 @@ export function createCouncilResponseLifecycle({
   async function runModelCouncil(parts, signal, onProgress, onFinalChunk, {
       webSearchEnabled = null,
       conversation = null,
-      onMemoryContextResolved = () => {},
+      onMemoryContextResolved = noop,
       // Models that already left this council (a council taken up again after a restart), and what is told when another leaves.
       exitedModelIds = [],
-      onMemberExit = () => {},
+      onMemberExit = noop,
       // The synthesis made as a whole reply (docs/superpowers/specs/2026-10-19-council-tools-design.md, §2.2): it may search nothing but may use
       // everything else a reply has (files, Python, CLI tools, connectors that change things). `synthesize({ parts, instruction, sources, synthesizer,
       // conversation, onMemoryContextResolved })` resolves { text, ... } (what else it gives is handed back as `synthesis`). Without it, one call.

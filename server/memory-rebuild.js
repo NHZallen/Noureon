@@ -10,12 +10,13 @@ import { normalizeCursor } from '../src/app/runtime/memory-notes/records.js';
 import { REBUILD, rebuildFromHistory } from '../src/data/memory-rebuild.js';
 import { createModelAccess } from './model-access.js';
 import { readConversations } from './memory-history.js';
+import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const REBUILD_JOB = Object.freeze({ maxMs: 25 * 60_000 });
 
 const isReader = (model) => Boolean(model) && model.category !== 'image_generation' && model.outputModality !== 'image';
 
-export function createRebuildJobs({ memory, db, models = MODELS, fetchImpl = (...args) => globalThis.fetch(...args), now = Date.now, log = () => {}, limits = REBUILD_JOB, createId = () => globalThis.crypto.randomUUID() }) {
+export function createRebuildJobs({ memory, db, models = MODELS, fetchImpl = (...args) => globalThis.fetch(...args), now = Date.now, log = noop, limits = REBUILD_JOB, createId = () => globalThis.crypto.randomUUID() }) {
   const running = new Map();
   const iso = () => new Date(now()).toISOString();
 
