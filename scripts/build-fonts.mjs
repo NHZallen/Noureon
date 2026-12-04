@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createFontSubsetter, readFontInfo } from '../src/app/ui/files/generators/font-embedding.js';
+import { createFontSubsetter, readFontInfo } from '../src/shared/files/generators/font-embedding.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outputDirectory = join(root, 'src/assets/fonts');

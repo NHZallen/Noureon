@@ -38,13 +38,13 @@ import {
   WidthType
 } from 'docx';
 import JSZip from 'jszip';
-import { buildDocumentTheme, legacyDocumentTheme } from '../design/document-design.js';
-import { FONT_FAMILIES, fontSource } from '../design/fonts.js';
+import { buildDocumentTheme, legacyDocumentTheme } from '../../../../shared/files/design/document-design.js';
+import { FONT_FAMILIES, fontSource } from '../../../../shared/files/design/fonts.js';
 import { renderChartImages, resolveDocumentImages } from './chart-images.js';
 import { CHART_TABLE_LABELS, IMAGE_LABELS, TOC_LABELS } from './document-labels.js';
 import { buildDocumentModel, collectHeadings, numericColumns, runsToPlainText } from './document-model.js';
 import { createDisplayEquation, createInlineEquation } from './docx-omml.js';
-import { embedFontsInDocument, prepareEmbeddedFamilies } from './font-embedding.js';
+import { embedFontsInDocument, prepareEmbeddedFamilies } from '../../../../shared/files/generators/font-embedding.js';
 import { runFaces } from './pptx-text.js';
 
 const HEADING_STYLES = ['Heading1', 'Heading2', 'Heading3', 'Heading4', 'Heading5', 'Heading6'];
@@ -1026,7 +1026,7 @@ const isBrowser = (context) => Boolean(context.document?.createElement && typeof
  */
 async function embedDocumentFonts(zip, renderer, context) {
   if (renderer.theme.legacy || !renderer.theme.embedded || !renderer.faces.length) return [];
-  const assets = context.fontAssets || (isBrowser(context) ? await import('./pptx-assets.js') : null);
+  const assets = context.fontAssets || (isBrowser(context) ? await import('../../../../shared/files/generators/pptx-assets.js') : null);
   if (!assets) return [];
   const families = await prepareEmbeddedFamilies(renderer.faces, {
     textByTypeface: renderer.textByTypeface,

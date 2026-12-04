@@ -4,6 +4,6 @@ import { embedFontsInRunOutputs } from './office-fonts.js';
 
 export const embedFontsInBrowser = (run) => embedFontsInRunOutputs(run, {
   loadArchive: () => import('../../vendors/archive-vendor.js').then((module) => module.loadArchiveVendor()),
-  loadAssets: () => import('../files/generators/pptx-assets.js'),
-  loadEmbedding: () => import('../files/generators/font-embedding.js')
+  loadAssets: () => import('../../../shared/files/generators/pptx-assets.js'),
+  loadEmbedding: () => import('../../../shared/files/generators/font-embedding.js')
 });

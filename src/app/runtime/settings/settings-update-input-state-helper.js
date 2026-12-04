@@ -1,6 +1,6 @@
 import { getSearchProvider } from '../kernel/search-provider.js';
 import { chatsUnderVisionCheck } from '../features/vision-check-lock.js';
-import { visionText } from '../../ui/files/vision/vision-texts.js';
+import { visionText } from '../../../shared/files/vision/vision-texts.js';
 import { getResearchMode } from '../research/research-bridge.js';
 import { projectPlaceholder } from '../projects/project-placeholder.js';
 import { replySteering } from '../features/reply-steering.js';

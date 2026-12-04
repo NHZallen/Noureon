@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { RETRY_NOTE, askVision } from '../src/app/ui/files/vision/vision-ask.js';
-import { INVALID_VISION_RESPONSE, parseVisionResponse } from '../src/app/ui/files/vision/vision-prompt.js';
-import { VISION_TEXTS, visionText } from '../src/app/ui/files/vision/vision-texts.js';
+import { RETRY_NOTE, askVision } from '../src/shared/files/vision/vision-ask.js';
+import { INVALID_VISION_RESPONSE, parseVisionResponse } from '../src/shared/files/vision/vision-prompt.js';
+import { VISION_TEXTS, visionText } from '../src/shared/files/vision/vision-texts.js';
 
 const GOOD = '{"issues":[{"slide":2,"category":"text","problem":"p","fix":"f"}],"edits":[],"summary":"s"}';
 

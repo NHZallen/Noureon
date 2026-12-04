@@ -1,9 +1,9 @@
-import { fontSource } from '../design/fonts.js';
-import { bytesToBase64 } from '../generators/pptx-layout.js';
-import { loadFontFile, loadSubsetter } from '../generators/pptx-assets.js';
+import { fontSource } from '../../../../shared/files/design/fonts.js';
+import { bytesToBase64 } from '../../../../shared/files/generators/pptx-layout.js';
+import { loadFontFile, loadSubsetter } from '../../../../shared/files/generators/pptx-assets.js';
 import { renderSlideSvg } from '../previews/slide-preview.js';
 import { drawWhenFontsAreIn } from './slide-draw.js';
-import { groupReviewedSlides, MAX_REVIEWED_SLIDES } from './vision-sheet-plan.js';
+import { groupReviewedSlides, MAX_REVIEWED_SLIDES } from '../../../../shared/files/vision/vision-sheet-plan.js';
 
 export { MAX_REVIEWED_SLIDES };
 const alias = 'Noureon Deck ';

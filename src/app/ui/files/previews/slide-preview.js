@@ -4,12 +4,12 @@
 // spacing: the first baseline sits at 75% of the line step below the top.
 // Everything is built with DOM methods; no markup from the file is parsed.
 
-import { cssFontStack, FONT_SETS, MONO_FAMILY } from '../design/fonts.js';
-import { ICON_STROKE, iconSegments } from '../design/icons.js';
-import { SLIDE_HEIGHT, SLIDE_WIDTH } from '../design/design-tokens.js';
-import { breakRichLines } from '../design/rich-text.js';
-import { segmentsToPathData, shapeSegments } from '../design/svg-path.js';
-import { createCanvasMeasurer, createEstimatingMeasurer } from '../design/text-layout.js';
+import { cssFontStack, FONT_SETS, MONO_FAMILY } from '../../../../shared/files/design/fonts.js';
+import { ICON_STROKE, iconSegments } from '../../../../shared/files/design/icons.js';
+import { SLIDE_HEIGHT, SLIDE_WIDTH } from '../../../../shared/files/design/design-tokens.js';
+import { breakRichLines } from '../../../../shared/files/design/rich-text.js';
+import { segmentsToPathData, shapeSegments } from '../../../../shared/files/design/svg-path.js';
+import { createCanvasMeasurer, createEstimatingMeasurer } from '../../../../shared/files/design/text-layout.js';
 import { drawNativeChart } from './slide-chart-preview.js';
 
 const SVG = 'http://www.w3.org/2000/svg';

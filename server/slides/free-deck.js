@@ -1,7 +1,7 @@
 // A .pptx that Python drew freely, read and laid out on the server (the same reader and layout as the page's: src/app/ui/sandbox/
 // free-presentation.js), with the app's fonts measured through a canvas.
 
-import { createCanvasMeasurer, createEstimatingMeasurer } from '../../src/app/ui/files/design/text-layout.js';
+import { createCanvasMeasurer, createEstimatingMeasurer } from '../../src/shared/files/design/text-layout.js';
 import { layoutFreePresentation } from '../../src/app/ui/sandbox/free-slide-layout.js';
 import { readPresentation } from '../../src/app/ui/sandbox/pptx-reader.js';
 

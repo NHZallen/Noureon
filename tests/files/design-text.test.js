@@ -11,7 +11,7 @@ import {
   GENERATED_TEXT_KEYS,
   normalizeLanguage,
   quoteMarks
-} from '../../src/app/ui/files/design/language.js';
+} from '../../src/shared/files/design/language.js';
 import {
   balanceLines,
   breakLines,
@@ -20,7 +20,7 @@ import {
   fitText,
   hasOrphanLine,
   SAFETY_FACTOR
-} from '../../src/app/ui/files/design/text-layout.js';
+} from '../../src/shared/files/design/text-layout.js';
 
 const NNBSP = String.fromCharCode(0x202F);
 const measure = createEstimatingMeasurer();

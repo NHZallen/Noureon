@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import JSZip from 'jszip';
 
-import { createFontSubsetter } from '../../src/app/ui/files/generators/font-embedding.js';
+import { createFontSubsetter } from '../../src/shared/files/generators/font-embedding.js';
 import { generateDocxFile } from '../../src/app/ui/files/generators/docx-file.js';
 import { generatePdfFile } from '../../src/app/ui/files/generators/pdf-file.js';
 import { buildDocumentModel, numericColumns } from '../../src/app/ui/files/generators/document-model.js';

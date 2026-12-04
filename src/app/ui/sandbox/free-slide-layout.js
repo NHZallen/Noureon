@@ -3,8 +3,8 @@
 // fit their text, and turns tables into shapes and text, so slide-preview.js
 // can draw a free-form deck with the same code it draws design-system decks.
 
-import { FONT_FAMILIES, pdfFamily } from '../files/design/fonts.js';
-import { breakRichLines } from '../files/design/rich-text.js';
+import { FONT_FAMILIES, pdfFamily } from '../../../shared/files/design/fonts.js';
+import { breakRichLines } from '../../../shared/files/design/rich-text.js';
 
 const LINE_HEIGHT = 1.2;
 const CJK = /[぀-ヿ㐀-鿿가-힯]/;

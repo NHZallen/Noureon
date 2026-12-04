@@ -3,8 +3,8 @@
 // colours, labels and axes PowerPoint will draw. The geometry follows
 // PowerPoint's defaults closely enough for a preview; it is not a chart engine.
 
-import { installedFonts } from '../design/fonts.js';
-import { nativeChart } from '../generators/pptx-charts.js';
+import { installedFonts } from '../../../../shared/files/design/fonts.js';
+import { nativeChart } from '../../../../shared/files/generators/pptx-charts.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const color = (value) => `#${String(value || '000000').replace('#', '')}`;

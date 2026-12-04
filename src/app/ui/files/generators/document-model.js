@@ -4,7 +4,7 @@
 
 import { marked } from 'marked';
 import { parseAndNormalizeChartSchema } from '../../charts/chart-schema.js';
-import { normalizeDocumentDesign } from '../design/document-design.js';
+import { normalizeDocumentDesign } from '../../../../shared/files/design/document-design.js';
 
 // Characters that are illegal in XML 1.0 would make Office refuse the file.
 // eslint-disable-next-line no-control-regex

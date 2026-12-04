@@ -10,7 +10,9 @@ export default {
     './src/**/*.{html,js}',
     '!./src/app/ui/files/generators/**',
     '!./src/app/ui/files/previews/**',
-    '!./src/app/ui/files/design/**'
+    '!./src/app/ui/files/design/**',
+    '!./src/shared/files/generators/**',
+    '!./src/shared/files/design/**'
   ],
   darkMode: 'class',
   // hover: utilities only apply where a pointer can hover: a tapped button on a touch screen no longer keeps

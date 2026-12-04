@@ -4,14 +4,14 @@
 // templates, each drawn as a sample first page), in the UI language. Loaded
 // when the picker is first opened.
 
-import { buildDesignTokens } from './design-tokens.js';
-import { normalizeDesign } from './design-params.js';
-import { DESIGN_PRESET_IDS, getPresetText } from './design-presets.js';
-import { DOCUMENT_PRESETS, DOCUMENT_PRESET_IDS, getDocumentPresetText } from './document-presets.js';
+import { buildDesignTokens } from '../../../../shared/files/design/design-tokens.js';
+import { normalizeDesign } from '../../../../shared/files/design/design-params.js';
+import { DESIGN_PRESET_IDS, getPresetText } from '../../../../shared/files/design/design-presets.js';
+import { DOCUMENT_PRESETS, DOCUMENT_PRESET_IDS, getDocumentPresetText } from '../../../../shared/files/design/document-presets.js';
 import { renderDocumentThumbnail } from './document-thumbnail.js';
-import { parseDocumentSpec } from './document-spec.js';
+import { parseDocumentSpec } from '../../../../shared/files/design/document-spec.js';
 import { getFileText } from '../file-texts.js';
-import { layoutThumbnails } from '../generators/pptx-layout.js';
+import { layoutThumbnails } from '../../../../shared/files/generators/pptx-layout.js';
 import { renderPresentationSlide } from '../previews/slide-preview.js';
 import { FILE_MODES } from '../../../runtime/sandbox/file-mode.js';
 import { sandboxText } from '../../../runtime/sandbox/sandbox-texts.js';
@@ -70,7 +70,7 @@ function deckThumbnail(preset, language, context) {
 async function documentFonts(design, language, context) {
   if (typeof context.window?.FontFace !== 'function') return (family) => family;
   try {
-    const assets = await import('../generators/pptx-assets.js');
+    const assets = await import('../../../../shared/files/generators/pptx-assets.js');
     const tokens = buildDesignTokens(normalizeDesign({ fonts: design.fonts, headingWeight: design.headingWeight }).design, { language });
     await assets.registerDeckFonts(tokens, { document: context.document, window: context.window, eastAsian: false });
     return assets.fontAlias;

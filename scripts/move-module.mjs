@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP = new Set(['node_modules', 'dist', '.git', 'coverage']);
 const TEXT = /\.(?:js|mjs|json|md|html|css|yml|yaml)$/;
-const IMPORT = /((?:from|import)\s*\(?\s*)(['"])(\.{1,2}\/[^'"]+|\/src\/[^'"]+)\2/g;
+// (`import.meta.glob('../x/*.ttf')` and `new URL('./x', import.meta.url)` are paths from the file too.)
+const IMPORT = /((?:from|import)\s*\(?\s*|glob\(\s*|new URL\(\s*)(['"])(\.{1,2}\/[^'"]+|\/src\/[^'"]+)\2/g;
 
 const toPosix = (path) => path.split('\\').join('/');
 const rel = (path) => toPosix(relative(root, path));

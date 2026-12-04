@@ -10,7 +10,7 @@ import { describeFileBlock } from '../../src/app/ui/files/file-block-model.js';
 import { scanFileBlocks } from '../../src/app/ui/files/file-block-protocol.js';
 import { buildDocumentModel } from '../../src/app/ui/files/generators/document-model.js';
 import { generateDocxFile } from '../../src/app/ui/files/generators/docx-file.js';
-import { createFontSubsetter } from '../../src/app/ui/files/generators/font-embedding.js';
+import { createFontSubsetter } from '../../src/shared/files/generators/font-embedding.js';
 import { composePdf } from '../../src/app/ui/files/generators/pdf-file.js';
 import { createSandboxFileParts, referencedAssetNames, sandboxDocumentBlocks, sandboxDocumentNames, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../../src/app/ui/sandbox/sandbox-files.js';
 

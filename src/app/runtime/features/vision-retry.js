@@ -2,9 +2,9 @@
 // (the check then goes on when the page is closed, server/vision-check.js), else here (vision-check-scheduler.js). Loaded on the first press
 // (submit-input-council-lifecycle.js listens for it); the button is drawn by message-markup-renderer.js when vision-retry-state.js says so.
 
-import { visionText } from '../../ui/files/vision/vision-texts.js';
-import { eligibleVisionFiles } from '../../ui/files/vision/vision-eligibility.js';
-import { freeDecks } from '../../ui/files/vision/free-decks.js';
+import { visionText } from '../../../shared/files/vision/vision-texts.js';
+import { eligibleVisionFiles } from '../../../shared/files/vision/vision-eligibility.js';
+import { freeDecks } from '../../../shared/files/vision/free-decks.js';
 import { resolveReplyMode } from '../sandbox/file-mode.js';
 import { chatsUnderVisionCheck } from './vision-check-lock.js';
 

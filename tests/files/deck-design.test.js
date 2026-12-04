@@ -3,9 +3,9 @@ import test from 'node:test';
 
 import { createStreamApiCall } from '../../src/app/runtime/reply/stream-api-call.js';
 import { createDeckDesignControl, normalizeDeckDesign } from '../../src/app/runtime/features/deck-design-control.js';
-import { DESIGN_PARAM_KEYS } from '../../src/app/ui/files/design/design-params.js';
-import { DESIGN_PRESET_IDS, getPresetText } from '../../src/app/ui/files/design/design-presets.js';
-import { DOCUMENT_PRESET_IDS, getDocumentPresetText } from '../../src/app/ui/files/design/document-presets.js';
+import { DESIGN_PARAM_KEYS } from '../../src/shared/files/design/design-params.js';
+import { DESIGN_PRESET_IDS, getPresetText } from '../../src/shared/files/design/design-presets.js';
+import { DOCUMENT_PRESET_IDS, getDocumentPresetText } from '../../src/shared/files/design/document-presets.js';
 import { renderDeckDesignPicker } from '../../src/app/ui/files/design/deck-design-picker.js';
 import { getFileAuthoringGuidance } from '../../src/app/ui/files/file-authoring-guidance.js';
 import { getFileText } from '../../src/app/ui/files/file-texts.js';
@@ -177,8 +177,8 @@ test('the picker offers AI adaptive and every template, in all five languages', 
 });
 
 test('a spec with only offered "designs" uses the first one', async () => {
-  const { parseDocumentSpec } = await import('../../src/app/ui/files/design/document-spec.js');
-  const { normalizeDesign } = await import('../../src/app/ui/files/design/design-params.js');
+  const { parseDocumentSpec } = await import('../../src/shared/files/design/document-spec.js');
+  const { normalizeDesign } = await import('../../src/shared/files/design/design-params.js');
   const slides = [{ layout: 'cover', title: 'x' }];
   const { spec } = parseDocumentSpec(JSON.stringify({ designs: [{ preset: 'neon' }, { preset: 'office' }], slides }));
   assert.deepEqual({ ...spec.design }, { ...normalizeDesign({ preset: 'neon' }).design });
@@ -259,8 +259,8 @@ test('on a phone the picker hangs from the top of the composer box and rises to 
 
 test('a chosen template is enforced on the reply: only its accent colours can change', async () => {
   const { enforceDeckTemplate } = await import('../../src/app/ui/files/design/deck-template-enforcer.js');
-  const { parseDocumentSpec } = await import('../../src/app/ui/files/design/document-spec.js');
-  const { normalizeDesign } = await import('../../src/app/ui/files/design/design-params.js');
+  const { parseDocumentSpec } = await import('../../src/shared/files/design/document-spec.js');
+  const { normalizeDesign } = await import('../../src/shared/files/design/design-params.js');
   const fence = '`'.repeat(4);
   const spec = { preset: 'neon', design: { preset: 'playful', mode: 'dark', accent: '#2f6b4f', fonts: 'condensed', tracking: 'wide' }, designs: [{ preset: 'noir' }], title: '鄉村慢旅', slides: [{ layout: 'cover', title: '鄉村慢旅' }] };
   const reply = `童趣版：\n\n${fence}file 鄉村慢旅簡報.pptx\n${JSON.stringify(spec)}\n${fence}\n\n內容不變。`;

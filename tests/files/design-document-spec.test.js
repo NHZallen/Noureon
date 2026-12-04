@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { normalizeDocumentSpec, parseDocumentSpec, SLIDE_LAYOUTS, SPEC_LIMITS } from '../../src/app/ui/files/design/document-spec.js';
-import { parseMarkdownDeck } from '../../src/app/ui/files/design/markdown-deck.js';
-import { checkDeckStructure, checkElements, checkPaletteContrast, summarizeIssues } from '../../src/app/ui/files/design/quality-checks.js';
-import { parseRelaxedJson, RelaxedJsonError } from '../../src/app/ui/files/design/relaxed-json.js';
-import { buildPalette } from '../../src/app/ui/files/design/palette.js';
-import { normalizeIconName } from '../../src/app/ui/files/design/icons.js';
-import { DESIGN_PRESET_IDS, DESIGN_PRESETS } from '../../src/app/ui/files/design/design-presets.js';
+import { normalizeDocumentSpec, parseDocumentSpec, SLIDE_LAYOUTS, SPEC_LIMITS } from '../../src/shared/files/design/document-spec.js';
+import { parseMarkdownDeck } from '../../src/shared/files/design/markdown-deck.js';
+import { checkDeckStructure, checkElements, checkPaletteContrast, summarizeIssues } from '../../src/shared/files/design/quality-checks.js';
+import { parseRelaxedJson, RelaxedJsonError } from '../../src/shared/files/design/relaxed-json.js';
+import { buildPalette } from '../../src/shared/files/design/palette.js';
+import { normalizeIconName } from '../../src/shared/files/design/icons.js';
+import { DESIGN_PRESET_IDS, DESIGN_PRESETS } from '../../src/shared/files/design/design-presets.js';
 
 const codes = (issues) => issues.map((issue) => issue.code);
 

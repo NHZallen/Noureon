@@ -1,5 +1,5 @@
-import { describeFileBlock } from '../file-block-model.js';
-import { scanFileBlocks } from '../file-block-protocol.js';
+import { describeFileBlock } from '../../../app/ui/files/file-block-model.js';
+import { scanFileBlocks } from '../../../app/ui/files/file-block-protocol.js';
 import { parseDocumentSpec } from '../design/document-spec.js';
 
 import { freeDecks } from './free-decks.js';

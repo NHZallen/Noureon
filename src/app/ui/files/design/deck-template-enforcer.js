@@ -6,8 +6,8 @@
 // that template, but in blue" still works. Word documents written with a
 // document template chosen get the same treatment in their front matter.
 
-import { parseHexColor } from './color.js';
-import { parseRelaxedJson } from './relaxed-json.js';
+import { parseHexColor } from '../../../../shared/files/design/color.js';
+import { parseRelaxedJson } from '../../../../shared/files/design/relaxed-json.js';
 import { scanFileBlocks } from '../file-block-protocol.js';
 
 const FENCED = /^\s*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n\1\s*$/;

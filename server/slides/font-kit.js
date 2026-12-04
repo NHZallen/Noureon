@@ -8,8 +8,8 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createFontSubsetter, renameFontFace } from '../../src/app/ui/files/generators/font-embedding.js';
-import { fontSource } from '../../src/app/ui/files/design/fonts.js';
+import { createFontSubsetter, renameFontFace } from '../../src/shared/files/generators/font-embedding.js';
+import { fontSource } from '../../src/shared/files/design/fonts.js';
 
 const FONT_DIR = new URL('../../src/assets/fonts/', import.meta.url);
 const SUBSETTER = new URL('../../node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm', import.meta.url);

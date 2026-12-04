@@ -2,7 +2,7 @@ import { createLedger } from '../../ledger/ledger.js';
 import { createSandboxLedger } from '../../sandbox/sandbox-ledger.js';
 import { keepEndInView } from '../../motion/collapse-motion.js';
 import { fillThinkingText } from '../../thinking/thinking-text.js';
-import { visionText } from './vision-texts.js';
+import { visionText } from '../../../../shared/files/vision/vision-texts.js';
 
 /**
  * The automatic visual check as one quiet line under the message it checks

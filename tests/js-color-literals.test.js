@@ -14,6 +14,9 @@ const EXEMPT_DIRECTORIES = [
   // The files we make and their previews are paper: they look the same in both themes, and their colours are the design of the document.
   'src/app/ui/files/',
   'src/app/ui/sandbox/',
+  // (The same code, moved to src/shared/ because the server uses it too.)
+  'src/shared/files/',
+  'src/shared/sandbox/',
 ];
 const EXEMPT_FILES = new Map([
   ['src/app/runtime/shell/runtime-ui-colors.js', 'the colours a person chooses for folders, bubbles and the accent'],

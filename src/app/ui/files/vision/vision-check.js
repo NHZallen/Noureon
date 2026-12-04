@@ -1,15 +1,15 @@
 import { createConversationImageResolver } from '../conversation-images.js';
-import { parseDocumentSpec } from '../design/document-spec.js';
-import { serializeDeckSpec } from '../design/spec-serializer.js';
-import { layoutDeck } from '../generators/pptx-layout.js';
+import { parseDocumentSpec } from '../../../../shared/files/design/document-spec.js';
+import { serializeDeckSpec } from '../../../../shared/files/design/spec-serializer.js';
+import { layoutDeck } from '../../../../shared/files/generators/pptx-layout.js';
 import { createContactSheets } from './slide-rasterizer.js';
-import { applyVisionEdits } from './vision-edits.js';
-import { buildVisionPrompt } from './vision-prompt.js';
-import { askVision } from './vision-ask.js';
-import { INVALID_VISION_RESPONSE } from './vision-prompt.js';
-import { VISION_TEXTS, visionText } from './vision-texts.js';
-import { eligibleVisionFiles } from './vision-eligibility.js';
-import { buildVisionResult, buildVisionMetadata } from './vision-result.js';
+import { applyVisionEdits } from '../../../../shared/files/vision/vision-edits.js';
+import { buildVisionPrompt } from '../../../../shared/files/vision/vision-prompt.js';
+import { askVision } from '../../../../shared/files/vision/vision-ask.js';
+import { INVALID_VISION_RESPONSE } from '../../../../shared/files/vision/vision-prompt.js';
+import { VISION_TEXTS, visionText } from '../../../../shared/files/vision/vision-texts.js';
+import { eligibleVisionFiles } from '../../../../shared/files/vision/vision-eligibility.js';
+import { buildVisionResult, buildVisionMetadata } from '../../../../shared/files/vision/vision-result.js';
 import { createVisionProgress } from './vision-progress.js';
 
 const checkAbort = signal => { if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); };

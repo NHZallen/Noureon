@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { adjustForContrast, contrastRatio, hexToOklch, oklchToHex, parseHexColor } from '../../src/app/ui/files/design/color.js';
-import { normalizeDesign } from '../../src/app/ui/files/design/design-params.js';
-import { DESIGN_PRESETS, DESIGN_PRESET_IDS } from '../../src/app/ui/files/design/design-presets.js';
-import { buildPalette, contrastReport, invertPalette } from '../../src/app/ui/files/design/palette.js';
+import { adjustForContrast, contrastRatio, hexToOklch, oklchToHex, parseHexColor } from '../../src/shared/files/design/color.js';
+import { normalizeDesign } from '../../src/shared/files/design/design-params.js';
+import { DESIGN_PRESETS, DESIGN_PRESET_IDS } from '../../src/shared/files/design/design-presets.js';
+import { buildPalette, contrastReport, invertPalette } from '../../src/shared/files/design/palette.js';
 
 // The four "AI tuning" examples from the approved proposal: none is a preset.
 const AI_EXAMPLES = [

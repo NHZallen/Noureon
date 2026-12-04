@@ -23,8 +23,8 @@ async function enforceChosenTemplates(text, { deckDesign, documentDesign } = {})
   try {
     const [enforcer, { DESIGN_PRESET_IDS }, { DOCUMENT_PRESET_IDS }] = await Promise.all([
       import('../../ui/files/design/deck-template-enforcer.js'),
-      import('../../ui/files/design/design-presets.js'),
-      import('../../ui/files/design/document-presets.js')
+      import('../../../shared/files/design/design-presets.js'),
+      import('../../../shared/files/design/document-presets.js')
     ]);
     let output = text;
     if (deck && DESIGN_PRESET_IDS.includes(deckDesign)) output = enforcer.enforceDeckTemplate(output, deckDesign);

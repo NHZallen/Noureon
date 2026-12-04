@@ -7,8 +7,8 @@
 // "formula" field and are checked against FORMULA_POLICY (no external data,
 // DDE or other workbooks). Sizes are bounded by SHEET_LIMITS.
 
-import { parseRelaxedJson } from '../design/relaxed-json.js';
-import { parseHexColor } from '../design/color.js';
+import { parseRelaxedJson } from '../../../../shared/files/design/relaxed-json.js';
+import { parseHexColor } from '../../../../shared/files/design/color.js';
 import { parseDelimited } from './text-file.js';
 
 export const SHEET_LIMITS = Object.freeze({ sheets: 20, rows: 10000, columns: 100, cells: 200000, text: 32767, formula: 2000, name: 31, format: 60 });

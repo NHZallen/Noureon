@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DESIGN_PARAM_KEYS, designDiff, describeDesignParameters, normalizeDesign } from '../../src/app/ui/files/design/design-params.js';
-import { DEFAULT_PRESET_ID, DESIGN_PRESETS, DESIGN_PRESET_IDS, getPresetText } from '../../src/app/ui/files/design/design-presets.js';
-import { cssFontStack, FONT_FAMILIES, FONT_SETS, fontSource, officeFace, resolveFontRoles } from '../../src/app/ui/files/design/fonts.js';
-import { buildDesignTokens, buildTypeScale } from '../../src/app/ui/files/design/design-tokens.js';
+import { DESIGN_PARAM_KEYS, designDiff, describeDesignParameters, normalizeDesign } from '../../src/shared/files/design/design-params.js';
+import { DEFAULT_PRESET_ID, DESIGN_PRESETS, DESIGN_PRESET_IDS, getPresetText } from '../../src/shared/files/design/design-presets.js';
+import { cssFontStack, FONT_FAMILIES, FONT_SETS, fontSource, officeFace, resolveFontRoles } from '../../src/shared/files/design/fonts.js';
+import { buildDesignTokens, buildTypeScale } from '../../src/shared/files/design/design-tokens.js';
 
 const LANGUAGES = ['zh-TW', 'en', 'fr', 'ru', 'es'];
 

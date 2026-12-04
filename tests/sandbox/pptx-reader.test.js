@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import JSZip from 'jszip';
 
-import { createEstimatingMeasurer } from '../../src/app/ui/files/design/text-layout.js';
+import { createEstimatingMeasurer } from '../../src/shared/files/design/text-layout.js';
 import { renderPresentationSlides } from '../../src/app/ui/files/previews/slide-preview.js';
 import { layoutFreePresentation } from '../../src/app/ui/sandbox/free-slide-layout.js';
 import { readChartSpace } from '../../src/app/ui/sandbox/pptx-chart-reader.js';

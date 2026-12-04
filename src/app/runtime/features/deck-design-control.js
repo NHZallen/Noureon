@@ -10,8 +10,8 @@
 // when the pointer or a finger reaches the button, is drawn once and kept, and
 // on opening only brings its choices up to date.
 
-import { DESIGN_PRESET_IDS, getPresetText } from '../../ui/files/design/design-presets.js';
-import { DOCUMENT_PRESET_IDS, getDocumentPresetText } from '../../ui/files/design/document-presets.js';
+import { DESIGN_PRESET_IDS, getPresetText } from '../../../shared/files/design/design-presets.js';
+import { DOCUMENT_PRESET_IDS, getDocumentPresetText } from '../../../shared/files/design/document-presets.js';
 import { getFileText } from '../../ui/files/file-texts.js';
 import { modelSupportsToolCalling } from '../shell/model-registry.js';
 import { describeFileModeState } from '../sandbox/file-mode.js';

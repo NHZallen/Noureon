@@ -1,10 +1,10 @@
 // A deck from the design system (a ```file block of a .pptx with its spec), laid out on the server: the page's own layout, with the
 // design's fonts made ready as static faces and measured through a canvas.
 
-import { buildDesignTokens } from '../../src/app/ui/files/design/design-tokens.js';
-import { familiesOf } from '../../src/app/ui/files/design/deck-font-faces.js';
-import { createCanvasMeasurer } from '../../src/app/ui/files/design/text-layout.js';
-import { layoutDeck } from '../../src/app/ui/files/generators/pptx-layout.js';
+import { buildDesignTokens } from '../../src/shared/files/design/design-tokens.js';
+import { familiesOf } from '../../src/shared/files/design/deck-font-faces.js';
+import { createCanvasMeasurer } from '../../src/shared/files/design/text-layout.js';
+import { layoutDeck } from '../../src/shared/files/generators/pptx-layout.js';
 
 /**
  * Lays out a parsed spec (parseDocumentSpec(...).spec). `resolveImage(source)` gives the data of an image the deck names (or nothing: it

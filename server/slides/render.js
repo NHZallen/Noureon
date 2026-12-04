@@ -3,7 +3,7 @@
 // app's own fonts, and four slides at a time are put on one numbered sheet for the model to look at.
 
 import { renderSlideSvg } from '../../src/app/ui/files/previews/slide-preview.js';
-import { groupReviewedSlides, MAX_REVIEWED_SLIDES } from '../../src/app/ui/files/vision/vision-sheet-plan.js';
+import { groupReviewedSlides, MAX_REVIEWED_SLIDES } from '../../src/shared/files/vision/vision-sheet-plan.js';
 import { aliasOf } from './font-kit.js';
 
 const LABELS = Object.freeze({ 'zh-TW': '第 {number} 頁', en: 'Slide {number}', fr: 'Diapositive {number}', ru: 'Слайд {number}', es: 'Diapositiva {number}' });

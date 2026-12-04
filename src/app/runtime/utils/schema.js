@@ -108,12 +108,12 @@ export function object(shape, { unknown = 'error' } = {}) {
   };
 }
 
-/** Any value for which `test` says yes; `message` says what was wanted. @param {(value: unknown) => boolean} test @param {string} message @returns {Schema<any>} */
+/** Any value for which `test` says yes; `message` says what was wanted. @param {(value: any) => boolean} test @param {string} message @returns {Schema<any>} */
 export function custom(test, message) {
   return { check: (value, path = '') => (test(value) ? good(value) : fail(path, message)) };
 }
 
-/** A list with at least `min` and at most `max` items (`perItem`: the bad ones are named one by one), said with one message (the way a request names it: "a list of 1 to 20 file ids"). @template T @param {Schema<T>} item @param {{ min?: number, max?: number, message?: string }} options @returns {Schema<T[]>} */
+/** A list with at least `min` and at most `max` items (`perItem`: the bad ones are named one by one), said with one message (the way a request names it: "a list of 1 to 20 file ids"). @template T @param {Schema<T>} item @param {{ min?: number, max?: number, message?: string, perItem?: boolean }} options @returns {Schema<T[]>} */
 export function listOf(item, { min = 0, max = 1000, message = `must be a list of ${min} to ${max} items`, perItem = false } = {}) {
   return {
     check(value, path = '') {

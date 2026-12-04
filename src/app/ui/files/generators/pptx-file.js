@@ -9,9 +9,9 @@
 
 import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
-import { iconSegments } from '../design/icons.js';
-import { segmentsToPathData, shapeSegments } from '../design/svg-path.js';
-import { bytesToBase64, layoutDeck, parseDeck, PresentationSpecError } from './pptx-layout.js';
+import { iconSegments } from '../../../../shared/files/design/icons.js';
+import { segmentsToPathData, shapeSegments } from '../../../../shared/files/design/svg-path.js';
+import { bytesToBase64, layoutDeck, parseDeck, PresentationSpecError } from '../../../../shared/files/generators/pptx-layout.js';
 import { writePresentation } from './pptx-writer.js';
 
 export const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';

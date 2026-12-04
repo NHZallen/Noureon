@@ -5,7 +5,7 @@ import JSZip from 'jszip';
 
 import { getSandboxGuidance } from '../../src/app/runtime/sandbox/sandbox-guidance.js';
 import { SANDBOX_FONTS } from '../../src/app/runtime/sandbox/sandbox-fonts.js';
-import { FONT_FAMILIES } from '../../src/app/ui/files/design/fonts.js';
+import { FONT_FAMILIES } from '../../src/shared/files/design/fonts.js';
 import { embedFontsInRunOutputs, scanOfficeFonts } from '../../src/app/ui/sandbox/office-fonts.js';
 
 test('Advanced mode designs Office files freely unless a template was chosen', () => {

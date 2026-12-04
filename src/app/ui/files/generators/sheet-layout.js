@@ -5,8 +5,8 @@
 // thousands separators, a bold total row under a rule. The accent is the
 // only design choice (the model may set it for the content).
 
-import { buildPalette } from '../design/palette.js';
-import { detectDocumentLanguage } from '../design/language.js';
+import { buildPalette } from '../../../../shared/files/design/palette.js';
+import { detectDocumentLanguage } from '../../../../shared/files/design/language.js';
 import { evaluateWorkbook, isError } from './formula-engine.js';
 
 // Excel's default theme (2023): accent 1.

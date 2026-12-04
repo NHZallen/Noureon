@@ -1,7 +1,7 @@
-import { describeDesignParameters } from './design/design-params.js';
-import { DESIGN_PRESET_IDS, getPresetText } from './design/design-presets.js';
-import { describeDocumentDesignParameters } from './design/document-design.js';
-import { DOCUMENT_PRESET_IDS, getDocumentPresetText } from './design/document-presets.js';
+import { describeDesignParameters } from '../../../shared/files/design/design-params.js';
+import { DESIGN_PRESET_IDS, getPresetText } from '../../../shared/files/design/design-presets.js';
+import { describeDocumentDesignParameters } from '../../../shared/files/design/document-design.js';
+import { DOCUMENT_PRESET_IDS, getDocumentPresetText } from '../../../shared/files/design/document-presets.js';
 import { isGeneratorAvailable } from './file-type-registry.js';
 
 // Loaded on demand from stream-api-call.js. Keep the wording imperative and

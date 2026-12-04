@@ -7,7 +7,7 @@ import { retryVisionCheck, visionNoteSource } from '../src/app/runtime/features/
 import { chatsUnderVisionCheck } from '../src/app/runtime/features/vision-check-lock.js';
 import { startVisionRun } from '../src/app/runtime/server-reply/server-vision-start.js';
 import { createVisionCheckScheduler } from '../src/app/runtime/features/vision-check-scheduler.js';
-import { freeDecks } from '../src/app/ui/files/vision/free-decks.js';
+import { freeDecks } from '../src/shared/files/vision/free-decks.js';
 
 const deckPart = (id) => ({ sandboxFile: { id, name: `${id}.pptx`, data: 'UEsDBA==' } });
 const reply = { id: 'reply-1', role: 'model', parts: [{ text: 'Here are the decks.' }, deckPart('deck-a'), deckPart('deck-b')] };

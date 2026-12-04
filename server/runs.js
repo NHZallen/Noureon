@@ -11,7 +11,7 @@ import { ERROR_CODES, LIMITS } from './protocol.js';
 import { createResearchControls, executeResearch } from './research.js';
 import { runStartErrorCode } from './run-store.js';
 import { executeVisionCheck, visionFiles, visionNoteMetadata } from './vision-check.js';
-import { visionText } from '../src/app/ui/files/vision/vision-texts.js';
+import { visionText } from '../src/shared/files/vision/vision-texts.js';
 import { createSteerQueue } from '../src/app/runtime/reply/steer-queue.js';
 
 const HEARTBEAT_MS = 15_000;

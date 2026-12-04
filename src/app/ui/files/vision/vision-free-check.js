@@ -5,9 +5,9 @@
 
 import { formatSandboxRunBlock } from '../../../../shared/run-record/sandbox-run-block.js';
 import { createContactSheets } from './slide-rasterizer.js';
-import { askVision } from './vision-ask.js';
-import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult } from './vision-free.js';
-import { visionText } from './vision-texts.js';
+import { askVision } from '../../../../shared/files/vision/vision-ask.js';
+import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult } from '../../../../shared/files/vision/vision-free.js';
+import { visionText } from '../../../../shared/files/vision/vision-texts.js';
 
 const FIX_TIMEOUT_MS = 600_000;
 const checkAbort = (signal) => { if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); };

@@ -9,12 +9,12 @@
 //   - "Latin|EastAsian" typeface markers in tables and charts;
 //   - the theme's East Asian fonts, then the embedded font subsets.
 
-import { FONT_FAMILIES, fontSource, installedFonts } from '../design/fonts.js';
-import { ICON_STROKE, iconSegments } from '../design/icons.js';
-import { SLIDE_HEIGHT, SLIDE_WIDTH } from '../design/design-tokens.js';
-import { shapeSegments, transformSegments } from '../design/svg-path.js';
-import { embedFontsInPresentation, prepareEmbeddedFamilies } from './font-embedding.js';
-import { nativeChart } from './pptx-charts.js';
+import { FONT_FAMILIES, fontSource, installedFonts } from '../../../../shared/files/design/fonts.js';
+import { ICON_STROKE, iconSegments } from '../../../../shared/files/design/icons.js';
+import { SLIDE_HEIGHT, SLIDE_WIDTH } from '../../../../shared/files/design/design-tokens.js';
+import { shapeSegments, transformSegments } from '../../../../shared/files/design/svg-path.js';
+import { embedFontsInPresentation, prepareEmbeddedFamilies } from '../../../../shared/files/generators/font-embedding.js';
+import { nativeChart } from '../../../../shared/files/generators/pptx-charts.js';
 import { escapeXml, officeLanguage, runFaces, textBodyXml } from './pptx-text.js';
 
 const inches = (points) => points / 72;

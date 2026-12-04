@@ -9,7 +9,7 @@ import { ensureProcessOpenSettingsControl } from './settings-vision-check-contro
 import { ensureReplyInputSettingsControl } from './settings-reply-input-control.js';
 import { mountMotionSetting } from '../../ui/motion/motion-preference.js';
 import { ensureSharedItemsCardLater } from '../share/share-ref.js';
-import { visionText } from '../../ui/files/vision/vision-texts.js';
+import { visionText } from '../../../shared/files/vision/vision-texts.js';
 
 export function ensureVisionCheckSettingsControl({ document, elements, config, saveConfig, showNotification, getText }) {
   // The Privacy and Permissions tabs are set up with the other tabs that are added here.

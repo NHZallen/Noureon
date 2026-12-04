@@ -7,8 +7,8 @@
 // A PDF adds what a fixed page can do better than Word: a table of contents
 // with page numbers, bookmarks for every section, and vector charts.
 
-import { buildDocumentTheme } from '../design/document-design.js';
-import { DOCUMENT_PRESETS } from '../design/document-presets.js';
+import { buildDocumentTheme } from '../../../../shared/files/design/document-design.js';
+import { DOCUMENT_PRESETS } from '../../../../shared/files/design/document-presets.js';
 import { renderChartImages, resolveDocumentImages } from './chart-images.js';
 import { CHART_TABLE_LABELS, IMAGE_LABELS, TOC_LABELS } from './document-labels.js';
 import { buildDocumentModel, collectHeadings, numericColumns, runsToPlainText } from './document-model.js';
@@ -673,7 +673,7 @@ async function typesetFormulas(blocks, { color: textColor }) {
 async function loadFontAssets(context) {
   if (context.fontAssets) return context.fontAssets;
   if (!context.document?.createElement) throw new Error('PDF fonts need a browser or font assets');
-  return import('./pptx-assets.js');
+  return import('../../../../shared/files/generators/pptx-assets.js');
 }
 
 /**

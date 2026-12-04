@@ -3,8 +3,8 @@
 // (fonts, colours, cover, heading and table treatment). Body text is drawn
 // as lines, the way Word's own template gallery shows it at this size.
 
-import { buildDocumentTheme } from './document-design.js';
-import { FONT_FAMILIES } from './fonts.js';
+import { buildDocumentTheme } from '../../../../shared/files/design/document-design.js';
+import { FONT_FAMILIES } from '../../../../shared/files/design/fonts.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const WIDTH = 210;

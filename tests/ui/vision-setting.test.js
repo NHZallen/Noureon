@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { ensureVisionCheckSettingsControl } from '../../src/app/runtime/settings/settings-vision-check-section.js';
-import { visionText } from '../../src/app/ui/files/vision/vision-texts.js';
+import { visionText } from '../../src/shared/files/vision/vision-texts.js';
 
 test('visual check setting sits beside web search and translates in all five languages', () => {
   const window = new Window();

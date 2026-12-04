@@ -10,8 +10,8 @@
 //   - line heights are set per run, so a line with Chinese and one without
 //     are the same distance apart.
 
-import { FONT_FAMILIES, fontSource, MONO_FAMILY, nearestWeight, officeFace, pdfFamily } from '../design/fonts.js';
-import { renameFontFace } from './font-embedding.js';
+import { FONT_FAMILIES, fontSource, MONO_FAMILY, nearestWeight, officeFace, pdfFamily } from '../../../../shared/files/design/fonts.js';
+import { renameFontFace } from '../../../../shared/files/generators/font-embedding.js';
 
 // ---------------------------------------------------------------- tables
 

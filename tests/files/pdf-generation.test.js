@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 
-import { DOCUMENT_PRESET_IDS } from '../../src/app/ui/files/design/document-presets.js';
+import { DOCUMENT_PRESET_IDS } from '../../src/shared/files/design/document-presets.js';
 import { enforceDocumentTemplate } from '../../src/app/ui/files/design/deck-template-enforcer.js';
-import { FONT_FAMILIES, fontSource, pdfFamily, resolveFontRoles } from '../../src/app/ui/files/design/fonts.js';
+import { FONT_FAMILIES, fontSource, pdfFamily, resolveFontRoles } from '../../src/shared/files/design/fonts.js';
 import { getFileAuthoringGuidance } from '../../src/app/ui/files/file-authoring-guidance.js';
 import { describeFileBlock } from '../../src/app/ui/files/file-block-model.js';
 import { isGeneratorAvailable } from '../../src/app/ui/files/file-type-registry.js';
-import { createFontSubsetter } from '../../src/app/ui/files/generators/font-embedding.js';
+import { createFontSubsetter } from '../../src/shared/files/generators/font-embedding.js';
 import { composePdf, generatePdfFile } from '../../src/app/ui/files/generators/pdf-file.js';
 import { isEmojiCluster, obliqueFont, PdfFontSet, readPdfFontMetrics } from '../../src/app/ui/files/generators/pdf-fonts.js';
 
@@ -146,7 +146,7 @@ test('SVG text gets the one face that has all of its characters', async () => {
 });
 
 test('a Chinese document quoting a little Japanese stays Chinese', async () => {
-  const { detectDocumentLanguage } = await import('../../src/app/ui/files/design/language.js');
+  const { detectDocumentLanguage } = await import('../../src/shared/files/design/language.js');
   assert.equal(detectDocumentLanguage('本季營收成長，日本市場的口號是「ありがとう」，其餘市場持平。'), 'zh-TW');
   assert.equal(detectDocumentLanguage('これは日本語の文章です。売上は増えました。'), 'ja');
 });

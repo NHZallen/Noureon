@@ -65,7 +65,7 @@ test('generators, previews, the design system, the preview dialog and the guidan
   assert.match(generators, /import\('\.\/generators\/text-file\.js'\)/);
   assert.match(generators, /import\('\.\/generators\/pptx-file\.js'\)/);
   // Font files and the subsetter are fetched only when a deck is generated.
-  const assets = readSource('src/app/ui/files/generators/pptx-assets.js');
+  const assets = readSource('src/shared/files/generators/pptx-assets.js');
   assert.match(assets, /import\.meta\.glob\('[^']+\/assets\/fonts\/\*\.ttf', \{ query: '\?url'/);
   assert.match(assets, /harfbuzz-subset\.wasm\?url/);
   const interactions = readSource('src/app/ui/files/file-card-interactions.js');

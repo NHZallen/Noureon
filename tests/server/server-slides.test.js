@@ -92,7 +92,7 @@ const DESIGNED = JSON.stringify({
 });
 
 test('a deck from the design system is laid out with its own fonts and drawn the same way', async () => {
-  const { parseDocumentSpec } = await import('../../src/app/ui/files/design/document-spec.js');
+  const { parseDocumentSpec } = await import('../../src/shared/files/design/document-spec.js');
   const { layoutDesignedDeck } = await import('../../server/slides/designed-deck.js');
   const parsed = parseDocumentSpec(DESIGNED, { uiLanguage: 'zh-TW' });
   assert.equal(parsed.ok, true, parsed.reason);

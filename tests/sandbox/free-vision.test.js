@@ -4,11 +4,11 @@ import test from 'node:test';
 
 import JSZip from 'jszip';
 
-import { createEstimatingMeasurer } from '../../src/app/ui/files/design/text-layout.js';
-import { eligibleVisionFiles, freeDecks } from '../../src/app/ui/files/vision/vision-eligibility.js';
-import { parseVisionResponse } from '../../src/app/ui/files/vision/vision-prompt.js';
-import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult, slideOutline } from '../../src/app/ui/files/vision/vision-free.js';
-import { VISION_TEXTS, visionText } from '../../src/app/ui/files/vision/vision-texts.js';
+import { createEstimatingMeasurer } from '../../src/shared/files/design/text-layout.js';
+import { eligibleVisionFiles, freeDecks } from '../../src/shared/files/vision/vision-eligibility.js';
+import { parseVisionResponse } from '../../src/shared/files/vision/vision-prompt.js';
+import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult, slideOutline } from '../../src/shared/files/vision/vision-free.js';
+import { VISION_TEXTS, visionText } from '../../src/shared/files/vision/vision-texts.js';
 import { layoutFreePresentation } from '../../src/app/ui/sandbox/free-slide-layout.js';
 import { readPresentation } from '../../src/app/ui/sandbox/pptx-reader.js';
 import { createDom } from '../behaviours/helpers/create-dom.js';

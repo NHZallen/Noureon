@@ -35,7 +35,7 @@
       "table": "RESEARCH_TEXTS"
     },
     {
-      "path": "src/app/ui/files/vision/vision-texts.js",
+      "path": "src/shared/files/vision/vision-texts.js",
       "table": "VISION_TEXTS"
     },
     {

@@ -17,8 +17,8 @@ const WEIGHTS = Object.freeze([{ weight: 400, style: 'Regular', bold: false }, {
 let prepared = null;
 
 export function prepareChartFonts({
-  loadAssets = () => import('../../ui/files/generators/pptx-assets.js'),
-  loadEmbedding = () => import('../../ui/files/generators/font-embedding.js')
+  loadAssets = () => import('../../../shared/files/generators/pptx-assets.js'),
+  loadEmbedding = () => import('../../../shared/files/generators/font-embedding.js')
 } = {}) {
   prepared ||= (async () => {
     const [{ loadFontFile, loadSubsetter }, { renameFontFace }] = await Promise.all([loadAssets(), loadEmbedding()]);

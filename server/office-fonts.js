@@ -23,7 +23,7 @@ const loadFontFile = (file) => {
 let subsetter = null;
 const loadSubsetter = () => {
   subsetter ||= (async () => {
-    const { createFontSubsetter } = await import('../src/app/ui/files/generators/font-embedding.js');
+    const { createFontSubsetter } = await import('../src/shared/files/generators/font-embedding.js');
     return createFontSubsetter(await readFile(SUBSETTER));
   })();
   subsetter.catch(() => { subsetter = null; });
@@ -36,7 +36,7 @@ export async function embedRunFonts(run) {
     await embedFontsInRunOutputs(run, {
       loadArchive: async () => (await import('jszip')).default,
       loadAssets: async () => ({ loadFontFile, loadSubsetter }),
-      loadEmbedding: () => import('../src/app/ui/files/generators/font-embedding.js')
+      loadEmbedding: () => import('../src/shared/files/generators/font-embedding.js')
     });
   } catch {
     // The files keep their font names.

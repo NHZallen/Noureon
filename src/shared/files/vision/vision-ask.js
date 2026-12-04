@@ -3,7 +3,7 @@
 // person's choice of thinking is not touched, and no limit is put on the length of the answer: a limit that the thinking
 // could use up left the JSON unwritten.
 
-import { NOURAS_REQUEST_PURPOSE } from '../../../runtime/nouras/nouras-policy.js';
+import { NOURAS_REQUEST_PURPOSE } from '../../../app/runtime/nouras/nouras-policy.js';
 import { INVALID_VISION_RESPONSE, parseVisionResponse } from './vision-prompt.js';
 
 export const RETRY_NOTE = '\n\nYour previous reply could not be read. Reply with the JSON object only, with no other text, and write all of it.';

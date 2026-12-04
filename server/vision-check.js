@@ -7,15 +7,15 @@
 // shows the same line (src/app/ui/files/vision/vision-progress.js); see `remoteProgress`.
 
 import { modelSupportsVision } from '../src/app/runtime/shell/model-registry.js';
-import { parseDocumentSpec } from '../src/app/ui/files/design/document-spec.js';
-import { askVision } from '../src/app/ui/files/vision/vision-ask.js';
-import { eligibleVisionFiles } from '../src/app/ui/files/vision/vision-eligibility.js';
-import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult } from '../src/app/ui/files/vision/vision-free.js';
-import { createIssueStream } from '../src/app/ui/files/vision/vision-issue-stream.js';
-import { buildVisionPrompt, INVALID_VISION_RESPONSE } from '../src/app/ui/files/vision/vision-prompt.js';
-import { buildVisionMetadata, buildVisionResult } from '../src/app/ui/files/vision/vision-result.js';
-import { applyVisionEdits } from '../src/app/ui/files/vision/vision-edits.js';
-import { VISION_TEXTS, visionText } from '../src/app/ui/files/vision/vision-texts.js';
+import { parseDocumentSpec } from '../src/shared/files/design/document-spec.js';
+import { askVision } from '../src/shared/files/vision/vision-ask.js';
+import { eligibleVisionFiles } from '../src/shared/files/vision/vision-eligibility.js';
+import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult } from '../src/shared/files/vision/vision-free.js';
+import { createIssueStream } from '../src/shared/files/vision/vision-issue-stream.js';
+import { buildVisionPrompt, INVALID_VISION_RESPONSE } from '../src/shared/files/vision/vision-prompt.js';
+import { buildVisionMetadata, buildVisionResult } from '../src/shared/files/vision/vision-result.js';
+import { applyVisionEdits } from '../src/shared/files/vision/vision-edits.js';
+import { VISION_TEXTS, visionText } from '../src/shared/files/vision/vision-texts.js';
 import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { runSandboxReply } from '../src/app/runtime/sandbox/sandbox-reply.js';
 import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.js';

@@ -220,83 +220,83 @@
       "path": "src/app/ui/citations/source-numbering.js"
     },
     {
-      "path": "src/app/ui/files/design/color.js"
+      "path": "src/shared/files/design/color.js"
     },
     {
-      "path": "src/app/ui/files/design/deck-font-faces.js",
+      "path": "src/shared/files/design/deck-font-faces.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/design-params.js"
+      "path": "src/shared/files/design/design-params.js"
     },
     {
-      "path": "src/app/ui/files/design/design-presets.js"
+      "path": "src/shared/files/design/design-presets.js"
     },
     {
-      "path": "src/app/ui/files/design/design-tokens.js",
+      "path": "src/shared/files/design/design-tokens.js",
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/files/design/document-design.js"
+      "path": "src/shared/files/design/document-design.js"
     },
     {
-      "path": "src/app/ui/files/design/document-presets.js"
+      "path": "src/shared/files/design/document-presets.js"
     },
     {
-      "path": "src/app/ui/files/design/document-spec.js",
+      "path": "src/shared/files/design/document-spec.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/fonts.js"
+      "path": "src/shared/files/design/fonts.js"
     },
     {
-      "path": "src/app/ui/files/design/icons.js",
+      "path": "src/shared/files/design/icons.js",
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/files/design/language.js"
+      "path": "src/shared/files/design/language.js"
     },
     {
-      "path": "src/app/ui/files/design/markdown-deck.js",
+      "path": "src/shared/files/design/markdown-deck.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/palette.js"
+      "path": "src/shared/files/design/palette.js"
     },
     {
-      "path": "src/app/ui/files/design/quality-checks.js",
+      "path": "src/shared/files/design/quality-checks.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/relaxed-json.js",
+      "path": "src/shared/files/design/relaxed-json.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/rich-text.js",
+      "path": "src/shared/files/design/rich-text.js",
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/files/design/slide-engine.js",
+      "path": "src/shared/files/design/slide-engine.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/slide-kit.js",
+      "path": "src/shared/files/design/slide-kit.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/slide-layouts.js",
+      "path": "src/shared/files/design/slide-layouts.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/spec-serializer.js",
+      "path": "src/shared/files/design/spec-serializer.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/design/svg-path.js",
+      "path": "src/shared/files/design/svg-path.js",
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/files/design/text-layout.js",
+      "path": "src/shared/files/design/text-layout.js",
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
@@ -322,19 +322,19 @@
       "path": "src/app/ui/files/file-type-registry.js"
     },
     {
-      "path": "src/app/ui/files/generators/font-embedding.js",
+      "path": "src/shared/files/generators/font-embedding.js",
       "note": "Reviewed 2026-10-03: no browser globals (the server gives it the archive tool, the font files and the subsetter)."
     },
     {
-      "path": "src/app/ui/files/generators/pptx-assets.js",
+      "path": "src/shared/files/generators/pptx-assets.js",
       "note": "Reviewed 2026-10-03: browser only (Vite asset URLs, FontFace, fetch). pptx-layout.js loads it only in its page branch; the server gives the layout its own `prepareFonts` and never reaches it."
     },
     {
-      "path": "src/app/ui/files/generators/pptx-charts.js",
+      "path": "src/shared/files/generators/pptx-charts.js",
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/files/generators/pptx-layout.js",
+      "path": "src/shared/files/generators/pptx-layout.js",
       "note": "Reviewed 2026-10-03: the page branch (isBrowser) uses a document and FontFace; the server passes `context.prepareFonts` and no document, so that branch is not taken."
     },
     {
@@ -378,42 +378,42 @@
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/files/vision/free-decks.js"
+      "path": "src/shared/files/vision/free-decks.js"
     },
     {
-      "path": "src/app/ui/files/vision/vision-ask.js",
+      "path": "src/shared/files/vision/vision-ask.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/vision/vision-edits.js",
+      "path": "src/shared/files/vision/vision-edits.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/vision/vision-eligibility.js",
+      "path": "src/shared/files/vision/vision-eligibility.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/vision/vision-free.js",
+      "path": "src/shared/files/vision/vision-free.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/vision/vision-issue-stream.js",
+      "path": "src/shared/files/vision/vision-issue-stream.js",
       "note": "Reviewed 2026-10-23: pure functions (the problems read from the model's JSON answer as it is written, and the throttle that tells the reply of the check); no browser globals."
     },
     {
-      "path": "src/app/ui/files/vision/vision-prompt.js",
+      "path": "src/shared/files/vision/vision-prompt.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/vision/vision-result.js",
+      "path": "src/shared/files/vision/vision-result.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/files/vision/vision-sheet-plan.js",
+      "path": "src/shared/files/vision/vision-sheet-plan.js",
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/files/vision/vision-texts.js",
+      "path": "src/shared/files/vision/vision-texts.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {

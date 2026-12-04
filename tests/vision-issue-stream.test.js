@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createIssueStream, readIssuesSoFar } from '../src/app/ui/files/vision/vision-issue-stream.js';
+import { createIssueStream, readIssuesSoFar } from '../src/shared/files/vision/vision-issue-stream.js';
 
 const whole = '{"issues":[{"slide":4,"category":"layout","problem":"The title runs over two lines","fix":"Shorten the title"},{"slide":12,"category":"text","problem":"Small \\"text\\"","fix":"Larger"}],"summary":"Two."}';
 

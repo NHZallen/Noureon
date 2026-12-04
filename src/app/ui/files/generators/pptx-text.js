@@ -10,7 +10,7 @@
 //   - the document language on every run so PowerPoint picks CJK glyph forms
 //     and line breaking rules.
 
-import { FONT_FAMILIES, nearestWeight, officeFace } from '../design/fonts.js';
+import { FONT_FAMILIES, nearestWeight, officeFace } from '../../../../shared/files/design/fonts.js';
 
 const EMU_PER_POINT = 12700;
 const emu = (points) => Math.round(points * EMU_PER_POINT);

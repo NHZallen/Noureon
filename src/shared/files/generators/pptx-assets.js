@@ -8,7 +8,7 @@ import { FONT_FAMILIES, fontSource } from '../design/fonts.js';
 import { familiesOf } from '../design/deck-font-faces.js';
 import { createFontSubsetter } from './font-embedding.js';
 
-const FONT_URLS = import.meta.glob('../../../../assets/fonts/*.ttf', { query: '?url', import: 'default', eager: true });
+const FONT_URLS = import.meta.glob('../../../assets/fonts/*.ttf', { query: '?url', import: 'default', eager: true });
 const fontUrl = (file) => FONT_URLS[`../../../../assets/fonts/${file}`];
 
 const fileRequests = new Map();

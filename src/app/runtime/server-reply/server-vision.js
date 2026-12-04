@@ -3,7 +3,7 @@
 // from the calls the server tells ({ m: 'set' | 'slide' | 'sheet' | 'think' | 'issues' | 'py' | … }). A page that joins late is given the
 // calls so far. While the check runs the chat cannot send (runtime/features/vision-check-lock.js), on every page.
 
-import { visionText } from '../../ui/files/vision/vision-texts.js';
+import { visionText } from '../../../shared/files/vision/vision-texts.js';
 import { setVisionLocked } from '../features/vision-check-lock.js';
 import { expectArrival } from '../messages/arriving-messages.js';
 import { withFileBytes } from './server-reply.js';
