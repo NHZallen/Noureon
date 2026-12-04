@@ -8,9 +8,9 @@ import { runWebResearchReply } from '../src/app/runtime/features/web-research-re
 import { createWebResearchTools } from '../src/app/runtime/features/web-research-tools.js';
 import { createLinkReader } from '../src/data/project-link-read.js';
 import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.js';
-import { insertGroundingMarkers } from '../src/app/ui/citations/citation-model.js';
+import { insertGroundingMarkers } from '../src/shared/run-record/citation-model.js';
 import { addNumberedSources } from '../src/app/ui/citations/source-numbering.js';
-import { RUN_STATUS, formatSandboxRunBlock, noteToolEnd, noteWebStep } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { RUN_STATUS, formatSandboxRunBlock, noteToolEnd, noteWebStep } from '../src/shared/run-record/sandbox-run-block.js';
 import { briefingPart, runSearchBriefing } from '../src/app/runtime/sandbox/search-briefing.js';
 import { CLI_PLATFORM, cliInstallCommand, cliPipCommands, getCliTool, isCliReady } from '../src/data/cli-catalog.js';
 import { effectiveNetPolicy } from '../src/data/cli-net.js';

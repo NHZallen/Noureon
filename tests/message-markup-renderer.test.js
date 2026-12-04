@@ -324,7 +324,7 @@ test('a reply that reads words, picture, words is drawn in that order, numbers c
 
 test('the finished message puts the pictures a text model drew among the words, where the server had them', async () => {
   const { finalizeAssistantResponse } = await import('../src/app/runtime/reply/assistant-response-finalization.js');
-  const { formatSandboxRunBlock } = await import('../src/app/ui/sandbox/sandbox-run-block.js');
+  const { formatSandboxRunBlock } = await import('../src/shared/run-record/sandbox-run-block.js');
   const record = formatSandboxRunBlock({ status: 'done', steps: [], elapsedMs: 3000 });
   const finalAiMessage = { role: 'model', parts: [] };
   const file = { sandboxFile: { id: 'q', name: 'q.csv', data: 'YQ==' } };

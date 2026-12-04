@@ -23,7 +23,7 @@ import { createPictureFlow } from './picture-flow.js';
 import { replySteering } from '../features/reply-steering.js';
 import { replyCut } from './reply-cut.js';
 import { sendAnchor } from '../features/send-anchor.js';
-import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { projectOf } from '../projects/project-instructions.js';
 
 // What a reply makes as it goes: the request as it stands, the pages searched (kept with the reply, shown as "Searched N sites"), its run record,

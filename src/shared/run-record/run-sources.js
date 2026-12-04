@@ -3,8 +3,8 @@
 // listeners, so one listener on the message list asks first and then opens the page in a new tab
 // (app-bootstrap-lifecycle.js, openSourceUrl below).
 
-import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
-import { siteIconUrl } from '../links/site-icon.js';
+import { sandboxText } from '../../app/runtime/sandbox/sandbox-texts.js';
+import { siteIconUrl } from './site-icon.js';
 
 export const hostOf = (url) => {
   try {

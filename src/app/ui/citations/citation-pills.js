@@ -3,12 +3,12 @@
 // A label carries the sources it cites, so one listener on the message list (app-bootstrap-lifecycle.js) opens them.
 
 import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
-import { liftSandboxRunBlock } from '../sandbox/sandbox-run-block.js';
-import { siteIconUrl } from '../links/site-icon.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
+import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
 import { memoryIconMarkup } from '../icons/memory-icons.js';
 import { historyEntriesOf, projectFilesOf } from '../../runtime/memory-store/reply-sources.js';
-import { siteIcon } from '../sandbox/run-sources.js';
-import { citableSources, findCitations, listableSources, siteHost, siteLabel, stripCitationMarkers } from './citation-model.js';
+import { siteIcon } from '../../../shared/run-record/run-sources.js';
+import { citableSources, findCitations, listableSources, siteHost, siteLabel, stripCitationMarkers } from '../../../shared/run-record/citation-model.js';
 import { knownSiteName, loadSiteNames, onSiteNames } from './site-names.js';
 
 const SKIP = new Set(['CODE', 'PRE', 'A', 'BUTTON', 'SCRIPT', 'STYLE', 'TEXTAREA', 'SVG']);

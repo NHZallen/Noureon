@@ -20,7 +20,7 @@ import {
   sandboxFileType,
   withoutDuplicatedFileBlocks
 } from '../../src/app/ui/sandbox/sandbox-files.js';
-import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 import { cellPosition, displayNumber, readWorkbookLayout } from '../../src/app/ui/sandbox/xlsx-reader.js';
 import { createDom } from '../behaviours/helpers/create-dom.js';
 
@@ -226,7 +226,7 @@ test('video and audio files the command tools make are delivered like any file: 
 });
 
 test('a run keeps every step a reply may make, so the card of a file a late step made is not left out', async () => {
-  const { MAX_STEPS, formatSandboxRunBlock: format, liftSandboxRunBlock: lift } = await import('../../src/app/ui/sandbox/sandbox-run-block.js');
+  const { MAX_STEPS, formatSandboxRunBlock: format, liftSandboxRunBlock: lift } = await import('../../src/shared/run-record/sandbox-run-block.js');
   const { MAX_RUNS_WITH_CLI } = await import('../../src/app/runtime/sandbox/sandbox-guidance.js');
   assert.ok(MAX_STEPS >= MAX_RUNS_WITH_CLI);
   const steps = Array.from({ length: MAX_RUNS_WITH_CLI }, (_, index) => ({ title: `s${index}`, code: 'x', files: index === MAX_RUNS_WITH_CLI - 1 ? [{ name: 'deck.pptx', size: 5, id: 'f1' }] : [] }));
@@ -236,7 +236,7 @@ test('a run keeps every step a reply may make, so the card of a file a late step
 });
 
 test('a reply saved while its run lost the steps that made a file still shows that file (the view lists it again)', async () => {
-  const { formatSandboxRunBlock: format, liftSandboxRunBlock: lift, withRunFilesListed } = await import('../../src/app/ui/sandbox/sandbox-run-block.js');
+  const { formatSandboxRunBlock: format, liftSandboxRunBlock: lift, withRunFilesListed } = await import('../../src/shared/run-record/sandbox-run-block.js');
   const part = { sandboxFile: { id: 'f9', name: 'deck.pptx', size: 30, mimeType: 'x', data: 'AA==' } };
   // The file is listed without an id (an older version); the step that saved the last version was left out.
   const text = `${format({ status: 'done', steps: [{ title: 'a', code: 'x', files: [{ name: 'deck.pptx', size: 10 }] }, { title: 'b', code: 'y', files: [] }] })}Done.`;

@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import { Window } from 'happy-dom';
 import { createSingleModelResponseLifecycle } from '../src/app/runtime/reply/single-model-response-lifecycle.js';
-import { liftSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 
 const projectFile = (path) => new URL(`../${path}`, import.meta.url);
 const readSource = (path) => readFileSync(projectFile(path), 'utf8');

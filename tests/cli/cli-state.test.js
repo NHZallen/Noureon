@@ -52,7 +52,7 @@ test('chips that are not in the box (a phone) are put into the message before it
 
 import { createCodeCard } from '../../src/app/ui/sandbox/run-code-card.js';
 import { createSandboxRunElement } from '../../src/app/ui/sandbox/sandbox-run-view.js';
-import { formatSandboxRunBlock, liftSandboxRunBlock, summarizeSandboxRun } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, liftSandboxRunBlock, summarizeSandboxRun } from '../../src/shared/run-record/sandbox-run-block.js';
 import { Window } from 'happy-dom';
 
 test('a step that is a command is kept as one, drawn as shell, and summed up without saying it was Python', () => {

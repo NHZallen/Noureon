@@ -630,7 +630,7 @@ test('the live step list has one row for a connector however many calls the repl
 
 test('the saved reply keeps the connectors it used and shows a row for each, with the name only and nothing to open', async () => {
   const { createSandboxRunElement } = await import('../../src/app/ui/sandbox/sandbox-run-view.js');
-  const { formatSandboxRunBlock, liftSandboxRunBlock, normalizeConnectors } = await import('../../src/app/ui/sandbox/sandbox-run-block.js');
+  const { formatSandboxRunBlock, liftSandboxRunBlock, normalizeConnectors } = await import('../../src/shared/run-record/sandbox-run-block.js');
   assert.deepEqual(normalizeConnectors(['GitHub', ' GitHub ', '', 'Linear', 5, null, 'x'.repeat(100)]), ['GitHub', 'Linear', '5', 'x'.repeat(60)]);
   assert.deepEqual(normalizeConnectors('GitHub'), []);
   assert.equal(normalizeConnectors(Array.from({ length: 30 }, (_, index) => `C${index}`)).length, 12);

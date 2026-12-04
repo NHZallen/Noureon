@@ -1,5 +1,5 @@
 import { registerSandboxFileParts } from '../../ui/sandbox/sandbox-files.js';
-import { withRunFilesListed } from '../../ui/sandbox/sandbox-run-block.js';
+import { withRunFilesListed } from '../../../shared/run-record/sandbox-run-block.js';
 import { renderGeneratedImageSet } from '../images/generated-image-set.js';
 
 export function createConversationViewRenderer({

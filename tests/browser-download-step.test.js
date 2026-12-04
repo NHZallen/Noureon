@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { createSandboxRunElement } from '../src/app/ui/sandbox/sandbox-run-view.js';
-import { normalizeSandboxRun } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { normalizeSandboxRun } from '../src/shared/run-record/sandbox-run-block.js';
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
 
 const run = normalizeSandboxRun({ status: 'done', elapsedMs: 4000, steps: [
@@ -26,7 +26,7 @@ test('the five languages word it', () => {
 });
 
 test('the record of what the browser did survives the saved text, and a message with only that still draws its tag', async () => {
-  const { formatSandboxRunBlock, liftSandboxRunBlock } = await import('../src/app/ui/sandbox/sandbox-run-block.js');
+  const { formatSandboxRunBlock, liftSandboxRunBlock } = await import('../src/shared/run-record/sandbox-run-block.js');
   const saved = formatSandboxRunBlock({ status: 'done', elapsedMs: 3000, steps: [], browser: { end: 'done', steps: [{ action: 'open', domain: 'acme.com', label: 'Browsing: acme.com' }, { action: 'x', domain: '', label: '' }] } });
   const { run: lifted } = liftSandboxRunBlock(`${saved}Done.`);
   assert.deepEqual(lifted.browser, { end: 'done', steps: [{ action: 'open', domain: 'acme.com', label: 'Browsing: acme.com' }] }, 'a step without words is dropped');

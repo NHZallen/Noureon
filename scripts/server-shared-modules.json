@@ -214,7 +214,7 @@
       "path": "src/app/ui/charts/chart-selection-policy.js"
     },
     {
-      "path": "src/app/ui/citations/citation-model.js"
+      "path": "src/shared/run-record/citation-model.js"
     },
     {
       "path": "src/app/ui/citations/source-numbering.js"
@@ -417,7 +417,7 @@
       "note": "Reviewed 2026-10-03: no browser globals."
     },
     {
-      "path": "src/app/ui/links/site-icon.js"
+      "path": "src/shared/run-record/site-icon.js"
     },
     {
       "path": "src/app/ui/model-picker/model-groups.js"
@@ -450,7 +450,7 @@
       "note": "Reviewed 2026-10-03: no browser globals (a `document` there is a parameter: the server gives it an XML document, a parser or a canvas)."
     },
     {
-      "path": "src/app/ui/sandbox/run-sources.js",
+      "path": "src/shared/run-record/run-sources.js",
       "note": "Reviewed 2026-10-03: builds icons only from a `document` passed in; the server never calls those."
     },
     {
@@ -458,7 +458,7 @@
       "note": "Reviewed 2026-10-03: no browser globals (the words \"document\" and \"window\" there are ordinary words)."
     },
     {
-      "path": "src/app/ui/sandbox/sandbox-run-block.js"
+      "path": "src/shared/run-record/sandbox-run-block.js"
     },
     {
       "path": "src/app/ui/sandbox/xlsx-reader.js",

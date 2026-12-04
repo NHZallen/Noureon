@@ -252,7 +252,7 @@ test('the step list sends the pick questions to their own card and waits for the
 });
 
 // The rows for the pictures looked at and drawn, live and saved.
-import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 import { createSandboxRunElement } from '../../src/app/ui/sandbox/sandbox-run-view.js';
 import { normalizePictureSteps } from '../../src/data/picture-steps.js';
 

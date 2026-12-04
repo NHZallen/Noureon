@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { formatSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { Window } from 'happy-dom';
 import katex from 'katex';
 import { marked } from 'marked';

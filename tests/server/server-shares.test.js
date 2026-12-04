@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { ShareError, SHARE_LIMITS, createShares, newShareCode, textForShare } from '../../server/shares.js';
 import { createShareStore } from '../../server/share-store.js';
-import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const CONVERSATION = '22222222-2222-4222-8222-222222222222';
@@ -148,7 +148,7 @@ test('the store copies a file of the person into the share\'s folder through the
 });
 
 test('a share keeps what the browser did and the picture of the page it ended on', async () => {
-  const { formatSandboxRunBlock, liftSandboxRunBlock } = await import('../../src/app/ui/sandbox/sandbox-run-block.js');
+  const { formatSandboxRunBlock, liftSandboxRunBlock } = await import('../../src/shared/run-record/sandbox-run-block.js');
   const frame = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
   const block = formatSandboxRunBlock({ status: 'done', steps: [], elapsedMs: 5000, browser: { end: 'done', frame, steps: [{ action: 'open', domain: 'acme.com', label: 'Browsing: acme.com' }] } });
   assert.ok(liftSandboxRunBlock(block).run.browser.frame, 'the saved message has it');

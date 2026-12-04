@@ -31,7 +31,7 @@ import { scheduleArchiveVendorPrewarm } from './app/vendors/archive-vendor-prewa
 import { installCloudSyncBootstrapQueue } from './app/sync/cloud-sync-bootstrap-queue.js';
 import { keepChatOffItsEdges } from './app/runtime/features/chat-scroll-edges.js';
 import { easeSavedDetails } from './app/ui/motion/collapse-motion.js';
-import { watchSourceIcons } from './app/ui/sandbox/run-sources.js';
+import { watchSourceIcons } from './shared/run-record/run-sources.js';
 import { keepScrollBoxesOffTheirEdges, settleScrollBoxesOffTheirEdges } from './app/ui/motion/reader-scroll-guard.js';
 import { installPressFeedback } from './app/ui/motion/press-feedback.js';
 import { installSelectBlur } from './app/ui/forms/select-blur.js';

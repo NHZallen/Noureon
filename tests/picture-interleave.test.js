@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { pictureOffsets, placePictures } from '../src/data/picture-interleave.js';
-import { formatSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 
 const pic = (id) => ({ generatedImage: { id } });
 const record = formatSandboxRunBlock({ status: 'done', steps: [], elapsedMs: 4000 });

@@ -3,7 +3,7 @@
 // to redo the deck in a new Advanced mode run. The result is a new reply with
 // the run, the problems and the redone file. Loaded with the visual check.
 
-import { formatSandboxRunBlock } from '../../sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../../../../shared/run-record/sandbox-run-block.js';
 import { createContactSheets } from './slide-rasterizer.js';
 import { askVision } from './vision-ask.js';
 import { buildFixRequest, buildFreeVisionMetadata, buildFreeVisionPrompt, buildFreeVisionResult } from './vision-free.js';

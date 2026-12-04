@@ -2,7 +2,7 @@
 // words (Standard), with the model searching by itself or loading skills when it can.
 
 import { sandboxText } from '../sandbox/sandbox-texts.js';
-import { noteToolEnd, noteWebStep, toolOfEvent } from '../../ui/sandbox/sandbox-run-block.js';
+import { noteToolEnd, noteWebStep, toolOfEvent } from '../../../shared/run-record/sandbox-run-block.js';
 import { lookupSkill, openSkillFiles } from '../skill/skill-bridge.js';
 import { collectSandboxInputs, createSandboxFileParts, sandboxDocumentBlocks, sandboxDocumentNames, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../../ui/sandbox/sandbox-files.js';
 

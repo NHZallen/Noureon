@@ -3,7 +3,7 @@
 // text of the message is still the address itself, so what the model is sent does not change.
 
 import { findAddresses } from '../../runtime/reply/linked-pages.js';
-import { siteIconUrl } from './site-icon.js';
+import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
 
 const MAX_LABEL = 48;
 

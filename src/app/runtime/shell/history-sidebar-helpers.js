@@ -1,6 +1,6 @@
 import { sandboxText } from '../sandbox/sandbox-texts.js';
-import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
-import { listableSources, stripCitationMarkers } from '../../ui/citations/citation-model.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
+import { listableSources, stripCitationMarkers } from '../../../shared/run-record/citation-model.js';
 import { fillSourceList } from '../../ui/citations/source-list.js';
 import { createSourcePanel } from '../../ui/citations/source-panel.js';
 import { latestReplySources, replySourcePanelOptions } from '../features/reply-sources-actions.js';

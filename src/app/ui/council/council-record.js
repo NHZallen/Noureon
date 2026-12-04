@@ -2,7 +2,7 @@
 // record at the head of the message (sandbox-run-block.js), so the saved message shows "3 members discussed · 1m 20s" and opens to the timeline.
 // Used by the page and by the server.
 
-import { formatSandboxRunBlock, liftSandboxRunBlock } from '../sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 
 /** Whether a message is a council's: it holds a council's record at its head, or it was sent to a council (a turn that is still going on has no record yet). */
 export function messageIsCouncilTurn(message) {

@@ -11,7 +11,7 @@ import {
   formatSandboxRunBlock,
   liftSandboxRunBlock,
   summarizeSandboxRunText
-} from '../../src/app/ui/sandbox/sandbox-run-block.js';
+} from '../../src/shared/run-record/sandbox-run-block.js';
 import { createSandboxRunElement } from '../../src/app/ui/sandbox/sandbox-run-view.js';
 import { summarizeFileBlocks } from '../../src/app/ui/files/file-history-compaction.js';
 import { createDom } from '../behaviours/helpers/create-dom.js';
@@ -364,7 +364,7 @@ test('the pages a search found and what the model said before a run are kept, sh
 });
 
 test('a tap on a source opens the page in a new tab at once, and only web addresses', async () => {
-  const { openSourceUrl } = await import('../../src/app/ui/sandbox/run-sources.js');
+  const { openSourceUrl } = await import('../../src/shared/run-record/run-sources.js');
   const opened = [];
   const open = (...args) => opened.push(args);
   assert.equal(openSourceUrl('https://a.example/x', open), true);
@@ -373,7 +373,7 @@ test('a tap on a source opens the page in a new tab at once, and only web addres
   assert.equal(openSourceUrl('', open), false);
   assert.equal(openSourceUrl(undefined, open), false);
   assert.equal(opened.length, 1);
-  const sources = await import('../../src/app/ui/sandbox/run-sources.js');
+  const sources = await import('../../src/shared/run-record/run-sources.js');
   assert.equal('openSourceChip' in sources, false, 'nothing asks first any more');
   assert.equal('createSourceTrust' in sources, false);
 });

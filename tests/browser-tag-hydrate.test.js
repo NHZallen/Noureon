@@ -7,7 +7,7 @@ const page = new Window();
 globalThis.document = page.document;
 globalThis.MutationObserver = page.MutationObserver;
 const { browserTagElement } = await import('../src/app/ui/sandbox/browser-tag.js');
-const { normalizeBrowserRecord } = await import('../src/app/ui/sandbox/sandbox-run-block.js');
+const { normalizeBrowserRecord } = await import('../src/shared/run-record/sandbox-run-block.js');
 after(() => {
   delete globalThis.document;
   delete globalThis.MutationObserver;

@@ -8,8 +8,8 @@ const CHATS_MAX = 100;
 const SAID_MAX = 400;
 const SOURCE_TEXT_MAX = 200;
 
-import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
-import { stripCitationMarkers } from '../../ui/citations/citation-model.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
+import { stripCitationMarkers } from '../../../shared/run-record/citation-model.js';
 import { clipText } from '../utils/clip-text.js';
 
 // What a message says, without the record of what the model did (the ```noureon-run block at the start of a reply): it is taken away before the words are cut short, since a cut block has no end and

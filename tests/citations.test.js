@@ -4,14 +4,14 @@ import { Window } from 'happy-dom';
 
 import {
   citableSources, findCitations, insertGroundingMarkers, listableSources, siteLabel, stripCitationMarkers
-} from '../src/app/ui/citations/citation-model.js';
+} from '../src/shared/run-record/citation-model.js';
 import {
   applyCitationPills, copyableAnswerText, refreshSiteNames, replySourcesButtonHTML, sourcesButtonHTML, sourcesOfPill, watchCitations
 } from '../src/app/ui/citations/citation-pills.js';
 import { knownSiteName, loadSiteNames, onSiteNames, resetSiteNames } from '../src/app/ui/citations/site-names.js';
 import { createSourceItem, formatSourceDate } from '../src/app/ui/citations/source-list.js';
 import { closeSourceSheet, openSourceSheet } from '../src/app/ui/citations/source-sheet.js';
-import { formatSandboxRunBlock, normalizeSandboxRun, summarizeSandboxRunText } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, normalizeSandboxRun, summarizeSandboxRunText } from '../src/shared/run-record/sandbox-run-block.js';
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
 import { createGeminiCollector } from '../src/app/runtime/features/tool-call-formats.js';
 

@@ -131,7 +131,7 @@ test('the pages Gemini searched (grounding) are collected once each, and shown b
   collector.add({ candidates: [{ content: { parts: [] }, groundingMetadata: { groundingChunks: [{ web: { uri: redirect, title: 'mozilla.org' } }, { web: { uri: `${redirect}2`, title: 'www.owasp.org' } }, { retrievedContext: {} }] } }] });
   collector.add({ candidates: [{ groundingMetadata: { groundingChunks: [{ web: { uri: redirect, title: 'mozilla.org' } }] } }] });
   assert.deepEqual(collector.result().sources, [{ title: 'mozilla.org', url: redirect }, { title: 'www.owasp.org', url: `${redirect}2` }]);
-  const { displayHost } = await import('../../src/app/ui/sandbox/run-sources.js');
+  const { displayHost } = await import('../../src/shared/run-record/run-sources.js');
   assert.equal(displayHost({ title: 'mozilla.org', url: redirect }), 'mozilla.org');
   assert.equal(displayHost({ title: 'www.owasp.org', url: redirect }), 'owasp.org');
   assert.equal(displayHost({ title: 'Some page title', url: redirect }), 'vertexaisearch.cloud.google.com', 'a title that is no domain is not trusted as one');

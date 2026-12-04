@@ -15,7 +15,7 @@ import { groupReviewedSlides } from '../../src/app/ui/files/vision/vision-sheet-
 import { mergeAdjacentModelMessages } from '../../src/app/runtime/reply/stream-api-call.js';
 import { createConversationImageResolver } from '../../src/app/ui/files/conversation-images.js';
 import { drawWhenFontsAreIn } from '../../src/app/ui/files/vision/slide-draw.js';
-import { watchSourceIcons } from '../../src/app/ui/sandbox/run-sources.js';
+import { watchSourceIcons } from '../../src/shared/run-record/run-sources.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/sample-deck.json', import.meta.url), 'utf8'));
 const parse = (raw, language = 'en') => parseDocumentSpec(JSON.stringify(raw), { uiLanguage: language }).spec;

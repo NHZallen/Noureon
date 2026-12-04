@@ -6,7 +6,7 @@ import { validateRunSpec } from '../../server/run-spec.js';
 import { PROTOCOL_VERSION } from '../../server/protocol.js';
 import { createProviderRequestSupport } from '../../src/app/runtime/reply/provider-request-support.js';
 import { buildTavilySearchQuery, formatTavilySearchPacket, normalizePageReads, normalizeTinyfishSearch, withSearchContext } from '../../src/app/runtime/reply/model-request-formatting.js';
-import { liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 
 const KEY = 'sk-provider-secret-value';
 const TAVILY = 'tavily-secret-value';

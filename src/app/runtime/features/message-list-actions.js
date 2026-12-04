@@ -2,7 +2,7 @@
 // code of a step, opening a page a reply found, the citation labels and the "Sources" button, and copying a reply.
 
 import { codeOfCard } from '../../ui/sandbox/run-code-card.js';
-import { openSourceUrl } from '../../ui/sandbox/run-sources.js';
+import { openSourceUrl } from '../../../shared/run-record/run-sources.js';
 import { fillMemoryRow, openReplySources } from './reply-sources-actions.js';
 import { copyableAnswerText, sourcesOfPill } from '../../ui/citations/citation-pills.js';
 import { openSourceSheet } from '../../ui/citations/source-sheet.js';

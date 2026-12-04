@@ -11,7 +11,7 @@ import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.
 import { addNumberedSources } from '../src/app/ui/citations/source-numbering.js';
 import { parseAndNormalizeChartSchema } from '../src/app/ui/charts/chart-schema.js';
 import { getCompactChartGuidance } from '../src/app/ui/charts/chart-selection-policy.js';
-import { hostOf } from '../src/app/ui/sandbox/run-sources.js';
+import { hostOf } from '../src/shared/run-record/run-sources.js';
 import { getErrorMessage, readErrorBody, ReplyError, scrubMessage } from './executor.js';
 import { createModelAccess, DEFAULT_GENERATION } from './model-access.js';
 import { ERROR_CODES } from './protocol.js';

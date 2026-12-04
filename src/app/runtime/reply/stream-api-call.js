@@ -2,7 +2,7 @@ import { recordUsed, toolsOffered } from '../memory-store/memory-trace.js';
 import { NOURAS_REQUEST_PURPOSE, resolveNourasInstructions, shouldApplyNouras } from '../nouras/nouras-policy.js';
 import { memoryScopeOf, projectIdOf, projectInstructionTextFor } from '../projects/project-instructions.js';
 import { compactFileHistoryForApi } from '../../ui/files/file-history-compaction.js';
-import { compactSandboxRunsForApi } from '../../ui/sandbox/sandbox-run-block.js';
+import { compactSandboxRunsForApi } from '../../../shared/run-record/sandbox-run-block.js';
 import { researchReportsForApi } from '../../ui/research/research-history.js';
 import { applyGeminiTools, applyOpenAiTools, applyResponsesTools, createGeminiCollector, createOpenAiCollector, createResponsesCollector, modelThinkingKind } from '../features/tool-call-formats.js';
 import { applyAnthropicTools, createAnthropicCollector } from './anthropic-messages-format.js';

@@ -14,7 +14,7 @@ import { createMediaAttachmentRenderer } from '../runtime/messages/media-attachm
 import { createMediaPreviewLifecycle } from '../runtime/messages/media-preview-lifecycle.js';
 import { escapeHTML, renderUserText } from '../runtime/shell/shell-utilities.js';
 import { applyRememberedAccent } from '../../utils/accent-mirror.js';
-import { openSourceUrl, watchSourceIcons } from '../ui/sandbox/run-sources.js';
+import { openSourceUrl, watchSourceIcons } from '../../shared/run-record/run-sources.js';
 import { sourcesOfPill } from '../ui/citations/citation-pills.js';
 import { codeOfCard } from '../ui/sandbox/run-code-card.js';
 import { sourcesOfReply } from '../runtime/features/reply-sources-actions.js';

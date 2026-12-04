@@ -1,10 +1,10 @@
 // What the "Sources" button under a reply opens: the pages its web search found, the notes of the memory it drew on and the past conversations it looked into, as one panel with
 // tabs (ui/citations/source-panel.js), in the right-hand panel on a wide screen and as a sheet on a phone. A reply with pages only opens as it always did.
 
-import { listableSources } from '../../ui/citations/citation-model.js';
+import { listableSources } from '../../../shared/run-record/citation-model.js';
 import { createSourcePanel } from '../../ui/citations/source-panel.js';
 import { closeSourceSheet, openSourceSheet } from '../../ui/citations/source-sheet.js';
-import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { sandboxText } from '../sandbox/sandbox-texts.js';
 import { markNotRelevant } from '../memory-notes/standing.js';
 import { getNotesMemory, getPageHistory } from '../memory-store/memory-ref.js';

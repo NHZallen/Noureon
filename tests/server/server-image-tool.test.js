@@ -5,7 +5,7 @@ import { PROTOCOL_VERSION } from '../../server/protocol.js';
 import { executeReply } from '../../server/executor.js';
 import { validateRunSpec } from '../../server/run-spec.js';
 import { pictureOffsets } from '../../src/data/picture-interleave.js';
-import { liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 
 const USER = 'u1';
 const ID_A = '123e4567-e89b-12d3-a456-426614174000';

@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { collectInputFiles, createStepEvents, finishAdvancedReply } from '../../server/advanced-reply.js';
 import { executeReply, ReplyError } from '../../server/executor.js';
-import { liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 import { OFFICIAL_CLI_CATALOG, validateCliManifest } from '../../src/data/cli-catalog.js';
 import { validateRunSpec } from '../../server/run-spec.js';
 import { createSteerQueue } from '../../src/app/runtime/reply/steer-queue.js';

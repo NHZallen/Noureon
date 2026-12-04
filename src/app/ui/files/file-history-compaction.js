@@ -1,6 +1,6 @@
 import { formatFileBlockSource, scanFileBlocks } from './file-block-protocol.js';
 import { sanitizeFileName } from './file-name-policy.js';
-import { summarizeSandboxRunText } from '../sandbox/sandbox-run-block.js';
+import { summarizeSandboxRunText } from '../../../shared/run-record/sandbox-run-block.js';
 
 // File specifications can be large, and conversation history is re-sent with
 // every request. Only the newest version of each file needs to travel in full:

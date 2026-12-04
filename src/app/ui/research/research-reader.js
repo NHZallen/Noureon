@@ -11,7 +11,7 @@ import { openSourceSheet } from '../citations/source-sheet.js';
 import { trackPointedRow } from '../scroll/pointed-row.js';
 import { animateDetails } from '../motion/collapse-motion.js';
 import { knownSiteName } from '../citations/site-names.js';
-import { siteIcon, hostOf } from '../sandbox/run-sources.js';
+import { siteIcon, hostOf } from '../../../shared/run-record/run-sources.js';
 import { getFileMarkdownRenderer } from '../files/file-markdown-cards.js';
 import { copyReport, exportWithNotice } from './research-export.js';
 import { observeMessageCharts } from '../charts/chart-renderer.js';

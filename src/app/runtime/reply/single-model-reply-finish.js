@@ -2,9 +2,9 @@
 // that it was made on this device) put above the answer, the citation markers of the provider's own search put into the text, and the
 // documents handed to the design system put after it.
 
-import { insertGroundingMarkers } from '../../ui/citations/citation-model.js';
+import { insertGroundingMarkers } from '../../../shared/run-record/citation-model.js';
 import { getRuntimeText } from '../i18n/runtime-texts.js';
-import { formatSandboxRunBlock, normalizeTools, normalizeWebSteps } from '../../ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, normalizeTools, normalizeWebSteps } from '../../../shared/run-record/sandbox-run-block.js';
 
 /**
  * The run record of the reply as it ends (called whether it ended well or not). `thought` is the live view's; `aborted`: the person

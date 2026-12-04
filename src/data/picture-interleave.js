@@ -4,7 +4,7 @@
 // `placePictures`). The first text part keeps the run record that stands above the answer. Pure functions, shared with the server
 // (scripts/server-shared-modules.json).
 
-import { liftSandboxRunBlock } from '../app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../shared/run-record/sandbox-run-block.js';
 
 const clamp = (value, max) => Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
 

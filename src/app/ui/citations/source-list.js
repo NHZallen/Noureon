@@ -3,8 +3,8 @@
 // panel, the start of its text. A row is a link, so a tap or a click opens the page in a new tab as it is.
 
 import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
-import { siteIcon } from '../sandbox/run-sources.js';
-import { siteHost, siteLabel } from './citation-model.js';
+import { siteIcon } from '../../../shared/run-record/run-sources.js';
+import { siteHost, siteLabel } from '../../../shared/run-record/citation-model.js';
 import { plainMarkdown } from './plain-text.js';
 import { knownSiteName, loadSiteNames } from './site-names.js';
 

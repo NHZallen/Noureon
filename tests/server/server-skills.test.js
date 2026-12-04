@@ -10,7 +10,7 @@ import { createSkillBundleStore } from '../../server/skill-bundles.js';
 import { SKILL_BUNDLE_LIMITS, skillBundlePath } from '../../src/data/skill-bundle.js';
 import JSZip from 'jszip';
 import { createSteerQueue } from '../../src/app/runtime/reply/steer-queue.js';
-import { liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 
 // These tests put the official skills they need in the list themselves; the real ones are looked at in skill-settings-merge.test.js and skill-creator.test.js.
 OFFICIAL_SKILL_CATALOG.length = 0;

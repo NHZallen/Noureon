@@ -3,7 +3,7 @@
 // model cites with `[n]` right after the sentence a source supports. The markers are in the saved text; what shows is a
 // small label with the site's icon and name (citation-pills.js).
 
-import { displayHost, mergeSources } from '../sandbox/run-sources.js';
+import { displayHost, mergeSources } from './run-sources.js';
 
 // `[3]`, `[3][5]` and `[3, 5]` in a row, as one citation.
 const CLUSTER = /(?:\[\d{1,3}(?:\s*[,，、]\s*\d{1,3})*\])+/g;

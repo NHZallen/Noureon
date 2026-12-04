@@ -8,7 +8,7 @@ import { followServerReply, handOverToServer } from '../src/app/runtime/reply/si
 import { createReplyLiveView } from '../src/app/runtime/reply/single-model-reply-live-view.js';
 import { createLocalReply } from '../src/app/runtime/reply/single-model-reply-local.js';
 import { composeReplyText, recordReplyRun } from '../src/app/runtime/reply/single-model-reply-finish.js';
-import { liftSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 
 const modelInfo = { id: 'm', name: 'Model', provider: 'openrouter' };
 const conversation = { id: 'c1', messages: [] };

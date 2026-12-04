@@ -6,7 +6,7 @@ import { createApp } from '../../server/app.js';
 import { loadConfig } from '../../server/config.js';
 import { createLogger } from '../../server/log.js';
 import { ProjectReadError, createProjectReader, messageForMember } from '../../server/project-reader.js';
-import { formatSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 
 // A member reads a shared project through the server (server/project-reader.js): the rows come from the database function, what belongs to the personal memory of the person who shared the
 // project is taken out of the messages from before the sharing, a deleted conversation has no messages, and the route is for a signed-in person only.

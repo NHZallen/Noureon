@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createSingleModelResponseLifecycle } from '../src/app/runtime/reply/single-model-response-lifecycle.js';
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
-import { liftSandboxRunBlock, summarizeSandboxRunText } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock, summarizeSandboxRunText } from '../src/shared/run-record/sandbox-run-block.js';
 import { createSandboxRunElement } from '../src/app/ui/sandbox/sandbox-run-view.js';
 import { createThinkingBlock } from '../src/app/ui/thinking/thinking-block.js';
 import { fillThinkingText } from '../src/app/ui/thinking/thinking-text.js';

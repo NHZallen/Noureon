@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { formatSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { createServerReply, LOCAL_REASONS, localizeServerError, planServerReply, ServerReplyError } from '../src/app/runtime/server-reply/server-reply.js';
 import { SERVER_REPLY_TEXTS, serverReplyText } from '../src/app/runtime/server-reply/server-reply-texts.js';
 

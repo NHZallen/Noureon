@@ -3,7 +3,7 @@
 // (src/app/runtime/sandbox/sandbox-reply.js); the server only gives it a sandbox that runs on the sandbox host.
 
 import { embedRunFonts } from './office-fonts.js';
-import { formatSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { DOCUMENT_PREFIX, sandboxDocumentBlocks, sandboxDocumentNames, sandboxFileType, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../src/app/ui/sandbox/sandbox-files.js';
 
 // A file the store could not take is still handed over in the message when it is this small; larger ones are listed as not saved.

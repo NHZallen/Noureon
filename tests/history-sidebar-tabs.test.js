@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Window } from 'happy-dom';
 
 import { createHistorySidebarHelpers, latestSources, timelineSnippet } from '../src/app/runtime/shell/history-sidebar-helpers.js';
-import { formatSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { resetSiteNames } from '../src/app/ui/citations/site-names.js';
 import { openSourceSheet } from '../src/app/ui/citations/source-sheet.js';
 

@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { Window } from 'happy-dom';
 
-import { formatSandboxRunBlock, normalizeTools, liftSandboxRunBlock, noteToolEnd, noteWebStep, normalizeWebSteps, toolOfEvent } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, normalizeTools, liftSandboxRunBlock, noteToolEnd, noteWebStep, normalizeWebSteps, toolOfEvent } from '../../src/shared/run-record/sandbox-run-block.js';
 import { createSandboxLedger } from '../../src/app/ui/sandbox/sandbox-ledger.js';
 import { createSandboxRunElement } from '../../src/app/ui/sandbox/sandbox-run-view.js';
 import { SANDBOX_TEXT_LANGUAGES, loaderEndEvent, memoryDoneLabel, sandboxText } from '../../src/app/runtime/sandbox/sandbox-texts.js';
@@ -97,7 +97,7 @@ test('a memory search says how many notes or past conversations came back: in th
 test('a memory step keeps which notes and which conversations it gave back (ids and days only), opens to them, and a conversation in it can be opened', async () => {
   const { fillMemoryRow } = await import('../../src/app/runtime/features/reply-sources-actions.js');
   const { setNotesMemory, setPageHistory } = await import('../../src/app/runtime/memory-store/memory-ref.js');
-  const { applyToolEnd } = await import('../../src/app/ui/sandbox/sandbox-run-block.js');
+  const { applyToolEnd } = await import('../../src/shared/run-record/sandbox-run-block.js');
   const note = (id, text, status = 'active') => ({ id, text, status, kind: 'fact', surface: 'normal', keywords: ['k'], observedAt: '2026-10-01T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z', lastUsedAt: null, recallCount: 0, version: 1 });
   const notes = [note('n1', 'Lives in Taipei'), note('n2', 'Was a nurse', 'archived')];
   const loader = createMemoryLoader({ getNotes: () => notes, getContext: () => ({}), commit: async () => {}, searchHistory: async () => [{ conversationId: 'a', at: '2026-10-21', role: 'user', text: 'secret words' }, { conversationId: 'a', at: '2026-10-22', role: 'user', text: 'again' }, { conversationId: 'gone', at: '2026-09-01', role: 'user', text: 'x' }], createId: () => 'x', now: () => '2026-10-30T00:00:00.000Z' });

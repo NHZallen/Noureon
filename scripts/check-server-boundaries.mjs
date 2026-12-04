@@ -4,7 +4,7 @@
 // what the server reaches, imports of imports included (scripts/server-shared-modules.json): a module added to what the server
 // uses must be read for browser use first, and one no longer used is taken off the list.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -94,18 +94,40 @@ const installedInImage = () => {
   return new Set([...line.matchAll(/(?:^|\s)((?:@[\w.-]+\/)?[\w.-]+)@[\w.^~-]+/g)].map((match) => match[1]));
 };
 
+// The layers: the server may use a module of the page's screens (src/app/ui/) or of its shell and features only because the code it shares lives there for now (the record of a reply, the file
+// generators the check of the slides draws with). The number of such modules is written down in scripts/server-layering-baseline.json and may only go DOWN: a module of a layer that is
+// not the server's to use is not added to what the server reaches; one that moved to a neutral place lowers the number (`--update-layering` writes it).
+const LAYERED = /^src\/app\/ui\/|^src\/app\/runtime\/(?:shell|features)\//;
+const LAYERING_FILE = join(root, 'scripts', 'server-layering-baseline.json');
+export const layeredModules = (reached = sharedClosure()) => reached.filter((path) => LAYERED.test(path));
+
+export function checkLayering(reached = sharedClosure()) {
+  const modules = layeredModules(reached);
+  const allowed = existsSync(LAYERING_FILE) ? JSON.parse(readFileSync(LAYERING_FILE, 'utf8')).modules : [];
+  const known = new Set(allowed);
+  const added = modules.filter((path) => !known.has(path));
+  return added.map((path) => `${path}: is a module of the screens or the shell that the server now reaches; the server must not depend on it (it is not in scripts/server-layering-baseline.json, which may only shrink)`);
+}
+
 export function checkServer() {
   const problems = filesUnder(join(root, 'server')).flatMap((path) => checkServerSource(path, readFileSync(path, 'utf8')));
   const listed = new Set(ALLOWED_SHARED);
   const reached = sharedClosure();
   for (const path of reached) if (!listed.has(path)) problems.push(`${path}: is reached by the server (through its imports) but is not on the reviewed list, scripts/server-shared-modules.json`);
   for (const path of listed) if (!reached.includes(path)) problems.push(`${path}: is on the reviewed list but the server no longer uses it; take it off`);
+  problems.push(...checkLayering(reached));
   const installed = installedInImage();
   for (const [name, from] of packagesReached()) if (!installed.has(name)) problems.push(`${name}: is imported (by ${from}) but the container image does not install it (Dockerfile)`);
   return problems;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--update-layering')) {
+    const modules = layeredModules();
+    writeFileSync(LAYERING_FILE, `${JSON.stringify({ comment: 'The modules of src/app/ui/ and src/app/runtime/{shell,features}/ that the server reaches. This list may only shrink (docs/superpowers/specs/2026-12-04-architecture-plan.md, P3).', modules }, null, 2)}\n`);
+    console.log(`Wrote ${modules.length} modules.`);
+    process.exit(0);
+  }
   if (process.argv.includes('--list')) {
     console.log(sharedClosure().join('\n'));
     process.exit(0);

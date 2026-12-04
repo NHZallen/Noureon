@@ -1,7 +1,7 @@
 import { applyChartMarkdownPlaceholders } from '../../ui/charts/chart-markdown-placeholders.js';
 import { applyFileCards, prepareFileBlocksForMarkdown, setFileMarkdownRenderer } from '../../ui/files/file-markdown-cards.js';
 import { applyCitationPills } from '../../ui/citations/citation-pills.js';
-import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { createSandboxRunElement } from '../../ui/sandbox/sandbox-run-view.js';
 import { describeSandboxFile, latestRunFiles, referencedAssetNames } from '../../ui/sandbox/sandbox-files.js';
 import { getRuntimeTexts } from '../i18n/runtime-texts.js';

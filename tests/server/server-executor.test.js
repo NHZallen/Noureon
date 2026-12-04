@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { executeReply, ReplyError, scrubMessage } from '../../server/executor.js';
-import { liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 
 const KEY = 'sk-provider-secret-value';
 const sse = (...objects) => `${objects.map((object) => `data: ${JSON.stringify(object)}\n\n`).join('')}data: [DONE]\n\n`;

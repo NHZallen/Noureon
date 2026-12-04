@@ -3,7 +3,7 @@
 // into the same message the app already syncs. This file is that hand-over and the following of the reply until it is done.
 
 import { sendMarks } from '../reply/send-marks.js';
-import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { pictureOffsets } from '../../../data/picture-interleave.js';
 import { serverReplyText } from './server-reply-texts.js';
 import { readRunStream } from './server-stream.js';

@@ -15,9 +15,9 @@ import { branchButtonHTML } from '../../runtime/branch/branch-button.js';
 import { FOLDER_SVGS } from '../../runtime/features/folder-metadata.js';
 import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
 import { timelineSnippet } from '../../runtime/shell/history-sidebar-helpers.js';
-import { listableSources } from '../citations/citation-model.js';
+import { listableSources } from '../../../shared/run-record/citation-model.js';
 import { createSourcePanel } from '../citations/source-panel.js';
-import { liftSandboxRunBlock } from '../sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { projectFilesOf } from '../../runtime/memory-store/reply-sources.js';
 import { colorOf, make, openSheet } from './project-parts.js';
 

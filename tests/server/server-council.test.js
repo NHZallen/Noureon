@@ -6,7 +6,7 @@ import { ReplyError, scrubMessage } from '../../server/executor.js';
 import { PROTOCOL_VERSION } from '../../server/protocol.js';
 import { validateRunSpec } from '../../server/run-spec.js';
 import { MODELS } from '../../src/app/runtime/shell/model-registry.js';
-import { liftSandboxRunBlock } from '../../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 
 // The text of a message after the record at its head (the council's line and timeline, its sources).
 const bodyOf = (text) => liftSandboxRunBlock(text).text;

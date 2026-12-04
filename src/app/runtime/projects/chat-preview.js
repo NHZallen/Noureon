@@ -2,8 +2,8 @@
 // ```noureon-run block at the start), the markers that cite sources, the files that went with it, or the marks of Markdown. A conversation kept only
 // as a stub carries this text in its flags (`__flags.preview`, made when the stub is written), so the list needs no messages.
 
-import { liftSandboxRunBlock } from '../../ui/sandbox/sandbox-run-block.js';
-import { stripCitationMarkers } from '../../ui/citations/citation-model.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
+import { stripCitationMarkers } from '../../../shared/run-record/citation-model.js';
 import { plainMarkdown } from '../../ui/citations/plain-text.js';
 
 export const chatPreview = messages => {

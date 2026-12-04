@@ -681,7 +681,7 @@ test('a saved message draws the tag of the browser work from its record: done, c
 });
 
 test('the last picture of a saved message is the screen of the opened tag; a data address that is not a small JPEG is not taken', async () => {
-  const { normalizeBrowserRecord } = await import('../src/app/ui/sandbox/sandbox-run-block.js');
+  const { normalizeBrowserRecord } = await import('../src/shared/run-record/sandbox-run-block.js');
   const steps = [{ action: 'open', domain: 'acme.com', label: 'Browsing: acme.com' }];
   assert.equal(normalizeBrowserRecord({ end: 'done', steps, frame: 'https://evil.example/x.jpg' }).frame, undefined);
   assert.equal(normalizeBrowserRecord({ end: 'done', steps, frame: 'data:image/svg+xml;base64,AAAA' }).frame, undefined);
@@ -770,7 +770,7 @@ test('a list written but never followed by the browser leaves no card behind', (
 });
 
 test('the record keeps the list (short, at most twelve, a known state each) and the saved tag shows it when it is opened', async () => {
-  const { normalizeBrowserRecord } = await import('../src/app/ui/sandbox/sandbox-run-block.js');
+  const { normalizeBrowserRecord } = await import('../src/shared/run-record/sandbox-run-block.js');
   const steps = [{ action: 'open', domain: 'acme.com', label: 'Browsing: acme.com' }];
   const plan = [{ text: 'Open the shop', status: 'done' }, { text: ` ${'x'.repeat(300)} `, status: 'weird' }, { text: '', status: 'done' }, ...Array.from({ length: 20 }, (_, index) => ({ text: `T${index}`, status: 'todo' }))];
   const record = normalizeBrowserRecord({ end: 'done', steps, plan });
@@ -801,7 +801,7 @@ test('what the person adds while the browser works is a line of the list (under 
   } finally {
     window.happyDOM.abort();
   }
-  const { normalizeBrowserRecord } = await import('../src/app/ui/sandbox/sandbox-run-block.js');
+  const { normalizeBrowserRecord } = await import('../src/shared/run-record/sandbox-run-block.js');
   const stepsRecord = [{ action: 'open', domain: 'acme.com', label: 'Browsing: acme.com' }];
   const record = normalizeBrowserRecord({ end: 'done', steps: stepsRecord, steers: [{ text: 'not that airline', at: 3 }, { text: '', at: 1 }, ...Array.from({ length: 30 }, (_, index) => ({ text: `s${index}`, at: index }))] });
   assert.equal(record.steers.length, 20);

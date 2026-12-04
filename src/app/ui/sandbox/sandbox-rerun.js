@@ -4,7 +4,7 @@
 // Loaded when the button is pressed.
 
 import { createFileCardElement } from '../files/file-card-renderer.js';
-import { liftSandboxRunBlock } from './sandbox-run-block.js';
+import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import {
   describeSandboxFile,
   encodeBase64,

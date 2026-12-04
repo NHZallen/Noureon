@@ -11,8 +11,8 @@
 // collapsible "Ran code N times" row; the model only ever sees a one-line
 // summary of it.
 
-import { stripCitationMarkers } from '../citations/citation-model.js';
-import { normalizePictureSteps } from '../../../data/picture-steps.js';
+import { stripCitationMarkers } from './citation-model.js';
+import { normalizePictureSteps } from '../../data/picture-steps.js';
 
 const FENCE = '```noureon-run';
 const BLOCK_PATTERN = /^```noureon-run\n([^\n]*)\n```[ \t]*(?:\n+|$)/;

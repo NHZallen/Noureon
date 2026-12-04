@@ -19,7 +19,7 @@ import { createCouncilResponseLifecycle } from '../src/app/runtime/council/counc
 import { buildTavilySearchQuery, formatTavilySearchPacket, getSearchCurrentDate, normalizePageReads, normalizeTinyfishSearch, withSearchContext } from '../src/app/runtime/reply/model-request-formatting.js';
 import { createProviderRequestSupport } from '../src/app/runtime/reply/provider-request-support.js';
 import { createStreamApiCall } from '../src/app/runtime/reply/stream-api-call.js';
-import { formatSandboxRunBlock, hasSandboxRunBlock, liftSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, hasSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { withCouncilRecord } from '../src/app/ui/council/council-record.js';
 import { createProjectFilesLoader } from '../src/data/project-files-tool.js';
 import { createSkillLoader } from '../src/data/skill-tool.js';

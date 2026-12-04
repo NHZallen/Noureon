@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { councilMemberNumbers, councilStageKeys, councilTimelineHTML, formatCouncilTime } from '../src/app/ui/council/council-timeline.js';
 import { withCouncilRecord } from '../src/app/ui/council/council-record.js';
-import { liftSandboxRunBlock, normalizeCouncilRecord } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { liftSandboxRunBlock, normalizeCouncilRecord } from '../src/shared/run-record/sandbox-run-block.js';
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
 
 const LANGUAGES = ['zh-TW', 'en', 'fr', 'ru', 'es'];

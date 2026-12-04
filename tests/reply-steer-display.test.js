@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Window } from 'happy-dom';
 
 import { createPendingSteers } from '../src/app/ui/sandbox/steer-bubbles.js';
-import { formatSandboxRunBlock, liftSandboxRunBlock, normalizeSandboxRun, summarizeSandboxRunText } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock, liftSandboxRunBlock, normalizeSandboxRun, summarizeSandboxRunText } from '../src/shared/run-record/sandbox-run-block.js';
 import { createSandboxRunElement } from '../src/app/ui/sandbox/sandbox-run-view.js';
 import { mergeAdjacentModelMessages } from '../src/app/runtime/reply/stream-api-call.js';
 import { replyCut } from '../src/app/runtime/reply/reply-cut.js';

@@ -16,7 +16,7 @@ import { buildVisionPrompt, INVALID_VISION_RESPONSE } from '../src/app/ui/files/
 import { buildVisionMetadata, buildVisionResult } from '../src/app/ui/files/vision/vision-result.js';
 import { applyVisionEdits } from '../src/app/ui/files/vision/vision-edits.js';
 import { VISION_TEXTS, visionText } from '../src/app/ui/files/vision/vision-texts.js';
-import { formatSandboxRunBlock } from '../src/app/ui/sandbox/sandbox-run-block.js';
+import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { runSandboxReply } from '../src/app/runtime/sandbox/sandbox-reply.js';
 import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.js';
 import { collectInputFiles, createStepEvents, finishAdvancedReply } from './advanced-reply.js';
