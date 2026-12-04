@@ -107,7 +107,7 @@ export function clientAddress(request) {
 }
 
 /** Returns the function that answers one request: `(request, response) => Promise<void>`. */
-export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null } = {}) {
+export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null } = {}) {
   const verify = createTokenVerifier({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetchImpl, now });
   const startLimiter = createRateLimiter({ limit: LIMITS.createPerMinute, windowMs: 60_000, now });
   const credentialLimiter = createRateLimiter({ limit: 30, windowMs: 60_000, now });
@@ -177,7 +177,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         return;
       }
       if (route === 'GET /healthz') {
-        send(response, 200, { ok: true, protocol: PROTOCOL_VERSION, build: config.build, runs: Boolean(runs), sandbox: runs?.sandboxState?.() || 'off', uptimeSeconds: Math.round((now() - startedAt) / 1000) }, origin);
+        send(response, 200, { ok: true, protocol: PROTOCOL_VERSION, build: config.build, ...(instance ? { instance } : {}), runs: Boolean(runs), sandbox: runs?.sandboxState?.() || 'off', uptimeSeconds: Math.round((now() - startedAt) / 1000) }, origin);
         status = 200;
         return;
       }

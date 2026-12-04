@@ -1,5 +1,6 @@
 // Starts the server: `node server/main.js`. The settings come from the environment (see server/README.md).
 
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -38,6 +39,8 @@ import { executeVisionCheck } from './vision-check.js';
 
 const log = createLogger();
 const metrics = createMetrics();
+// Which process this is (a few letters and digits made at the start): in /healthz and in the log, so that a line or an answer can be told from the one of another instance (or of the process before a restart).
+const instance = randomBytes(4).toString('hex');
 // A rejection or an exception that nothing caught is counted and said (the name and the code, never the message: it may hold what a request held), and the process goes on:
 // one broken request must not take the replies of everybody else with it. An exception that is not a rejection leaves the process in an unknown state, so that one is said and the process ends
 // (the host starts it again, and the replies that were running are taken up).
@@ -116,12 +119,12 @@ if (config.runsConfigured) {
   }
 }
 
-const server = createServer(createApp({ config, log, metrics, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser }));
+const server = createServer(createApp({ config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser }));
 // A long request (a reply that streams) is never cut by these; the replies themselves run apart from the request.
 server.requestTimeout = 60_000;
 server.headersTimeout = 30_000;
 server.listen(config.port, () => {
-  log('listening', { port: config.port, build: config.build, runs: Boolean(runs), sandbox: Boolean(config.sandboxUrl) });
+  log('listening', { instance, port: config.port, build: config.build, runs: Boolean(runs), sandbox: Boolean(config.sandboxUrl) });
   void checkRunsStore();
   void checkSandbox();
   setInterval(() => { void checkSandbox(); }, SANDBOX_CHECK_MS).unref();

@@ -26,6 +26,7 @@ jobs:
       - run: npm run check:server
       - run: npm run check:types
       - run: npm run check:tests
+      - run: npm run check:html
       - run: npm run check:version
       - run: npm audit --omit=dev
 

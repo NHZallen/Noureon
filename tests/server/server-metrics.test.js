@@ -78,3 +78,16 @@ test('the routes that answer a question read their bodies by one schema: the sam
   assert.equal(parse(BODIES.imageAnswer, { askId: 'ask-12345678', answer: 'x'.repeat(321) }).ok, false);
   assert.equal(parse(BODIES.councilMember, { modelId: '' }).ok, false);
 });
+
+test('/healthz says which process answered when it was given a name', async () => {
+  const config = loadConfig(env);
+  const server = createServer(createApp({ config, instance: 'ab12cd34', log: () => {} }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const body = await (await fetch(`http://127.0.0.1:${server.address().port}/healthz`)).json();
+    assert.equal(body.instance, 'ab12cd34');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  await withApp({}, async (base) => assert.equal('instance' in (await (await fetch(`${base}/healthz`)).json()), false));
+});
