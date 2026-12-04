@@ -68,3 +68,13 @@ test('/metricsz does not exist without a token, and answers only the one who hol
 test('a token that is too short is refused at the start', () => {
   assert.throws(() => loadConfig({ ...env, METRICS_TOKEN: 'short' }), /METRICS_TOKEN/);
 });
+
+test('the routes that answer a question read their bodies by one schema: the same answers, the same refusals', async () => {
+  const { BODIES } = await import('../../server/route-bodies.js');
+  const { parse } = await import('../../src/app/runtime/utils/schema.js');
+  assert.deepEqual(parse(BODIES.permissionAnswer, { askId: 'ask-12345678', decision: 'deny', more: 1 }), { ok: true, value: { askId: 'ask-12345678', decision: 'deny' } });
+  for (const bad of [null, [], { askId: 'short', decision: 'once' }, { askId: 'ask-12345678', decision: 'saved' }, { askId: 'ask-12345678' }]) assert.equal(parse(BODIES.permissionAnswer, bad).ok, false, JSON.stringify(bad));
+  assert.equal(parse(BODIES.credentialAnswer, { askId: 'ask-12345678', decision: 'saved' }).ok, true);
+  assert.equal(parse(BODIES.imageAnswer, { askId: 'ask-12345678', answer: 'x'.repeat(321) }).ok, false);
+  assert.equal(parse(BODIES.councilMember, { modelId: '' }).ok, false);
+});

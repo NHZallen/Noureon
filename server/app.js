@@ -5,6 +5,8 @@ import { createLogger } from './log.js';
 import { ERROR_CODES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { createRateLimiter } from './rate-limit.js';
 import { createMetrics, routeLabel } from './metrics.js';
+import { BODIES } from './route-bodies.js';
+import { parse } from '../src/app/runtime/utils/schema.js';
 import { timingSafeEqual } from 'node:crypto';
 import { validateRunSpec } from './run-spec.js';
 import { CREDENTIAL_NAME, CredentialError } from './cli-credentials.js';
@@ -49,6 +51,13 @@ class RequestError extends Error {
     this.code = code;
     this.extra = extra;
   }
+}
+
+/** The body as the schema reads it, or a bad request with `message`. */
+function take(schema, body, message) {
+  const result = parse(schema, body);
+  if (!result.ok) throw new RequestError(ERROR_CODES.badRequest, message);
+  return result.value;
 }
 
 // `optional`: a request with no body at all is an empty object (a stop or a start that has nothing to add).
@@ -284,8 +293,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         // The person's answer to a question a tool's command put about a site: { askId, decision: 'once' | 'always' | 'deny' }.
         const user = await authenticate(request);
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
-        const body = await readJson(request, 4096);
-        if (!/^[A-Za-z0-9-]{8,64}$/.test(String(body?.askId || '')) || !['once', 'always', 'deny'].includes(body?.decision)) throw new RequestError(ERROR_CODES.badRequest, 'That is not an answer.');
+        const body = take(BODIES.permissionAnswer, await readJson(request, 4096), 'That is not an answer.');
         const result = await runs.answerNet({ userId: user.id, runId: runPath[1], askId: body.askId, decision: body.decision });
         if (!result.ok) throw new RequestError(ERROR_CODES.notFound, 'No such reply is running here.');
         send(response, 200, { ok: true, answered: result.answered }, origin);
@@ -296,8 +304,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         // A person lets one model of their council leave it: { modelId }.
         const user = await authenticate(request);
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
-        const body = await readJson(request, 4096);
-        if (typeof body?.modelId !== 'string' || !body.modelId || body.modelId.length > 200) throw new RequestError(ERROR_CODES.badRequest, 'That is not a model.');
+        const body = take(BODIES.councilMember, await readJson(request, 4096), 'That is not a model.');
         const result = await runs.exitCouncilMember({ userId: user.id, runId: runPath[1], modelId: body.modelId });
         if (!result.ok) throw new RequestError(ERROR_CODES.notFound, 'No such council is running here.');
         send(response, 200, { ok: true, exited: result.exited }, origin);
@@ -309,8 +316,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         // through /v1/credentials, never sent here).
         const user = await authenticate(request);
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
-        const body = await readJson(request, 4096);
-        if (!/^[A-Za-z0-9-]{8,64}$/.test(String(body?.askId || '')) || !['saved', 'cancel'].includes(body?.decision)) throw new RequestError(ERROR_CODES.badRequest, 'That is not an answer.');
+        const body = take(BODIES.credentialAnswer, await readJson(request, 4096), 'That is not an answer.');
         const result = await runs.answerCredential({ userId: user.id, runId: runPath[1], askId: body.askId, decision: body.decision });
         if (!result.ok) throw new RequestError(ERROR_CODES.notFound, 'No such reply is running here.');
         send(response, 200, { ok: true, answered: result.answered }, origin);
@@ -321,8 +327,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         // The person's answer to the card that asks whether a tool of a connector may run: { askId, decision: 'once' | 'always' | 'deny' }.
         const user = await authenticate(request);
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
-        const body = await readJson(request, 4096);
-        if (!/^[A-Za-z0-9-]{8,64}$/.test(String(body?.askId || '')) || !['once', 'always', 'deny'].includes(body?.decision)) throw new RequestError(ERROR_CODES.badRequest, 'That is not an answer.');
+        const body = take(BODIES.permissionAnswer, await readJson(request, 4096), 'That is not an answer.');
         const result = await runs.answerConnector({ userId: user.id, runId: runPath[1], askId: body.askId, decision: body.decision });
         if (!result.ok) throw new RequestError(ERROR_CODES.notFound, 'No such reply is running here.');
         send(response, 200, { ok: true, answered: result.answered }, origin);
@@ -353,8 +358,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         // The person's answer to a question a text model's picture tool asks: { askId, answer } ('once', 'always' or 'deny' to whether it may draw).
         const user = await authenticate(request);
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
-        const body = await readJson(request, 4096);
-        if (!/^[A-Za-z0-9-]{8,64}$/.test(String(body?.askId || '')) || typeof body?.answer !== 'string' || body.answer.length > 320) throw new RequestError(ERROR_CODES.badRequest, 'That is not an answer.');
+        const body = take(BODIES.imageAnswer, await readJson(request, 4096), 'That is not an answer.');
         const result = await runs.answerImage({ userId: user.id, runId: runPath[1], askId: body.askId, answer: body.answer });
         if (!result.ok) throw new RequestError(ERROR_CODES.notFound, 'No such reply is running here.');
         send(response, 200, { ok: true, answered: result.answered }, origin);

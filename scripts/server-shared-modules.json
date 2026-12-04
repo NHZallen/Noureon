@@ -699,6 +699,10 @@
     {
       "path": "src/app/runtime/utils/clip-text.js",
       "note": "Reviewed 2026-12-03: pure function, no browser globals, no imports (a cut of a text that never splits a pair of UTF-16 units; the title of a conversation: server/conversation-naming.js)."
+    },
+    {
+      "path": "src/app/runtime/utils/schema.js",
+      "note": "Reviewed 2026-12-04: pure functions, no browser globals, no imports (the shape of a request body, said once and checked; server/route-bodies.js)."
     }
   ]
 }
