@@ -1,6 +1,6 @@
 {
   "name": "noureon",
-  "version": "20.1.0",
+  "version": "20.1.1",
   "description": "Think with more than one model. Model Council, deep research and downloadable files in one workspace. Bring your own API key. Open source.",
   "private": true,
   "license": "MIT",
@@ -28,6 +28,7 @@
     "check:authorship": "node scripts/check-commit-authorship.mjs",
     "check:server": "node scripts/check-server-boundaries.mjs",
     "check:types": "node scripts/check-types.mjs",
+    "check:tests": "node scripts/check-tests.mjs",
     "check:html": "node scripts/check-html.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test:browser": "npm run build && node --test --test-concurrency=1 \"tests/browser/**/*.e2e.js\"",

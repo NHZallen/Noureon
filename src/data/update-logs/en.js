@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.1": [
+    "<strong>Noureon 20.1.1 Release Notes</strong>",
+    "This version fixes a set of edge-case errors and makes the search of the memory faster.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Server: </strong>a request address that cannot be read no longer stops the server process; a request whose body is JSON but not an object now gets 400, not 500; the last event of a streamed reply is no longer dropped when no line break follows it, and events written with no space after the colon are read.</li><li><strong>Search: </strong>a keyword of a natural-language search with symbols such as C++ or brackets no longer makes the whole search fail, and every keyword is highlighted in the results.</li><li><strong>Dates: </strong>the “today” the model is told is now the date where the person is (it was the UTC date, a day behind in Taipei before 8 in the morning); a message whose date cannot be read is no longer a year called NaN in the time analysis, and “Deleted on” no longer shows NaN.</li><li><strong>Titles: </strong>a conversation title is no longer cut in the middle of an emoji.</li><li><strong>Memory: </strong>when a memory note is rewritten by an update and the expiry date the model gives is not a date, the note no longer expires at once; the note prefetch for each message is about 10 times faster, and the history index updates and searches 5 to 8 times faster.</li><li><strong>Files: </strong>a spreadsheet formula that refers to a range the size of a whole sheet no longer freezes the page, and MIN and MAX work on very long ranges.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing needs to be done, and this version has no database update.</li></ul>"
+  ],
   "20.1.0": [
     "<strong>Noureon 20.1.0 Release Notes</strong>",
     "This version updates the model list and removes the OpenAI provider.",

@@ -1,6 +1,14 @@
 // The update notes in Spanish (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.1": [
+    "<strong>Notas de la versión de Noureon 20.1.1</strong>",
+    "Esta versión corrige una serie de errores en casos límite y acelera la búsqueda en la memoria.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Servidor: </strong>una dirección de solicitud que no se puede leer ya no detiene el proceso del servidor; una solicitud cuyo cuerpo es JSON pero no un objeto recibe ahora 400 y no 500; el último evento de una respuesta en flujo ya no se pierde cuando no le sigue un salto de línea, y se leen los eventos escritos sin espacio después de los dos puntos.</li><li><strong>Búsqueda: </strong>una palabra clave de una búsqueda en lenguaje natural con símbolos como C++ o paréntesis ya no hace fallar toda la búsqueda, y cada palabra clave se resalta en los resultados.</li><li><strong>Fechas: </strong>el «hoy» que se le dice al modelo es ahora la fecha del lugar donde está la persona (antes era la fecha UTC, un día atrasada en Taipéi antes de las 8 de la mañana); un mensaje cuya fecha no se puede leer ya no es un año llamado NaN en el análisis de tiempo, y «Eliminado el» ya no muestra NaN.</li><li><strong>Títulos: </strong>el título de una conversación ya no se corta por la mitad de un emoji.</li><li><strong>Memoria: </strong>cuando una nota de memoria se reescribe con una actualización y la fecha de vencimiento que da el modelo no es una fecha, la nota ya no caduca de inmediato; la preselección de notas para cada mensaje es unas 10 veces más rápida, y la actualización y la búsqueda del índice del historial, de 5 a 8 veces más rápidas.</li><li><strong>Archivos: </strong>una fórmula de hoja de cálculo que se refiere a un rango del tamaño de una hoja entera ya no bloquea la página, y MIN y MAX funcionan con rangos muy largos.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hace falta hacer nada, y esta versión no incluye ninguna actualización de la base de datos.</li></ul>"
+  ],
   "20.1.0": [
     "<strong>Notas de la versión de Noureon 20.1.0</strong>",
     "Esta versión actualiza la lista de modelos y quita el proveedor OpenAI.",

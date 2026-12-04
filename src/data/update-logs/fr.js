@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.1": [
+    "<strong>Notes de version de Noureon 20.1.1</strong>",
+    "Cette version corrige une série d’erreurs dans des cas limites et accélère la recherche dans la mémoire.",
+    "<strong>Principales modifications</strong>",
+    "<ul><li><strong>Serveur : </strong>une adresse de requête illisible n’arrête plus le processus du serveur ; une requête dont le corps est du JSON mais pas un objet reçoit désormais 400 et non 500 ; le dernier événement d’une réponse en flux n’est plus perdu quand aucun saut de ligne ne le suit, et les événements écrits sans espace après les deux-points sont lus.</li><li><strong>Recherche : </strong>un mot-clé d’une recherche en langage naturel contenant des symboles comme C++ ou des parenthèses ne fait plus échouer toute la recherche, et chaque mot-clé est surligné dans les résultats.</li><li><strong>Dates : </strong>le « aujourd’hui » donné au modèle est désormais la date du lieu de la personne (c’était la date UTC, en retard d’un jour à Taipei avant 8 h du matin) ; un message dont la date est illisible n’est plus une année appelée NaN dans l’analyse du temps, et « Supprimé le » n’affiche plus NaN.</li><li><strong>Titres : </strong>un titre de conversation n’est plus coupé au milieu d’un émoji.</li><li><strong>Mémoire : </strong>quand une note de mémoire est réécrite par une mise à jour et que la date d’expiration donnée par le modèle n’est pas une date, la note n’expire plus aussitôt ; la présélection des notes pour chaque message est environ 10 fois plus rapide, et la mise à jour et la recherche de l’index de l’historique 5 à 8 fois plus rapides.</li><li><strong>Fichiers : </strong>une formule de tableur qui fait référence à une plage de la taille d’une feuille entière ne fige plus la page, et MIN et MAX fonctionnent sur de très longues plages.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Aucune action n’est nécessaire, et cette version ne comporte aucune mise à jour de la base de données.</li></ul>"
+  ],
   "20.1.0": [
     "<strong>Notes de version de Noureon 20.1.0</strong>",
     "Cette version met à jour la liste des modèles et retire le fournisseur OpenAI.",
