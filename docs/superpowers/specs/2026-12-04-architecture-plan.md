@@ -42,6 +42,23 @@
 
 **風險：** 租約續約失敗時，兩個實例可能同時寫同一則訊息；以現有的 `sequence`／`status` 條件更新擋住（訊息寫入已經是條件式）。需要在測試專案做雙實例的演練後才上正式環境。
 
-## 5. 結果
+## 5. 結果（2026-12-04，在 `staging`）
 
-（執行中填寫）
+| 階段 | 做了什麼 | 證據 |
+| --- | --- | --- |
+| P0 | `ci.yml` 加了 `check:server`、`check:types`、`check:tests`（`check:server` 以前沒有在 CI 跑，伺服器與共用模組的邊界檢查等於沒有守） | 本機三個都過 |
+| P1 | `server/metrics.js`：請求數（路由形狀＋狀態類別）、耗時分佈（9 個桶）、沒被接住的錯誤；`/metricsz`（`METRICS_TOKEN` 至少 24 字元，沒設就是 404，比對用 timing-safe）；標籤最多 400 組，超過算在 `noureon_metrics_dropped_series_total`；`main.js` 接住 `unhandledRejection`（記名字與代碼，不記訊息，程序不結束）和 `uncaughtException`（記錄後結束，讓主機重啟並接續回覆） | `tests/server/server-metrics.test.js` |
+| P2 | `typescript` 加進開發依賴；`tsconfig.json` 對 `server/` 與它 import 到的 183 個共用模組做 `checkJs`；**`check:types` 是棘輪**：目前 708 個型別錯誤（多數是 `log = () => {}` 這種預設值被推成零個參數）記在 `scripts/types-baseline.json`，每個檔案只能減少，新檔案從 0 開始；`src/app/runtime/utils/schema.js`（零依賴的結構描述，同一份描述產生檢查和型別）；`server/route-bodies.js` 用它取代 5 個回答路由（net、credential、connector、image、council member）手寫的驗證，行為與錯誤碼不變 | `tests/edge/schema.test.js`、`tests/check-types.test.js`、`tests/server/*`（714 項全過） |
+| P3 | `check:server` 加棘輪：伺服器經 import 到達的 `src/app/ui/` 與 `src/app/runtime/{shell,features}/` 模組記在 `scripts/server-layering-baseline.json`，只准減少；回覆紀錄格式（`sandbox-run-block`、`citation-model`、`run-sources`、`site-icon`）搬到中性的 `src/shared/run-record/`，81 個降到 77；新工具 `scripts/move-module.mjs` 搬模組並修正所有 import 與路徑字串（74 個檔案的 import 自動改好） | 全部 5870 項測試過、build、lint、check:* 過 |
+| P5 | `src/app/ui/dom/safe-html.js`：`html` 標籤模板，所有插值預設跳脫（引號屬性與文字內容都安全），要放標記必須明說 `raw()`；試點：對話搜尋的結果列表、最近對話、錯誤訊息改用它 | `tests/safe-html.test.js` |
+| P6 | `scripts/check-tests.mjs`：數「讀原始碼文字再用正規表示式斷言」的測試行（143 行、103 個檔案），只准減少；`search-results-escaping.test.js`（7 條對原始碼文字的斷言，改了寫法就會失敗）換成 3 個行為測試：把 `<img onerror>`、`<script>` 放進標題、訊息和錯誤訊息，檢查畫出來的標記裡沒有它們的標籤 | 142 行、102 個檔案 |
+| P4 | 只有設計（第 4 節），沒有做 | — |
+
+### 沒做到的事（照實寫）
+
+- **P2b：`run-spec.js`（723 行）還是手寫驗證。** 要換成結構描述，必須把每個欄位的規則照抄一遍並對照；這是一個獨立的、要小心的工作，不該夾在這次裡。
+- **P3b：伺服器仍然到達 77 個畫面層／shell 模組**（主要是 53 個檔案產生器與看圖檢查用到的模組）。要真正抽成 `runner` 套件，這些要搬到中性位置；`move-module.mjs` 和棘輪就是為這件事做的，但搬的順序（哪些模組一起搬）要一個一個看。
+- **P4 完全沒做**：需要第二台機器、資料庫遷移和 Allen 的決定。
+- **P5 只改了一個畫面。** 其他 240 多處 `innerHTML` 沒動；新畫面和被改到的畫面用 `html` 就好。
+- 型別檢查沒有開 `strictNullChecks`（開了是 1709 個錯誤，不是 708 個）；`Result` 的判別聯合型別因此在 `schema.js` 裡要自己轉一下。
+- 觀測只做了伺服器端的計數；沒有接任何外部服務（Prometheus、Sentry），那要 Allen 決定用哪一個。

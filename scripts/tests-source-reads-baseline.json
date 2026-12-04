@@ -72,7 +72,6 @@
   "tests/runtime-submit-input-council-lifecycle.test.js": 1,
   "tests/runtime-theme-appearance-lifecycle.test.js": 2,
   "tests/runtime-trash-lifecycle.test.js": 1,
-  "tests/search-results-escaping.test.js": 1,
   "tests/search-text-formatting.test.js": 1,
   "tests/security/api-key-mask.test.js": 1,
   "tests/security/gemini-key-transport.test.js": 2,

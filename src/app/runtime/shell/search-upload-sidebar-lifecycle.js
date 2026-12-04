@@ -1,6 +1,7 @@
 import { forEachConversationMessages } from '../kernel/on-demand-loading.js';
 import { highlightText } from '../reply/search-text-formatting.js';
 import { normalizeKeywords, countOccurrences } from '../reply/search-keywords.js';
+import { html, raw, escapeText } from '../../ui/dom/safe-html.js';
 import { createMediaAttachmentRenderer } from '../messages/media-attachment-renderer.js';
 import { createMediaPreviewLifecycle } from '../messages/media-preview-lifecycle.js';
 import { createUploadedFilePreviewLifecycle } from '../features/uploaded-file-preview-lifecycle.js';
@@ -202,10 +203,10 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
             const item = document.createElement('button');
             item.type = 'button';
             item.className = 'conversation-search-recent-item';
-            item.innerHTML = `
-                ${conversationIcon}
-                <span>${escapeHTML(conversation.title || getText('newChat', 'New chat'))}</span>
-            `;
+            item.innerHTML = String(html`
+                ${raw(conversationIcon)}
+                <span>${conversation.title || getText('newChat', 'New chat')}</span>
+            `);
             item.addEventListener('click', () => openSearchResult(conversation.id));
             container.appendChild(item);
         });
@@ -236,7 +237,7 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
                 if (superseded()) return;
             } catch (error) {
                 if (superseded()) return;
-                container.innerHTML = `<p class="text-center text-red-500">${escapeHTML(error.message)}</p>`;
+                container.innerHTML = String(html`<p class="text-center text-red-500">${error.message}</p>`);
                 return;
             }
         } else {
@@ -245,7 +246,7 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
             try {
               const finished = await forEachConversationMessages(conversations, (conv, conversationMessages) => {
                     let matchFound = false;
-                    let titleHTML = escapeHTML(conv.title);
+                    let titleHTML = escapeText(conv.title);
                     let snippetHTML = '';
                     if (searchIn.includes('title') && String(conv.title || '').toLowerCase().includes(lowerCaseQuery)) {
                         matchFound = true;
@@ -274,7 +275,7 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
               if (!finished) return;
             } catch (error) {
                 if (superseded()) return;
-                container.innerHTML = `<p class="text-center text-red-500">${escapeHTML(error.message)}</p>`;
+                container.innerHTML = String(html`<p class="text-center text-red-500">${error.message}</p>`);
                 return;
             }
         }
@@ -293,13 +294,14 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
             item.type = 'button';
             item.className = 'conversation-search-result';
             item.dataset.id = conv.id;
-            item.innerHTML = `
-                ${conversationIcon}
+            // titleHTML and snippetHTML were made by highlightText / escapeText (already escaped); the icon is a fixed drawing: all three go in as markup, on purpose.
+            item.innerHTML = String(html`
+                ${raw(conversationIcon)}
                 <div class="conversation-search-result-copy">
-                    <div class="conversation-search-result-title">${titleHTML || highlightText(conv.title, query)}</div>
-                    ${snippetHTML ? `<p>${snippetHTML}</p>` : ''}
+                    <div class="conversation-search-result-title">${raw(titleHTML || highlightText(conv.title, query))}</div>
+                    ${snippetHTML ? html`<p>${raw(snippetHTML)}</p>` : ''}
                 </div>
-            `;
+            `);
             item.addEventListener('click', () => openSearchResult(conv.id));
             container.appendChild(item);
         });

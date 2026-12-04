@@ -327,3 +327,47 @@ test('module has no fragment or virtual runtime dependency', () => {
   const source = readSource('src/app/runtime/shell/search-upload-sidebar-lifecycle.js');
   assert.doesNotMatch(source, /legacy-runtime\/fragments|virtual:legacy-app-runtime/);
 });
+
+// Everything a person wrote (the title of a conversation, a line of a message) or an error message reaches the markup of the search only escaped: whatever they hold, no tag of theirs is made.
+const HOSTILE = '<img src=x onerror=alert(1)><script>alert(2)</script>';
+const markupOf = (node) => [node.innerHTML, ...(node.children || []).map(markupOf)].join('\n');
+
+test('the results of a search by keyword show a title and a line of a message that hold markup as text', async () => {
+  for (const scope of ['keyword-all', 'keyword-title']) {
+    const harness = createHarness({
+      conversations: [{ id: 'c1', title: `hello ${HOSTILE}`, archived: false, deletedAt: null, isTemporary: false, messages: [{ role: 'user', parts: [{ text: `say hello ${HOSTILE} again` }] }] }]
+    });
+    harness.elements.modalSearchScopeSelect.value = scope;
+    await harness.lifecycle.performSearchAndRenderResults();
+    const markup = markupOf(harness.elements.searchResultsContainer);
+    assert.ok(markup.includes('conversation-search-result-title'), scope);
+    assert.equal(/<img|<script/i.test(markup), false, `${scope}: no tag of the person's own is made`);
+    assert.ok(markup.includes('&lt;img'), `${scope}: it is shown as text`);
+  }
+});
+
+test('the results of a natural-language search, and its error, show what a person wrote as text', async () => {
+  const conversations = [{ id: 'c1', title: `hello ${HOSTILE}`, archived: false, deletedAt: null, isTemporary: false, messages: [{ role: 'user', parts: [{ text: `hello ${HOSTILE}` }] }] }];
+  const found = createHarness({ conversations, callApiWithSchema: async () => [{ keyword: 'hello', weight: 9 }] });
+  found.elements.modalSearchScopeSelect.value = 'natural';
+  await found.lifecycle.performSearchAndRenderResults();
+  assert.equal(/<img|<script/i.test(markupOf(found.elements.searchResultsContainer)), false);
+
+  const failed = createHarness({ conversations, callApiWithSchema: async () => { throw new Error(`boom ${HOSTILE}`); } });
+  failed.elements.modalSearchScopeSelect.value = 'natural';
+  await failed.lifecycle.performSearchAndRenderResults();
+  const markup = failed.elements.searchResultsContainer.innerHTML;
+  assert.ok(markup.includes('boom'));
+  assert.equal(/<img|<script/i.test(markup), false);
+});
+
+test('the recent chats shown before anything is typed show a title that holds markup as text', async () => {
+  const harness = createHarness({ conversations: [{ id: 'c1', title: HOSTILE, archived: false, deletedAt: null, isTemporary: false, messages: [] }] });
+  harness.elements.modalSearchInput.value = '';
+  await harness.lifecycle.performSearchAndRenderResults();
+  const markup = markupOf(harness.elements.searchResultsContainer);
+  assert.equal(harness.elements.searchResultsContainer.children.length, 1);
+  assert.equal(harness.elements.searchResultsContainer.children[0].className, 'conversation-search-recent-item');
+  assert.equal(/<img|<script/i.test(markup), false);
+  assert.ok(markup.includes('&lt;img'));
+});
