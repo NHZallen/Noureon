@@ -15,9 +15,9 @@ export const OPENCODE_FORMATS = Object.freeze(['chat', 'responses', 'messages', 
 const DESC = Object.freeze({ go: 'model_opencode_go_desc', go30: 'model_opencode_go30_desc', free: 'model_opencode_free_desc', hidden: 'model_opencode_hidden_desc', hiddenGo: 'model_opencode_hiddengo_desc', argon: 'model_opencode_argon_desc' });
 
 // [id at OpenCode, name, company, form of API, takes pictures, line of text, tier, hidden (a test model that is not in the list of the documents), the day it was put in the list (else ADDED_AT)]. Every one calls tools (the probe: a call, and the answer of the tool sent back).
-// The list of 2026-12-22 (the owner's screenshots of the page of limits): 32 models, in the order of the page (the fewest requests first). The ids, the forms of API, the pictures and the depths of thinking
-// of the models that are new or took another id are from OpenCode's own catalog (github.com/anomalyco/models.dev, providers/opencode-go, the same day); no probe of ours has run on them yet, so none of them is
-// trusted with a PDF or a Word or PowerPoint file (the app translates the file for them). The notes of the probes below are of the models that stayed.
+// The list of 2026-12-22 (the owner's screenshots of the page of limits): 32 models, in the order of the page (the fewest requests first). The ids and the forms of API of the models that are new or took another
+// id are from OpenCode's own catalog (github.com/anomalyco/models.dev, providers/opencode-go); the owner then ran our probe on them the same day: every one answers and calls tools. All see a picture but GLM-5.3 Fast
+// and Beam Contributor (400). GLM-5.4 and LongCat 2.5 read pictures but named the plain red one wrong once (Yellow, Pink).
 // Hy4 (2026-11-13) reads pictures, calls tools and takes a text file as nothing (no file goes to it as it is); `reasoning_effort: none` turns its thinking off.
 // MiniMax M3.1 Flash (2026-10-20) speaks the Messages form, sees pictures, reads a PDF (and the pictures in it).
 // Iceman Contributor Free (2026-10-30) is a hidden test model, text only (a picture, a PDF, a Word or a PowerPoint file are refused: 400), it calls tools, takes a text of 262139 tokens (131072 for a reply),
@@ -117,7 +117,9 @@ const PDF_API_IDS = new Set([
   'gemini-4-argon',
   'claude-haiku-5-5', 'minimax-m3', 'qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-plus',
   // The probe of 2026-10-20: a one-page PDF answered MANGO, and the word written in a picture of a PDF answered BANANA.
-  'minimax-m3.1-flash'
+  'minimax-m3.1-flash',
+  // The probe of 2026-12-22: both again. (DeepSeek V4.1 Flash answered both this once too, after the failures above: it is not added on one run.)
+  'glm-5.4', 'qwen4-max', 'minimax-m4', 'muse-ember-1.1', 'hy4-flash'
 ]);
 
 // The models that also read a Word (.docx) and a PowerPoint (.pptx) file as they are (the probe of 2026-10-14, test `office`: both files, each with "The secret word
@@ -138,7 +140,7 @@ export const isOpencodeModel = (model) => Boolean(model && model.provider === OP
 // in some of the requests for a deck (the probe of 2026-10-23, 276 to 285 seconds). The owner's rule (2026-10-23): only the Messages form has to say it (the other forms are
 // sent none, and the service decides); a model whose limit the service names gets that limit (the test `maxout`: Claude Haiku 5.5 128000, MiniMax M3 and M3.1 Flash 524288);
 // a model whose limit is not known (Qwen) gets twice the default of the app.
-// MiniMax M4 (2026-12-22): 262144, the limit OpenCode's catalog gives for it.
+// MiniMax M4 (2026-12-22, `maxout`): 262144.
 const MAX_OUTPUT_TOKENS = { 'claude-haiku-5-5': 128000, 'minimax-m3': 524288, 'minimax-m3.1-flash': 524288, 'minimax-m4': 262144 };
 export const opencodeMaxOutputTokens = (model) => (isOpencodeModel(model) ? MAX_OUTPUT_TOKENS[BY_ID.get(model.id)?.apiId] || null : null);
 /** The form of API of a model of OpenCode (`chat`, `responses` or `messages`), from this list and not from what the page says; '' for any other model. */
@@ -148,7 +150,7 @@ export const opencodeModelReadsPdf = (model) => isOpencodeModel(model) && PDF_AP
 // they also look at the pictures in it (the probe of 2026-10-14, test `pdfimage`: a word written in a picture of the PDF was read). Qwen3.7 Plus
 // did not (or not reliably), so their files are read by the app (the text and the pictures) instead.
 // MiniMax M3.1 Flash (2026-10-20) reads the PDF and the picture in it, and did not read a Word or PowerPoint file as it is ("Unreadable"); the test `converted` was not run for it.
-const OFFICE_VIA_PDF_API_IDS = new Set(['claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.8-max', 'qwen3.8-flash']);
+const OFFICE_VIA_PDF_API_IDS = new Set(['claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.8-max', 'qwen3.8-flash', 'glm-5.4', 'qwen4-max', 'minimax-m4', 'muse-ember-1.1', 'hy4-flash']);
 export const opencodeModelReadsOfficeViaPdf = (model, mimeType) => isOpencodeModel(model) && OFFICE_MIME_TYPES.has(mimeType) && OFFICE_VIA_PDF_API_IDS.has(BY_ID.get(model.id)?.apiId);
 
 /** True when the model reads a file of this type as it is: a PDF (the list above), or a Word or PowerPoint file (the shorter list). */
@@ -191,15 +193,15 @@ const THINKING = {
   'qwen3.8-max': ['adaptiveOrOff', ['none', 'low', 'medium', 'high', 'xhigh'], 'high'],
   'qwen3.8-flash': ['adaptiveOrOff', ['none', 'low', 'medium', 'high', 'xhigh'], 'high'],
   'qwen3.7-plus': ['toggle', ['none', 'high'], 'high'],
-  // New on 2026-12-22, from OpenCode's catalog (not yet probed by us): the depths it lists for each.
+  // New on 2026-12-22: the depths OpenCode's catalog lists for each (the probe: all are taken), and `none` where the probe saw it turn the thinking off (0 tokens). For the others `none` is taken but they still think.
   'glm-5.3-fast': ['effort', ['low', 'high', 'max'], 'high'],
-  'kimi-k3.1-pro-fast': ['effort', ['low', 'high', 'max'], 'high'],
+  'kimi-k3.1-pro-fast': ['effort', ['none', 'low', 'medium', 'high', 'xhigh', 'max'], 'high'],
   'glm-5.4': ['effort', ['low', 'high', 'max'], 'high'],
   'step-5': ['effort', ['low', 'medium', 'high', 'xhigh', 'max'], 'high'],
   'qwen4-max': ['adaptiveOrOff', ['none', 'low', 'high', 'xhigh'], 'high'],
   'minimax-m4': ['adaptive', ['low', 'medium', 'high', 'xhigh', 'max'], 'high'],
-  'kimi-k3.2-flash': ['effort', ['low', 'high', 'max'], 'high'],
-  'deepseek-v4.1-flash-fast': ['effort', ['low', 'high', 'max'], 'high'],
+  'kimi-k3.2-flash': ['effort', ['none', 'low', 'high', 'max'], 'high'],
+  'deepseek-v4.1-flash-fast': ['effort', ['none', 'low', 'high', 'max'], 'high'],
   'longcat-2.5': ['toggle', ['none', 'high'], 'high'],
   'muse-ember-1.1': ['responses', ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'], 'medium'],
   'hy4-flash': ['effort', ['none', 'high'], 'high'],

@@ -13,7 +13,7 @@
 //                                                                          when it is refused; `id:chat`, `id:responses`, `id:messages` or `id:gemini` says it)
 //   node scripts/opencode-probe.mjs --new                                  the ids the service lists that this probe does not know yet, and the ones of the probe (the app's list) that the service no longer lists
 //                                                                          (public, no key, costs nothing). A hidden test model (Beam, Iceman) is not in the list: whether it is still there is `--only beam-contributor --tests basic`
-//   The models new on 2026-12-22 (their forms and depths are from OpenCode's catalog; this says what they really take):
+//   The models new on 2026-12-22 (run that day; the results are in the notes of src/app/runtime/shell/opencode-models.js):
 //     OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --only glm-5.3-fast,kimi-k3.1-pro-fast,glm-5.4,step-5,qwen4-max,minimax-m4,kimi-k3.2-flash,deepseek-v4.1-flash-fast,deepseek-v4.1-flash,muse-ember-1.1,hy4-flash,longcat-2.5,beam-contributor --tests basic,stream,effort,thinking,shown,tools,toolloop,vision,document,pdfimage,office,maxout --max-tokens 1500
 //   OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --tests basic,stream
 //   node scripts/opencode-probe.mjs --list                                the list of models of the service (public, no key, costs nothing)

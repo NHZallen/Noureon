@@ -41,8 +41,9 @@ test('the list of OpenCode Go models: the ones of the owner\'s table, each in on
   assert.deepEqual(forms('messages').sort(), ['claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'minimax-m4', 'qwen3.7-plus', 'qwen3.8-flash', 'qwen3.8-max', 'qwen4-max']);
   const noPictures = OPENCODE_GO_MODELS.filter((entry) => !modelSupportsVision(entry)).map((entry) => entry.apiId).sort();
   assert.deepEqual(noPictures, ['beam-contributor', 'deepseek-v4-pro', 'glm-5.3', 'glm-5.3-fast', 'iceman-contributor-free']);
-  // A model that no probe of ours has read a file with is given no file as it is, whatever it may take.
-  for (const apiId of ['glm-5.4', 'qwen4-max', 'muse-ember-1.1', 'minimax-m4', 'hy4', 'longcat-2.5']) assert.equal(opencodeModelReadsFile(model(apiId), 'application/pdf'), false, apiId);
+  // The probe of 2026-12-22: these five read a PDF; the other new ones refused it, and DeepSeek V4.1 Flash is not trusted on one good run.
+  for (const apiId of ['glm-5.4', 'qwen4-max', 'muse-ember-1.1', 'minimax-m4', 'hy4-flash']) assert.equal(opencodeModelReadsFile(model(apiId), 'application/pdf'), true, apiId);
+  for (const apiId of ['glm-5.3-fast', 'kimi-k3.1-pro-fast', 'kimi-k3.2-flash', 'step-5', 'longcat-2.5', 'deepseek-v4.1-flash-fast', 'deepseek-v4.1-flash', 'beam-contributor']) assert.equal(opencodeModelReadsFile(model(apiId), 'application/pdf'), false, apiId);
   // The test models carry the mark (and ask once before the first use); they are the only free ones.
   const tests = ['beam-contributor', 'iceman-contributor-free'];
   assert.deepEqual(OPENCODE_GO_MODELS.filter((entry) => entry.hiddenModel).map((entry) => entry.apiId), tests);
@@ -439,6 +440,7 @@ test('the depth of thinking of each model: the options of the slider, and the fi
   assert.deepEqual(fields('minimax-m4', 'none'), {}, 'its thinking cannot be turned off');
   assert.deepEqual(fields('hy4-flash', 'none'), { reasoning_effort: 'none' });
   assert.deepEqual(fields('glm-5.4', 'max'), { reasoning_effort: 'max' });
+  for (const apiId of ['kimi-k3.1-pro-fast', 'kimi-k3.2-flash', 'deepseek-v4.1-flash-fast']) assert.deepEqual(fields(apiId, 'none'), { reasoning_effort: 'none' }, apiId);
   assert.deepEqual(fields('minimax-m3', 'none'), { thinking: { type: 'disabled' } });
   assert.deepEqual(fields('grok-4.7', 'xhigh'), { reasoning: { effort: 'xhigh' } });
   assert.deepEqual(fields('muse-ember-1.1', 'minimal'), { reasoning: { effort: 'minimal' } });
@@ -453,7 +455,7 @@ test('the depth of thinking of each model: the options of the slider, and the fi
   assert.deepEqual(fields('qwen3.8-max', 'low'), { thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
   assert.deepEqual(fields('qwen3.8-max', 'none'), { thinking: { type: 'disabled' } });
   // Never a value the probe saw refused (or the catalog does not list): no `none` for Muse, Grok, GLM and Step; no `max` for Grok; no `minimal` for the MiMo and GPT Luna.
-  const refused = { 'muse-ember-1.1': ['none'], 'grok-4.7': ['none', 'max'], 'glm-5.3': ['none'], 'glm-5.3-fast': ['none'], 'glm-5.4': ['none'], 'step-5': ['none'], 'kimi-k3.2-flash': ['none'], 'mimo-v2.6-pro': ['minimal', 'xhigh', 'max'], 'gpt-6-luna': ['minimal'], 'gpt-5.6-luna': ['minimal'], 'deepseek-v4.1-flash': ['minimal'] };
+  const refused = { 'muse-ember-1.1': ['none'], 'grok-4.7': ['none', 'max'], 'glm-5.3': ['none'], 'glm-5.3-fast': ['none'], 'glm-5.4': ['none'], 'step-5': ['none'], 'beam-contributor': ['none'], 'mimo-v2.6-pro': ['minimal', 'xhigh', 'max'], 'gpt-6-luna': ['minimal'], 'gpt-5.6-luna': ['minimal'], 'deepseek-v4.1-flash': ['minimal'] };
   for (const [apiId, values] of Object.entries(refused)) for (const value of values) assert.equal(getModelReasoningConfig(model(apiId)).options.includes(value), false, `${apiId} ${value}`);
   // Another provider's model, an unknown depth: nothing.
   assert.deepEqual(opencodeThinkingFields({ provider: 'openrouter', id: 'opencode-go/kimi-k3' }, 'high'), {});
@@ -494,8 +496,8 @@ test('a reply says the depth in the request, in the form of the model, and says 
 test('a PDF goes to the models that read it (the probe of 2026-10-14), in the form of each API; any other file, and the other models, still go through the translator', async () => {
   const pdf = { inlineData: { mimeType: 'application/pdf', data: 'JVBERi0x', name: 'a.pdf' } };
   const docx = { inlineData: { mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: 'UEsDBA==', name: 'a.docx' } };
-  const reads = ['grok-4.7', 'gpt-6-luna', 'claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.8-max', 'qwen3.7-plus', 'gemini-4-argon'];
-  const refuses = ['beam-contributor', 'deepseek-v4.1-flash', 'step-5', 'glm-5.3', 'glm-5.4', 'kimi-k3', 'mimo-v2.6-pro', 'iceman-contributor-free', 'deepseek-v4-pro', 'longcat-2.5', 'muse-ember-1.1', 'minimax-m4'];
+  const reads = ['grok-4.7', 'gpt-6-luna', 'claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.8-max', 'qwen3.7-plus', 'gemini-4-argon', 'glm-5.4', 'qwen4-max', 'minimax-m4', 'muse-ember-1.1', 'hy4-flash'];
+  const refuses = ['beam-contributor', 'deepseek-v4.1-flash', 'step-5', 'glm-5.3', 'kimi-k3', 'mimo-v2.6-pro', 'iceman-contributor-free', 'deepseek-v4-pro', 'longcat-2.5', 'kimi-k3.2-flash'];
   // Word and PowerPoint files as they are: only the five that answered MANGO to both in the probe; for every other model they are translated.
   const pptx = { inlineData: { mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', data: 'UEsDBA==', name: 'a.pptx' } };
   const officeReaders = ['grok-4.7', 'gpt-6-luna', 'gpt-5.6-luna'];
@@ -530,6 +532,8 @@ test('a PDF goes to the models that read it (the probe of 2026-10-14), in the fo
     return requests[0];
   };
   // content[1] is the line that numbers and names the file (attachment-labels.js), content[2] the file.
+  const chat = (await sent('hy4-flash')).messages[1].content[2];
+  assert.deepEqual([chat.type, chat.file.filename, chat.file.file_data], ['file', 'a.pdf', 'data:application/pdf;base64,JVBERi0x']);
   const responses = (await sent('gpt-6-luna')).input[0].content[2];
   assert.deepEqual([responses.type, responses.filename, responses.file_data], ['input_file', 'a.pdf', 'data:application/pdf;base64,JVBERi0x']);
   const messages = (await sent('claude-haiku-5-5')).messages[0].content[2];
