@@ -50,7 +50,7 @@ test('Gemini is called with a prompt and the sound, and the browser with its own
     return Response.json({ candidates: [{ content: { parts: [{ text: 'from ' }, { text: 'gemini' }] } }] });
   };
   assert.equal(await createTranscriber({ provider: 'gemini', getApiKey: () => 'g', fetchImpl }).transcribe(AUDIO), 'from gemini');
-  assert.match(seen[0].url, /models\/gemini-4-hydrogen:generateContent$/);
+  assert.match(seen[0].url, /models\/gemini-helium:generateContent$/);
   assert.equal(JSON.parse(seen[0].body).contents[0].parts[1].inline_data.mime_type, 'audio/wav');
   const browser = createTranscriber({ provider: 'browser', runWhisper: async (audio) => ` words of ${audio.data.length} bytes ` });
   assert.equal(await browser.transcribe(AUDIO), 'words of 7 bytes');

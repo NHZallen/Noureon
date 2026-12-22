@@ -8,13 +8,10 @@ import { GPT_IMAGE_26_FORMATS } from '../images/image-formats.js';
 
 import { OPENCODE_GO_MODELS, OPENCODE_GO_MODEL_IDS, OPENCODE_GO_PROVIDER, OPENCODE_REASONING_CONFIGS, isOpencodeModel, opencodeModelReadsFile, opencodeModelReadsPdf, opencodeModelSupportsVision } from './opencode-models.js';
 
-// The anonymous test model of OpenRouter (written in several lists below).
-const CROUTON_ALPHA = 'stealth/crouton-alpha';
-
 // The Gemini models of Google's own API; the same ones reached through OpenRouter (one key instead of Google's) have the same list prices and release day (`google/<id>`).
 const GEMINI_RELEASES = {
-    // Gemini 4 Hydrogen: $1.5 / $7.5 per million tokens. Gemini 4 Carbon: $2 / $10 until 2026-11-30 and $4 / $20 from 2026-12-01 (NOU-13): the price in force is used here and in the texts of the model.
-    'gemini-4-hydrogen': { releasedAt: 20261113, outputPricePerMillion: 7.5 },
+    // Gemini Helium (released 2026-12-18) took the place of Gemini 4 Hydrogen at the same $1.5 / $7.5 per million tokens. Gemini 4 Carbon: $2 / $10 until 2026-11-30 and $4 / $20 from 2026-12-01 (NOU-13): the price in force is used here and in the texts of the model.
+    'gemini-helium': { releasedAt: 20261218, outputPricePerMillion: 7.5 },
     'gemini-4-carbon': { releasedAt: 20261113, outputPricePerMillion: 20 },
     // Gemini 4 Neon took the place of Gemini 4 Argon and Gemini 3.5 Flash Lite (the owner, 2026-11-23): released 2026-11-18, $3 in and $15 out per million (Google's list price, the same at OpenRouter).
     'gemini-4-neon': { releasedAt: 20261118, outputPricePerMillion: 15 }
@@ -28,30 +25,28 @@ const MODEL_RELEASE_METADATA = Object.freeze({
     'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b': { releasedAt: 20261014, outputPricePerMillion: 0 },
     'nvidia/stepfun-ai/step-5-preview': { releasedAt: 20261008, outputPricePerMillion: 0 },
     'nvidia/minimaxai/minimax-m3.1-flash': { releasedAt: 20261024, outputPricePerMillion: 0 },
-    'nvidia/mistralai/mistral-large-4-1t-a52b': { releasedAt: 20261030, outputPricePerMillion: 0 },
     'anthropic/claude-haiku-5.5': { releasedAt: 20261007, outputPricePerMillion: 0.5 },
-    'anthropic/claude-sonnet-5.5': { releasedAt: 20260928, outputPricePerMillion: 10 },
-    'anthropic/claude-opus-5.5': { releasedAt: 20260922, outputPricePerMillion: 20 },
+    'anthropic/claude-sonnet-5.6': { releasedAt: 20261221, outputPricePerMillion: 10 },
+    'anthropic/claude-opus-5.6': { releasedAt: 20261221, outputPricePerMillion: 20 },
     // Claude Fable 5.2 (the probe of 2026-11-13): $8 in and $40 out per million.
     'anthropic/claude-fable-5.2': { releasedAt: 20261113, outputPricePerMillion: 40 },
-    'deepseek/deepseek-v4.1-flash-1017': { releasedAt: 20261017, outputPricePerMillion: 0.5 },
-    'google/gemini-nano-banana-2.1': { releasedAt: 20261006, outputPricePerMillion: 30 },
+    'deepseek/deepseek-v4.1-flash-1214': { releasedAt: 20261214, outputPricePerMillion: 0.6 },
+    'google/gemini-nano-banana-3': { releasedAt: 20261208, outputPricePerMillion: 30 },
     // Priced per image, not per token: no outputPricePerMillion.
-    'black-forest-labs/flux-3-image': { releasedAt: 20261001 },
+    'black-forest-labs/flux-3-1-image': { releasedAt: 20261203 },
     'black-forest-labs/flux-3-image-klein': { releasedAt: 20261015 },
     'krea/k3-edit': { releasedAt: 20261016 },
     'qwen/qwen-image-2.1-turbo': { releasedAt: 20261017 },
     'qwen/qwen-image-2.1-pro': { releasedAt: 20261017 },
-    'minimax/minimax-m3': { releasedAt: 20260531, outputPricePerMillion: 1.2 },
+    'minimax/minimax-m4': { releasedAt: 20261203, outputPricePerMillion: 3.1 },
     // The free version is gone (the owner, 2026-10-24: OpenRouter lists only the paid one, 524288 tokens of output): $0.10 in and $0.55 out per million (the owner).
     'minimax/minimax-m3.1-flash': { releasedAt: 20261020, outputPricePerMillion: 0.55 },
     'moonshotai/kimi-k3.1-pro': { releasedAt: 20261024, outputPricePerMillion: 10 },
     'poolside/laguna-s-2.1:free': { releasedAt: 20260721, outputPricePerMillion: 0 },
-    [CROUTON_ALPHA]: { releasedAt: 20261106, outputPricePerMillion: 0 },
     'nvidia/nemotron-3-ultra-550b-a55b:free': { releasedAt: 20260604, outputPricePerMillion: 0 },
     'nvidia/nemotron-3.5-lightning:free': { releasedAt: 20260807, outputPricePerMillion: 0 },
     'nvidia/nemotron-3.5-super-vl:free': { releasedAt: 20261014, outputPricePerMillion: 0 },
-    'openai/gpt-6.2-astra': { releasedAt: 20261117, outputPricePerMillion: 40 },
+    'openai/gpt-6.3-astra': { releasedAt: 20261211, outputPricePerMillion: 40 },
     'openai/gpt-6-luna': { releasedAt: 20260922, outputPricePerMillion: 0.5 },
     'openai/gpt-6.1-terra': { releasedAt: 20261027, outputPricePerMillion: 5 },
     'openai/gpt-6.2-sol': { releasedAt: 20261117, outputPricePerMillion: 10 },
@@ -61,16 +56,16 @@ const MODEL_RELEASE_METADATA = Object.freeze({
     'qwen/qwen3.7-plus': { releasedAt: 20260603, outputPricePerMillion: 1.28 },
     // Qwen4 Max (released 2026-11-16, $1.50 in and $4.50 out per million), GPT-6.2 Sol and Astra (released 2026-11-17; Sol $2 / $10, Astra $8 / $40) took the place of Qwen3.8 Max and GPT-6.1 Sol / GPT-6 Astra (the owner, 2026-11-23).
     'qwen/qwen4-max': { releasedAt: 20261116, outputPricePerMillion: 4.5 },
-    'stepfun/step-5-preview': { releasedAt: 20261008, outputPricePerMillion: 2.7 },
+    'stepfun/step-5': { releasedAt: 20261201, outputPricePerMillion: 2.7 },
     'xiaomi/mimo-v2.6-pro': { releasedAt: 20260921, outputPricePerMillion: 0.87 },
     'xiaomi/mimo-v2.6-flash': { releasedAt: 20260921, outputPricePerMillion: 0.28 },
-    'x-ai/grok-4.6': { releasedAt: 20260810, outputPricePerMillion: 6 },
-    'z-ai/glm-5.3': { releasedAt: 20260818, outputPricePerMillion: 3.5 },
+    'x-ai/grok-4.7': { releasedAt: 20260921, outputPricePerMillion: 6 },
+    'z-ai/glm-5.4': { releasedAt: 20261123, outputPricePerMillion: 4.4 },
     'z-ai/glm-5.3-flash': { releasedAt: 20260826, outputPricePerMillion: 0.25 }
 });
 
 // The aspect ratios each image model accepts, as OpenRouter lists them for the model (1:1 first). The menu offers only these and
-// a saved ratio the model lacks is moved to the nearest one it has. Gemini Nano Banana 2.1 takes the common ratios and the tall/wide
+// a saved ratio the model lacks is moved to the nearest one it has. Gemini Nano Banana 3 takes the common ratios and the tall/wide
 // extremes 1:4, 4:1, 1:8 and 8:1; the GPT Image models take the eight common ratios; FLUX.3 Image takes fifteen, among them 7:5, 5:7 and 9:21.
 const GEMINI_IMAGE_RATIOS = Object.freeze(['1:1', '1:4', '4:1', '1:8', '8:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
 const FLUX_IMAGE_RATIOS = Object.freeze(['1:1', '21:9', '2:1', '16:9', '3:2', '7:5', '4:3', '5:4', '4:5', '3:4', '5:7', '2:3', '9:16', '1:2', '9:21', 'auto']);
@@ -86,16 +81,18 @@ const GPT_IMAGE_RATIOS = Object.freeze(['1:1', '3:2', '2:3', '4:3', '3:4', '16:9
 const GPT_IMAGE_QUALITIES = Object.freeze(['auto', 'low', 'medium', 'high', 'xhigh', 'max']);
 // Only GPT Image lists quality, background and output_compression: the other image models get none of them (no controls, nothing sent).
 const GPT_IMAGE_OPTIONS = Object.freeze(['quality', 'background', 'outputCompression', 'frameCount', 'frameDuration']);
-// The sizes (resolution tiers) each model accepts. Gemini Nano Banana 2.1 makes 1K, 2K and 4K (it has no 512 size, a saved 512 moves to
+// The sizes (resolution tiers) each model accepts. Gemini Nano Banana 3 makes 1K, 2K and 4K (it has no 512 size, a saved 512 moves to
 // 1K); the GPT Image 2.6 models take no resolution (the size follows the ratio and the quality); FLUX.3 Image takes 768, 1K, 1.5K, 2K and 4K. (A model whose list is empty would get no resolution control and none is sent.)
 const GEMINI_IMAGE_RESOLUTIONS = Object.freeze(['1K', '2K', '4K']);
 const FLUX_IMAGE_RESOLUTIONS = Object.freeze(['768', '1K', '1.5K', '2K', '4K']);
+// FLUX 3.1 Image (OpenRouter's price lines, 2026-12-22): no 768 tier (its 2.5K and 3.5K are not tiers of the app).
+const FLUX_31_IMAGE_RESOLUTIONS = Object.freeze(['1K', '1.5K', '2K', '4K']);
 const GPT_IMAGE_RESOLUTIONS = Object.freeze([]);
 
 export const MODEL_CATALOG = [
     // Gemini Models (Native)
-    // Gemini 4 Hydrogen takes the place of Gemini 3.8 Flash (2026-11-13: pictures, video, PDF, audio, tools and search all tried with a real key); Gemini 4 Carbon is the dearer one.
-    { id: 'gemini-4-hydrogen', legacyIds: ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite'], name: 'Gemini 4 Hydrogen', provider: 'gemini', descriptionKey: 'model_gemini_4_hydrogen_desc' },
+    // Gemini Helium takes the place of Gemini 4 Hydrogen (the owner, 2026-12-22), which took the place of Gemini 3.8 Flash; Gemini 4 Carbon is the dearer one.
+    { id: 'gemini-helium', legacyIds: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite'], name: 'Gemini Helium', provider: 'gemini', descriptionKey: 'model_gemini_helium_desc' },
     { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', provider: 'gemini', descriptionKey: 'model_gemini_4_carbon_desc' },
     // Gemini 4 Neon (asked for by the owner on 2026-11-23) took the place of Gemini 4 Argon: a choice or a conversation that names Argon (or the old 3.1 Pro) goes to Neon.
     { id: 'gemini-4-neon', legacyIds: ['gemini-4-argon', 'gemini-3.1-pro-preview'], name: 'Gemini 4 Neon', provider: 'gemini', descriptionKey: 'model_gemini_4_neon_desc' },
@@ -112,9 +109,6 @@ export const MODEL_CATALOG = [
     // Asked for by the owner on 2026-10-24; the probe of the same day (scripts/nvidia-probe.mjs) found the id right: a call and the answer of the tool, pictures and video are read, a PDF as a file part is refused (400);
     // the thinking cannot be turned off and its depth changes nothing (`reasoning_effort` and `enable_thinking` are taken and make no difference), so it has no setting of its depth.
     { id: 'nvidia/minimaxai/minimax-m3.1-flash', apiId: 'minimaxai/minimax-m3.1-flash', name: 'NVIDIA MiniMax M3.1 Flash', provider: 'nvidia', descriptionKey: 'model_nvidia_minimax_m3_1_flash_desc', tier: ['free'], category: 'general' },
-    // Asked for by the owner on 2026-10-30; the probe of the same day: pictures are read (as data, an http address is refused: 403), a call and the answer of the tool (also two calls at once), JSON,
-    // and a 260,000-token text are taken; a video and a PDF as a file part are refused (400). The thinking cannot be turned off (`reasoning_effort: none` is refused: 400); low, medium and high are taken.
-    { id: 'nvidia/mistralai/mistral-large-4-1t-a52b', apiId: 'mistralai/mistral-large-4-1t-a52b', name: 'NVIDIA Mistral Large 4', provider: 'nvidia', descriptionKey: 'model_nvidia_mistral_large_4_desc', tier: ['free'], category: 'general' },
 
     // OpenCode Go: the list is in opencode-models.js (the form of API of each model, pictures, tools).
     ...OPENCODE_GO_MODELS,
@@ -123,23 +117,23 @@ export const MODEL_CATALOG = [
 
     // OpenRouter Paid Models (Anthropic)
     { id: 'anthropic/claude-haiku-5.5', legacyIds: ['anthropic/claude-haiku-4.5'], name: 'Claude Haiku 5.5', provider: 'openrouter', descriptionKey: 'model_claude_haiku_5_5_desc' },
-    { id: 'anthropic/claude-sonnet-5.5', legacyIds: ['anthropic/claude-sonnet-5'], name: 'Claude Sonnet 5.5', provider: 'openrouter', descriptionKey: 'model_claude_sonnet_5_5_desc' },
-    { id: 'anthropic/claude-opus-5.5', legacyIds: ['anthropic/claude-opus-5'], name: 'Claude Opus 5.5', provider: 'openrouter', descriptionKey: 'model_claude_opus_5_5_desc' },
+    { id: 'anthropic/claude-sonnet-5.6', legacyIds: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5'], name: 'Claude Sonnet 5.6', provider: 'openrouter', descriptionKey: 'model_claude_sonnet_5_6_desc' },
+    { id: 'anthropic/claude-opus-5.6', legacyIds: ['anthropic/claude-opus-5.5', 'anthropic/claude-opus-5'], name: 'Claude Opus 5.6', provider: 'openrouter', descriptionKey: 'model_claude_opus_5_6_desc' },
     { id: 'anthropic/claude-fable-5.2', legacyIds: ['anthropic/claude-fable-5.1', 'anthropic/claude-fable-5'], name: 'Claude Fable 5.2', provider: 'openrouter', descriptionKey: 'model_claude_fable_5_2_desc' },
 
     // OpenRouter Paid Models (DeepSeek)
-    { id: 'deepseek/deepseek-v4.1-flash-1017', legacyIds: ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4-flash-0731', 'deepseek/deepseek-v4-flash-vision-exp', 'deepseek/deepseek-v4-pro-0813'], name: 'DeepSeek V4.1 Flash 1017', provider: 'openrouter', descriptionKey: 'model_deepseek_v4_1_flash_desc', category: 'general' },
+    { id: 'deepseek/deepseek-v4.1-flash-1214', legacyIds: ['deepseek/deepseek-v4.1-flash-1017', 'deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4-flash-0731', 'deepseek/deepseek-v4-flash-vision-exp', 'deepseek/deepseek-v4-pro-0813'], name: 'DeepSeek V4.1 Flash 1214', provider: 'openrouter', descriptionKey: 'model_deepseek_v4_1_flash_desc', category: 'general' },
 
     // OpenRouter Paid Models (Google): the same models as the native ones at the top, for those who have an OpenRouter key and no Google key.
     // They share the price line of the native ones (descriptionKey); their search is the one OpenRouter models have (Tavily), not Google's own.
-    { id: 'google/gemini-4-hydrogen', legacyIds: ['google/gemini-3.8-flash', 'google/gemini-3.5-flash-lite'], name: 'Gemini 4 Hydrogen', provider: 'openrouter', descriptionKey: 'model_gemini_4_hydrogen_desc', category: 'general' },
+    { id: 'google/gemini-helium', legacyIds: ['google/gemini-4-hydrogen', 'google/gemini-3.8-flash', 'google/gemini-3.5-flash-lite'], name: 'Gemini Helium', provider: 'openrouter', descriptionKey: 'model_gemini_helium_desc', category: 'general' },
     { id: 'google/gemini-4-carbon', name: 'Gemini 4 Carbon', provider: 'openrouter', descriptionKey: 'model_gemini_4_carbon_desc', category: 'general' },
     { id: 'google/gemini-4-neon', legacyIds: ['google/gemini-4-argon', 'google/gemini-3.1-pro-preview'], name: 'Gemini 4 Neon', provider: 'openrouter', descriptionKey: 'model_gemini_4_neon_desc', category: 'general' },
 
     // OpenRouter Image Models (Google)
-    { id: 'google/gemini-nano-banana-2.1', legacyIds: ['google/gemini-3.1-flash-image', 'google/gemini-3.1-flash-lite-image', 'google/gemini-3-pro-image'], name: 'Gemini Nano Banana 2.1', provider: 'openrouter', descriptionKey: 'model_gemini_nano_banana_2_1_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: GEMINI_IMAGE_RATIOS, supportedImageResolutions: GEMINI_IMAGE_RESOLUTIONS },
+    { id: 'google/gemini-nano-banana-3', legacyIds: ['google/gemini-nano-banana-2.1', 'google/gemini-3.1-flash-image', 'google/gemini-3.1-flash-lite-image', 'google/gemini-3-pro-image'], name: 'Gemini Nano Banana 3', provider: 'openrouter', descriptionKey: 'model_gemini_nano_banana_3_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: GEMINI_IMAGE_RATIOS, supportedImageResolutions: GEMINI_IMAGE_RESOLUTIONS },
     // OpenRouter Image Models (Black Forest Labs)
-    { id: 'black-forest-labs/flux-3-image', name: 'FLUX.3 Image', provider: 'openrouter', descriptionKey: 'model_flux_3_image_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: FLUX_IMAGE_RATIOS, supportedImageResolutions: FLUX_IMAGE_RESOLUTIONS, maxImageCount: 1, maxImageReferences: 10 },
+    { id: 'black-forest-labs/flux-3-1-image', legacyIds: ['black-forest-labs/flux-3-image'], name: 'FLUX 3.1 Image', provider: 'openrouter', descriptionKey: 'model_flux_3_1_image_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: FLUX_IMAGE_RATIOS, supportedImageResolutions: FLUX_31_IMAGE_RESOLUTIONS, maxImageCount: 1, maxImageReferences: 10 },
     // FLUX.3 Image Klein: the same ratios, sizes and up to 10 reference pictures (OpenRouter's parameters), but one picture per request (n is 1 to 1).
     { id: 'black-forest-labs/flux-3-image-klein', name: 'FLUX.3 Image Klein', provider: 'openrouter', descriptionKey: 'model_flux_3_image_klein_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: FLUX_IMAGE_RATIOS, supportedImageResolutions: FLUX_IMAGE_RESOLUTIONS, maxImageCount: 1, maxImageReferences: 10 },
     // OpenRouter Image Models (Krea): an editing model, so a request without a reference picture is not sent (minImageReferences), and more than four are cut (maxImageReferences).
@@ -149,7 +143,7 @@ export const MODEL_CATALOG = [
     { id: 'qwen/qwen-image-2.1-pro', name: 'Qwen Image 2.1 Pro', provider: 'openrouter', descriptionKey: 'model_qwen_image_2_1_pro_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: QWEN_IMAGE_RATIOS, supportedImageResolutions: QWEN_IMAGE_RESOLUTIONS, maxImageCount: 6, maxImageReferences: 4 },
 
     // OpenRouter Paid Models (Minimax)
-    { id: 'minimax/minimax-m3', name: 'Minimax M3', provider: 'openrouter', descriptionKey: 'model_minimax_m3_desc', category: 'general' },
+    { id: 'minimax/minimax-m4', legacyIds: ['minimax/minimax-m3'], name: 'Minimax M4', provider: 'openrouter', descriptionKey: 'model_minimax_m4_desc', category: 'general' },
 
     // OpenRouter Paid Models (MoonshotAI)
     // Tried with a real key on 2026-10-24 (scripts/nvidia-probe.mjs --openrouter): pictures, video, a PDF (and the picture in it) and tools are taken; it sees 1048576 tokens and says its thinking by itself.
@@ -162,10 +156,6 @@ export const MODEL_CATALOG = [
     // OpenRouter Free Models (Poolside)
     { id: 'poolside/laguna-s-2.1:free', name: 'Laguna S 2.1', provider: 'openrouter', descriptionKey: 'model_laguna_s_2_1_desc', category: 'coding' },
 
-    // OpenRouter Free Models (Stealth): an anonymous model OpenRouter lends for testing (free, 1,048,576 tokens, thinking always on). The owner's tests of 2026-11-06: tools (two calls at once), JSON by schema, a 92,000-token text
-    // (the needle was found), Chinese instructions; a picture is read but the small digits of an invoice came back cut ("4,28" for "4,286"). It can be taken down or changed at any time, so it is not a default.
-    { id: CROUTON_ALPHA, name: 'Crouton Alpha (test)', provider: 'openrouter', descriptionKey: 'model_crouton_alpha_desc', category: 'general', tier: ['free'] },
-
     // OpenRouter Free Models (NVIDIA)
     { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', name: 'NVIDIA Nemotron 3 Ultra', provider: 'openrouter', descriptionKey: 'model_nemotron_3_ultra_550b_a55b_desc', category: 'general' },
     { id: 'nvidia/nemotron-3.5-lightning:free', name: 'NVIDIA Nemotron 3.5 Lightning', provider: 'openrouter', descriptionKey: 'model_nemotron_3_5_lightning_desc', category: 'general' },
@@ -173,7 +163,7 @@ export const MODEL_CATALOG = [
     { id: 'nvidia/nemotron-3.5-super-vl:free', legacyIds: ['nvidia/nemotron-3-super-120b-a12b:free'], name: 'NVIDIA Nemotron 3.5 Super VL', provider: 'openrouter', descriptionKey: 'model_nemotron_3_5_super_vl_desc', category: 'general' },
 
     // OpenRouter Paid Models (OpenAI)
-    { id: 'openai/gpt-6.2-astra', legacyIds: ['openai/gpt-6-astra', 'openai/gpt-5.5', 'openai-api/gpt-6-astra'], name: 'OpenAI GPT-6.2 Astra', provider: 'openrouter', descriptionKey: 'model_gpt_6_2_astra_desc', category: 'general' },
+    { id: 'openai/gpt-6.3-astra', legacyIds: ['openai/gpt-6.2-astra', 'openai/gpt-6-astra', 'openai/gpt-5.5', 'openai-api/gpt-6-astra'], name: 'OpenAI GPT-6.3 Astra', provider: 'openrouter', descriptionKey: 'model_gpt_6_2_astra_desc', category: 'general' },
     { id: 'openai/gpt-6-luna', legacyIds: ['openai/gpt-5.6-luna', 'openai-api/gpt-6-luna'], name: 'OpenAI GPT-6 Luna', provider: 'openrouter', descriptionKey: 'model_gpt_6_luna_desc', category: 'general' },
     { id: 'openai/gpt-6.1-terra', legacyIds: ['openai/gpt-5.6-terra', 'openai-api/gpt-6.1-terra'], name: 'OpenAI GPT-6.1 Terra', provider: 'openrouter', descriptionKey: 'model_gpt_6_1_terra_desc', category: 'general' },
     // Takes tools (Advanced mode's Python) only through the Responses API, so the rounds of an Advanced reply use it.
@@ -189,18 +179,18 @@ export const MODEL_CATALOG = [
     { id: 'qwen/qwen3.7-plus', name: 'Qwen3.7 Plus', provider: 'openrouter', descriptionKey: 'model_qwen3_7_plus_desc', category: 'general' },
     { id: 'qwen/qwen4-max', legacyIds: ['qwen/qwen3.8-max-0902', 'qwen/qwen3.8-max'], name: 'Qwen4 Max', provider: 'openrouter', descriptionKey: 'model_qwen4_max_desc', category: 'general' },
 
-    // OpenRouter Paid Models (StepFun): sees pictures, calls tools, thinks at three levels that cannot be turned off, $1 / $2.70 per million tokens in / out.
-    { id: 'stepfun/step-5-preview', name: 'StepFun Step 5 Preview', provider: 'openrouter', descriptionKey: 'model_step_5_preview_desc', category: 'general' },
+    // OpenRouter Paid Models (StepFun): sees pictures, calls tools, thinking that cannot be turned off, $1 / $2.70 per million tokens in / out.
+    { id: 'stepfun/step-5', legacyIds: ['stepfun/step-5-preview'], name: 'StepFun Step 5', provider: 'openrouter', descriptionKey: 'model_step_5_desc', category: 'general' },
 
     // OpenRouter Paid Models (Xiaomi)
     { id: 'xiaomi/mimo-v2.6-pro', name: 'Xiaomi MiMo V2.6 Pro', provider: 'openrouter', descriptionKey: 'model_mimo_v2_6_pro_desc', category: 'general' },
     { id: 'xiaomi/mimo-v2.6-flash', name: 'Xiaomi MiMo V2.6 Flash', provider: 'openrouter', descriptionKey: 'model_mimo_v2_6_flash_desc', category: 'general' },
 
     // OpenRouter Paid Models (xAI)
-    { id: 'x-ai/grok-4.6', name: 'xAI Grok 4.6', provider: 'openrouter', descriptionKey: 'model_grok_4_6_desc', category: 'general' },
+    { id: 'x-ai/grok-4.7', legacyIds: ['x-ai/grok-4.6'], name: 'xAI Grok 4.7', provider: 'openrouter', descriptionKey: 'model_grok_4_7_desc', category: 'general' },
 
     // OpenRouter Paid Models (Z.ai)
-    { id: 'z-ai/glm-5.3', name: 'Z.ai GLM 5.3', provider: 'openrouter', descriptionKey: 'model_glm_5_3_desc', category: 'general' },
+    { id: 'z-ai/glm-5.4', legacyIds: ['z-ai/glm-5.3'], name: 'Z.ai GLM 5.4', provider: 'openrouter', descriptionKey: 'model_glm_5_4_desc', category: 'general' },
     { id: 'z-ai/glm-5.3-flash', name: 'Z.ai GLM 5.3 Flash', provider: 'openrouter', descriptionKey: 'model_glm_5_3_flash_desc', category: 'general' },
 ].map((model) => Object.freeze({ ...model, ...MODEL_RELEASE_METADATA[model.id] }));
 
@@ -214,52 +204,50 @@ export const MODELS = MODEL_CATALOG.filter((model) => !isModelRetired(model));
 export const IMAGE_GENERATION_MODEL_IDS = Object.freeze([
     'openai/gpt-image-2.6-flare',
     'openai/gpt-image-2.6-sunburst',
-    'google/gemini-nano-banana-2.1',
-    'black-forest-labs/flux-3-image',
+    'google/gemini-nano-banana-3',
+    'black-forest-labs/flux-3-1-image',
     'black-forest-labs/flux-3-image-klein',
     'krea/k3-edit',
     'qwen/qwen-image-2.1-turbo',
     'qwen/qwen-image-2.1-pro'
 ]);
-export const CHEAP_MODEL_ID = 'gemini-4-hydrogen';
+export const CHEAP_MODEL_ID = 'gemini-helium';
 export const OPENROUTER_VISION_MODELS = [
     ...GEMINI_IDS.map((id) => `google/${id}`),
     'anthropic/claude-haiku-5.5',
-    'anthropic/claude-sonnet-5.5',
-    'anthropic/claude-opus-5.5',
+    'anthropic/claude-sonnet-5.6',
+    'anthropic/claude-opus-5.6',
     'anthropic/claude-fable-5.2',
-    'deepseek/deepseek-v4.1-flash-1017',
-    'minimax/minimax-m3',
+    'deepseek/deepseek-v4.1-flash-1214',
+    'minimax/minimax-m4',
     // Tried with a real key on 2026-10-20 (scripts/nvidia-probe.mjs --openrouter): a picture and a video are read.
     'minimax/minimax-m3.1-flash',
     'moonshotai/kimi-k3.1-pro',
     'nvidia/nemotron-3.5-super-vl:free',
-    // The tests of 2026-11-06: a picture is read (the small digits can be cut).
-    CROUTON_ALPHA,
-    'openai/gpt-6.2-astra',
+    'openai/gpt-6.3-astra',
     'openai/gpt-6-luna',
     'openai/gpt-6.1-terra',
     'openai/gpt-6.2-sol',
     'qwen/qwen3.7-flash',
     'qwen/qwen3.7-plus',
     'qwen/qwen4-max',
-    'stepfun/step-5-preview',
+    'stepfun/step-5',
     'xiaomi/mimo-v2.6-pro',
     'xiaomi/mimo-v2.6-flash',
     'z-ai/glm-5.3-flash',
-    'x-ai/grok-4.6'
+    // GLM-5.4 reads pictures and videos (the catalog of 2026-12-22); GLM-5.3, which it replaced, read none.
+    'z-ai/glm-5.4',
+    'x-ai/grok-4.7'
 ];
 // Models that see pictures but refuse a video (Claude Fable 5.2 through OpenRouter: 404 "No endpoints found that support input video", the probe of 2026-11-13; 400 on a video_url: Step 5 Preview, DeepSeek V4.1 Flash and GLM-5.3 Flash on NVIDIA; the probe of 2026-10-16).
-export const NO_VIDEO_MODEL_IDS = Object.freeze(['anthropic/claude-fable-5.2', 'deepseek/deepseek-v4.1-flash-1017', 'nvidia/stepfun-ai/step-5-preview', 'nvidia/z-ai/glm-5.3-flash', 'nvidia/mistralai/mistral-large-4-1t-a52b', 'nvidia/moonshotai/kimi-k3.1-pro', 'openai/gpt-6.1-terra', 'openai/gpt-6.2-sol', 'openai/gpt-6.2-astra']);
+export const NO_VIDEO_MODEL_IDS = Object.freeze(['anthropic/claude-fable-5.2', 'deepseek/deepseek-v4.1-flash-1214', 'nvidia/stepfun-ai/step-5-preview', 'nvidia/z-ai/glm-5.3-flash', 'nvidia/moonshotai/kimi-k3.1-pro', 'openai/gpt-6.1-terra', 'openai/gpt-6.2-sol', 'openai/gpt-6.3-astra', 'x-ai/grok-4.7']);
 export const NVIDIA_VISION_MODELS = [
     'moonshotai/kimi-k3.1-pro',
     'z-ai/glm-5.3-flash',
     'nvidia/nemotron-3.5-super-vl-120b-a12b',
     'stepfun-ai/step-5-preview',
     // The probe of 2026-10-24: a picture and a video are read (a PDF as a file part is refused: 400).
-    'minimaxai/minimax-m3.1-flash',
-    // The probe of 2026-10-30: pictures are read (a video and a PDF are refused: 400).
-    'mistralai/mistral-large-4-1t-a52b'
+    'minimaxai/minimax-m3.1-flash'
 ];
 // Models that can call tools, which Advanced mode (Python in the browser)
 // needs. OpenRouter's list was checked against the `tools` entry of
@@ -269,17 +257,15 @@ export const NVIDIA_VISION_MODELS = [
 export const TOOL_CALLING_MODEL_IDS = Object.freeze([
     ...GEMINI_IDS.flatMap((id) => [id, `google/${id}`]),
     'anthropic/claude-haiku-5.5',
-    'anthropic/claude-sonnet-5.5',
-    'anthropic/claude-opus-5.5',
+    'anthropic/claude-sonnet-5.6',
+    'anthropic/claude-opus-5.6',
     'anthropic/claude-fable-5.2',
-    'deepseek/deepseek-v4.1-flash-1017',
-    'minimax/minimax-m3',
+    'deepseek/deepseek-v4.1-flash-1214',
+    'minimax/minimax-m4',
     // Tried with a real key on 2026-10-20: a call, and the answer after the result of the tool.
     'minimax/minimax-m3.1-flash',
     'moonshotai/kimi-k3.1-pro',
     'poolside/laguna-s-2.1:free',
-    // The tests of 2026-11-06: two calls at once with valid arguments.
-    CROUTON_ALPHA,
     'nvidia/nemotron-3-ultra-550b-a55b:free',
     'nvidia/nemotron-3.5-lightning:free',
     'nvidia/nemotron-3.5-super-vl:free',
@@ -291,20 +277,18 @@ export const TOOL_CALLING_MODEL_IDS = Object.freeze([
     'nvidia/stepfun-ai/step-5-preview',
     // The probe of 2026-10-24: a call, and the answer after the result of the tool.
     'nvidia/minimaxai/minimax-m3.1-flash',
-    // The probe of 2026-10-30: a call, two calls at once, and the answer after the result of the tool.
-    'nvidia/mistralai/mistral-large-4-1t-a52b',
-    'openai/gpt-6.2-astra',
+    'openai/gpt-6.3-astra',
     'openai/gpt-6-luna',
     'openai/gpt-6.1-terra',
     'openai/gpt-6.2-sol',
     'qwen/qwen3.7-flash',
     'qwen/qwen3.7-plus',
     'qwen/qwen4-max',
-    'stepfun/step-5-preview',
+    'stepfun/step-5',
     'xiaomi/mimo-v2.6-pro',
     'xiaomi/mimo-v2.6-flash',
-    'x-ai/grok-4.6',
-    'z-ai/glm-5.3',
+    'x-ai/grok-4.7',
+    'z-ai/glm-5.4',
     'z-ai/glm-5.3-flash',
     // OpenCode Go: every model calls tools (the probe of 2026-10-13: a call and the answer of the tool sent back, in each form of API).
     ...OPENCODE_GO_MODEL_IDS
@@ -332,7 +316,9 @@ const OPENROUTER_REASONING_EFFORT = 'openrouterReasoningEffort';
 const LOW_MEDIUM_HIGH = ['low', 'medium', 'high'];
 export const MODEL_REASONING_CONFIGS = Object.freeze({ ...createReasoningConfigs([
     // Gemini 4 Hydrogen and Carbon (the probe of 2026-11-13): low, medium and high are taken, minimal is refused (400); Hydrogen cannot stop thinking (a budget of 0 changes nothing), Carbon thinks nothing at low.
-    [GEMINI_THINKING_LEVEL, LOW_MEDIUM_HIGH, 'medium', ['gemini-4-hydrogen', 'gemini-4-carbon']],
+    [GEMINI_THINKING_LEVEL, LOW_MEDIUM_HIGH, 'medium', ['gemini-4-carbon']],
+    // Gemini Helium (2026-12-22, from Google's page as OpenCode's catalog records it: minimal to xhigh are taken; Google's own default is high, the app's is medium as for the other Gemini models).
+    [GEMINI_THINKING_LEVEL, ['minimal', 'low', 'medium', 'high', 'xhigh'], 'medium', ['gemini-helium']],
     // Gemini 4 Neon (the probe of 2026-11-23): low, medium and high are taken, minimal is refused (400), a budget of 0 does not stop the thinking; medium by default.
     [GEMINI_THINKING_LEVEL, LOW_MEDIUM_HIGH, 'medium', ['gemini-4-neon']],
     [NVIDIA_REASONING_EFFORT, ['low', 'high', 'max'], 'max', ['nvidia/z-ai/glm-5.3-flash']],
@@ -340,44 +326,42 @@ export const MODEL_REASONING_CONFIGS = Object.freeze({ ...createReasoningConfigs
     // Nemotron also takes "none" (fast, no thinking: 3 tokens for the answer); Step 5 Preview still thinks with "none", so it cannot be turned off.
     [NVIDIA_REASONING_EFFORT, ['none', 'low', 'medium', 'high'], 'medium', ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b']],
     [NVIDIA_REASONING_EFFORT, LOW_MEDIUM_HIGH, 'medium', ['nvidia/stepfun-ai/step-5-preview']],
-    // Mistral Large 4 on NVIDIA: low, medium and high are taken; "none" is refused (400), so the thinking cannot be turned off (the probe of 2026-10-30).
-    [NVIDIA_REASONING_EFFORT, LOW_MEDIUM_HIGH, 'medium', ['nvidia/mistralai/mistral-large-4-1t-a52b']],
     // Kimi K3.1 Pro on NVIDIA (the probe of 2026-11-23): none (no thinking), low, medium and high are taken.
     [NVIDIA_REASONING_EFFORT, ['none', 'low', 'medium', 'high'], 'medium', ['nvidia/moonshotai/kimi-k3.1-pro']],
-    // Crouton Alpha (the owner's tests of 2026-11-06): all six depths are taken and all answered right on three hard problems; the time grows with the depth (the hardest: 52 s at minimal, 144 s at medium, 167 s at max).
-    // OpenRouter's own default is max, which is slow for what most chats ask, so the one used when none is chosen is medium. The upstream pool is shared and answers 429 when many requests come together.
-    [OPENROUTER_REASONING_EFFORT, ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'], 'medium', [CROUTON_ALPHA]],
     [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['anthropic/claude-haiku-5.5']],
-    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'high', ['anthropic/claude-sonnet-5.5']],
+    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'high', ['anthropic/claude-sonnet-5.6']],
     // Claude Fable 5.2 (the probe of 2026-11-13): the thinking is mandatory (`none` is refused: "Reasoning is mandatory"); low to max are taken.
     [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'high', ['anthropic/claude-fable-5.2']],
-    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['anthropic/claude-opus-5.5']],
-    // DeepSeek V4.1 Flash 1017: the official levels are low, high and max (the other levels are accepted by OpenRouter, but not offered).
-    [OPENROUTER_REASONING_EFFORT, ['low', 'high', 'max'], 'high', ['deepseek/deepseek-v4.1-flash-1017']],
+    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['anthropic/claude-opus-5.6']],
+    // DeepSeek V4.1 Flash 1214 (OpenCode's catalog, 2026-12-22): none, low, high and max.
+    [OPENROUTER_REASONING_EFFORT, ['none', 'low', 'high', 'max'], 'high', ['deepseek/deepseek-v4.1-flash-1214']],
     // The Gemini models through OpenRouter take the same levels as their native twins (OpenRouter maps the effort to Gemini's thinking level).
     // Gemini 4 Hydrogen and Carbon through OpenRouter (the probe of 2026-11-13): the thinking is mandatory (`none` is refused); low to max are taken, the app offers the three levels of the native ones.
-    [OPENROUTER_REASONING_EFFORT, LOW_MEDIUM_HIGH, 'medium', ['google/gemini-4-hydrogen', 'google/gemini-4-carbon']],
+    [OPENROUTER_REASONING_EFFORT, LOW_MEDIUM_HIGH, 'medium', ['google/gemini-4-carbon']],
+    [OPENROUTER_REASONING_EFFORT, ['minimal', 'low', 'medium', 'high', 'xhigh'], 'medium', ['google/gemini-helium']],
     [OPENROUTER_REASONING_EFFORT, LOW_MEDIUM_HIGH, 'medium', ['google/gemini-4-neon']],
-    [OPENROUTER_REASONING_EFFORT, ['minimal', 'high'], 'minimal', ['google/gemini-nano-banana-2.1']],
+    [OPENROUTER_REASONING_EFFORT, ['minimal', 'high'], 'minimal', ['google/gemini-nano-banana-3']],
     [OPENROUTER_REASONING_EFFORT, ['medium', 'high'], 'high', ['nvidia/nemotron-3-ultra-550b-a55b:free'], { supportsMaxTokens: true }],
     // Nemotron 3.5 Super VL through OpenRouter: none (fast, no thinking), low, medium, high (the probe of 2026-10-16).
     [OPENROUTER_REASONING_EFFORT, ['none', 'low', 'medium', 'high'], 'medium', ['nvidia/nemotron-3.5-super-vl:free']],
     [OPENROUTER_REASONING_EFFORT, ['none', 'low', 'medium', 'xhigh'], 'xhigh', ['qwen/qwen4-max']],
-    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['openai/gpt-6.2-astra']],
+    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['openai/gpt-6.3-astra']],
     [OPENROUTER_REASONING_EFFORT, ['none', 'low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['openai/gpt-6-luna']],
     // GPT-6.1 Terra cannot turn its thinking off (the probe of 2026-10-27: "none" is refused with 400, "Reasoning is mandatory"); low to max are taken, and its thinking comes back by default.
     [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['openai/gpt-6.1-terra']],
     // GPT-6.1 Sol has no "none" (OpenAI docs, OpenRouter model page: low, medium, high, xhigh, max; default medium).
     [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['openai/gpt-6.2-sol']],
-    // Step 5 Preview thinks at three levels and cannot be turned off (the owner, from OpenRouter's model page; default level: medium).
-    [OPENROUTER_REASONING_EFFORT, LOW_MEDIUM_HIGH, 'medium', ['stepfun/step-5-preview']],
+    // Step 5 cannot be turned off; low to max are listed (OpenCode's catalog, 2026-12-22).
+    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['stepfun/step-5']],
     [OPENROUTER_REASONING_EFFORT, ['none', 'high'], 'high', ['xiaomi/mimo-v2.6-pro', 'xiaomi/mimo-v2.6-flash']],
     // The probe of 2026-10-24: none turns the thinking off (0 tokens), low to max and xhigh are taken.
     [OPENROUTER_REASONING_EFFORT, ['none', 'low', 'medium', 'high', 'xhigh', 'max'], 'high', ['moonshotai/kimi-k3.1-pro']],
     // MiniMax M3.1 Flash: the thinking is mandatory (`none` is refused: "Reasoning is mandatory for this endpoint"); low, medium, high, xhigh and max are taken (the probe of 2026-10-20).
     [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['minimax/minimax-m3.1-flash']],
-    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh'], 'high', ['x-ai/grok-4.6']],
-    [OPENROUTER_REASONING_EFFORT, ['low', 'high', 'max'], 'max', ['z-ai/glm-5.3', 'z-ai/glm-5.3-flash']]
+    // MiniMax M4: low to max are listed (OpenCode's catalog, 2026-12-22).
+    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh', 'max'], 'medium', ['minimax/minimax-m4']],
+    [OPENROUTER_REASONING_EFFORT, ['low', 'medium', 'high', 'xhigh'], 'high', ['x-ai/grok-4.7']],
+    [OPENROUTER_REASONING_EFFORT, ['low', 'high', 'max'], 'max', ['z-ai/glm-5.4', 'z-ai/glm-5.3-flash']]
 ]), ...OPENCODE_REASONING_CONFIGS });
 export const COUNCIL_MIN_MODELS = 2;
 export const COUNCIL_MAX_MODELS = 5;

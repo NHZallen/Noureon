@@ -18,34 +18,34 @@ const options = (select) => [...select.querySelectorAll('option')].map((option) 
 
 test('the card of the decision model sits before the card of speech to text, with a provider and then a model, and shows the ones chosen', () => {
   const { document, section } = fixture();
-  addDecisionCard({ document, host: section, language: 'en', decisionModel: 'gemini-decision-1', onChange: () => {} });
+  addDecisionCard({ document, host: section, language: 'en', decisionModel: 'gemini-decision-2', onChange: () => {} });
   assert.deepEqual([...section.children].map((node) => node.id), ['a', 'b', 'decision-model-card', 'speech-settings-card']);
   assert.match(section.querySelector('#decision-model-card h3').textContent, /Judgement model/);
   const provider = section.querySelector('#decision-provider');
   const model = section.querySelector('#decision-model');
   assert.deepEqual(options(provider), [['openrouter', 'OpenRouter'], ['gemini', 'Google Gemini']]);
   assert.equal(provider.value, 'gemini');
-  assert.deepEqual(options(model), [['gemini-decision-1', 'Gemini Decision 1']]);
-  assert.equal(model.value, 'gemini-decision-1');
+  assert.deepEqual(options(model), [['gemini-decision-2', 'Gemini Decision 2']]);
+  assert.equal(model.value, 'gemini-decision-2');
   assert.match(section.querySelector('#decision-model-card .pz-row:last-child .pz-sub').textContent, /straight from Google/);
 });
 
 test('choosing a provider offers its models and takes the first one; choosing a model tells the choice', () => {
   const { document, section } = fixture();
   const chosen = [];
-  addDecisionCard({ document, host: section, language: 'en', decisionModel: 'gemini-decision-1', onChange: (id) => chosen.push(id) });
+  addDecisionCard({ document, host: section, language: 'en', decisionModel: 'gemini-decision-2', onChange: (id) => chosen.push(id) });
   const provider = section.querySelector('#decision-provider');
   const model = section.querySelector('#decision-model');
   change(document, provider, 'openrouter');
   assert.deepEqual(chosen, ['typesafe/jev-1.14']);
-  assert.deepEqual(options(model), [['typesafe/jev-1.14', 'Jev 1.14'], ['google/gemini-decision-1', 'Gemini Decision 1']]);
+  assert.deepEqual(options(model), [['typesafe/jev-1.14', 'Jev 1.14'], ['google/gemini-decision-2', 'Gemini Decision 2']]);
   assert.equal(model.value, 'typesafe/jev-1.14');
-  change(document, model, 'google/gemini-decision-1');
-  assert.deepEqual(chosen, ['typesafe/jev-1.14', 'google/gemini-decision-1']);
+  change(document, model, 'google/gemini-decision-2');
+  assert.deepEqual(chosen, ['typesafe/jev-1.14', 'google/gemini-decision-2']);
   assert.equal(provider.value, 'openrouter');
   assert.match(section.querySelector('#decision-model-card .pz-row:last-child .pz-sub').textContent, /through OpenRouter/);
   change(document, provider, 'gemini');
-  assert.deepEqual(chosen, ['typesafe/jev-1.14', 'google/gemini-decision-1', 'gemini-decision-1']);
+  assert.deepEqual(chosen, ['typesafe/jev-1.14', 'google/gemini-decision-2', 'gemini-decision-2']);
 });
 
 test('the card is drawn again, not twice, when the language changes; a choice that is not offered shows the default one', () => {
@@ -71,7 +71,7 @@ test('the settings draw it into the section of the models when they open, again 
   const { document, section } = fixture();
   const select = document.createElement('select');
   document.body.appendChild(select);
-  const config = { uiLanguage: 'en', decisionModel: 'gemini-decision-1' };
+  const config = { uiLanguage: 'en', decisionModel: 'gemini-decision-2' };
   let saved = 0;
   const parts = createDecisionSettings({ document, elements: { uiLanguageSelect: select }, config, saveConfig: async () => { saved += 1; } });
   parts.mount();

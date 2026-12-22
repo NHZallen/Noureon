@@ -10,7 +10,7 @@ const KEYS = { openrouter: 'sk-or-key-value', nvidia: 'nv-key-value', gemini: 'g
 const MESSAGE_ID = '223e4567-e89b-12d3-a456-426614174001';
 const MEMBER_A = { provider: 'openrouter', id: 'anthropic/claude-haiku-5.5', name: 'Haiku' };
 const MEMBER_B = { provider: 'nvidia', id: 'nvidia/deepseek', name: 'DeepSeek' };
-const SYNTH = { provider: 'openrouter', id: 'anthropic/claude-sonnet-5.5', name: 'Sonnet' };
+const SYNTH = { provider: 'openrouter', id: 'anthropic/claude-sonnet-5.6', name: 'Sonnet' };
 const GEMINI = { provider: 'gemini', id: 'gemini-2.5-flash', name: 'Gemini' };
 const CONVERSATION = {
   id: '323e4567-e89b-12d3-a456-426614174002',
@@ -435,7 +435,7 @@ test('a council the server holds is followed until its synthesis begins, and the
 test('the visual check of a presentation the synthesizer writes is asked for, as for a reply: the setting on, a synthesizer that sees images', async () => {
   const { councilSynthesisTools } = await import('../src/app/runtime/server-reply/server-council.js');
   const { MODELS, modelSupportsVision } = await import('../src/app/runtime/shell/model-registry.js');
-  const seeing = MODELS.find((model) => model.id === 'anthropic/claude-sonnet-5.5');
+  const seeing = MODELS.find((model) => model.id === 'anthropic/claude-sonnet-5.6');
   assert.ok(modelSupportsVision(seeing));
   assert.deepEqual(councilSynthesisTools({ conversation: { ...CONVERSATION, deckDesign: 'swiss' }, config: {}, synthesizer: seeing, userParts: [{ text: 'hi' }] }), { advanced: false, visionCheck: { deckDesign: 'swiss', advanced: true } });
   assert.deepEqual(councilSynthesisTools({ conversation: CONVERSATION, config: { visionCheckEnabled: false }, synthesizer: seeing, userParts: [{ text: 'hi' }] }), { advanced: false });

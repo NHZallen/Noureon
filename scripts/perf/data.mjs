@@ -35,7 +35,7 @@ export function conversations(count, messages = 20, seed = 7) {
     return {
       id: `c${String(index).padStart(5, '0')}`,
       title: `chat ${index}`,
-      model: 'gemini-4-hydrogen',
+      model: 'gemini-helium',
       createdAt: at,
       lastUpdatedAt: at,
       messages: Array.from({ length: messages }, (__, at20) => ({

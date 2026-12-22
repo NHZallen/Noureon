@@ -10,7 +10,7 @@ import { serverReplyText } from '../src/app/runtime/server-reply/server-reply-te
 const KEY = 'sk-or-key-value-for-images';
 const MESSAGE_ID = '223e4567-e89b-12d3-a456-426614174001';
 const CONVERSATION = { id: '323e4567-e89b-12d3-a456-426614174002', messages: [] };
-const MODEL = { provider: 'openrouter', id: 'black-forest-labs/flux-3-image', name: 'FLUX.3 Image' };
+const MODEL = { provider: 'openrouter', id: 'black-forest-labs/flux-3-1-image', name: 'FLUX.3 Image' };
 const PICTURE = { generatedImage: { id: 'img-1', storageKey: 'generatedImage:supabase:u:img-1', mediaType: 'image/png', size: 9, aspectRatio: '16:9', cloudAsset: { __astraCloudAsset: { path: 'u/abc', mimeType: 'image/png', encoding: 'blob' } } } };
 
 // ----- the plan
@@ -101,7 +101,7 @@ test('an image is handed over after the conversation was saved, with only the ke
   assert.equal(body.conversationId, CONVERSATION.id);
   assert.equal(body.assistantMessageId, MESSAGE_ID);
   assert.equal(body.sequence, 4);
-  assert.deepEqual(body.model, { provider: 'openrouter', id: 'black-forest-labs/flux-3-image', info: MODEL });
+  assert.deepEqual(body.model, { provider: 'openrouter', id: 'black-forest-labs/flux-3-1-image', info: MODEL });
   assert.deepEqual(body.request, { language: 'zh-TW' });
   assert.deepEqual(body.image, { prompt: 'a cat in the rain', config: { aspectRatio: '16:9', resolution: '2K', n: 1 }, references: ['data:image/png;base64,QUJD'] });
   assert.deepEqual(body.secrets, { providerKey: KEY });

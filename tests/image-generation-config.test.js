@@ -18,8 +18,8 @@ import {
 const EXPECTED_MODELS = [
   'openai/gpt-image-2.6-flare',
   'openai/gpt-image-2.6-sunburst',
-  'google/gemini-nano-banana-2.1',
-  'black-forest-labs/flux-3-image',
+  'google/gemini-nano-banana-3',
+  'black-forest-labs/flux-3-1-image',
   'black-forest-labs/flux-3-image-klein',
   'krea/k3-edit',
   'qwen/qwen-image-2.1-turbo',
@@ -62,9 +62,9 @@ test('every image model lists the ratios it accepts, 1:1 first, each one a ratio
     assert.equal(ratios[0], '1:1', id);
     for (const ratio of ratios) assert.ok(IMAGE_ASPECT_RATIOS.includes(ratio), `${id} ${ratio}`);
   }
-  assert.deepEqual(byId('google/gemini-nano-banana-2.1'), ['1:1', '1:4', '4:1', '1:8', '8:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
-  assert.deepEqual([...byId('black-forest-labs/flux-3-image')].sort(), ['1:1', '1:2', '16:9', '2:1', '2:3', '21:9', '3:2', '3:4', '4:3', '4:5', '5:4', '5:7', '7:5', '9:16', '9:21', 'auto'].sort(), 'FLUX.3 takes fifteen ratios and auto');
-  assert.deepEqual(byId('black-forest-labs/flux-3-image-klein'), byId('black-forest-labs/flux-3-image'), 'Klein takes the same fifteen ratios');
+  assert.deepEqual(byId('google/gemini-nano-banana-3'), ['1:1', '1:4', '4:1', '1:8', '8:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
+  assert.deepEqual([...byId('black-forest-labs/flux-3-1-image')].sort(), ['1:1', '1:2', '16:9', '2:1', '2:3', '21:9', '3:2', '3:4', '4:3', '4:5', '5:4', '5:7', '7:5', '9:16', '9:21', 'auto'].sort(), 'FLUX.3 takes fifteen ratios and auto');
+  assert.deepEqual(byId('black-forest-labs/flux-3-image-klein'), byId('black-forest-labs/flux-3-1-image'), 'Klein takes the same fifteen ratios');
   assert.ok(!byId('openai/gpt-image-2.6-flare').includes('4:5'), 'GPT Image has no 4:5');
   assert.ok(byId('openai/gpt-image-2.6-flare').includes('auto') && byId('openai/gpt-image-2.6-sunburst').includes('auto'), 'GPT Image takes auto');
   assert.ok(!byId('openai/gpt-image-2.6-sunburst').includes('1:4'));
@@ -83,8 +83,8 @@ test('a ratio the model lacks moves to the nearest one it has', () => {
 
 test('every image model lists its resolutions', () => {
   const byId = (id) => MODELS.find(model => model.id === id).supportedImageResolutions;
-  assert.deepEqual(byId('google/gemini-nano-banana-2.1'), ['1K', '2K', '4K'], 'no 512 size');
-  assert.deepEqual(byId('black-forest-labs/flux-3-image'), ['768', '1K', '1.5K', '2K', '4K']);
+  assert.deepEqual(byId('google/gemini-nano-banana-3'), ['1K', '2K', '4K'], 'no 512 size');
+  assert.deepEqual(byId('black-forest-labs/flux-3-1-image'), ['1K', '1.5K', '2K', '4K'], 'no 768 tier');
   assert.deepEqual(byId('black-forest-labs/flux-3-image-klein'), ['768', '1K', '1.5K', '2K', '4K']);
   // OpenRouter lists no resolution for GPT Image 2.6 (2026-10-17): none is sent.
   assert.deepEqual(byId('openai/gpt-image-2.6-flare'), []);
@@ -100,14 +100,14 @@ test('a resolution the model lacks moves to the nearest tier it has', () => {
   assert.equal(resolveSupportedResolution('2K', undefined), '2K');
 });
 
-test('the three earlier OpenRouter Gemini image models are replaced by Nano Banana 2.1: saved chats and settings move over, a saved 512 size becomes 1K', async () => {
+test('the three earlier OpenRouter Gemini image models are replaced by Nano Banana 3: saved chats and settings move over, a saved 512 size becomes 1K', async () => {
   const { createModelIdCanonicalizer } = await import('../src/app/runtime/kernel/config-normalization.js');
   const canonical = createModelIdCanonicalizer({ models: MODELS });
   for (const oldId of ['google/gemini-3.1-flash-image', 'google/gemini-3.1-flash-lite-image', 'google/gemini-3-pro-image']) {
     assert.equal(MODELS.some(model => model.id === oldId), false, `${oldId} left the list`);
-    assert.equal(canonical(oldId), 'google/gemini-nano-banana-2.1', oldId);
+    assert.equal(canonical(oldId), 'google/gemini-nano-banana-3', oldId);
   }
-  const model = MODELS.find(candidate => candidate.id === 'google/gemini-nano-banana-2.1');
+  const model = MODELS.find(candidate => candidate.id === 'google/gemini-nano-banana-3');
   assert.equal(resolveSupportedResolution('512', model.supportedImageResolutions), '1K');
   assert.equal(resolveSupportedAspectRatio('9:21', model.supportedImageAspectRatios), '9:16');
 });
@@ -123,11 +123,11 @@ test('the 768 and 1.5K tiers and the 7:5 and 5:7 ratios are known to the app and
 });
 
 test('FLUX.3 Image, Klein and Krea make one picture per request, the other image models are not limited', () => {
-  const single = ['black-forest-labs/flux-3-image', 'black-forest-labs/flux-3-image-klein', 'krea/k3-edit'];
+  const single = ['black-forest-labs/flux-3-1-image', 'black-forest-labs/flux-3-image-klein', 'krea/k3-edit'];
   for (const id of single) assert.equal(MODELS.find(model => model.id === id).maxImageCount, 1, id);
   // GPT Image takes 1 to 10 (OpenRouter's parameters); Nano Banana lists no count, so none is claimed for it.
   for (const id of ['openai/gpt-image-2.6-flare', 'openai/gpt-image-2.6-sunburst']) assert.equal(MODELS.find(model => model.id === id).maxImageCount, 10, id);
-  assert.equal(MODELS.find(model => model.id === 'google/gemini-nano-banana-2.1').maxImageCount, undefined);
+  assert.equal(MODELS.find(model => model.id === 'google/gemini-nano-banana-3').maxImageCount, undefined);
 });
 
 test('Krea K3 Edit: seven ratios, 1K and 2K, one picture per request, one to eight reference pictures', () => {
@@ -138,14 +138,14 @@ test('Krea K3 Edit: seven ratios, 1K and 2K, one picture per request, one to eig
   assert.equal(model.minImageReferences, 1);
   assert.equal(model.maxImageReferences, 8);
   assert.equal(model.provider, 'openrouter');
-  assert.equal(MODELS.find(candidate => candidate.id === 'black-forest-labs/flux-3-image').minImageReferences, undefined, 'the other models need no reference');
+  assert.equal(MODELS.find(candidate => candidate.id === 'black-forest-labs/flux-3-1-image').minImageReferences, undefined, 'the other models need no reference');
 });
 
 test('reference picture limits and the GPT Image qualities follow OpenRouter\'s parameters (2026-10-17)', () => {
   const find = (id) => MODELS.find(model => model.id === id);
   assert.equal(find('openai/gpt-image-2.6-flare').maxImageReferences, 16);
   assert.equal(find('openai/gpt-image-2.6-sunburst').maxImageReferences, 16);
-  assert.equal(find('black-forest-labs/flux-3-image').maxImageReferences, 10);
+  assert.equal(find('black-forest-labs/flux-3-1-image').maxImageReferences, 10);
   assert.equal(find('black-forest-labs/flux-3-image-klein').maxImageReferences, 10);
   assert.deepEqual(find('openai/gpt-image-2.6-flare').supportedImageQualities, ['auto', 'low', 'medium', 'high', 'xhigh', 'max']);
   assert.equal(find('krea/k3-edit').supportedImageQualities, undefined);

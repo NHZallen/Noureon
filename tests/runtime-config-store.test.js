@@ -30,7 +30,7 @@ const expectedConfig = (defaultModelId) => ({
   autoNaming: true,
   lastUsedModel: null,
   acknowledgedStealthModelTerms: [],
-  memoryModelId: 'gemini-4-hydrogen',
+  memoryModelId: 'gemini-helium',
   uiTheme: {
     mode: 'default',
     customColor: '#3b82f6'

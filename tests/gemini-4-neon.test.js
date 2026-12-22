@@ -39,8 +39,8 @@ test('what was chosen under the name of Gemini 4 Argon or Gemini 3.1 Pro Preview
   assert.equal(getCanonicalModelId('gemini-4-argon'), 'gemini-4-neon');
   assert.equal(getCanonicalModelId('google/gemini-3.1-pro-preview'), 'google/gemini-4-neon');
   assert.equal(getCanonicalModelId('google/gemini-4-argon'), 'google/gemini-4-neon');
-  assert.equal(getCanonicalModelId('gemini-3.5-flash-lite'), 'gemini-4-hydrogen');
-  assert.equal(getCanonicalModelId('google/gemini-3.5-flash-lite'), 'google/gemini-4-hydrogen');
+  assert.equal(getCanonicalModelId('gemini-3.5-flash-lite'), 'gemini-helium');
+  assert.equal(getCanonicalModelId('google/gemini-3.5-flash-lite'), 'google/gemini-helium');
 
   const normalized = normalizeLoadedLegacyConfig({
     currentConfig: { apiKeys: {}, uiTheme: {}, modelSettings: [] },

@@ -26,7 +26,7 @@ const answerPicture = () => {
   return canvas.toBuffer('image/png').toString('base64');
 };
 
-const specFor = (image, model = { provider: 'openrouter', id: 'black-forest-labs/flux-3-image', info: { name: 'FLUX.3 Image', provider: 'openrouter' } }) => validateRunSpec({
+const specFor = (image, model = { provider: 'openrouter', id: 'black-forest-labs/flux-3-1-image', info: { name: 'FLUX.3 Image', provider: 'openrouter' } }) => validateRunSpec({
   protocol: PROTOCOL_VERSION, kind: 'image', clientVersion: '19.3.0', conversationId: '323e4567-e89b-12d3-a456-426614174002', assistantMessageId: '223e4567-e89b-12d3-a456-426614174001', sequence: 1,
   model, request: { language: 'zh-TW' }, image: { prompt: 'remove the waves', config: { aspectRatio: '1:1', n: 1 }, references: [FRAME_URL], gifEdit: { source: GIF_URL, edits: [{ index: 3, count: 16 }] }, ...image }, secrets: { providerKey: 'sk-or-secret-secret' }
 });

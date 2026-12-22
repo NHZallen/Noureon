@@ -192,7 +192,7 @@ test('passes selected image reasoning effort into generation requests', async ()
   await lifecycle.run({
     targetElement: { innerHTML: '' },
     userParts: [{ text: 'make the lighting more cinematic' }],
-    modelInfo: { id: 'google/gemini-nano-banana-2.1', provider: 'openrouter' },
+    modelInfo: { id: 'google/gemini-nano-banana-3', provider: 'openrouter' },
     conversation: { reasoningEffort: 'high', messages: [] }
   });
 
@@ -218,7 +218,7 @@ test('adds precise edit guidance for annotated references', async () => {
       { text: 'replace this fruit with flowers' },
       { inlineData: { mimeType: 'image/png', data: 'annotated', targetedEdit: true } }
     ],
-    modelInfo: { id: 'google/gemini-nano-banana-2.1', provider: 'openrouter' },
+    modelInfo: { id: 'google/gemini-nano-banana-3', provider: 'openrouter' },
     conversation: { messages: [] }
   });
 
@@ -228,7 +228,7 @@ test('adds precise edit guidance for annotated references', async () => {
 
 test('OpenRouter image payload emits reasoning effort without changing image config fields', () => {
   const payload = buildOpenRouterImagePayload({
-    model: 'google/gemini-nano-banana-2.1',
+    model: 'google/gemini-nano-banana-3',
     prompt: 'paint a neon alley',
     config: {
       aspectRatio: '16:9',
@@ -291,7 +291,7 @@ test('a count saved with another model is cut to one picture for a model that ma
     conversation: { imageConfig: { aspectRatio: '1:1', resolution: '1K' }, imageAdvancedConfig: { n: 4 }, messages: [] }
   });
   await run({ id: 'black-forest-labs/flux-3-image-klein', provider: 'openrouter', maxImageCount: 1 });
-  await run({ id: 'black-forest-labs/flux-3-image', provider: 'openrouter' });
+  await run({ id: 'black-forest-labs/flux-3-1-image', provider: 'openrouter' });
   assert.equal(requests[0].config.n, 1, 'Klein takes one');
   assert.equal(requests[1].config.n, 4, 'the other models keep the count');
 });
@@ -345,7 +345,7 @@ test('quality, background and compression are sent only to a model that lists th
     conversation: { imageConfig: { aspectRatio: '1:1', resolution: '1K' }, imageAdvancedConfig: { ...advanced }, messages: [] }
   });
   await run({ id: 'openai/gpt-image-2.6-flare', provider: 'openrouter', supportedImageOptions: ['quality', 'background', 'outputCompression'] });
-  await run({ id: 'black-forest-labs/flux-3-image', provider: 'openrouter' });
+  await run({ id: 'black-forest-labs/flux-3-1-image', provider: 'openrouter' });
   assert.equal(requests[0].config.quality, 'high');
   assert.equal(requests[0].config.background, 'opaque');
   assert.equal(requests[0].config.outputCompression, '80');
@@ -595,7 +595,7 @@ test('GPT Image 2.6: a gif asks for its frames, an svg for one picture, pictures
   assert.deepEqual(requests.at(-1).inputReferences, []);
 
   // A format saved with GPT Image goes back to png for a model that does not make it, and its animation settings are not sent.
-  const flux = { id: 'black-forest-labs/flux-3-image', provider: 'openrouter' };
+  const flux = { id: 'black-forest-labs/flux-3-1-image', provider: 'openrouter' };
   await run(flux, { outputFormat: 'gif', frameCount: 6, frameDuration: 150 });
   assert.equal(requests.at(-1).config.outputFormat, 'png');
   assert.ok(!('frameCount' in requests.at(-1).config) && !('frameDuration' in requests.at(-1).config));
@@ -694,7 +694,7 @@ test('the frames of a GIF marked in the editor are edited one by one and put bac
   const conversation = { imageConfig: { aspectRatio: '1:1', resolution: '1K' }, imageAdvancedConfig: { outputFormat: 'png' }, messages: [{ role: 'model', parts: [{ generatedImage: gifDescriptor }] }] };
   const run = (modelInfo, extra = {}) => lifecycle.run({ targetElement: { innerHTML: '' }, userParts: [{ text: 'remove the waves' }, frame(2), frame(5)], modelInfo, conversation: { ...conversation, ...extra } });
   // OpenAI and OpenRouter alike: the frames are edited as pictures, whatever the model makes
-  for (const model of [{ id: 'gpt-image-2.6-flare', provider: 'openai', maxImageReferences: 16 }, { id: 'black-forest-labs/flux-3-image', provider: 'openrouter', maxImageReferences: 10 }]) {
+  for (const model of [{ id: 'gpt-image-2.6-flare', provider: 'openai', maxImageReferences: 16 }, { id: 'black-forest-labs/flux-3-1-image', provider: 'openrouter', maxImageReferences: 10 }]) {
     const result = await run(model);
     const input = calls.at(-1);
     assert.deepEqual(input.edits.map(edit => [edit.index, edit.count, edit.source, edit.dataUrl]), [[2, 9, 'gif-1', 'data:image/png;base64,F2'], [5, 9, 'gif-1', 'data:image/png;base64,F5']]);

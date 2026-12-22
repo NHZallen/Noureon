@@ -2,7 +2,7 @@
 // Tries models of Google's own Gemini API (not OpenRouter, not OpenCode) with a real key, one check at a time, and says what came back (status, time, the answer, the tokens).
 // The key is read from the environment and never printed.
 //
-//   GEMINI_API_KEY=... node scripts/gemini-probe.mjs                                   (gemini-4-carbon and gemini-4-hydrogen, every check)
+//   GEMINI_API_KEY=... node scripts/gemini-probe.mjs                                   (gemini-4-carbon and gemini-helium, every check)
 //   GEMINI_API_KEY=... node scripts/gemini-probe.mjs --model gemini-4-carbon           (one id, or several with a comma)
 //   GEMINI_API_KEY=... node scripts/gemini-probe.mjs --only info,basic,thinking         (some checks only)
 //   GEMINI_API_KEY=... node scripts/gemini-probe.mjs --only video --video ./clip.mp4     (a video of your own instead of the made one)
@@ -30,7 +30,7 @@ if (!key) {
   process.exit(1);
 }
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const models = (option('--model') || 'gemini-4-carbon,gemini-4-hydrogen').split(',').map((id) => id.trim().replace(/^models\//, '')).filter(Boolean);
+const models = (option('--model') || 'gemini-4-carbon,gemini-helium').split(',').map((id) => id.trim().replace(/^models\//, '')).filter(Boolean);
 const ALL = ['list', 'info', 'basic', 'stream', 'tool', 'params', 'vision', 'video', 'pdf', 'pdfimage', 'audio', 'thinking', 'shown', 'search', 'maxout'];
 const checks = option('--only') ? option('--only').split(',') : ALL;
 const outFile = option('--out') || 'gemini-probe-result.json';

@@ -11,7 +11,7 @@ import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.
 const user = (text) => ({ role: 'user', parts: [{ text }] });
 const assistant = (text) => ({ role: 'model', parts: [{ text }] });
 
-const OPUS = { id: 'anthropic/claude-opus-5.5', name: 'Opus', provider: 'openrouter' };
+const OPUS = { id: 'anthropic/claude-opus-5.6', name: 'Opus', provider: 'openrouter' };
 
 const createHarness = ({ keys = { openrouter: 'or' }, answers = ['  "DeepSeek V4.1 Flash reasoning effort parameter"  '], now = () => new Date('2026-10-01T12:00:00Z') } = {}) => {
   const calls = [];
@@ -105,7 +105,7 @@ test('the request is a small, quiet one: no reasoning, no search, no memory, not
 test('the model asked is the one that is answering: the reply\'s own, with its own key', async () => {
   const { rewrite, calls } = createHarness({ keys: { openrouter: 'or', gemini: 'g' } });
   await rewrite({ text: '你去查阿', messages: conversation, modelInfo: OPUS });
-  assert.deepEqual(calls.map((call) => call.options.modelInfo.id), ['anthropic/claude-opus-5.5'], 'not a cheaper one, whatever other keys there are');
+  assert.deepEqual(calls.map((call) => call.options.modelInfo.id), ['anthropic/claude-opus-5.6'], 'not a cheaper one, whatever other keys there are');
 
   const nvidia = createHarness({ keys: { nvidia: 'nv' } });
   await nvidia.rewrite({ text: '你去查阿', messages: conversation, modelInfo: { id: 'nvidia/z-ai/glm-5.3-flash', name: 'GLM', provider: 'nvidia' } });

@@ -5,7 +5,7 @@
 
 export const STT_PROVIDERS = Object.freeze({
   openrouter: Object.freeze({ model: 'openai/whisper-large-v3', keyProvider: 'openrouter', label: 'OpenRouter' }),
-  gemini: Object.freeze({ model: 'gemini-4-hydrogen', keyProvider: 'gemini', label: 'Gemini' }),
+  gemini: Object.freeze({ model: 'gemini-helium', keyProvider: 'gemini', label: 'Gemini' }),
   browser: Object.freeze({ model: 'onnx-community/whisper-base', keyProvider: '', label: 'Whisper' })
 });
 

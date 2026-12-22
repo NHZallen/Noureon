@@ -8,7 +8,7 @@
 //   node scripts/model-probe-all.mjs --openrouter-models a/b,c/d --nvidia-models x/y --gemini-models x,y --opencode-models p,q    (other ids than the ones below)
 //   node scripts/model-probe-all.mjs --out my-log.txt                              (default: model-probe-all.log, the whole output; the lines PASS and FAIL are repeated at the end)
 //
-// The decision models (2026-11-13): OpenRouter's Decisions API with google/gemini-decision-1 against typesafe/jev-1.14 (the one the app has), and how Google's own gemini-decision-1 is called (the Gemini key).
+// The decision models (2026-11-13): OpenRouter's Decisions API with google/gemini-decision-2 against typesafe/jev-1.14 (the one the app has), and how Google's own gemini-decision-2 is called (the Gemini key).
 //
 // The ids of OpenCode are looked for in the public list of the service (no key, free): every id with "hy4" or "longcat" in it that the app does not have yet. When the list cannot be read,
 // the guesses hy4 and longcat-2.5-free are tried. Whatever the list says is in the log, so the exact ids are known.
@@ -113,7 +113,7 @@ if (parts.includes('opencode')) {
 
 if (parts.includes('decisions')) {
   if (!keys.openrouter) skip('Decision models (OpenRouter)', 'OPENROUTER_API_KEY');
-  else await run('Decision models (OpenRouter)', 'decisions-probe.mjs', ['--model', option('--decision-model') || 'google/gemini-decision-1', '--compare', 'typesafe/jev-1.14']);
+  else await run('Decision models (OpenRouter)', 'decisions-probe.mjs', ['--model', option('--decision-model') || 'google/gemini-decision-2', '--compare', 'typesafe/jev-1.14']);
   if (!keys.gemini) skip('Decision model (Gemini)', 'GEMINI_API_KEY');
   else await run('Decision model (Gemini)', 'gemini-decision-probe.mjs', ['--out', 'gemini-decision-probe-result.json']);
 }

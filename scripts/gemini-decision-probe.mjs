@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Finds out how Google's own decision model `gemini-decision-1` is called (2026-11-13: nothing about it could be found in the public documents, so this asks the service itself).
-// OpenRouter's Decisions API (scripts/decisions-probe.mjs, `--model google/gemini-decision-1`) is the other way to reach a model of the same name; this one uses the Gemini key.
+// Finds out how Google's own decision model `gemini-decision-2` is called (2026-11-13: nothing about it could be found in the public documents, so this asks the service itself).
+// OpenRouter's Decisions API (scripts/decisions-probe.mjs, `--model google/gemini-decision-2`) is the other way to reach a model of the same name; this one uses the Gemini key.
 // The key is read from the environment and never printed.
 //
 //   GEMINI_API_KEY=... node scripts/gemini-decision-probe.mjs
-//   GEMINI_API_KEY=... node scripts/gemini-decision-probe.mjs --model gemini-decision-1 --out gemini-decision-probe-result.json
+//   GEMINI_API_KEY=... node scripts/gemini-decision-probe.mjs --model gemini-decision-2 --out gemini-decision-probe-result.json
 //
 // Steps: (1) the model's own page (GET models/<id>): its methods, limits and the rest, printed in full; (2) the list of models whose name has "decision" in it; (3) the same question put in each
 // form that is likely: the methods the page names (`:<method>`), `:decide`, `:decisions`, `:generateContent` (a normal model asked for JSON), and `/decisions` with the body of OpenRouter's
@@ -19,7 +19,7 @@ if (!key) {
   console.error('Set GEMINI_API_KEY first:  GEMINI_API_KEY=... node scripts/gemini-decision-probe.mjs');
   process.exit(1);
 }
-const model = (option('--model') || 'gemini-decision-1').replace(/^models\//, '');
+const model = (option('--model') || 'gemini-decision-2').replace(/^models\//, '');
 const outFile = option('--out') || 'gemini-decision-probe-result.json';
 const HOST = 'https://generativelanguage.googleapis.com';
 const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };

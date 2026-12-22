@@ -30,7 +30,7 @@ const imageSpec = (overrides = {}) => ({
   conversationId: CONVERSATION,
   assistantMessageId: MESSAGE,
   sequence: 3,
-  model: { provider: 'openrouter', id: 'black-forest-labs/flux-3-image', info: { name: 'FLUX.3 Image', provider: 'openrouter' } },
+  model: { provider: 'openrouter', id: 'black-forest-labs/flux-3-1-image', info: { name: 'FLUX.3 Image', provider: 'openrouter' } },
   request: { language: 'zh-TW' },
   image: { prompt: 'a cat in the rain', config: { aspectRatio: '16:9', resolution: '2K' }, references: [] },
   secrets: { providerKey: KEY },
@@ -121,7 +121,7 @@ test('the image is asked of OpenRouter as the page asks it, kept in the cloud sp
   assert.equal(router.calls.length, 1);
   assert.equal(router.calls[0].url, 'https://openrouter.ai/api/v1/images');
   assert.equal(router.calls[0].options.headers.Authorization, `Bearer ${KEY}`);
-  assert.deepEqual(router.calls[0].body, { model: 'black-forest-labs/flux-3-image', prompt: 'a cat in the rain', n: 2, resolution: '1.5K', aspect_ratio: '7:5', input_references: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } }] });
+  assert.deepEqual(router.calls[0].body, { model: 'black-forest-labs/flux-3-1-image', prompt: 'a cat in the rain', n: 2, resolution: '1.5K', aspect_ratio: '7:5', input_references: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } }] });
   assert.equal('stream' in router.calls[0].body, false, 'no preview pictures');
 
   assert.equal(result.status, 'done');
@@ -240,7 +240,7 @@ test('an image run writes the place-holder, then the picture; its key lives half
   await settle();
 
   const start = db.log.rpcs.find((call) => call.name === 'server_start_run').args;
-  assert.deepEqual(start.p_model, { provider: 'openrouter', id: 'black-forest-labs/flux-3-image', kind: 'image' });
+  assert.deepEqual(start.p_model, { provider: 'openrouter', id: 'black-forest-labs/flux-3-1-image', kind: 'image' });
   assert.equal(Date.parse(start.p_key_expires_at) - Date.now() < 31 * 60 * 1000 && Date.parse(start.p_key_expires_at) - Date.now() > 29 * 60 * 1000, true, 'half an hour');
   assert.deepEqual(vault.open(start.p_key_envelope, start.p_key_version, { userId: USER, messageId: MESSAGE }), { providerKey: KEY });
   const kept = db.log.updates.find((update) => update.values.spec);

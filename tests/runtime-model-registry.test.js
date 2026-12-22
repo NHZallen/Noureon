@@ -8,8 +8,8 @@ import {
   COUNCIL_MIN_MODELS,
   MODELS,
   MODEL_CATALOG,
-  MODEL_REASONING_CONFIGS,
   TOOL_CALLING_MODEL_IDS,
+  OPENROUTER_VISION_MODELS,
   createModelRegistry,
   getCanonicalModelId,
   getModelApiId,
@@ -35,9 +35,9 @@ const readSource = (path) => readFileSync(projectFile(path), 'utf8');
 test('model registry exports the canonical model inventory', () => {
   assert.ok(Array.isArray(MODELS));
   assert.ok(MODELS.length > 0);
-  assert.ok(MODELS.some((model) => model.id === 'gemini-4-hydrogen' && model.provider === 'gemini'));
+  assert.ok(MODELS.some((model) => model.id === 'gemini-helium' && model.provider === 'gemini'));
   assert.ok(MODELS.some((model) => model.id === 'gemini-4-carbon' && model.provider === 'gemini'));
-  assert.equal(MODELS.some((model) => model.id === 'gemini-3.8-flash'), false, 'Hydrogen took its place');
+  assert.equal(MODELS.some((model) => model.id === 'gemini-3.8-flash'), false, 'Hydrogen took its place, then Helium');
   assert.equal(MODELS.some((model) => model.id === 'gemini-3.7-flash'), false);
   assert.equal(MODELS.some((model) => model.id === 'gemini-3.5-flash-lite'), false, 'Flash Lite is gone');
   assert.ok(MODELS.some((model) => model.id === 'gemini-4-neon' && model.provider === 'gemini'));
@@ -45,7 +45,7 @@ test('model registry exports the canonical model inventory', () => {
   assert.equal(MODELS.some((model) => model.provider === 'openai'), false, 'OpenAI\'s own API is gone (2026-11-23)');
   assert.ok(MODELS.some((model) => model.id === 'moonshotai/kimi-k3.1-pro' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.id === 'poolside/laguna-s-2.1:free' && model.provider === 'openrouter'));
-  assert.ok(MODELS.some((model) => model.id === 'anthropic/claude-opus-5.5' && model.provider === 'openrouter'));
+  assert.ok(MODELS.some((model) => model.id === 'anthropic/claude-opus-5.6' && model.provider === 'openrouter'));
   assert.equal(MODELS.some((model) => model.id === 'anthropic/claude-opus-4.8'), false);
   assert.ok(MODELS.some((model) => model.id === 'nvidia/nemotron-3.5-lightning:free' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.id === 'nvidia/moonshotai/kimi-k3.1-pro'
@@ -60,24 +60,24 @@ test('model registry exports the canonical model inventory', () => {
   // NVIDIA ended its Kimi K3 on 2026-10-15 (410 Gone): the model is gone from the catalog.
   assert.equal(MODEL_CATALOG.some((model) => model.id === 'nvidia/moonshotai/kimi-k3'), false);
   assert.equal(MODELS.some((model) => model.id === 'nvidia/moonshotai/kimi-k2.6'), false);
-  assert.ok(MODELS.some((model) => model.id === 'deepseek/deepseek-v4.1-flash-1017'
+  assert.ok(MODELS.some((model) => model.id === 'deepseek/deepseek-v4.1-flash-1214'
     && model.provider === 'openrouter'
-    && model.outputPricePerMillion === 0.5));
+    && model.outputPricePerMillion === 0.6));
   assert.equal(MODELS.some((model) => model.id === 'deepseek/deepseek-v4-flash-0731'), false);
   assert.equal(MODELS.some((model) => model.id === 'deepseek/deepseek-v4-flash-vision-exp'), false);
   assert.equal(MODELS.some((model) => model.id === 'deepseek/deepseek-v4-pro-0813'), false);
   assert.ok(MODELS.some((model) => model.id === 'qwen/qwen3.7-flash' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.id === 'qwen/qwen4-max' && model.provider === 'openrouter'));
-  assert.ok(MODELS.some((model) => model.id === 'z-ai/glm-5.3' && model.provider === 'openrouter'));
+  assert.ok(MODELS.some((model) => model.id === 'z-ai/glm-5.4' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.id === 'z-ai/glm-5.3-flash'
     && model.provider === 'openrouter'
     && model.outputPricePerMillion === 0.25));
   assert.ok(MODELS.some((model) => model.id === 'anthropic/claude-fable-5.2' && model.provider === 'openrouter'));
   assert.equal(MODELS.some((model) => model.id === 'anthropic/claude-fable-5.1'), false);
-  assert.ok(MODELS.some((model) => model.id === 'google/gemini-4-hydrogen' && model.provider === 'openrouter'));
+  assert.ok(MODELS.some((model) => model.id === 'google/gemini-helium' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.id === 'google/gemini-4-carbon' && model.provider === 'openrouter'));
   assert.equal(MODELS.some((model) => model.id === 'anthropic/claude-fable-5'), false);
-  assert.ok(MODELS.some((model) => model.id === 'openai/gpt-6.2-astra' && model.provider === 'openrouter'));
+  assert.ok(MODELS.some((model) => model.id === 'openai/gpt-6.3-astra' && model.provider === 'openrouter'));
   assert.equal(MODELS.some((model) => model.id === 'openai/gpt-5.5'), false);
   assert.ok(MODELS.some((model) => model.id === 'openai/gpt-image-2.6-flare' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.id === 'openai/gpt-image-2.6-sunburst' && model.provider === 'openrouter'));
@@ -85,46 +85,46 @@ test('model registry exports the canonical model inventory', () => {
   assert.equal(MODELS.some((model) => model.id === 'openai/gpt-image-2'), false);
   assert.equal(MODELS.some((model) => model.id === 'stealth/ox-alpha'), false);
   assert.ok(MODELS.some((model) => model.provider === 'openrouter'));
-  assert.ok(MODELS.some((model) => model.id === 'x-ai/grok-4.6' && model.provider === 'openrouter'));
+  assert.ok(MODELS.some((model) => model.id === 'x-ai/grok-4.7' && model.provider === 'openrouter'));
   assert.equal(MODELS.some((model) => model.provider === 'stepfun'), false);
   assert.ok(MODELS.some((model) => model.id === 'xiaomi/mimo-v2.6-pro' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.id === 'xiaomi/mimo-v2.6-flash' && model.provider === 'openrouter'));
   assert.ok(MODELS.some((model) => model.provider === 'nvidia'));
   assert.ok(MODELS.some((model) => model.id === CHEAP_MODEL_ID));
-  assert.equal(CHEAP_MODEL_ID, 'gemini-4-hydrogen');
+  assert.equal(CHEAP_MODEL_ID, 'gemini-helium');
 
-  assert.equal(getCanonicalModelId('gemini-3.7-flash'), 'gemini-4-hydrogen');
-  assert.equal(getCanonicalModelId('gemini-3.8-flash'), 'gemini-4-hydrogen');
-  assert.equal(getCanonicalModelId('google/gemini-3.8-flash'), 'google/gemini-4-hydrogen');
+  assert.equal(getCanonicalModelId('gemini-3.7-flash'), 'gemini-helium');
+  assert.equal(getCanonicalModelId('gemini-3.8-flash'), 'gemini-helium');
+  assert.equal(getCanonicalModelId('google/gemini-3.8-flash'), 'google/gemini-helium');
   assert.equal(getCanonicalModelId('anthropic/claude-fable-5.1'), 'anthropic/claude-fable-5.2');
   assert.equal(getCanonicalModelId('anthropic/claude-fable-5'), 'anthropic/claude-fable-5.2');
-  assert.equal(getCanonicalModelId('openai/gpt-5.5'), 'openai/gpt-6.2-astra');
+  assert.equal(getCanonicalModelId('openai/gpt-5.5'), 'openai/gpt-6.3-astra');
   assert.equal(getCanonicalModelId('nvidia/deepseek-ai/deepseek-v4-pro'), 'nvidia/moonshotai/kimi-k3.1-pro');
   assert.equal(getCanonicalModelId('nvidia/z-ai/glm-5.2'), 'nvidia/z-ai/glm-5.3-flash');
   assert.equal(getCanonicalModelId('nvidia/z-ai/glm-5.3'), 'nvidia/z-ai/glm-5.3-flash');
   assert.equal(getCanonicalModelId('qwen/qwen3.8-max'), 'qwen/qwen4-max');
   assert.equal(getCanonicalModelId('openai/gpt-5.6-sol'), 'openai/gpt-6.2-sol');
   assert.equal(getCanonicalModelId('openai/gpt-6-sol'), 'openai/gpt-6.2-sol', 'chats saved with GPT-6 Sol move to 6.1');
-  assert.equal(getCanonicalModelId('anthropic/claude-sonnet-5'), 'anthropic/claude-sonnet-5.5', 'chats saved with Sonnet 5 move to 5.5');
+  assert.equal(getCanonicalModelId('anthropic/claude-sonnet-5'), 'anthropic/claude-sonnet-5.6', 'chats saved with Sonnet 5 move to 5.5');
   assert.equal(getCanonicalModelId('openai/gpt-5.6-luna'), 'openai/gpt-6-luna');
   assert.equal(getCanonicalModelId('openai/gpt-5.6-terra'), 'openai/gpt-6.1-terra', 'chats saved with GPT-5.6 Terra move to 6.1 Terra');
-  assert.equal(getCanonicalModelId('anthropic/claude-opus-5'), 'anthropic/claude-opus-5.5');
+  assert.equal(getCanonicalModelId('anthropic/claude-opus-5'), 'anthropic/claude-opus-5.6');
   // NVIDIA's Kimi K3 is retired (2026-10-15), so the old Kimi K2.6 ids no longer lead anywhere in the list.
-  assert.equal(getCanonicalModelId('deepseek/deepseek-v4.1-flash'), 'deepseek/deepseek-v4.1-flash-1017');
-  assert.equal(getCanonicalModelId('deepseek/deepseek-v4-flash-0731'), 'deepseek/deepseek-v4.1-flash-1017');
-  assert.equal(getCanonicalModelId('deepseek/deepseek-v4-flash-vision-exp'), 'deepseek/deepseek-v4.1-flash-1017');
-  assert.equal(getCanonicalModelId('deepseek/deepseek-v4-pro-0813'), 'deepseek/deepseek-v4.1-flash-1017');
+  assert.equal(getCanonicalModelId('deepseek/deepseek-v4.1-flash'), 'deepseek/deepseek-v4.1-flash-1214');
+  assert.equal(getCanonicalModelId('deepseek/deepseek-v4-flash-0731'), 'deepseek/deepseek-v4.1-flash-1214');
+  assert.equal(getCanonicalModelId('deepseek/deepseek-v4-flash-vision-exp'), 'deepseek/deepseek-v4.1-flash-1214');
+  assert.equal(getCanonicalModelId('deepseek/deepseek-v4-pro-0813'), 'deepseek/deepseek-v4.1-flash-1214');
   assert.equal(getCanonicalModelId('openai/gpt-image-2'), 'openai/gpt-image-2.6-flare');
   // GPT Image 2.6 took the place of 2.5 (both providers): a chat or a setting that names a 2.5 model goes to the same one of 2.6.
   assert.equal(getCanonicalModelId('openai/gpt-image-2.5-flare'), 'openai/gpt-image-2.6-flare');
   assert.equal(getCanonicalModelId('openai/gpt-image-2.5-sunburst'), 'openai/gpt-image-2.6-sunburst');
   assert.equal(getCanonicalModelId('openai-api/gpt-image-2.5-flare'), 'openai/gpt-image-2.6-flare', 'OpenAI\'s own API was taken out: its picture models go to the same ones of OpenRouter');
   assert.equal(getCanonicalModelId('openai-api/gpt-image-2.5-sunburst'), 'openai/gpt-image-2.6-sunburst');
-  assert.equal(getCanonicalModelId('openai-api/gpt-6-astra'), 'openai/gpt-6.2-astra');
+  assert.equal(getCanonicalModelId('openai-api/gpt-6-astra'), 'openai/gpt-6.3-astra');
   assert.equal(getCanonicalModelId('openai-api/gpt-6.1-sol'), 'openai/gpt-6.2-sol');
   assert.equal(getCanonicalModelId('openai-api/gpt-6-luna'), 'openai/gpt-6-luna');
   assert.equal(getCanonicalModelId('openai/gpt-6.1-sol'), 'openai/gpt-6.2-sol');
-  assert.equal(getCanonicalModelId('openai/gpt-6-astra'), 'openai/gpt-6.2-astra');
+  assert.equal(getCanonicalModelId('openai/gpt-6-astra'), 'openai/gpt-6.3-astra');
   assert.equal(getCanonicalModelId('qwen/qwen3.8-max-0902'), 'qwen/qwen4-max');
   assert.equal(getCanonicalModelId('nvidia/deepseek-ai/deepseek-v4.1-flash'), 'nvidia/moonshotai/kimi-k3.1-pro', 'DeepSeek V4.1 Flash left NVIDIA: Kimi K3.1 Pro took its place');
 });
@@ -140,15 +140,15 @@ test('model registry preserves provider labels and API id aliases', () => {
 });
 
 test('model registry preserves vision and document capability behavior', () => {
-  const geminiModel = MODELS.find((model) => model.id === 'gemini-4-hydrogen');
+  const geminiModel = MODELS.find((model) => model.id === 'gemini-helium');
   const kimiK3Model = MODELS.find((model) => model.id === 'moonshotai/kimi-k3.1-pro');
   const lagunaModel = MODELS.find((model) => model.id === 'poolside/laguna-s-2.1:free');
-  const opus5Model = MODELS.find((model) => model.id === 'anthropic/claude-opus-5.5');
-  const openRouterVisionModel = MODELS.find((model) => model.id === 'openai/gpt-6.2-astra');
+  const opus5Model = MODELS.find((model) => model.id === 'anthropic/claude-opus-5.6');
+  const openRouterVisionModel = MODELS.find((model) => model.id === 'openai/gpt-6.3-astra');
   const openRouterGpt56Models = ['openai/gpt-6-luna', 'openai/gpt-6.1-terra', 'openai/gpt-6.2-sol']
     .map((id) => MODELS.find((model) => model.id === id));
-  const openRouterGrokVisionModel = MODELS.find((model) => model.id === 'x-ai/grok-4.6');
-  const deepseekVisionModel = MODELS.find((model) => model.id === 'deepseek/deepseek-v4.1-flash-1017');
+  const openRouterGrokVisionModel = MODELS.find((model) => model.id === 'x-ai/grok-4.7');
+  const deepseekVisionModel = MODELS.find((model) => model.id === 'deepseek/deepseek-v4.1-flash-1214');
   const glmFlashVisionModel = MODELS.find((model) => model.id === 'z-ai/glm-5.3-flash');
   const nvidiaDeepseekVisionModel = MODELS.find((model) => model.id === 'nvidia/moonshotai/kimi-k3.1-pro');
   const nvidiaFlashVisionModel = MODELS.find((model) => model.id === 'nvidia/z-ai/glm-5.3-flash');
@@ -179,24 +179,24 @@ test('model registry preserves vision and document capability behavior', () => {
 });
 
 test('model registry exposes precise reasoning depth options for supported models only', () => {
-  const deepseekModel = MODELS.find((model) => model.id === 'deepseek/deepseek-v4.1-flash-1017');
-  const grokModel = MODELS.find((model) => model.id === 'x-ai/grok-4.6');
-  const openAiModel = MODELS.find((model) => model.id === 'openai/gpt-6.2-astra');
+  const deepseekModel = MODELS.find((model) => model.id === 'deepseek/deepseek-v4.1-flash-1214');
+  const grokModel = MODELS.find((model) => model.id === 'x-ai/grok-4.7');
+  const openAiModel = MODELS.find((model) => model.id === 'openai/gpt-6.3-astra');
   const gpt56Model = MODELS.find((model) => model.id === 'openai/gpt-6-luna');
   const gpt61TerraModel = MODELS.find((model) => model.id === 'openai/gpt-6.1-terra');
   const gpt61SolModel = MODELS.find((model) => model.id === 'openai/gpt-6.2-sol');
-  const sonnet55Model = MODELS.find((model) => model.id === 'anthropic/claude-sonnet-5.5');
-  const imageModel = MODELS.find((model) => model.id === 'google/gemini-nano-banana-2.1');
-  const geminiFlashModel = MODELS.find((model) => model.id === 'gemini-4-hydrogen');
+  const sonnet55Model = MODELS.find((model) => model.id === 'anthropic/claude-sonnet-5.6');
+  const imageModel = MODELS.find((model) => model.id === 'google/gemini-nano-banana-3');
+  const geminiFlashModel = MODELS.find((model) => model.id === 'gemini-helium');
   const kimiK3Model = MODELS.find((model) => model.id === 'moonshotai/kimi-k3.1-pro');
-  const opus5Model = MODELS.find((model) => model.id === 'anthropic/claude-opus-5.5');
+  const opus5Model = MODELS.find((model) => model.id === 'anthropic/claude-opus-5.6');
   const fableModel = MODELS.find((model) => model.id === 'anthropic/claude-fable-5.2');
   const glmFlashModel = MODELS.find((model) => model.id === 'z-ai/glm-5.3-flash');
   const nvidiaDeepseekModel = MODELS.find((model) => model.id === 'nvidia/moonshotai/kimi-k3.1-pro');
   const nvidiaGlmModel = MODELS.find((model) => model.id === 'nvidia/z-ai/glm-5.3-flash');
   const nvidiaNemotronModel = MODELS.find((model) => model.id === 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b');
 
-  assert.deepEqual(getModelReasoningConfig(deepseekModel)?.options, ['low', 'high', 'max']);
+  assert.deepEqual(getModelReasoningConfig(deepseekModel)?.options, ['none', 'low', 'high', 'max']);
   assert.equal(normalizeReasoningEffort(deepseekModel, 'max'), 'max');
   assert.equal(getReasoningEffortLabel('xhigh', 'zh-TW'), '超高');
 
@@ -228,7 +228,7 @@ test('model registry exposes precise reasoning depth options for supported model
   assert.equal(getReasoningEffortLabel('none', 'zh-TW'), '快速模式');
 
   assert.deepEqual(getModelReasoningConfig(imageModel)?.options, ['minimal', 'high']);
-  assert.deepEqual(getModelReasoningConfig(geminiFlashModel)?.options, ['low', 'medium', 'high']);
+  assert.deepEqual(getModelReasoningConfig(geminiFlashModel)?.options, ['minimal', 'low', 'medium', 'high', 'xhigh']);
   assert.deepEqual(getModelReasoningConfig(kimiK3Model)?.options, ['none', 'low', 'medium', 'high', 'xhigh', 'max']);
   assert.deepEqual(getModelReasoningConfig(opus5Model)?.options, ['low', 'medium', 'high', 'xhigh', 'max']);
   assert.equal(getModelReasoningConfig(opus5Model)?.defaultEffort, 'medium');
@@ -274,24 +274,14 @@ test('model registry lists the Nemotron 3.5 Super VL and NVIDIA Step 5 Preview m
     assert.equal(modelSupportsUploadedFile(model, { type: 'image/png' }), true);
     assert.equal(modelSupportsUploadedFile(model, { type: 'video/mp4' }), id !== 'nvidia/stepfun-ai/step-5-preview', `${id}: only Step 5 Preview refuses a video`);
   }
-  // Mistral Large 4 on NVIDIA (the probe of 2026-10-30): pictures and tools, no video, free, and its thinking has three levels and cannot be turned off.
-  const mistral = find('nvidia/mistralai/mistral-large-4-1t-a52b');
-  assert.ok(mistral);
-  assert.equal(mistral.provider, 'nvidia');
-  assert.equal(mistral.apiId, 'mistralai/mistral-large-4-1t-a52b');
-  assert.deepEqual(getModelTiers(mistral), ['free']);
-  assert.equal(modelSupportsVision(mistral), true);
-  assert.equal(modelSupportsToolCalling(mistral), true);
-  assert.equal(modelSupportsUploadedFile(mistral, { type: 'image/png' }), true);
-  assert.equal(modelSupportsUploadedFile(mistral, { type: 'video/mp4' }), false);
-  assert.deepEqual(MODEL_REASONING_CONFIGS[mistral.id].options, ['low', 'medium', 'high']);
-  assert.equal(MODEL_REASONING_CONFIGS[mistral.id].providerParameter, 'nvidiaReasoningEffort');
+  // Mistral Large 4 on NVIDIA was taken out on 2026-12-22 (the owner).
+  assert.equal(find('nvidia/mistralai/mistral-large-4-1t-a52b'), undefined);
   // The probe of 2026-10-16 on the other NVIDIA models: tools work on three, a video is refused (400) by DeepSeek V4.1 Flash and GLM-5.3 Flash, GLM-5.3 sees no pictures.
   for (const id of ['nvidia/moonshotai/kimi-k3.1-pro', 'nvidia/z-ai/glm-5.3-flash']) assert.equal(modelSupportsToolCalling(find(id)), true, `${id} calls tools`);
   for (const id of ['nvidia/moonshotai/kimi-k3.1-pro', 'nvidia/z-ai/glm-5.3-flash']) assert.equal(modelSupportsUploadedFile(find(id), { type: 'image/png' }), true);
   assert.equal(modelSupportsUploadedFile(find('nvidia/z-ai/glm-5.3-flash'), { type: 'video/mp4' }), false, 'GLM-5.3 Flash refuses a video');
   assert.equal(modelSupportsUploadedFile(find('nvidia/moonshotai/kimi-k3.1-pro'), { type: 'video/mp4' }), false, 'Kimi K3.1 Pro at NVIDIA refuses a video (400, the probe of 2026-11-23)');
-  for (const id of ['openai/gpt-6.2-sol', 'openai/gpt-6.2-astra']) assert.equal(modelSupportsUploadedFile(find(id), { type: 'video/mp4' }), false, `${id}: no endpoint takes a video (404, the probe of 2026-11-23)`);
+  for (const id of ['openai/gpt-6.2-sol', 'openai/gpt-6.3-astra']) assert.equal(modelSupportsUploadedFile(find(id), { type: 'video/mp4' }), false, `${id}: no endpoint takes a video (404, the probe of 2026-11-23)`);
   assert.deepEqual(getModelReasoningConfig(find('nvidia/stepfun-ai/step-5-preview')).options, ['low', 'medium', 'high'], 'Step 5 Preview cannot be turned off');
   assert.deepEqual(getModelReasoningConfig(find('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b')).options, ['none', 'low', 'medium', 'high'], 'Nemotron has a fast mode');
   assert.equal(getModelReasoningConfig(find('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b')).providerParameter, 'nvidiaReasoningEffort');
@@ -324,11 +314,11 @@ test('model registry keeps council and translator helpers live-config backed', (
   const state = {
     config: {
       modelSettings: [
-        { id: 'openai/gpt-6.2-astra', hidden: false, order: 2 },
-        { id: 'gemini-4-hydrogen', hidden: false, order: 1 },
-        { id: 'deepseek/deepseek-v4.1-flash-1017', hidden: true, order: 0 }
+        { id: 'openai/gpt-6.3-astra', hidden: false, order: 2 },
+        { id: 'gemini-helium', hidden: false, order: 1 },
+        { id: 'deepseek/deepseek-v4.1-flash-1214', hidden: true, order: 0 }
       ],
-      councilTranslatorModelId: 'openai/gpt-6.2-astra',
+      councilTranslatorModelId: 'openai/gpt-6.3-astra',
       singleDocumentTranslatorModelId: 'gemini-4-neon'
     }
   };
@@ -340,14 +330,14 @@ test('model registry keeps council and translator helpers live-config backed', (
   assert.equal(COUNCIL_MIN_MODELS, 2);
   assert.equal(COUNCIL_MAX_MODELS, 5);
   assert.deepEqual(registry.getVisibleCouncilModels().map((model) => model.id), [
-    'gemini-4-hydrogen',
-    'openai/gpt-6.2-astra'
+    'gemini-helium',
+    'openai/gpt-6.3-astra'
   ]);
-  assert.equal(registry.getCouncilTranslatorModel()?.id, 'openai/gpt-6.2-astra');
+  assert.equal(registry.getCouncilTranslatorModel()?.id, 'openai/gpt-6.3-astra');
   assert.equal(registry.getSingleDocumentTranslatorModel()?.id, 'gemini-4-neon');
 
   state.config.councilTranslatorModelId = 'missing-model';
-  assert.equal(registry.getCouncilTranslatorModel()?.id, 'gemini-4-hydrogen');
+  assert.equal(registry.getCouncilTranslatorModel()?.id, 'gemini-helium');
 });
 
 test('model registry import is inert and independent from retired runtime fragments', () => {
@@ -376,8 +366,8 @@ test('a temporary chat has no council, whatever its saved settings say', () => {
   assert.equal(isCouncilEnabled(null), false);
 });
 
-test('the Gemini models are also on OpenRouter, with the settings of their native twins; StepFun Step 5 Preview sees pictures, calls tools and thinks at three levels', () => {
-  const twins = [['gemini-4-hydrogen', 'google/gemini-4-hydrogen'], ['gemini-4-carbon', 'google/gemini-4-carbon'], ['gemini-4-neon', 'google/gemini-4-neon']];
+test('the Gemini models are also on OpenRouter, with the settings of their native twins; StepFun Step 5 sees pictures, calls tools and cannot stop thinking', () => {
+  const twins = [['gemini-helium', 'google/gemini-helium'], ['gemini-4-carbon', 'google/gemini-4-carbon'], ['gemini-4-neon', 'google/gemini-4-neon']];
   for (const [nativeId, openRouterId] of twins) {
     const native = MODELS.find((model) => model.id === nativeId);
     const viaOpenRouter = MODELS.find((model) => model.id === openRouterId);
@@ -395,16 +385,16 @@ test('the Gemini models are also on OpenRouter, with the settings of their nativ
     assert.equal(getModelReasoningConfig(viaOpenRouter).defaultEffort, getModelReasoningConfig(native).defaultEffort);
     assert.equal(getModelReasoningConfig(viaOpenRouter).providerParameter, 'openrouterReasoningEffort');
   }
-  const step = MODELS.find((model) => model.id === 'stepfun/step-5-preview');
+  const step = MODELS.find((model) => model.id === 'stepfun/step-5');
   assert.ok(step);
   assert.equal(step.provider, 'openrouter');
   assert.equal(modelSupportsVision(step), true);
   assert.equal(modelSupportsToolCalling(step), true);
   assert.equal(modelSupportsWebSearch(step), true);
   assert.equal(step.outputPricePerMillion, 2.7);
-  assert.equal(step.releasedAt, 20261008, 'released on 8 October 2026');
+  assert.equal(step.releasedAt, 20261201, 'released on 1 December 2026');
   const config = getModelReasoningConfig(step);
-  assert.deepEqual(config.options, ['low', 'medium', 'high'], 'three levels, and it cannot be turned off');
+  assert.deepEqual(config.options, ['low', 'medium', 'high', 'xhigh', 'max'], 'it cannot be turned off');
   assert.equal(config.providerParameter, 'openrouterReasoningEffort');
   assert.equal(config.options.includes('none'), false);
   assert.equal(config.defaultEffort, 'medium');
@@ -444,23 +434,26 @@ test('Kimi K3.1 Pro (OpenRouter) is in the list with what the probe of 2026-10-2
   assert.equal(getCanonicalModelId('nvidia/nemotron-3-super-120b-a12b:free'), 'nvidia/nemotron-3.5-super-vl:free');
 });
 
-test('Crouton Alpha, the anonymous test model of OpenRouter: free, sees pictures, calls tools, is not a default and is not counted as a vendor', async () => {
-  const model = MODELS.find((entry) => entry.id === 'stealth/crouton-alpha');
-  assert.ok(model, 'it is in the list');
-  assert.equal(model.provider, 'openrouter');
-  assert.match(model.name, /test/i, 'its name says it is a test');
-  assert.deepEqual(getModelTiers(model), ['free']);
-  assert.equal(modelSupportsVision(model), true);
-  assert.ok(TOOL_CALLING_MODEL_IDS.includes('stealth/crouton-alpha'));
-  assert.notEqual(CHEAP_MODEL_ID, 'stealth/crouton-alpha');
-  // The tests of 2026-11-06: six depths of thinking, medium when none is chosen (OpenRouter's own default is max, which is slow).
-  const reasoning = getModelReasoningConfig(model);
-  assert.deepEqual(reasoning.options, ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
-  assert.equal(reasoning.defaultEffort, 'medium');
+test('Crouton Alpha, the anonymous test model of OpenRouter, was taken out on 2026-12-22 (the owner): in no list, and the vendor count does not change', async () => {
+  assert.equal(MODELS.some((entry) => entry.id === 'stealth/crouton-alpha'), false);
+  assert.equal(TOOL_CALLING_MODEL_IDS.includes('stealth/crouton-alpha'), false);
+  assert.equal(OPENROUTER_VISION_MODELS.includes('stealth/crouton-alpha'), false);
   const { computeAppCounts } = await import('../scripts/app-counts.mjs');
   const counts = await computeAppCounts();
   const { HOME_FACTS } = await import('../src/data/home-texts.js');
   assert.equal(counts.vendors, HOME_FACTS.vendors);
-  const descriptions = (await import('../src/data/i18n/parts/model-descriptions.js')).default;
-  for (const language of ['zh-TW', 'en', 'fr', 'ru', 'es']) assert.ok(descriptions[language].model_crouton_alpha_desc_tier_free, `${language}: the line of its price`);
+});
+
+test('the models replaced on 2026-12-22: a choice or a chat that names an old one goes to the new one', () => {
+  const moved = {
+    'gemini-4-hydrogen': 'gemini-helium', 'google/gemini-4-hydrogen': 'google/gemini-helium', 'google/gemini-nano-banana-2.1': 'google/gemini-nano-banana-3',
+    'anthropic/claude-opus-5.5': 'anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.5': 'anthropic/claude-sonnet-5.6', 'openai/gpt-6.2-astra': 'openai/gpt-6.3-astra',
+    'z-ai/glm-5.3': 'z-ai/glm-5.4', 'minimax/minimax-m3': 'minimax/minimax-m4', 'deepseek/deepseek-v4.1-flash-1017': 'deepseek/deepseek-v4.1-flash-1214',
+    'x-ai/grok-4.6': 'x-ai/grok-4.7', 'stepfun/step-5-preview': 'stepfun/step-5', 'black-forest-labs/flux-3-image': 'black-forest-labs/flux-3-1-image'
+  };
+  for (const [old, now] of Object.entries(moved)) {
+    assert.equal(MODELS.some((entry) => entry.id === old), false, old);
+    assert.equal(getCanonicalModelId(old), now, old);
+    assert.ok(MODELS.some((entry) => entry.id === now), now);
+  }
 });

@@ -16,8 +16,8 @@ export const CURATOR = Object.freeze({ minChars: 4, assistantExcerpt: 200, relat
  * list that was looked at by hand (the catalogue of models has no prices to look up); a provider with no entry here uses the reply's own model.
  */
 export const CURATOR_DEFAULTS = Object.freeze({
-  gemini: 'gemini-4-hydrogen',
-  openrouter: 'google/gemini-4-hydrogen',
+  gemini: 'gemini-helium',
+  openrouter: 'google/gemini-helium',
   nvidia: 'nvidia/z-ai/glm-5.3-flash'
 });
 

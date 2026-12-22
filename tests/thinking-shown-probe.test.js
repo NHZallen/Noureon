@@ -14,7 +14,7 @@ test('each provider is asked in the ways the app asks it: OpenRouter with a dept
   assert.deepEqual(names('openrouter', 'anthropic/claude-haiku-5.5'), ['default', 'asked']);
   assert.deepEqual(names('openrouter', 'openai/gpt-6-luna'), ['default', 'asked', 'responses']);
   assert.deepEqual(variantsFor({ provider: 'openrouter', apiId: 'openai/gpt-6-luna' })[2].extra, { reasoning: { effort: 'medium', summary: 'auto' } });
-  assert.deepEqual(variantsFor({ provider: 'nvidia', apiId: 'z-ai/glm-5.3' })[1].extra, { reasoning_effort: 'medium', chat_template_kwargs: { enable_thinking: true, thinking: true } });
+  assert.deepEqual(variantsFor({ provider: 'nvidia', apiId: 'z-ai/glm-5.4' })[1].extra, { reasoning_effort: 'medium', chat_template_kwargs: { enable_thinking: true, thinking: true } });
   assert.deepEqual(variantsFor({ provider: 'gemini', apiId: 'gemini-4-argon' })[1].extra, { generationConfig: { thinkingConfig: { includeThoughts: true } } });
 });
 
@@ -66,7 +66,7 @@ test('a run asks each model in each way, leaves out a provider with no key, and 
 test('another question can be asked of every model', async () => {
   const bodies = [];
   const fetchImpl = async (url, init) => { bodies.push(init.body); return stream([answers('ok')]); };
-  await runProbe({ fetchImpl, env: { OPENROUTER_API_KEY: KEY }, providers: ['openrouter'], only: ['anthropic/claude-sonnet-5.5'], prompt: 'Prove that the square root of 2 is irrational.', delayMs: 0 });
+  await runProbe({ fetchImpl, env: { OPENROUTER_API_KEY: KEY }, providers: ['openrouter'], only: ['anthropic/claude-sonnet-5.6'], prompt: 'Prove that the square root of 2 is irrational.', delayMs: 0 });
   assert.equal(bodies.length, 2);
   assert.ok(bodies.every((body) => body.includes('square root of 2')));
 });

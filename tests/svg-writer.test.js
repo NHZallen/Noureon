@@ -198,11 +198,11 @@ test('a drawing sent back from the editor is changed by the text model with its 
 test('only a text model that looks at pictures has Edit on a drawing', async () => {
   const { syncSvgEditGate } = await import('../src/app/runtime/images/svg-edit-gate.js');
   const root = { attrs: new Set(), toggleAttribute(name, on) { if (on) this.attrs.add(name); else this.attrs.delete(name); } };
-  assert.equal(syncSvgEditGate(root, { provider: 'gemini', id: 'gemini-4-hydrogen' }), true);
+  assert.equal(syncSvgEditGate(root, { provider: 'gemini', id: 'gemini-helium' }), true);
   assert.ok(root.attrs.has('data-model-vision'));
   assert.equal(syncSvgEditGate(root, { provider: 'openrouter', id: 'nvidia/nemotron-3.5-lightning' }), false);
   assert.ok(!root.attrs.has('data-model-vision'));
   assert.equal(syncSvgEditGate(root, { provider: 'openrouter', id: 'openai/gpt-image-2.6-flare', outputModality: 'image', supportedImageFormats: ['png', 'gif', 'svg'] }), true, 'GPT Image 2.6 makes drawings: Luna changes them');
-  assert.equal(syncSvgEditGate(root, { provider: 'openrouter', id: 'black-forest-labs/flux-3-image', outputModality: 'image' }), false, 'a picture maker that makes no drawings');
+  assert.equal(syncSvgEditGate(root, { provider: 'openrouter', id: 'black-forest-labs/flux-3-1-image', outputModality: 'image' }), false, 'a picture maker that makes no drawings');
   assert.equal(syncSvgEditGate(root, null), false);
 });

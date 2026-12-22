@@ -213,7 +213,7 @@ const buildGeminiRequest = ({
 }) => {
   // Through OpenCode only what was tried is sent: no sampling numbers, no Google search (the search tool of the app does that); the depth of thinking is put in by opencode-request.js, the summaries of the thinking are asked for here.
   const supportsSamplingParameters = !viaOpencode && ![
-    'gemini-4-hydrogen',
+    'gemini-helium',
     'gemini-4-carbon',
     // Gemini 4 Neon took the place of Argon, which ignored temperature, topP and topK (Google's page of the latest models): they are not sent.
     'gemini-4-neon'

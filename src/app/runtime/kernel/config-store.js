@@ -22,7 +22,7 @@ export function createRuntimeConfigStore({ defaultModelId } = {}) {
     lastUsedModel: null,
     acknowledgedStealthModelTerms: [],
     // Memory work deliberately has its own model. It must never inherit the active chat model.
-    memoryModelId: 'gemini-4-hydrogen',
+    memoryModelId: 'gemini-helium',
     uiTheme: {
       mode: 'default',
       customColor: '#3b82f6'

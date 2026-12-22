@@ -174,8 +174,8 @@ export function normalizeLoadedLegacyConfig({
     .filter(model => model?.category !== 'image_generation' && model?.outputModality !== 'image')
     .map(model => model.id));
   if (!memoryModelIds.has(normalizedConfig.memoryModelId)) {
-    normalizedConfig.memoryModelId = memoryModelIds.has('gemini-4-hydrogen')
-      ? 'gemini-4-hydrogen'
+    normalizedConfig.memoryModelId = memoryModelIds.has('gemini-helium')
+      ? 'gemini-helium'
       : models.find(model => memoryModelIds.has(model.id))?.id || null;
   }
   normalizedConfig.lastCouncilConfig = normalizeCouncilConfig(normalizedConfig.lastCouncilConfig, {
