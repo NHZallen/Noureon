@@ -8,14 +8,13 @@
 //
 //   OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --free            only the models that cost nothing
 //   OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --only kimi-k3    one or more models (comma between)
-//   OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --model beam-free,minimax-m3.1-flash-free:messages
+//   OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --model hy4,some-new-model:messages
 //                                                                          any id, in the list of the register or not (`id` alone: the form of its API is guessed and the others are tried
 //                                                                          when it is refused; `id:chat`, `id:responses`, `id:messages` or `id:gemini` says it)
 //   node scripts/opencode-probe.mjs --new                                  the ids the service lists that this probe does not know yet, and the ones of the probe (the app's list) that the service no longer lists
-//                                                                          (public, no key, costs nothing). A hidden test model (Beam, Iceman) is not in the list: whether it is still there is `--only beam-free --tests basic`
-//   Models to add (2026-10-30): the hidden Iceman Contributor Free and Gemini 4 Argon (the page now says it without "Contributor"; Google's form):
-//     OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --model iceman-contributor-free --tests basic,stream,effort,thinking,tools,toolloop,vision,document,office,maxout --max-tokens 1500
-//     OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --model gemini-4-argon:gemini --tests basic,stream,effort,thinking,tools,toolloop,vision,document,auth --max-tokens 1500
+//                                                                          (public, no key, costs nothing). A hidden test model (Beam, Iceman) is not in the list: whether it is still there is `--only beam-contributor --tests basic`
+//   The models new on 2026-12-22 (their forms and depths are from OpenCode's catalog; this says what they really take):
+//     OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --only glm-5.3-fast,kimi-k3.1-pro-fast,glm-5.4,step-5,qwen4-max,minimax-m4,kimi-k3.2-flash,deepseek-v4.1-flash-fast,deepseek-v4.1-flash,muse-ember-1.1,hy4-flash,longcat-2.5,beam-contributor --tests basic,stream,effort,thinking,shown,tools,toolloop,vision,document,pdfimage,office,maxout --max-tokens 1500
 //   OPENCODE_GO_KEY=... node scripts/opencode-probe.mjs --tests basic,stream
 //   node scripts/opencode-probe.mjs --list                                the list of models of the service (public, no key, costs nothing)
 //   (Gemini 4 Argon, Google's own form: `--only gemini-4-argon --tests basic,stream,effort,thinking,tools,toolloop,vision,document,auth --max-tokens 1500`)
@@ -38,17 +37,17 @@ import { OPENCODE_REASONING_CONFIGS, opencodeThinkingFields } from '../src/app/r
 export const BASE = 'https://opencode.ai/inference/go/v1';
 export const TESTS = Object.freeze(['basic', 'stream', 'tools', 'toolloop', 'params', 'effort', 'vision', 'document', 'office', 'converted', 'pdfimage', 'thinking', 'shown', 'maxout', 'auth', 'errors']);
 
-// The models of the app: the ones on the page of limits of OpenCode (the owner's screenshots of 2026-10-30, 30 models), each with the form of its API and whether it is free.
+// The models of the app: the ones on the page of limits of OpenCode (the owner's screenshots of 2026-12-22, 32 models), each with the form of its API and whether it is free.
+// The ids and forms of the new ones are from OpenCode's own catalog (github.com/anomalyco/models.dev, providers/opencode-go).
 // Another id is tried with `--model <id>` (`--new` lists what the service has that is not here).
-const chat = ['glm-5.3-flash', 'glm-5.3', 'glm-5.2', 'kimi-k3.1-pro', 'kimi-k3', 'kimi-k2.7-code', 'longcat-2.0', 'deepseek-v4.1-flash', 'deepseek-v4-pro', 'mimo-v2.6-pro', 'mimo-v2.6-flash', 'hy4-preview', 'hy4', 'hy3', 'step-5-preview', 'longcat-2.5-free', 'beam-free', 'iceman-contributor-free'];
-const responses = ['grok-4.7', 'gpt-6-luna', 'gpt-5.6-luna', 'muse-spark-1.3-contributor', 'muse-spark-1.2-contributor'];
-// `minimax-m3.1-flash` and `step-5-preview` are the ids of the models that were free before (`-free` ids that the service now refuses: 410 "deprecated", "Model is unavailable");
-// they are guessed from the page of limits, where they have a price and no "Free": the probe says whether the service knows them.
-const messages = ['claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-plus'];
+const chat = ['kimi-k3', 'glm-5.3-fast', 'kimi-k3.1-pro-fast', 'glm-5.4', 'step-5', 'kimi-k3.1-pro', 'deepseek-v4-pro', 'glm-5.3', 'kimi-k3.2-flash', 'hy4', 'mimo-v2.6-pro', 'deepseek-v4.1-flash-fast', 'glm-5.3-flash', 'longcat-2.5', 'mimo-v2.6-flash', 'deepseek-v4.1-flash', 'hy4-flash', 'beam-contributor', 'iceman-contributor-free'];
+const responses = ['grok-4.7', 'gpt-5.6-luna', 'gpt-6-luna', 'muse-ember-1.1'];
+const messages = ['qwen3.8-max', 'qwen4-max', 'minimax-m4', 'minimax-m3', 'claude-haiku-5-5', 'minimax-m3.1-flash', 'qwen3.7-plus', 'qwen3.8-flash'];
+const FREE_IDS = new Set(['beam-contributor', 'iceman-contributor-free']);
 export const MODELS = Object.freeze([
-  ...chat.map((id) => ({ id, family: 'chat', free: id.endsWith('-free'), ...(id === 'step-5-preview' ? { guess: true } : {}) })),
+  ...chat.map((id) => ({ id, family: 'chat', free: FREE_IDS.has(id) })),
   ...responses.map((id) => ({ id, family: 'responses', free: false })),
-  ...messages.map((id) => ({ id, family: 'messages', free: false, ...(id === 'minimax-m3.1-flash' ? { guess: true } : {}) })),
+  ...messages.map((id) => ({ id, family: 'messages', free: false })),
   // Google's own form (2026-10-14, told by the owner): only `models/<id>:generateContent` answers; the stream, the depths of thinking, documents and the key are what the probe finds out.
   { id: 'gemini-4-argon', family: 'gemini', free: false }
 ]);

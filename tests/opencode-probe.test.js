@@ -6,14 +6,16 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 import { MODELS, OFFICE_FILES, THINKING, askedThinkingFields, buildBody, contextNamed, limitNamed, main, modelsNamed, newModels, parseEvents, probeMaxOut, probeModel, probeShown, probeToolLoop, readAnswer, send, summarizeStream, thinkingOfStream } from '../scripts/opencode-probe.mjs';
+import { OPENCODE_GO_MODEL_IDS } from '../src/app/runtime/shell/opencode-models.js';
 
 const KEY = 'oc_sk_very-secret-key-for-the-test';
 const reply = (status, body) => ({ status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
 test('the models of the probe are those of the app (the page of limits of OpenCode): four forms of API, and only the named free ones are free', () => {
-  assert.equal(MODELS.length, 30);
+  assert.equal(MODELS.length, 32);
+  assert.deepEqual(MODELS.map((model) => `opencode-go/${model.id}`).sort(), [...OPENCODE_GO_MODEL_IDS].sort(), 'the probe tries the models of the app');
   assert.deepEqual([...new Set(MODELS.map((model) => model.family))].sort(), ['chat', 'gemini', 'messages', 'responses']);
-  assert.deepEqual(MODELS.filter((model) => model.free).map((model) => model.id), ['longcat-2.5-free', 'beam-free', 'iceman-contributor-free']);
+  assert.deepEqual(MODELS.filter((model) => model.free).map((model) => model.id), ['beam-contributor', 'iceman-contributor-free']);
   assert.equal(MODELS.find((model) => model.id === 'claude-haiku-5-5').family, 'messages');
   assert.equal(MODELS.find((model) => model.id === 'gpt-6-luna').family, 'responses');
   for (const family of ['chat', 'responses', 'messages', 'gemini']) assert.ok(THINKING[family].length >= 2);
@@ -140,7 +142,7 @@ test('one 429 does not stop the run (a free model whose endpoint is unavailable 
     assert.equal(await main(['--only', 'kimi-k3,glm-5.3', '--tests', 'basic', '--out', join(dir, 'a.json')], { OPENCODE_GO_KEY: KEY }, quiet, once), 0);
     assert.equal(calls, 2);
     const always = async () => reply(429, { error: { message: 'limit' } });
-    assert.equal(await main(['--only', 'kimi-k3,glm-5.3,glm-5.2,kimi-k2.7-code,hy3', '--tests', 'basic', '--out', join(dir, 'b.json')], { OPENCODE_GO_KEY: KEY }, quiet, always), 1);
+    assert.equal(await main(['--only', 'kimi-k3,glm-5.3,glm-5.4,kimi-k3.2-flash,hy4', '--tests', 'basic', '--out', join(dir, 'b.json')], { OPENCODE_GO_KEY: KEY }, quiet, always), 1);
     const stopped = JSON.parse(readFileSync(join(dir, 'b.json'), 'utf8')).models.filter((model) => model.basic.status === 0);
     assert.ok(stopped.length >= 1);
   } finally {
@@ -159,7 +161,7 @@ test('a model whose endpoint is unavailable is left alone for the rest of the ru
       return model === 'glm-5.3' ? reply(429, { error: { message: 'Upstream request failed: Endpoint is unavailable.' } }) : reply(200, { choices: [{ message: { content: 'ok' } }] });
     };
     const file = join(dir, 'r.json');
-    assert.equal(await main(['--only', 'glm-5.3,kimi-k3', '--tests', 'basic,stream,tools', '--out', file], { OPENCODE_GO_KEY: KEY }, quiet, fetchImpl), 0);
+    assert.equal(await main(['--only', 'glm-5.3,kimi-k3.2-flash', '--tests', 'basic,stream,tools', '--out', file], { OPENCODE_GO_KEY: KEY }, quiet, fetchImpl), 0);
     assert.equal(seen.filter((model) => model === 'glm-5.3').length, 1);
     const written = JSON.parse(readFileSync(file, 'utf8'));
     assert.equal(written.models[1].basic.ok, true);
@@ -177,7 +179,7 @@ test('--max-tokens raises the limit of every request, in the field of its form o
       bodies.push({ url, body: JSON.parse(options.body) });
       return reply(200, { choices: [{ message: { content: 'ok' } }], output: [] });
     };
-    await main(['--only', 'muse-spark-1.3-contributor,kimi-k3', '--tests', 'basic', '--max-tokens', '1500', '--out', join(dir, 'a.json')], { OPENCODE_GO_KEY: KEY }, quiet, fetchImpl);
+    await main(['--only', 'muse-ember-1.1,kimi-k3', '--tests', 'basic', '--max-tokens', '1500', '--out', join(dir, 'a.json')], { OPENCODE_GO_KEY: KEY }, quiet, fetchImpl);
     assert.equal(bodies.find((entry) => entry.url.endsWith('/responses')).body.max_output_tokens, 1500);
     assert.equal(bodies.find((entry) => entry.url.endsWith('/chat/completions')).body.max_tokens, 1500);
   } finally {
@@ -350,18 +352,14 @@ test('the probe of the picture inside a PDF: the PDF whose only picture holds th
   assert.equal(result.pdfimage.text, 'BANANA');
 });
 
-test('MiniMax M3.1 Flash and Step 5 Preview are in the probe with ids guessed from the page of limits (they were free before); --model tries any id, with or without its form', async () => {
-  for (const [id, family] of [['minimax-m3.1-flash', 'messages'], ['step-5-preview', 'chat']]) {
-    const model = MODELS.find((entry) => entry.id === id);
-    assert.deepEqual([model.family, model.free, model.guess], [family, false, true], id);
-  }
-  assert.equal(MODELS.find((entry) => entry.id === 'beam-free').guess, undefined);
+test('--model tries any id, with or without its form; an id the probe does not know has its form guessed', async () => {
+  assert.deepEqual(MODELS.filter((model) => model.guess), []);
   assert.deepEqual(modelsNamed('some-new-free, other:responses , kimi-k3'), [
     { id: 'some-new-free', family: 'chat', free: true, guess: true },
     { id: 'other', family: 'responses', free: false },
     MODELS.find((entry) => entry.id === 'kimi-k3')
   ]);
-  assert.equal(modelsNamed('beam-free:chat')[0].guess, undefined, 'the form is told: no guess');
+  assert.equal(modelsNamed('some-new-free:chat')[0].guess, undefined, 'the form is told: no guess');
   const dir = mkdtempSync(join(tmpdir(), 'opencode-model-'));
   try {
     const bodies = [];

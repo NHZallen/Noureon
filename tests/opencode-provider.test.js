@@ -19,9 +19,14 @@ const byteStream = (chunks) => {
 const reply = ({ ok = true, status = 200, chunks = [], body } = {}) => ({ ok, status, statusText: '', body: byteStream(chunks), text: async () => body ?? '', json: async () => JSON.parse(body ?? '{}') });
 
 test('the list of OpenCode Go models: the ones of the owner\'s table, each in one of the three forms of API, with the pictures the owner confirmed', () => {
-  // The list of the page of limits of OpenCode (the owner's screenshots of 2026-10-23, and Hy4 and LongCat 2.5 Free of 2026-11-13): 32 models, not one more or less.
-  assert.equal(OPENCODE_GO_MODELS.length, 30);
-  assert.equal(new Set(OPENCODE_GO_MODELS.map((entry) => entry.id)).size, 30);
+  // The list of the page of limits of OpenCode (the owner's screenshots of 2026-12-22): these 32, not one more or less.
+  assert.deepEqual(OPENCODE_GO_MODELS.map((entry) => entry.name), [
+    'Kimi K3', 'GLM-5.3 Fast', 'Kimi K3.1 Pro Fast', 'Gemini 4 Argon', 'Qwen3.8 Max', 'Grok 4.7', 'GLM-5.4', 'Step 5',
+    'Qwen4 Max', 'Kimi K3.1 Pro', 'MiniMax M4', 'DeepSeek V4 Pro', 'GPT-5.6 Luna', 'GLM-5.3', 'Kimi K3.2 Flash', 'Hy4',
+    'MiniMax M3', 'MiMo V2.6 Pro', 'Claude Haiku 5.5', 'MiniMax M3.1 Flash', 'GPT-6 Luna', 'DeepSeek V4.1 Flash 1214 Fast', 'Qwen3.7 Plus', 'Qwen3.8 Flash',
+    'GLM-5.3 Flash', 'LongCat 2.5', 'MiMo V2.6 Flash', 'Muse Ember 1.1', 'DeepSeek V4.1 Flash 1214', 'Hy4 Flash', 'Beam Contributor', 'Iceman Contributor Free'
+  ]);
+  assert.equal(new Set(OPENCODE_GO_MODELS.map((entry) => entry.id)).size, 32);
   for (const entry of OPENCODE_GO_MODELS) {
     assert.ok(OPENCODE_FORMATS.includes(opencodeFormatOf(entry)), entry.id);
     assert.equal(entry.provider, 'opencode-go');
@@ -31,37 +36,28 @@ test('the list of OpenCode Go models: the ones of the owner\'s table, each in on
     assert.ok(modelSupportsWebSearch(entry), `${entry.id} searches the web (through the search tool)`);
   }
   const forms = (format) => OPENCODE_GO_MODELS.filter((entry) => entry.opencodeFormat === format).map((entry) => entry.apiId);
-  assert.deepEqual(forms('responses').sort(), ['gpt-5.6-luna', 'gpt-6-luna', 'grok-4.7', 'muse-spark-1.2-contributor', 'muse-spark-1.3-contributor']);
+  assert.deepEqual(forms('responses').sort(), ['gpt-5.6-luna', 'gpt-6-luna', 'grok-4.7', 'muse-ember-1.1']);
   assert.deepEqual(forms('gemini'), ['gemini-4-argon']);
-  assert.deepEqual(forms('messages').sort(), ['claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.7-plus', 'qwen3.8-flash', 'qwen3.8-max']);
+  assert.deepEqual(forms('messages').sort(), ['claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'minimax-m4', 'qwen3.7-plus', 'qwen3.8-flash', 'qwen3.8-max', 'qwen4-max']);
   const noPictures = OPENCODE_GO_MODELS.filter((entry) => !modelSupportsVision(entry)).map((entry) => entry.apiId).sort();
-  assert.deepEqual(noPictures, ['beam-free', 'deepseek-v4-pro', 'glm-5.2', 'glm-5.3', 'hy3', 'hy4-preview', 'iceman-contributor-free', 'longcat-2.0']);
-  assert.ok(modelSupportsVision(model('minimax-m3')) && modelSupportsVision(model('gemini-4-argon')) && modelSupportsVision(model('muse-spark-1.3-contributor')));
-  // The probe of 2026-11-13: Hy4 and LongCat 2.5 Free read pictures; neither reads a file as it is; LongCat 2.5 Free is free for a time.
-  assert.ok(modelSupportsVision(model('hy4')) && modelSupportsVision(model('longcat-2.5-free')));
-  assert.equal(opencodeModelReadsFile(model('hy4'), 'application/pdf'), false);
-  assert.equal(opencodeModelReadsFile(model('longcat-2.5-free'), 'application/pdf'), false);
-  assert.deepEqual(getModelTiers(model('longcat-2.5-free')), ['free']);
-  assert.deepEqual(getModelTiers(model('hy4')), ['paid']);
-  // Step 5 Preview and MiniMax M3.1 Flash have a price on the page of limits now (they were free, with `-free` ids the service refuses); Beam and Iceman are free.
-  for (const apiId of ['step-5-preview', 'minimax-m3.1-flash']) assert.deepEqual(getModelTiers(model(apiId)), ['paid'], apiId);
-  for (const apiId of ['iceman-contributor-free', 'beam-free']) assert.deepEqual(getModelTiers(model(apiId)), ['free'], apiId);
-  assert.equal(model('minimax-m3.1-flash').hiddenModel, undefined, 'MiniMax M3.1 Flash is in the list of the documents');
-  assert.deepEqual([model('beam-free').hiddenModel, model('beam-free').requiresStealthTermsAcknowledgement], [true, true], 'Beam is a test model (the owner)');
-  assert.ok(modelSupportsVision(model('minimax-m3.1-flash')));
-  assert.equal(modelSupportsVision(model('beam-free')), false);
-  assert.deepEqual(OPENCODE_GO_MODELS.filter((entry) => entry.hiddenModel).map((entry) => entry.apiId), ['beam-free', 'iceman-contributor-free'], 'only Beam and Iceman are test models now (Space Bunny and Cat Jam are not on the page of limits)');
+  assert.deepEqual(noPictures, ['beam-contributor', 'deepseek-v4-pro', 'glm-5.3', 'glm-5.3-fast', 'iceman-contributor-free']);
+  // A model that no probe of ours has read a file with is given no file as it is, whatever it may take.
+  for (const apiId of ['glm-5.4', 'qwen4-max', 'muse-ember-1.1', 'minimax-m4', 'hy4', 'longcat-2.5']) assert.equal(opencodeModelReadsFile(model(apiId), 'application/pdf'), false, apiId);
+  // The test models carry the mark (and ask once before the first use); they are the only free ones.
+  const tests = ['beam-contributor', 'iceman-contributor-free'];
+  assert.deepEqual(OPENCODE_GO_MODELS.filter((entry) => entry.hiddenModel).map((entry) => entry.apiId), tests);
+  assert.deepEqual(OPENCODE_GO_MODELS.filter((entry) => getModelTiers(entry).includes('free')).map((entry) => entry.apiId), tests);
+  for (const apiId of tests) assert.equal(model(apiId).requiresStealthTermsAcknowledgement, true, apiId);
+  // Every model has a depth of thinking to choose, but GLM-5.3 Flash (it thinks or not at random).
+  assert.deepEqual(OPENCODE_GO_MODELS.filter((entry) => !OPENCODE_REASONING_CONFIGS[entry.id]).map((entry) => entry.apiId), ['glm-5.3-flash']);
   // A model that left the list, or took another id, is still known by its old id: it goes to the one that replaces it.
-  const legacy = (apiId) => model(apiId).legacyIds;
-  assert.deepEqual(legacy('minimax-m3.1-flash'), ['opencode-go/minimax-m3.1-flash-free']);
-  assert.deepEqual(legacy('step-5-preview'), ['opencode-go/step-5-preview-free']);
-  assert.deepEqual(legacy('deepseek-v4.1-flash'), ['opencode-go/deepseek-v4-flash', 'opencode-go/deepseek-v4-flash-vision-exp']);
-  assert.deepEqual(legacy('grok-4.7'), ['opencode-go/grok-4.6']);
-  assert.deepEqual(legacy('mimo-v2.6-flash'), ['opencode-go/mimo-v2.5']);
-  assert.deepEqual(legacy('mimo-v2.6-pro'), ['opencode-go/mimo-v2.5-pro']);
-  assert.deepEqual(legacy('minimax-m3'), ['opencode-go/minimax-m2.7']);
-  assert.equal(getCanonicalModelId('opencode-go/grok-4.6'), 'opencode-go/grok-4.7');
-  assert.equal(getCanonicalModelId('opencode-go/step-5-preview-free'), 'opencode-go/step-5-preview');
+  const replaced = {
+    'glm-5.2': 'glm-5.4', 'kimi-k2.7-code': 'kimi-k3.2-flash', 'longcat-2.0': 'longcat-2.5', 'longcat-2.5-free': 'longcat-2.5', 'longcat-2.5-preview-free': 'longcat-2.5',
+    'hy4-preview': 'hy4', hy3: 'hy4-flash', 'muse-spark-1.3-contributor': 'muse-ember-1.1', 'muse-spark-1.2-contributor': 'muse-ember-1.1', 'beam-free': 'beam-contributor',
+    'step-5-preview': 'step-5', 'step-5-preview-free': 'step-5', 'minimax-m3.1-flash-free': 'minimax-m3.1-flash', 'deepseek-v4-flash': 'deepseek-v4.1-flash', 'deepseek-v4-flash-vision-exp': 'deepseek-v4.1-flash',
+    'grok-4.6': 'grok-4.7', 'mimo-v2.5': 'mimo-v2.6-flash', 'mimo-v2.5-pro': 'mimo-v2.6-pro', 'minimax-m2.7': 'minimax-m3', 'gemini-4-argon-contributor': 'gemini-4-argon'
+  };
+  for (const [old, now] of Object.entries(replaced)) assert.equal(getCanonicalModelId(`opencode-go/${old}`), `opencode-go/${now}`, old);
   assert.deepEqual(getModelTiers(model('kimi-k3')), ['paid']);
   assert.equal(getProviderLabel('opencode-go'), 'OpenCode Go');
   assert.equal(getModelApiId(model('kimi-k3')), 'kimi-k3');
@@ -76,7 +72,7 @@ test('the list of OpenCode Go models: the ones of the owner\'s table, each in on
 });
 
 test('thinking is shown as a summary for Claude, GPT, Grok and Muse, and as the model\'s own for the others', () => {
-  for (const id of ['claude-haiku-5-5', 'gpt-6-luna', 'grok-4.7', 'muse-spark-1.3-contributor']) assert.equal(modelThinkingKind('opencode-go', id), 'summary');
+  for (const id of ['claude-haiku-5-5', 'gpt-6-luna', 'grok-4.7', 'muse-ember-1.1']) assert.equal(modelThinkingKind('opencode-go', id), 'summary');
   for (const id of ['kimi-k3', 'glm-5.3', 'minimax-m3', 'qwen3.8-max']) assert.equal(modelThinkingKind('opencode-go', id), 'raw');
 });
 
@@ -305,7 +301,7 @@ test('the server\'s fetch sends the path of OpenCode straight to the service, wi
   assert.equal(noModel.status, 400);
 });
 
-test('Gemini 4 Argon Contributor: Google\'s form, streamed as lines of text with thought summaries; a picture goes as inline data; no sampling numbers or Google search; a tool call is read', async () => {
+test('Gemini 4 Argon: Google\'s form, streamed as lines of text with thought summaries; a picture goes as inline data; no sampling numbers or Google search; a tool call is read', async () => {
   const lines = (...events) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`);
   const chunks = lines(
     { candidates: [{ content: { role: 'model', parts: [{ text: 'hm', thought: true }] } }] },
@@ -420,7 +416,7 @@ test('a tool round in each form (what Python, connectors, skills, command tools 
 
 test('the depth of thinking of each model: the options of the slider, and the fields that say it in the way of the model (the ones the probe found accepted)', () => {
   // The slider is the one of the app: the models that have a choice get a row in its table.
-  assert.equal(Object.keys(OPENCODE_REASONING_CONFIGS).length, 29);
+  assert.equal(Object.keys(OPENCODE_REASONING_CONFIGS).length, 31);
   const config = getModelReasoningConfig(model('kimi-k3'));
   assert.deepEqual([config.options, config.defaultEffort], [['none', 'low', 'medium', 'high', 'max'], 'high']);
   assert.equal(normalizeReasoningEffort(model('kimi-k3'), 'xhigh'), 'high');
@@ -431,28 +427,33 @@ test('the depth of thinking of each model: the options of the slider, and the fi
   assert.deepEqual(fields('kimi-k3', 'none'), { reasoning_effort: 'none' });
   assert.deepEqual(fields('kimi-k3.1-pro', 'xhigh'), { reasoning_effort: 'xhigh' });
   assert.deepEqual(fields('deepseek-v4-pro', 'max'), { reasoning_effort: 'max' });
-  assert.deepEqual(fields('longcat-2.0', 'none'), { thinking: { type: 'disabled' } });
-  assert.deepEqual(fields('longcat-2.0', 'high'), {});
-  // The probe of 2026-11-13: Hy4 is turned off with `none` and takes the depths as `reasoning_effort`; LongCat 2.5 Free is turned off with `thinking: disabled` and its depths change nothing.
+  // The probe of 2026-11-13: Hy4 is turned off with `none` and takes the depths as `reasoning_effort`.
   assert.deepEqual(fields('hy4', 'none'), { reasoning_effort: 'none' });
   assert.deepEqual(fields('hy4', 'max'), { reasoning_effort: 'max' });
-  assert.deepEqual(fields('longcat-2.5-free', 'none'), { thinking: { type: 'disabled' } });
-  assert.deepEqual(fields('longcat-2.5-free', 'high'), {});
+  assert.deepEqual(fields('longcat-2.5', 'none'), { thinking: { type: 'disabled' } });
+  assert.deepEqual(fields('longcat-2.5', 'high'), {});
+  // The new ones of 2026-12-22, as OpenCode's catalog lists their depths.
+  assert.deepEqual(fields('qwen4-max', 'xhigh'), { thinking: { type: 'adaptive' }, output_config: { effort: 'xhigh' } });
+  assert.deepEqual(fields('qwen4-max', 'none'), { thinking: { type: 'disabled' } });
+  assert.deepEqual(fields('minimax-m4', 'max'), { thinking: { type: 'adaptive' }, output_config: { effort: 'max' } });
+  assert.deepEqual(fields('minimax-m4', 'none'), {}, 'its thinking cannot be turned off');
+  assert.deepEqual(fields('hy4-flash', 'none'), { reasoning_effort: 'none' });
+  assert.deepEqual(fields('glm-5.4', 'max'), { reasoning_effort: 'max' });
   assert.deepEqual(fields('minimax-m3', 'none'), { thinking: { type: 'disabled' } });
   assert.deepEqual(fields('grok-4.7', 'xhigh'), { reasoning: { effort: 'xhigh' } });
-  assert.deepEqual(fields('muse-spark-1.3-contributor', 'minimal'), { reasoning: { effort: 'minimal', summary: 'auto' } });
+  assert.deepEqual(fields('muse-ember-1.1', 'minimal'), { reasoning: { effort: 'minimal' } });
   assert.deepEqual(fields('gemini-4-argon', 'high'), { generationConfig: { thinkingConfig: { thinkingLevel: 'high' } } });
   assert.deepEqual(fields('gemini-4-argon', 'minimal'), {}, 'minimal is refused by the service');
-  // The two of 2026-10-20: MiniMax M3.1 Flash is asked as Claude Haiku is (it cannot stop thinking); Beam takes the depths as `reasoning_effort`, never none or minimal.
+  // The two of 2026-10-20: MiniMax M3.1 Flash is asked as Claude Haiku is (it cannot stop thinking); Beam (now Beam Contributor) takes the depths as `reasoning_effort`, never none or minimal.
   assert.deepEqual(fields('minimax-m3.1-flash', 'high'), { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } });
   assert.deepEqual(fields('minimax-m3.1-flash', 'none'), {}, 'its thinking cannot be turned off');
-  assert.deepEqual(fields('beam-free', 'xhigh'), { reasoning_effort: 'xhigh' });
-  assert.deepEqual(fields('beam-free', 'none'), {});
+  assert.deepEqual(fields('beam-contributor', 'xhigh'), { reasoning_effort: 'xhigh' });
+  assert.deepEqual(fields('beam-contributor', 'none'), {});
   assert.deepEqual(fields('claude-haiku-5-5', 'max'), { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'max' } });
   assert.deepEqual(fields('qwen3.8-max', 'low'), { thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
   assert.deepEqual(fields('qwen3.8-max', 'none'), { thinking: { type: 'disabled' } });
-  // Never a value the probe saw refused: no `none` for Muse, Grok, GLM, Step, Hy4, Kimi K2.7; no `max` for Grok and Muse 1.2; no `minimal` for the MiMo and GPT Luna.
-  const refused = { 'muse-spark-1.3-contributor': ['none'], 'muse-spark-1.2-contributor': ['none', 'max'], 'grok-4.7': ['none', 'max'], 'glm-5.3': ['none'], 'glm-5.2': ['none'], 'step-5-preview': ['none'], 'kimi-k2.7-code': ['none'], 'mimo-v2.6-pro': ['minimal', 'xhigh', 'max'], 'gpt-6-luna': ['minimal'], 'gpt-5.6-luna': ['minimal'], 'deepseek-v4.1-flash': ['minimal'] };
+  // Never a value the probe saw refused (or the catalog does not list): no `none` for Muse, Grok, GLM and Step; no `max` for Grok; no `minimal` for the MiMo and GPT Luna.
+  const refused = { 'muse-ember-1.1': ['none'], 'grok-4.7': ['none', 'max'], 'glm-5.3': ['none'], 'glm-5.3-fast': ['none'], 'glm-5.4': ['none'], 'step-5': ['none'], 'kimi-k3.2-flash': ['none'], 'mimo-v2.6-pro': ['minimal', 'xhigh', 'max'], 'gpt-6-luna': ['minimal'], 'gpt-5.6-luna': ['minimal'], 'deepseek-v4.1-flash': ['minimal'] };
   for (const [apiId, values] of Object.entries(refused)) for (const value of values) assert.equal(getModelReasoningConfig(model(apiId)).options.includes(value), false, `${apiId} ${value}`);
   // Another provider's model, an unknown depth: nothing.
   assert.deepEqual(opencodeThinkingFields({ provider: 'openrouter', id: 'opencode-go/kimi-k3' }, 'high'), {});
@@ -493,8 +494,8 @@ test('a reply says the depth in the request, in the form of the model, and says 
 test('a PDF goes to the models that read it (the probe of 2026-10-14), in the form of each API; any other file, and the other models, still go through the translator', async () => {
   const pdf = { inlineData: { mimeType: 'application/pdf', data: 'JVBERi0x', name: 'a.pdf' } };
   const docx = { inlineData: { mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: 'UEsDBA==', name: 'a.docx' } };
-  const reads = ['hy3', 'grok-4.7', 'gpt-6-luna', 'claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.8-max', 'muse-spark-1.3-contributor', 'gemini-4-argon'];
-  const refuses = ['beam-free', 'deepseek-v4.1-flash', 'step-5-preview', 'glm-5.3', 'kimi-k3', 'kimi-k2.7-code', 'mimo-v2.6-pro', 'iceman-contributor-free', 'deepseek-v4-pro', 'longcat-2.0'];
+  const reads = ['grok-4.7', 'gpt-6-luna', 'claude-haiku-5-5', 'minimax-m3', 'minimax-m3.1-flash', 'qwen3.8-max', 'qwen3.7-plus', 'gemini-4-argon'];
+  const refuses = ['beam-contributor', 'deepseek-v4.1-flash', 'step-5', 'glm-5.3', 'glm-5.4', 'kimi-k3', 'mimo-v2.6-pro', 'iceman-contributor-free', 'deepseek-v4-pro', 'longcat-2.5', 'muse-ember-1.1', 'minimax-m4'];
   // Word and PowerPoint files as they are: only the five that answered MANGO to both in the probe; for every other model they are translated.
   const pptx = { inlineData: { mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', data: 'UEsDBA==', name: 'a.pptx' } };
   const officeReaders = ['grok-4.7', 'gpt-6-luna', 'gpt-5.6-luna'];
@@ -529,8 +530,6 @@ test('a PDF goes to the models that read it (the probe of 2026-10-14), in the fo
     return requests[0];
   };
   // content[1] is the line that numbers and names the file (attachment-labels.js), content[2] the file.
-  const chat = (await sent('hy3')).messages[1].content[2];
-  assert.deepEqual([chat.type, chat.file.filename, chat.file.file_data], ['file', 'a.pdf', 'data:application/pdf;base64,JVBERi0x']);
   const responses = (await sent('gpt-6-luna')).input[0].content[2];
   assert.deepEqual([responses.type, responses.filename, responses.file_data], ['input_file', 'a.pdf', 'data:application/pdf;base64,JVBERi0x']);
   const messages = (await sent('claude-haiku-5-5')).messages[0].content[2];
@@ -540,7 +539,7 @@ test('a PDF goes to the models that read it (the probe of 2026-10-14), in the fo
 });
 
 test('the OpenCode models are shown by their own names, without OpenCode in front', () => {
-  assert.equal(OPENCODE_GO_MODELS.find((entry) => entry.apiId === 'step-5-preview').name, 'Step 5 Preview');
+  assert.equal(OPENCODE_GO_MODELS.find((entry) => entry.apiId === 'step-5').name, 'Step 5');
   assert.equal(OPENCODE_GO_MODELS.find((entry) => entry.apiId === 'iceman-contributor-free').name, 'Iceman Contributor Free');
   assert.equal(OPENCODE_GO_MODELS.find((entry) => entry.apiId === 'kimi-k3').name, 'Kimi K3');
 });
@@ -552,7 +551,7 @@ test('the Messages form must say how much may be written: the limit of a model w
   };
   assert.equal(buildOpencodeRequest({ ...common, modelInfo: { provider: 'opencode-go', id: 'claude-haiku-5-5' } }).payload.max_tokens, 128000);
   // What the service named when it was asked for far too much (the probe of 2026-10-23).
-  for (const [id, limit] of [['minimax-m3', 524288], ['minimax-m3.1-flash', 524288]]) assert.equal(buildOpencodeRequest({ ...common, modelInfo: { provider: 'opencode-go', id } }).payload.max_tokens, limit, id);
+  for (const [id, limit] of [['minimax-m3', 524288], ['minimax-m3.1-flash', 524288], ['minimax-m4', 262144]]) assert.equal(buildOpencodeRequest({ ...common, modelInfo: { provider: 'opencode-go', id } }).payload.max_tokens, limit, id);
   for (const id of ['qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-plus']) assert.equal(buildOpencodeRequest({ ...common, modelInfo: { provider: 'opencode-go', id } }).payload.max_tokens, 32768, id);
   const haiku = { provider: 'opencode-go', id: 'claude-haiku-5-5' };
   assert.equal(buildOpencodeRequest({ ...common, modelInfo: haiku, generationConfig: { maxTokens: 2000 } }).payload.max_tokens, 2000);
@@ -578,13 +577,13 @@ test('the thinking of Claude Haiku 5.5 comes as a summary (it sends none otherwi
   }
 });
 
-test('the summary of the thinking is asked for where the probe of 2026-10-23 found it comes only when asked: GPT Luna and Muse Spark (reasoning.summary), MiniMax M3 and Claude Haiku (thinking.display); not for the models that give it by themselves', () => {
+test('the summary of the thinking is asked for where the probe of 2026-10-23 found it comes only when asked: GPT Luna (reasoning.summary), MiniMax M3 and Claude Haiku (thinking.display); not for the models that give it by themselves', () => {
   const common = {
     modelId: 'x', apiKey: 'k', sessionId: 's', historyForApi: [], currentMessageForApi: { role: 'user', parts: [{ text: 'Hi' }] }, generationConfig: { maxTokens: null },
     systemInstruction: { parts: [{ text: 'Be kind.' }] }, modelSupportsVision: () => true, buildChatMessages: () => [], buildResponsesInput: () => []
   };
   const sent = (apiId, format, reasoningEffort) => buildOpencodeRequest({ ...common, format, reasoningEffort, modelInfo: { provider: 'opencode-go', id: apiId } }).payload;
-  for (const apiId of ['gpt-6-luna', 'gpt-5.6-luna', 'muse-spark-1.3-contributor']) {
+  for (const apiId of ['gpt-6-luna', 'gpt-5.6-luna']) {
     assert.deepEqual(sent(apiId, 'responses', 'medium').reasoning, { effort: 'medium', summary: 'auto' }, apiId);
     assert.deepEqual(sent(apiId, 'responses', null).reasoning, { summary: 'auto' }, `${apiId}: asked for even when no depth is`);
   }
@@ -612,7 +611,7 @@ test('MiniMax M3.1 Flash on NVIDIA: a call, pictures and video are taken, no set
 test('the models that left the page of limits are known by their old ids: a choice or a conversation that names them goes to the model that replaces them', async () => {
   const { getCanonicalModelId } = await import('../src/app/runtime/shell/model-registry.js');
   assert.equal(getCanonicalModelId('opencode-go/gemini-4-argon-contributor'), 'opencode-go/gemini-4-argon');
-  assert.equal(getCanonicalModelId('opencode-go/longcat-2.5-preview-free'), 'opencode-go/longcat-2.0');
+  assert.equal(getCanonicalModelId('opencode-go/longcat-2.5-preview-free'), 'opencode-go/longcat-2.5');
   assert.equal(OPENCODE_GO_MODELS.some((entry) => entry.apiId === 'gemini-4-argon-contributor' || entry.apiId === 'longcat-2.5-preview-free'), false);
 });
 
