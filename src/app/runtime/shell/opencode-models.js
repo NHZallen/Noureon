@@ -118,7 +118,7 @@ const PDF_API_IDS = new Set([
   'claude-haiku-5-5', 'minimax-m3', 'qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-plus',
   // The probe of 2026-10-20: a one-page PDF answered MANGO, and the word written in a picture of a PDF answered BANANA.
   'minimax-m3.1-flash',
-  // The probe of 2026-12-22: both again. (DeepSeek V4.1 Flash answered both this once too, after the failures above: it is not added on one run.)
+  // The probe of 2026-12-22: both again. (DeepSeek V4.1 Flash answered both this once too, but three more runs the same day had the file refused (400) in two: it is not added.)
   'glm-5.4', 'qwen4-max', 'minimax-m4', 'muse-ember-1.1', 'hy4-flash'
 ]);
 
