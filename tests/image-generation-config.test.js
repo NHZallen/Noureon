@@ -84,11 +84,20 @@ test('a ratio the model lacks moves to the nearest one it has', () => {
 test('every image model lists its resolutions', () => {
   const byId = (id) => MODELS.find(model => model.id === id).supportedImageResolutions;
   assert.deepEqual(byId('google/gemini-nano-banana-3'), ['1K', '2K', '4K'], 'no 512 size');
-  assert.deepEqual(byId('black-forest-labs/flux-3-1-image'), ['1K', '1.5K', '2K', '4K'], 'no 768 tier');
+  assert.deepEqual(byId('black-forest-labs/flux-3-1-image'), ['1K', '1.5K', '2K', '2.5K', '3.5K', '4K'], 'no 768 tier');
   assert.deepEqual(byId('black-forest-labs/flux-3-image-klein'), ['768', '1K', '1.5K', '2K', '4K']);
   // OpenRouter lists no resolution for GPT Image 2.6 (2026-10-17): none is sent.
   assert.deepEqual(byId('openai/gpt-image-2.6-flare'), []);
   assert.deepEqual(byId('openai/gpt-image-2.6-sunburst'), []);
+});
+
+test('what OpenRouter lists for Nano Banana 3 and FLUX 3.1: a background for the first, the formats of each, one picture per request', () => {
+  const model = (id) => MODELS.find(entry => entry.id === id);
+  const banana = model('google/gemini-nano-banana-3');
+  assert.deepEqual([banana.supportedImageOptions, banana.supportedImageFormats, banana.maxImageCount, banana.maxImageReferences], [['background'], ['png'], 1, 14]);
+  assert.deepEqual(model('black-forest-labs/flux-3-1-image').supportedImageFormats, ['png', 'jpeg']);
+  assert.equal(resolveSupportedResolution('3.5K', ['1K', '2K', '4K']), '4K');
+  assert.equal(resolveSupportedResolution('2.5K', ['1K', '2K', '4K']), '2K');
 });
 
 test('a resolution the model lacks moves to the nearest tier it has', () => {
@@ -113,7 +122,7 @@ test('the three earlier OpenRouter Gemini image models are replaced by Nano Bana
 });
 
 test('the 768 and 1.5K tiers and the 7:5 and 5:7 ratios are known to the app and sit in size order', () => {
-  assert.deepEqual([...IMAGE_RESOLUTIONS], ['512', '768', '1K', '1.5K', '2K', '4K']);
+  assert.deepEqual([...IMAGE_RESOLUTIONS], ['512', '768', '1K', '1.5K', '2K', '2.5K', '3.5K', '4K']);
   assert.ok(IMAGE_ASPECT_RATIOS.includes('7:5') && IMAGE_ASPECT_RATIOS.includes('5:7'));
   assert.deepEqual(normalizeImageGenerationConfig({ aspectRatio: '7:5', resolution: '1.5K' }), { aspectRatio: '7:5', resolution: '1.5K' });
   assert.equal(resolveSupportedResolution('2K', ['768', '1K', '1.5K', '2K', '4K']), '2K');
@@ -122,12 +131,11 @@ test('the 768 and 1.5K tiers and the 7:5 and 5:7 ratios are known to the app and
   assert.equal(resolveSupportedResolution('4K', ['768', '2K']), '2K', 'the nearest in size, not in the list order');
 });
 
-test('FLUX.3 Image, Klein and Krea make one picture per request, the other image models are not limited', () => {
-  const single = ['black-forest-labs/flux-3-1-image', 'black-forest-labs/flux-3-image-klein', 'krea/k3-edit'];
+test('FLUX 3.1 Image, Klein, Krea and Nano Banana 3 make one picture per request, the other image models are not limited', () => {
+  const single = ['black-forest-labs/flux-3-1-image', 'black-forest-labs/flux-3-image-klein', 'krea/k3-edit', 'google/gemini-nano-banana-3'];
   for (const id of single) assert.equal(MODELS.find(model => model.id === id).maxImageCount, 1, id);
-  // GPT Image takes 1 to 10 (OpenRouter's parameters); Nano Banana lists no count, so none is claimed for it.
+  // GPT Image takes 1 to 10 (OpenRouter's parameters).
   for (const id of ['openai/gpt-image-2.6-flare', 'openai/gpt-image-2.6-sunburst']) assert.equal(MODELS.find(model => model.id === id).maxImageCount, 10, id);
-  assert.equal(MODELS.find(model => model.id === 'google/gemini-nano-banana-3').maxImageCount, undefined);
 });
 
 test('Krea K3 Edit: seven ratios, 1K and 2K, one picture per request, one to eight reference pictures', () => {

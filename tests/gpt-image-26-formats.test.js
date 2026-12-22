@@ -20,8 +20,10 @@ test('the formats a model makes: GPT Image 2.6 makes gif and svg too, the others
   }
   const others = MODELS.filter((model) => model.outputModality === 'image' && !/gpt-image-2\.6/.test(model.id));
   assert.ok(others.length > 0);
+  // Nano Banana 3 and FLUX 3.1 list the formats OpenRouter gives for them; the rest make the still ones.
+  const listed = { 'google/gemini-nano-banana-3': ['png'], 'black-forest-labs/flux-3-1-image': ['png', 'jpeg'] };
   for (const model of others) {
-    assert.deepEqual(supportedFormatsOf(model), ['png', 'jpeg', 'webp'], model.id);
+    assert.deepEqual(supportedFormatsOf(model), listed[model.id] || ['png', 'jpeg', 'webp'], model.id);
     assert.ok(!(model.supportedImageOptions || []).includes('frameCount'), model.id);
   }
   assert.ok(!MODELS.some((model) => /gpt-image-2\.5/.test(model.id)), 'the 2.5 models are gone from the list');

@@ -79,14 +79,16 @@ const GPT_IMAGE_RATIOS = Object.freeze(['1:1', '3:2', '2:3', '4:3', '3:4', '16:9
 // GPT Image 2.6 (OpenRouter's parameters, 2026-11-06; the same as 2.5): aspect_ratio with auto, quality up to xhigh and max, background, n 1-10, 0-16 reference pictures, output_compression 0-100; no resolution. New in 2.6: the formats gif
 // (frame_count and frame_duration_ms) and svg (one picture, no compression): image-formats.js.
 const GPT_IMAGE_QUALITIES = Object.freeze(['auto', 'low', 'medium', 'high', 'xhigh', 'max']);
-// Only GPT Image lists quality, background and output_compression: the other image models get none of them (no controls, nothing sent).
+// Only GPT Image lists quality and output_compression, and only it and Nano Banana 3 list background: the other image models get none of them (no controls, nothing sent).
 const GPT_IMAGE_OPTIONS = Object.freeze(['quality', 'background', 'outputCompression', 'frameCount', 'frameDuration']);
+// Nano Banana 3 (OpenRouter's parameters, 2026-12-22): a background (auto, transparent, opaque), one picture per request, up to 14 references; it also lists 8K, which is not offered
+// (a picture of that size can be larger than the 50 MB a file of the cloud space may have).
 // The sizes (resolution tiers) each model accepts. Gemini Nano Banana 3 makes 1K, 2K and 4K (it has no 512 size, a saved 512 moves to
 // 1K); the GPT Image 2.6 models take no resolution (the size follows the ratio and the quality); FLUX.3 Image takes 768, 1K, 1.5K, 2K and 4K. (A model whose list is empty would get no resolution control and none is sent.)
 const GEMINI_IMAGE_RESOLUTIONS = Object.freeze(['1K', '2K', '4K']);
 const FLUX_IMAGE_RESOLUTIONS = Object.freeze(['768', '1K', '1.5K', '2K', '4K']);
-// FLUX 3.1 Image (OpenRouter's price lines, 2026-12-22): no 768 tier (its 2.5K and 3.5K are not tiers of the app).
-const FLUX_31_IMAGE_RESOLUTIONS = Object.freeze(['1K', '1.5K', '2K', '4K']);
+// FLUX 3.1 Image (OpenRouter's parameters, the owner read them on 2026-12-22): the ratios of FLUX 3, no 768 tier, 2.5K and 3.5K added; png or jpeg.
+const FLUX_31_IMAGE_RESOLUTIONS = Object.freeze(['1K', '1.5K', '2K', '2.5K', '3.5K', '4K']);
 const GPT_IMAGE_RESOLUTIONS = Object.freeze([]);
 
 export const MODEL_CATALOG = [
@@ -131,9 +133,9 @@ export const MODEL_CATALOG = [
     { id: 'google/gemini-4-neon', legacyIds: ['google/gemini-4-argon', 'google/gemini-3.1-pro-preview'], name: 'Gemini 4 Neon', provider: 'openrouter', descriptionKey: 'model_gemini_4_neon_desc', category: 'general' },
 
     // OpenRouter Image Models (Google)
-    { id: 'google/gemini-nano-banana-3', legacyIds: ['google/gemini-nano-banana-2.1', 'google/gemini-3.1-flash-image', 'google/gemini-3.1-flash-lite-image', 'google/gemini-3-pro-image'], name: 'Gemini Nano Banana 3', provider: 'openrouter', descriptionKey: 'model_gemini_nano_banana_3_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: GEMINI_IMAGE_RATIOS, supportedImageResolutions: GEMINI_IMAGE_RESOLUTIONS },
+    { id: 'google/gemini-nano-banana-3', legacyIds: ['google/gemini-nano-banana-2.1', 'google/gemini-3.1-flash-image', 'google/gemini-3.1-flash-lite-image', 'google/gemini-3-pro-image'], name: 'Gemini Nano Banana 3', provider: 'openrouter', descriptionKey: 'model_gemini_nano_banana_3_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: GEMINI_IMAGE_RATIOS, supportedImageResolutions: GEMINI_IMAGE_RESOLUTIONS, supportedImageOptions: ['background'], supportedImageFormats: ['png'], maxImageCount: 1, maxImageReferences: 14 },
     // OpenRouter Image Models (Black Forest Labs)
-    { id: 'black-forest-labs/flux-3-1-image', legacyIds: ['black-forest-labs/flux-3-image'], name: 'FLUX 3.1 Image', provider: 'openrouter', descriptionKey: 'model_flux_3_1_image_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: FLUX_IMAGE_RATIOS, supportedImageResolutions: FLUX_31_IMAGE_RESOLUTIONS, maxImageCount: 1, maxImageReferences: 10 },
+    { id: 'black-forest-labs/flux-3-1-image', legacyIds: ['black-forest-labs/flux-3-image'], name: 'FLUX 3.1 Image', provider: 'openrouter', descriptionKey: 'model_flux_3_1_image_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: FLUX_IMAGE_RATIOS, supportedImageResolutions: FLUX_31_IMAGE_RESOLUTIONS, supportedImageFormats: ['png', 'jpeg'], maxImageCount: 1, maxImageReferences: 10 },
     // FLUX.3 Image Klein: the same ratios, sizes and up to 10 reference pictures (OpenRouter's parameters), but one picture per request (n is 1 to 1).
     { id: 'black-forest-labs/flux-3-image-klein', name: 'FLUX.3 Image Klein', provider: 'openrouter', descriptionKey: 'model_flux_3_image_klein_desc', category: 'image_generation', outputModality: 'image', supportedImageAspectRatios: FLUX_IMAGE_RATIOS, supportedImageResolutions: FLUX_IMAGE_RESOLUTIONS, maxImageCount: 1, maxImageReferences: 10 },
     // OpenRouter Image Models (Krea): an editing model, so a request without a reference picture is not sent (minImageReferences), and more than four are cut (maxImageReferences).

@@ -4,7 +4,7 @@
 
 import { element, icon } from './plus-sheet-dom.js';
 
-const RESOLUTION_PIXELS = Object.freeze({ 512: '512 px', 768: '768 px', '1K': '1024 px', '1.5K': '1536 px', '2K': '2048 px', '4K': '4096 px' });
+const RESOLUTION_PIXELS = Object.freeze({ 512: '512 px', 768: '768 px', '1K': '1024 px', '1.5K': '1536 px', '2K': '2048 px', '2.5K': '2560 px', '3.5K': '3584 px', '4K': '4096 px' });
 // The values the sheet has a word for (plus-sheet-texts.js); any other value is shown as it is.
 const WORDS = new Set(['auto', 'low', 'medium', 'high', 'xhigh', 'max', 'transparent', 'opaque']);
 const LOSSY = Object.freeze(['jpeg', 'jpg', 'webp']);

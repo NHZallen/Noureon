@@ -3,9 +3,9 @@ export const IMAGE_ASPECT_RATIOS = Object.freeze([
   '1:2', '2:1', '1:4', '4:1', '1:8', '8:1', '9:21', '21:9'
 ]);
 
-export const IMAGE_RESOLUTIONS = Object.freeze(['512', '768', '1K', '1.5K', '2K', '4K']);
+export const IMAGE_RESOLUTIONS = Object.freeze(['512', '768', '1K', '1.5K', '2K', '2.5K', '3.5K', '4K']);
 // How big each tier is, in K (the nearest tier is picked by this).
-const TIER_SIZE = Object.freeze({ '512': 0.5, '768': 0.75, '1K': 1, '1.5K': 1.5, '2K': 2, '4K': 4 });
+const TIER_SIZE = Object.freeze({ '512': 0.5, '768': 0.75, '1K': 1, '1.5K': 1.5, '2K': 2, '2.5K': 2.5, '3.5K': 3.5, '4K': 4 });
 
 export const DEFAULT_IMAGE_GENERATION_CONFIG = Object.freeze({
   aspectRatio: '1:1',
