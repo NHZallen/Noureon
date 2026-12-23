@@ -62,6 +62,8 @@
 @media (prefers-reduced-motion: reduce) { #settings-modal .ba .ba-switch, #settings-modal .ba .ba-switch::after { transition: none; } }
 
 /* The first page opens the list of the accounts (a row that is a button with a chevron); the list is a page of its own with a way back at its top. */
+/* The row fills its card, so its hover ground has the card's round corners (less the card's line of 1px); without them it stood out at the corners. */
+#settings-modal .ba .ba-row-link { border-radius: calc(0.9rem - 1px); }
 #settings-modal .ba-row-link { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 @media (hover: hover) { #settings-modal .ba-row-link:hover { background: var(--hover-bg); } }
 #settings-modal .ba-row-link:focus-visible, #settings-modal .ba .ba-back:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: -2px; }

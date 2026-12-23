@@ -374,3 +374,38 @@ test('a used code says who used it, with the address the server masked; a refuse
   await tick();
   assert.match(other.getElementById('browser-agent-section').textContent, /Trop de codes erronés/);
 });
+
+test('opening the list, a login and going back wait for no server; what was changed is shown at once, and an answer that says the same draws nothing again', async () => {
+  const { document } = page();
+  const client = fakeClient();
+  const section = mountBrowserAgentSection({ document, text, client });
+  await tick();
+  const root = () => document.getElementById('browser-agent-section');
+  // From here on the server does not answer.
+  const answers = { getAccess: client.getAccess, listLogins: client.listLogins, getProfile: client.getProfile };
+  const never = () => new Promise(() => {});
+  Object.assign(client, { getAccess: never, listLogins: never, getProfile: never });
+  root().querySelector('.ba-row-link').click();
+  assert.ok(root().querySelector('.ba-page .ba-row-open'), 'the list is there in the same moment');
+  root().querySelector('.ba-row-open').click();
+  assert.ok(root().querySelector('.ba-value'), 'and so is the page of a login');
+  root().querySelector('.ba-back').click();
+  root().querySelector('.ba-back').click();
+  assert.ok(root().querySelector('.ba-switch'), 'and the first page');
+  root().querySelector('.ba-row-link').click();
+  root().querySelectorAll('.ba-menu-item')[1].click();
+  await tick();
+  assert.ok(!root().querySelector('.ba-row-open'), 'a deleted login is gone before the server was asked again');
+
+  Object.assign(client, answers, { listLogins: async () => ({ ok: true, logins: [] }) });
+  await section.refresh();
+  const drawn = root().firstChild;
+  const again = section.refresh();
+  const shown = root().firstChild;
+  assert.notEqual(shown, drawn, 'opening the settings draws at once (the language may have changed)');
+  await again;
+  assert.equal(root().firstChild, shown, 'the same answer leaves the page alone');
+  client.listLogins = answers.listLogins;
+  await section.refresh();
+  assert.ok(root().querySelector('.ba-row-open'), 'something new is drawn');
+});

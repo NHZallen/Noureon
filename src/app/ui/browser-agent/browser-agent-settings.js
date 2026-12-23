@@ -78,9 +78,11 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
   let notice = '';
   let noticeTimer = null;
   let drawing = 0;
+  let loading = 0;
+  let known = null; // what the server said last: { access, logins, profile }
   // Which page of the tab is open: the first one, or the list of the connected site accounts (a page of its own, so the first page stays short).
   let view = 'main';
-  const goTo = (next) => { view = next; void draw(); };
+  const goTo = (next) => { view = next; paint(); };
   let openLogin = null; // the login whose page is open (view 'login')
   onSettingsSectionBack(SECTION_ID, () => { if (view === 'main') return false; goTo(view === 'login' ? 'accounts' : 'main'); return true; });
 
@@ -90,7 +92,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     if (content !== undefined) node.textContent = content;
     return node;
   };
-  const say = (message) => { notice = message; win.clearTimeout?.(noticeTimer); noticeTimer = win.setTimeout?.(() => { notice = ''; void draw(); }, MESSAGE_MS); void draw(); };
+  const say = (message) => { notice = message; win.clearTimeout?.(noticeTimer); noticeTimer = win.setTimeout?.(() => { notice = ''; paint(); }, MESSAGE_MS); paint(); };
 
   // A button that asks twice: the first press changes its words, the second (within a few seconds) does it.
   const twice = (button, label, confirmLabel, id, run) => {
@@ -100,8 +102,8 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     button.addEventListener('click', async () => {
       if (confirming !== id) {
         confirming = id;
-        win.setTimeout?.(() => { if (confirming === id) { confirming = null; void draw(); } }, CONFIRM_MS);
-        void draw();
+        win.setTimeout?.(() => { if (confirming === id) { confirming = null; paint(); } }, CONFIRM_MS);
+        paint();
         return;
       }
       confirming = null;
@@ -190,7 +192,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
   const pendingCode = () => { try { return readPendingInvite(win.localStorage); } catch { return ''; } };
   const forgetPending = () => { try { clearPendingInvite(win.localStorage); } catch { /* nothing */ } };
 
-  function inviteBlock(redo) {
+  function inviteBlock() {
     const block = el('section', 'ba-sec');
     block.append(secTitle('baSecInvite'));
     const card = el('div', 'ba-card');
@@ -211,7 +213,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       if (!input.value.trim()) return;
       go.disabled = true;
       const result = await client.redeemCode(input.value);
-      if (result.ok) { forgetPending(); redo(); return; }
+      if (result.ok) { forgetPending(); void load(); return; }
       go.disabled = false;
       say(REFUSED[result.reason] ? text(REFUSED[result.reason]) : result.message || text('baError'));
     };
@@ -239,7 +241,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
   }
 
   // The list is a page of its own, with a way back at the top.
-  function accountsPage(logins, reload) {
+  function accountsPage(logins) {
     const page = el('div', 'ba-page');
     const back = el('button', 'ba-back');
     back.type = 'button';
@@ -253,7 +255,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       const hosts = (login.origins || []).map(hostOf).filter(Boolean).join(', ');
       const menu = moreMenu([
         { id: 'logout', label: text('baLogoutSite'), run: async () => { const r = await client.logoutSite(origin); say(r.ok ? fill(text('baSiteLoggedOut'), { site: hostOf(origin) }) : r.message || text('baError')); } },
-        { id: 'delete', label: text('baDeletePassword'), danger: true, run: async () => { const r = await client.deleteLogin(login.id); if (r.ok) { marks.delete(login.id); reload(); } else say(r.message || text('baError')); } }
+        { id: 'delete', label: text('baDeletePassword'), danger: true, run: async () => { const r = await client.deleteLogin(login.id); if (r.ok) { marks.delete(login.id); void changed({ logins: { ok: true, logins: logins.filter((entry) => entry.id !== login.id) } }); } else say(r.message || text('baError')); } }
       ], login.id);
       // The row opens the page of the login (its user name, and its password after a new confirmation); the menu at its end keeps its own actions.
       const open = el('button', 'ba-row-open');
@@ -268,7 +270,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
 
   // The page of one login: the user name is seen at once (it is not a secret); the password only after the person is confirmed again with the six digits of their authenticator or their passkey
   // (the same rule as the changes that are hard to undo, runtime/settings/settings-identity-confirmation.js), and it hides again after half a minute.
-  function loginPage(login, reload) {
+  function loginPage(login) {
     const page = el('div', 'ba-page');
     const back = el('button', 'ba-back');
     back.type = 'button';
@@ -331,10 +333,11 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     return page;
   }
 
-  function stateBlock(profile, reload) {
+  function stateBlock(profile) {
     const block = el('section', 'ba-sec');
     block.append(secTitle('baSecState'));
     const card = el('div', 'ba-card');
+    const gone = () => { void changed({ profile: { ok: true, exists: false, keepDays: known.profile?.keepDays || 0 } }); }; // the login state was deleted
     const keep = configAccess?.getConfig?.().browserKeepLogin !== false;
     const toggle = el('button', 'ba-switch');
     toggle.type = 'button';
@@ -355,7 +358,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       toggle.setAttribute('aria-checked', String(next));
       configAccess?.mutateConfig?.({ browserKeepLogin: next });
       try { await saveConfig(); } catch { /* the choice stays on this device until the next save */ }
-      if (!next) reload(); // the row of the login state says there is none
+      if (!next) gone();
     });
     card.append(row(mark(KEEP), body(text('baKeepLogin'), text('baKeepLoginDesc')), toggle));
     const period = el('select', 'ba-select');
@@ -369,14 +372,14 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       period.disabled = true;
       const r = await client.setKeepDays(Number(period.value));
       period.disabled = false;
-      if (r.ok) chosen = period.value; else { period.value = chosen; say(r.message || text('baError')); }
+      if (r.ok) { chosen = period.value; known = { ...known, profile: { ...known.profile, keepDays: Number(chosen) } }; void load(); } else { period.value = chosen; say(r.message || text('baError')); }
     });
     card.append(row(mark(CLOCK), body(text('baKeepPeriod'), text('baKeepPeriodDesc')), period));
     const info = profile.exists ? fill(text('baStateInfo'), { size: formatSize(profile.sizeBytes), when: when(profile.lastUsedAt) }) : text('baStateNone');
     const wipe = el('button', 'ba-btn is-danger');
     wipe.type = 'button';
     wipe.disabled = !profile.exists;
-    twice(wipe, text('baDeleteAll'), text('baConfirmAll'), 'profile', async () => { const r = await client.deleteProfile(); if (r.ok) reload(); else say(r.message || text('baError')); });
+    twice(wipe, text('baDeleteAll'), text('baConfirmAll'), 'profile', async () => { const r = await client.deleteProfile(); if (r.ok) gone(); else say(r.message || text('baError')); });
     const state = row(mark(TRASH), body(text('baStateRow'), info), wipe);
     state.classList.add('is-wrap'); // a long label (Russian) puts the button under the text on a narrow screen instead of squeezing the text to nothing
     card.append(state);
@@ -407,40 +410,63 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     return block;
   }
 
-  async function draw() {
-    if (typeof section.replaceChildren !== 'function') return;
-    const turn = ++drawing;
+  // Draws the tab from what is known (`known`, below), at once: opening a page of the tab, going back and a message wait for no server.
+  function paint() {
+    if (!known || typeof section.replaceChildren !== 'function') return;
+    drawing += 1;
+    const { access, logins, profile } = known;
     const root = el('div', 'ba');
     if (view === 'main') root.append(el('p', 'ba-hint', text('baHint')));
     if (notice) { const line = el('p', 'ba-notice', notice); line.setAttribute('role', 'status'); root.append(line); }
     section.dataset.sectionTitle = text('baTitle');
     const navItem = document.getElementById(NAV_ID);
     if (navItem) navItem.textContent = text('baNav');
-    const reload = () => { void draw(); };
-    const access = await client.getAccess();
-    if (turn !== drawing) return;
     if (!access.ok) root.append(el('p', 'ba-note', text('baError')));
-    else if (!access.allowed && !access.revoked) root.append(inviteBlock(reload));
+    else if (!access.allowed && !access.revoked) root.append(inviteBlock());
     else {
       // A code from a link that arrives at a person who can already use the browser agent is not used up.
       if (pendingCode()) { forgetPending(); if (!access.revoked) root.prepend(el('p', 'ba-notice', text('baRedeemAlready'))); }
       // Access was taken back: what they kept is still theirs to see and delete, and there is nothing to redeem or give away.
       if (access.revoked && view === 'main') { const line = el('p', 'ba-notice', text('baRevoked')); line.setAttribute('role', 'status'); root.append(line); }
-      const [logins, profile] = await Promise.all([client.listLogins(), client.getProfile()]);
-      if (turn !== drawing) return;
-      const list = logins.ok ? logins.logins : [];
+      const list = logins?.ok ? logins.logins : [];
       const current = view === 'login' && openLogin ? list.find((entry) => entry.id === openLogin.id) : null;
       if (view === 'login' && !current) view = 'accounts'; // the login is gone (deleted on another device)
-      if (view === 'login') root.append(loginPage(current, reload));
-      else if (view === 'accounts') root.append(accountsPage(list, reload));
+      if (view === 'login') root.append(loginPage(current));
+      else if (view === 'accounts') root.append(accountsPage(list));
       else {
-        root.append(accountsEntry(list.length), stateBlock(profile.ok ? profile : { exists: false }, reload));
+        root.append(accountsEntry(list.length), stateBlock(profile?.ok ? profile : { exists: false }));
         if (access.codes.length) root.append(codesBlock(access.codes));
       }
     }
     section.replaceChildren(root);
   }
 
-  void draw();
-  return { refresh: () => draw(), draw };
+  const mayLook = (access) => access?.ok && (access.allowed || access.revoked);
+  /** Asks the server where things stand, and draws again only when something is different from what is shown. */
+  async function load() {
+    const turn = ++loading;
+    // Someone who was let in before is asked about everything in one go; the others have nothing to list (the server answers "not found").
+    const parts = () => Promise.all([client.listLogins(), client.getProfile()]);
+    const early = mayLook(known?.access) ? parts() : null;
+    const access = await client.getAccess();
+    const [logins, profile] = mayLook(access) ? await (early || parts()) : [null, null];
+    if (turn !== loading) return;
+    const next = { access, logins, profile };
+    const same = known && JSON.stringify(known) === JSON.stringify(next);
+    known = next;
+    if (!same) paint();
+  }
+  /** Something was changed here: shown at once, and then checked with the server. */
+  function changed(part = {}) {
+    known = { ...known, ...part };
+    paint();
+    return load();
+  }
+  function refresh() {
+    if (known?.access.ok) paint();
+    return load();
+  }
+
+  void load();
+  return { refresh, draw: refresh };
 }
