@@ -34,3 +34,13 @@ test('Russian and Spanish council labels do not fall back to Chinese or English'
   assert.equal(COUNCIL_TEXT.es.title, 'Consejo de modelos');
   assert.equal(getCouncilRuntimeTexts('es').comparisonToggle, 'Resumir coincidencias y diferencias');
 });
+
+test('the title of the comparison and the note of a synthesizer that failed follow the language, and a comparison is known in every language (and in the councils written before)', async () => {
+  const { isCouncilComparisonSummary } = await import('../src/app/runtime/council/streaming-council-details.js');
+  const languages = ['zh-TW', 'en', 'fr', 'ru', 'es'];
+  const titles = languages.map((language) => getCouncilRuntimeTexts(language).comparisonTitle);
+  assert.equal(new Set(titles).size, 5);
+  for (const title of [...titles, '共識與差異整理']) assert.equal(isCouncilComparisonSummary(title), true, title);
+  assert.equal(isCouncilComparisonSummary('GPT-6 Luna'), false);
+  for (const language of languages) assert.match(getCouncilRuntimeTexts(language).synthesisFailed, /\{model\}[\s\S]*\{reason\}/);
+});

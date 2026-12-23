@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { stampServiceWorker } from '../scripts/stamp-service-worker.mjs';
+
 const serviceWorkerUrl = new URL('../public/service-worker.js', import.meta.url);
 
 function deferred() {
@@ -29,7 +31,7 @@ async function createHarness({
   fetchImpl,
   cacheMatches = new Map(),
   cacheNames = [],
-  currentCacheMatches = new Map([['/__noureon-shell-ready-v24__', createResponse('precache-shell')]])
+  currentCacheMatches = new Map([['/__noureon-shell-ready__', createResponse('precache-shell')]])
 } = {}) {
   const source = await readFile(serviceWorkerUrl, 'utf8');
   const handlers = new Map();
@@ -210,23 +212,22 @@ test('a missing hashed asset is fetched once and stored in the current version c
   assert.equal(harness.cachePuts[0][1].label, 'fetched-asset:clone');
 });
 
-test('activation removes only stale Noureon caches and notifies open clients', async () => {
+test('activation keeps the cache of the version before (pages may still be open from it), removes the older ones, and says nothing to the person', async () => {
   const harness = await createHarness({
-    cacheNames: ['noureon-cache-v21', 'noureon-cache-v22', 'noureon-cache-v23', 'noureon-cache-v24', 'another-app-cache']
+    cacheNames: ['noureon-cache-v24', 'noureon-cache-1a2b', 'noureon-cache-0f9e', 'noureon-cache-__BUILD_ID__', 'another-app-cache']
   });
   const completion = [];
 
   harness.handlers.get('activate')({ waitUntil: value => completion.push(Promise.resolve(value)) });
   await Promise.all(completion);
 
-  assert.deepEqual(harness.cacheDeletes, ['noureon-cache-v21', 'noureon-cache-v22']);
-  assert.equal(harness.clientMessages.length, 1);
-  assert.equal(harness.clientMessages[0].type, 'NEW_VERSION_ACTIVATED');
+  assert.deepEqual(harness.cacheDeletes, ['noureon-cache-v24', 'noureon-cache-1a2b']);
+  assert.deepEqual(harness.clientMessages, []);
 });
 
 test('activation retains the previous Noureon cache when the new shell was not precached', async () => {
   const harness = await createHarness({
-    cacheNames: ['noureon-cache-v23', 'noureon-cache-v24'],
+    cacheNames: ['noureon-cache-1a2b', 'noureon-cache-0f9e', 'noureon-cache-__BUILD_ID__'],
     currentCacheMatches: new Map()
   });
   const completion = [];
@@ -238,14 +239,17 @@ test('activation retains the previous Noureon cache when the new shell was not p
   assert.deepEqual(harness.clientMessages, []);
 });
 
-test('install precaches every manifest code asset before activating the new worker', async () => {
+test('install fetches only what the application starts with; the parts that are opened later are kept when they are used', async () => {
   const manifest = {
     'index.html': {
       file: 'assets/index-Ab12_cd3.js',
       css: ['assets/index-Zx98_yw7.css'],
       assets: ['assets/ui-font-Aa12_bb3.woff2'],
-      dynamicImports: ['src/cloud.js']
+      imports: ['_vendor.js'],
+      dynamicImports: ['src/cloud.js'],
+      isEntry: true
     },
+    '_vendor.js': { file: 'assets/vendor-Mn34_op5.js', imports: ['index.html'] },
     'src/cloud.js': { file: 'assets/cloud-Qw12_er3.js' }
   };
   const harness = await createHarness({
@@ -261,9 +265,10 @@ test('install precaches every manifest code asset before activating the new work
   assert.equal(harness.self.skipWaitingCalls, 1);
   assert.ok(harness.cacheAddAll[0].includes('/assets/index-Ab12_cd3.js'));
   assert.ok(harness.cacheAddAll[0].includes('/assets/index-Zx98_yw7.css'));
-  assert.ok(harness.cacheAddAll[0].includes('/assets/cloud-Qw12_er3.js'));
+  assert.ok(harness.cacheAddAll[0].includes('/assets/vendor-Mn34_op5.js'));
+  assert.equal(harness.cacheAddAll[0].includes('/assets/cloud-Qw12_er3.js'), false);
   assert.equal(harness.cacheAddAll[0].includes('/assets/ui-font-Aa12_bb3.woff2'), false);
-  assert.ok(harness.cachePuts.some(([key]) => key === '/__noureon-shell-ready-v24__'));
+  assert.ok(harness.cachePuts.some(([key]) => key === '/__noureon-shell-ready__'));
 });
 
 test('a navigation to a public page (terms, privacy, updates) goes to the network alone and never replaces the cached shell', async () => {
@@ -281,4 +286,31 @@ test('a navigation to a public page (terms, privacy, updates) goes to the networ
   await Promise.all(app.pendingTasks);
   assert.ok(app.response, 'an application address is still answered by the worker');
   assert.equal(harness.cachePuts.length, 1);
+});
+
+test('the files a page has loaded are kept for the next visit: each once, only the ones of the build', async () => {
+  const kept = 'https://noureon.test/assets/texts-fr-C_9wtLx8.js';
+  const harness = await createHarness({
+    fetchImpl: async () => createResponse('asset', { contentType: 'text/javascript' }),
+    cacheMatches: new Map([['/assets/index-Ab12_cd3.js', createResponse('there')]])
+  });
+  const completion = [];
+  harness.handlers.get('message')({
+    data: { type: 'KEEP_ASSETS', urls: [kept, 'https://noureon.test/assets/index-Ab12_cd3.js', 'https://evil.test/assets/x-Ab12_cd3.js', 'https://noureon.test/api/x', 'not an address::'] },
+    waitUntil: value => completion.push(Promise.resolve(value))
+  });
+  await Promise.all(completion);
+  assert.deepEqual(harness.fetchCalls, ['/assets/texts-fr-C_9wtLx8.js']);
+  assert.deepEqual(harness.cachePuts.map(([key]) => key), ['/assets/texts-fr-C_9wtLx8.js']);
+  harness.handlers.get('message')({ data: null, waitUntil: () => { throw new Error('nothing to do'); } });
+});
+
+test('the build gives the worker a mark of its own, which changes with the files of the build and stays without a change', async () => {
+  const source = await readFile(serviceWorkerUrl, 'utf8');
+  const first = stampServiceWorker(source, '{"a":1}');
+  assert.match(first.id, /^[0-9a-f]{12}$/);
+  assert.ok(first.worker.includes(`const BUILD_ID = '${first.id}';`));
+  assert.equal(stampServiceWorker(source, '{"a":1}').id, first.id);
+  assert.notEqual(stampServiceWorker(source, '{"a":2}').id, first.id);
+  assert.throws(() => stampServiceWorker('no place', '{}'), /no place/);
 });

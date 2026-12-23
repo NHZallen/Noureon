@@ -13,7 +13,8 @@ export const restoreOpenCouncilDetails = (root, openKeys) => {
     });
 };
 
-export const isCouncilComparisonSummary = (summaryText = '') => /共識與差異整理|Consensus|Differences|差異/i.test(summaryText);
+// (In the five languages; the Chinese one is also in every council written before the title followed the language.)
+export const isCouncilComparisonSummary = (summaryText = '') => /共識與差異整理|Consensus|Differences|差異|différences|различия|diferencias/i.test(summaryText);
 
 export const normalizeCouncilComparisonDetails = (text = '') => {
     const source = String(text || '');

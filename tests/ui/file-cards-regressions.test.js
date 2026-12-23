@@ -35,24 +35,10 @@ test('scanned file modules never negate a variable named block', () => {
   }
 });
 
-test('document generator and preview vendors are split out and never precached', () => {
+test('document generator and preview vendors, and the update notes of each language, are files of their own (the worker fetches beforehand only what the application starts with: tests/service-worker.test.js)', () => {
   const vite = readSource('vite.config.js');
-  assert.match(vite, /return 'vendor-docx';/);
-  assert.match(vite, /return 'vendor-docx-preview';/);
-  const worker = readSource('public/service-worker.js');
-  const source = /ON_DEMAND_ASSET_PATTERN = \/(.+)\/i;/.exec(worker)?.[1];
-  assert.ok(source, 'the worker declares its on-demand asset pattern');
-  const onDemand = new RegExp(source, 'i');
-  assert.ok(onDemand.test('assets/vendor-docx-Ab12.js'));
-  assert.ok(onDemand.test('assets/vendor-docx-preview-Ab12.js'), 'the preview vendor is not precached');
-  assert.match(vite, /return 'vendor-pptx';/);
-  assert.ok(onDemand.test('assets/vendor-pptx-Ab12.js'));
-  assert.ok(!onDemand.test('assets/vendor-markdown-Ab12.js'));
-  // The update notes of each language are loaded only when shown (src/data/update-logs/translations.js).
+  for (const name of ['vendor-docx', 'vendor-docx-preview', 'vendor-pptx']) assert.ok(vite.includes(`return '${name}';`), name);
   assert.match(vite, /`update-notes-\$\{notes\[1\]\}`/);
-  assert.ok(onDemand.test('assets/update-notes-ru-Ab12.js'));
-  assert.ok(!onDemand.test('assets/legacy-core-Ab12.js'));
-  assert.match(worker, /ON_DEMAND_ASSET_PATTERN\.test\(path\)\) continue;/);
 });
 
 test('generators, previews, the design system, the preview dialog and the guidance stay out of the eager file chunk', () => {

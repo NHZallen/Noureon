@@ -113,7 +113,7 @@ test('the three addresses are rewritten to their files and are in the site map',
 
 test('the build writes the pages after the application', async () => {
   const { scripts } = await readJson('package.json');
-  assert.match(scripts.build, /vite build && .*node scripts\/build-public-pages\.mjs$/);
+  assert.match(scripts.build, /vite build && .*node scripts\/build-public-pages\.mjs && node scripts\/stamp-service-worker\.mjs$/);
 });
 
 

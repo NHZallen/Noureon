@@ -67,6 +67,7 @@ export default {
         howCanIHelp: '有什麼可以為您服務的嗎？',
         viewingArchived: '正在檢視封存的對話，無法傳送訊息。',
         messageDirectory: '時間線',
+        historySourcesTab: '來源',
         chart: '圖表',
     },
     en: {
@@ -136,6 +137,7 @@ export default {
         howCanIHelp: 'How can I help you?',
         viewingArchived: 'Viewing an archived chat. Cannot send messages.',
         messageDirectory: 'Timeline',
+        historySourcesTab: 'Sources',
         chart: 'Chart',
     },
     fr: {
@@ -205,6 +207,7 @@ export default {
         howCanIHelp: 'Comment puis-je vous aider ?',
         viewingArchived: 'Consultation d\'un chat archivé. Impossible d\'envoyer des messages.',
         messageDirectory: 'Chronologie',
+        historySourcesTab: 'Sources',
         chart: 'Graphique',
     },
     ru: {
@@ -274,6 +277,7 @@ export default {
         howCanIHelp: 'Могу я чем-нибудь помочь?',
         viewingArchived: 'Просмотр архивного чата. Невозможно отправлять сообщения.',
         messageDirectory: 'Хронология',
+        historySourcesTab: 'Источники',
         chart: 'Диаграмма',
     },
     es: {
@@ -343,6 +347,7 @@ export default {
         howCanIHelp: '¿Le puedo ayudar en algo?',
         viewingArchived: 'Ver un chat archivado. No se pueden enviar mensajes.',
         messageDirectory: 'Cronología',
+        historySourcesTab: 'Fuentes',
         chart: 'Cuadro',
     }
 };

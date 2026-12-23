@@ -102,7 +102,8 @@ test('a login begins with the address of the service, keeps only a hash of the s
   assert.equal(row.mode, 'readonly');
   assert.equal(row.state_hash, null, 'the state is used once');
   assert.equal(row.pending_envelope, null);
-  assert.ok(!JSON.stringify(row).includes('AT1') && !JSON.stringify(row).includes('RT1'), 'no token is kept in the clear');
+  // (As a word of its own: three letters also turn up by chance inside a sealed text.)
+  assert.doesNotMatch(JSON.stringify(row), /(?<![\w+/-])[AR]T1(?![\w+/=-])/, 'no token is kept in the clear');
   assert.deepEqual(row.tools.map((tool) => [tool.name, tool.kind]), [['list_issues', 'read'], ['create_issue', 'write']]);
   // The code was traded with the verifier, and for the service's own resource.
   assert.equal(world.state.tokenCalls[0].grant_type, 'authorization_code');

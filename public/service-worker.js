@@ -1,6 +1,8 @@
 const CACHE_PREFIX = 'noureon-cache-';
-const CACHE_NAME = `${CACHE_PREFIX}v24`;
-const SHELL_READY_KEY = '/__noureon-shell-ready-v24__';
+// The build writes its own mark here (scripts/stamp-service-worker.mjs): every release has a cache of its own, made and cleaned up without anyone changing a number.
+const BUILD_ID = '__BUILD_ID__';
+const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
+const SHELL_READY_KEY = '/__noureon-shell-ready__';
 const BUILD_MANIFEST_PATH = '/build-manifest.json';
 const NAVIGATION_TIMEOUT_MS = 2500;
 const NAVIGATION_TIMEOUT = Symbol('navigation-timeout');
@@ -59,20 +61,21 @@ function isSuccessfulHtml(response) {
   );
 }
 
-// Document generator libraries are large and only needed when someone actually
-// downloads that kind of file, and the update notes of each language are read
-// once, in one language. They are cached on first use by the regular
-// cache-first asset path instead of being installed on every device.
-const ON_DEMAND_ASSET_PATTERN = /(?:^|\/)(?:vendor-(?:docx|xlsx|pptx|pdf)|update-notes)-[^/]+\.js$/i;
-
-function collectManifestAssets(manifest) {
+// What is fetched on every device beforehand: the files the application starts with (the entry of the build and what it imports at once). Everything else, the languages, the libraries that read or make
+// documents, speech to text, the update notes, is kept when it is first used (KEEP_ASSETS, and the cache-first path below): about 1 MB instead of 12. A part of the application that was never opened needs a
+// connection the first time.
+function collectStartAssets(manifest) {
+  const entries = manifest || {};
   const assets = new Set();
-  for (const entry of Object.values(manifest || {})) {
-    for (const path of [entry?.file, ...(entry?.css || []), ...(entry?.assets || [])]) {
-      if (!path || !/\.(?:js|css)$/i.test(path) || ON_DEMAND_ASSET_PATTERN.test(path)) continue;
-      assets.add(`/${path.replace(/^\//, '')}`);
-    }
-  }
+  const seen = new Set();
+  const add = (key) => {
+    const entry = entries[key];
+    if (!entry || seen.has(key)) return;
+    seen.add(key);
+    for (const path of [entry.file, ...(entry.css || [])]) if (/\.(?:js|css)$/i.test(path || '')) assets.add(`/${path.replace(/^\//, '')}`);
+    for (const imported of entry.imports || []) add(imported);
+  };
+  for (const [key, entry] of Object.entries(entries)) if (entry?.isEntry) add(key);
   return [...assets];
 }
 
@@ -83,7 +86,7 @@ async function precacheCurrentShell() {
 
   const manifestResponse = await fetch(BUILD_MANIFEST_PATH);
   if (!manifestResponse?.ok) throw new Error('The current build manifest is unavailable.');
-  const buildAssets = collectManifestAssets(await manifestResponse.json());
+  const buildAssets = collectStartAssets(await manifestResponse.json());
   await cache.addAll([
     ...STATIC_ASSETS.filter(path => path !== '/'),
     ...buildAssets
@@ -161,6 +164,26 @@ function cacheFirstStaticAsset(event) {
   return response;
 }
 
+// The page says what it has loaded (src/pwa/register-service-worker.js): kept for the next visit without a connection. Only files of this build's folder, each once.
+async function keepAssets(urls) {
+  const cache = await caches.open(CACHE_NAME);
+  for (const address of (Array.isArray(urls) ? urls : []).slice(0, 400)) {
+    try {
+      const url = new URL(address, self.location.origin);
+      if (url.origin !== self.location.origin || !url.pathname.startsWith('/assets/') || !isCacheableStaticAsset(url)) continue;
+      if (await caches.match(url.pathname)) continue;
+      const response = await fetch(url.pathname);
+      if (response?.ok) await cache.put(url.pathname, response.clone());
+    } catch {
+      // Kept the next time it is used.
+    }
+  }
+}
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'KEEP_ASSETS') event.waitUntil?.(keepAssets(event.data.urls));
+});
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     precacheCurrentShell()
@@ -174,29 +197,11 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const cacheNames = await caches.keys();
-    const staleCaches = cacheNames.filter((cacheName) => (
-      cacheName.startsWith(CACHE_PREFIX) && cacheName !== CACHE_NAME
-    )).sort((left, right) => {
-      const leftVersion = Number(left.slice(CACHE_PREFIX.length).replace(/^v/, '')) || 0;
-      const rightVersion = Number(right.slice(CACHE_PREFIX.length).replace(/^v/, '')) || 0;
-      return leftVersion - rightVersion;
-    });
+    // The caches come in the order they were made: the one before this is kept for pages that are still open from the last version, the older ones go. (A cache whose shell did not arrive whole takes nothing away.)
+    const staleCaches = (await caches.keys()).filter((cacheName) => cacheName.startsWith(CACHE_PREFIX) && cacheName !== CACHE_NAME);
     const currentCache = await caches.open(CACHE_NAME);
-    const currentShellReady = await currentCache.match(SHELL_READY_KEY);
-    const retainedStaleCaches = currentShellReady ? staleCaches.slice(-1) : staleCaches;
-    const deletedCaches = currentShellReady
-      ? staleCaches.filter(cacheName => !retainedStaleCaches.includes(cacheName))
-      : [];
-    await Promise.all(deletedCaches.map((cacheName) => caches.delete(cacheName)));
+    if (await currentCache.match(SHELL_READY_KEY)) await Promise.all(staleCaches.slice(0, -1).map((cacheName) => caches.delete(cacheName)));
     await self.clients.claim();
-
-    if (currentShellReady && staleCaches.length > 0) {
-      const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      clientsList.forEach((client) => {
-        client.postMessage({ type: 'NEW_VERSION_ACTIVATED' });
-      });
-    }
   })());
 });
 

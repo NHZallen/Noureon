@@ -41,7 +41,7 @@ test('service worker registers immediately when runtime startup finishes after w
   await flushMicrotasks();
 
   assert.deepEqual(harness.calls, [['register', '/service-worker.js']]);
-  assert.equal(typeof harness.listeners.get('message'), 'function');
+  assert.equal(harness.listeners.get('message'), undefined, 'a new version says nothing');
 });
 
 test('service worker waits for load exactly once when the document is not complete', async () => {
@@ -69,4 +69,15 @@ test('service worker registration stays disabled in development or unsupported b
     development: false
   });
   assert.deepEqual(unsupportedHarness.calls, []);
+});
+
+test('the page tells the worker which files of the build it has loaded, so they are there without a connection the next time', async () => {
+  const harness = createHarness('complete');
+  const sent = [];
+  harness.serviceWorker.ready = Promise.resolve({ active: { postMessage: (message) => sent.push(message) } });
+  harness.windowTarget.setTimeout = (work) => work();
+  harness.windowTarget.performance = { getEntriesByType: () => ['https://noureon.test/assets/a-Ab12_cd3.js', 'https://noureon.test/assets/a-Ab12_cd3.js', 'https://noureon.test/assets/a-Ab12_cd3.css', 'https://noureon.test/logo.png', 'https://api.example/x.js'].map((name) => ({ name })) };
+  registerServiceWorker(harness);
+  await flushMicrotasks();
+  assert.deepEqual(sent, [{ type: 'KEEP_ASSETS', urls: ['https://noureon.test/assets/a-Ab12_cd3.js', 'https://noureon.test/assets/a-Ab12_cd3.css'] }]);
 });

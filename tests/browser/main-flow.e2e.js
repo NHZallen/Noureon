@@ -218,3 +218,38 @@ test('noureonDiagnose() in the console says where replies are made, and why not 
     await context.close();
   }
 });
+
+test('without a connection a message is not sent and stays in the box, and the application still opens with the chats that are there', async () => {
+  const { context, page, provider } = await newPerson();
+  try {
+    await signUp(page, 'traveller');
+    await saveKey(page);
+    await pickModel(page);
+    await waitForStoredKey(page);
+    await page.waitForFunction(() => !document.querySelector('#message-input').disabled);
+    await page.fill('#message-input', 'Say hello');
+    await page.click('#submit-btn');
+    await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('Hello from the fake model.'));
+    // The worker has the start of the application, and keeps what this page has loaded (a few seconds after it opened).
+    await page.waitForFunction(async () => {
+      if (!(await navigator.serviceWorker?.getRegistration())?.active) return false;
+      const kept = (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname)))).flat();
+      return performance.getEntriesByType('resource').map((entry) => new URL(entry.name)).filter((url) => url.origin === location.origin && /^\/assets\/.+\.(js|css)$/.test(url.pathname)).every((url) => kept.includes(url.pathname));
+    }, null, { timeout: 25_000, polling: 1000 });
+    const asked = chatRequests(provider).length;
+
+    await context.setOffline(true);
+    await page.fill('#message-input', 'Are you there?');
+    await page.click('#submit-btn');
+    await page.getByText('There is no connection, so the message was not sent.', { exact: false }).first().waitFor();
+    assert.equal(await page.inputValue('#message-input').catch(() => page.locator('#message-input').innerText()), 'Are you there?');
+    assert.doesNotMatch(await page.locator('#chat-container').innerText(), /Are you there\?/);
+    assert.equal(chatRequests(provider).length, asked);
+
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#app-container.visible');
+    await page.locator('#history-list').getByText('Say hello').waitFor({ state: 'attached' });
+  } finally {
+    await context.close();
+  }
+});

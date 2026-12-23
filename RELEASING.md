@@ -36,7 +36,7 @@
 
 | 版本 | 位置 |
 |---|---|
-| PWA 快取版本 | `public/service-worker.js` 的 `CACHE_NAME` |
+| PWA 快取版本 | 建置時自動產生（`scripts/stamp-service-worker.mjs`），不用手動改 |
 | 記憶資料格式 | `src/app/runtime/memory/memory-schema.js` |
 | 記憶同步投影 | `src/app/runtime/memory/memory-sync-projection.js` |
 | 雲端同步 schema | `src/app/sync/cloud-sync-v2-shadow.js` |

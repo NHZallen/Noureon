@@ -75,14 +75,14 @@ export function createCouncilValidation({ configAccess, registry, i18n, getUploa
             return {
                 ok: false,
                 reason: 'missingCouncilTranslator',
-                message: 'Council attachments need a translator model that supports both vision and file upload. Choose one in Settings.'
+                message: getRuntimeTexts(configAccess.getUiLanguage()).councilTranslatorRequired
             };
         }
         if (translationNeed.needsAnyPacket) {
             return {
                 ok: true,
                 reason: 'readyWithAttachmentTranslation',
-                message: `${texts.ready} with attachment translator: ${translatorModel.name}`
+                message: `${texts.ready} · ${getRuntimeTexts(configAccess.getUiLanguage()).attachmentTranslation}: ${translatorModel.name}`
             };
         }
         return { ok: true, reason: 'ready', message: texts.ready };

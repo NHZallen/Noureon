@@ -160,8 +160,8 @@ export function createCouncilResponseLifecycle({
   const buildCouncilComparisonInstruction = (enabled) => enabled ? `
   
   Additional output requirement:
-  After the final answer, include a concise collapsed "共識與差異整理" section using this HTML wrapper:
-  <details class="council-collapse"><summary>共識與差異整理</summary>
+  After the final answer, include a concise collapsed "${getCouncilRuntimeTexts().comparisonTitle}" section using this HTML wrapper:
+  <details class="council-collapse"><summary>${getCouncilRuntimeTexts().comparisonTitle}</summary>
   ...your Markdown table and notes...
   </details>
   All comparison tables, bullets, and notes must stay inside this wrapper. Do not repeat or continue comparison Markdown after the closing </details> tag.
@@ -618,7 +618,7 @@ export function createCouncilResponseLifecycle({
           );
       } catch (error) {
           synthesisError = error;
-          finalText = `模型理事會已完成成員回答，但統整模型 ${synthesizer.name} 未能完成統整：${error.message}\n\n以下提供可用模型觀點供參考。\n\n${formatCouncilResponses(finalRoundResults)}`;
+          finalText = `${runtimeTexts.synthesisFailed.replace('{model}', () => synthesizer.name).replace('{reason}', () => error.message)}\n\n${formatCouncilResponses(finalRoundResults)}`;
       }
       if (council.showRawResponses) {
           finalText += buildCouncilAppendix(firstRoundResults, finalRoundResults, failures, mode);

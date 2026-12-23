@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { getCouncilRuntimeTexts } from '../src/app/runtime/shell/council-runtime-texts.js';
+
 import { createCouncilResponseLifecycle } from '../src/app/runtime/council/council-response-lifecycle.js';
 
 const projectFile = (path) => new URL(`../${path}`, import.meta.url);
@@ -47,6 +49,8 @@ const createHarness = ({
     ]
   };
   const runtimeTexts = {
+  synthesisFailed: getCouncilRuntimeTexts('zh-TW').synthesisFailed,
+  comparisonTitle: getCouncilRuntimeTexts('zh-TW').comparisonTitle,
     completed: 'completed',
     deliberation: 'deliberation',
     done: 'done',
@@ -471,6 +475,6 @@ test('the synthesis may be made as a reply: it is given the request, what the sy
 
   const failing = createHarness({ createMembers: () => ({ answer: async () => 'member', sources: () => [] }) });
   const fallback = await failing.run([{ text: 'Q' }], new AbortController().signal, { synthesize: async () => { throw new Error('synth down'); } });
-  assert.match(fallback.text, /未能完成統整：synth down/);
+  assert.match(fallback.text, /沒能完成統整：synth down/);
   assert.equal(fallback.synthesis, undefined);
 });
