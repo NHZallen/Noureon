@@ -7,7 +7,7 @@ import { PRODUCT_VERSION } from '../src/data/version.js';
 const UPDATE_LOG_COUNT = 201;
 // Derived, not copied: the newest update-log entry is by definition the product version.
 const LATEST_UPDATE_VERSION = PRODUCT_VERSION;
-const UPDATE_LOGS_CONTENT_HASH = '673b17b35dff79fdbd729e092a7ba0ee2233d426feea47890a48302cd8d820d6';
+const UPDATE_LOGS_CONTENT_HASH = '826ed06bb3a046a6ec2217cf899e66334d75708a24cb771e12d9826c08f438db';
 
 const hashLogs = (logs) => createHash('sha256').update(JSON.stringify(logs)).digest('hex');
 
