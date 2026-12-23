@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.3.0": [
+    "<strong>Notes de version de Noureon 20.3.0</strong>",
+    "Cette version rend l’agent navigateur plus rapide et plus simple à manier, et raccourcit l’attente à l’ouverture de Noureon.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Un agent navigateur plus rapide : </strong>consulter une page prend environ 60 % de temps en moins, et une page dont une publicité ou un fichier ne finit jamais de charger s’ouvre en environ 78 % de temps en moins. Le modèle peut prévoir plusieurs étapes à la fois, par exemple ouvrir trois pages de suite, ou remplir un formulaire et l’envoyer.</li><li><strong>Le navigateur quand vous le demandez : </strong>avec l’agent navigateur activé, « ouvre ce site » ou « utilise le navigateur » ouvre d’abord le navigateur au lieu de commencer par une recherche web.</li><li><strong>Pas de redémarrage dans une autre conversation : </strong>un navigateur ouvert dans une autre conversation mais inutilisé est simplement repris ; la question n’est posée que s’il sert encore. Fermer le navigateur ne fait plus attendre.</li><li><strong>Nouvelles manipulations : </strong>la pastille, la carte et le grand écran se suivent étape par étape. Sur ordinateur, la largeur du grand écran se règle en la faisant glisser ; sur téléphone, balayer vers le bas ou revenir en arrière ramène à la carte.</li><li><strong>Ordre des ajouts : </strong>ce que vous ajoutez pendant que le modèle travaille se place désormais au-dessus de la réponse finale.</li><li><strong>Ouverture plus rapide : </strong>quand vous revenez après un moment, l’attente est réduite d’environ 23 % à 40 %. Une nouvelle version est préparée en arrière-plan : environ 92 % de fichiers en moins à télécharger à l’ouverture suivante. L’écran de chargement a une barre de progression.</li><li><strong>Autres corrections : </strong>« Préparation des fichiers » ne s’affiche plus quand il n’y a pas de fichier, et la page de réglages de l’agent navigateur s’ouvre et se ferme plus facilement.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Rien à faire, et cette version ne comporte aucune mise à jour de la base de données.</li><li>Les pourcentages viennent de tests faits avant la sortie ; le résultat dépend du site, du modèle et du réseau.</li></ul>"
+  ],
   "20.2.2": [
     "<strong>Notes de version de Noureon 20.2.2</strong>",
     "Dans cette version, vous décidez combien de temps l’agent navigateur garde vos connexions.",

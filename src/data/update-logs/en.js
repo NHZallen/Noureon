@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.3.0": [
+    "<strong>Noureon 20.3.0 Release Notes</strong>",
+    "This version makes the browser agent faster and easier to handle, and shortens the wait when Noureon opens.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>A faster browser agent: </strong>looking at a page takes about 60% less time, and a page with an ad or a file that never finishes loading opens in about 78% less time. The model can plan several steps at once, such as opening three pages in a row, or filling in a form and sending it.</li><li><strong>The browser when you ask for it: </strong>with the browser agent on, “open this site” or “use the browser” opens the browser first instead of starting with a web search.</li><li><strong>No restart in another conversation: </strong>a browser that is open in another conversation but not being used simply moves over; you are only asked when it is still being used. Closing the browser no longer makes you wait.</li><li><strong>New ways to handle it: </strong>the pill, the card and the big screen follow each other step by step. On a computer you can drag the width of the big screen; on a phone, swiping down or going back returns to the card.</li><li><strong>Order of follow-ups: </strong>what you add while the model is working now stands above the final answer.</li><li><strong>Noureon opens faster: </strong>when you come back after a while, the wait is about 23% to 40% shorter. A new version is prepared in the background, so about 92% fewer files have to be downloaded the next time you open it. The loading screen has a progress bar.</li><li><strong>Other fixes: </strong>“Preparing the files” no longer appears when there are no files, and the settings page of the browser agent opens and closes more smoothly.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing needs to be done, and this version has no database update.</li><li>The percentages come from tests before the release; what you see depends on the site, the model and the network.</li></ul>"
+  ],
   "20.2.2": [
     "<strong>Noureon 20.2.2 Release Notes</strong>",
     "In this version you decide how long the browser agent keeps your logins.",
