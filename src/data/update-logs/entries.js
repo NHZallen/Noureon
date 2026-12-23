@@ -2,6 +2,18 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.2.0",
+    date: "2026-12-23",
+    content: [
+      "<strong>Noureon 20.2.0 發布說明</strong>",
+      "本版本讓更多模型看得懂影片，並改善回覆中斷、離線、備份與多裝置同步。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>影片：</strong>看得懂影片的模型會直接看影片；只看得懂圖片的模型會自己截取畫面來看，也能放大細節，你可以指定要看哪一段。兩種都不支援的模型不能附上影片，並會說明原因。</li><li><strong>較大的附件：</strong>使用 OpenCode Go 和 NVIDIA 的模型時，可以附上比以前更大的檔案。</li><li><strong>回覆中斷：</strong>回覆中途斷線時，會保留已經寫好的內容，並用一行小字說明原因；錯誤訊息也改成同樣簡潔的樣式。</li><li><strong>離線：</strong>沒有網路時訊息不會送出，文字會留在輸入框。</li><li><strong>多裝置同步：</strong>在不同裝置上各自新增的 API 金鑰都會保留，不再互相覆蓋。</li><li><strong>備份：</strong>匯出時可以選擇保留原始圖片或壓縮；匯入時會先確認整份備份都能讀取，才取代目前的資料。</li><li><strong>載入：</strong>第一次開啟時下載的資料更少，新版本也不再跳出重新載入的提示。</li><li><strong>對話：</strong>封存目前開啟的對話後，會直接開始新對話。</li><li><strong>模型：</strong>移除已從 OpenRouter 下架的 Laguna S 2.1。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>不需要任何操作。使用 Laguna S 2.1 的舊對話會改用 Nemotron 3 Ultra，同樣免費。</li></ul>"
+    ]
+  },
+  {
     version: "20.1.3",
     date: "2026-12-23",
     content: [

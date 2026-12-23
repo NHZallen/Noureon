@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.0": [
+    "<strong>Notes de version de Noureon 20.2.0</strong>",
+    "Cette version permet à davantage de modèles de travailler avec des vidéos et améliore les réponses interrompues, l’utilisation hors ligne, les sauvegardes et la synchronisation entre appareils.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Vidéos : </strong>les modèles capables de regarder une vidéo la regardent directement ; ceux qui ne voient que les images en extraient eux-mêmes des images et peuvent agrandir un détail, et vous pouvez indiquer le passage à regarder. Un modèle qui ne prend en charge ni l’un ni l’autre ne peut pas recevoir de vidéo, et la raison vous est indiquée.</li><li><strong>Pièces jointes plus volumineuses : </strong>avec les modèles d’OpenCode Go et de NVIDIA, vous pouvez joindre des fichiers plus lourds qu’avant.</li><li><strong>Réponses interrompues : </strong>quand une réponse est coupée, ce qui était déjà écrit est conservé et une petite ligne en donne la raison ; les messages d’erreur ont désormais le même style simple.</li><li><strong>Hors ligne : </strong>sans connexion, un message n’est pas envoyé et son texte reste dans la zone de message.</li><li><strong>Plusieurs appareils : </strong>les clés API ajoutées sur différents appareils sont toutes conservées et ne s’écrasent plus entre elles.</li><li><strong>Sauvegardes : </strong>à l’exportation, vous pouvez garder les images d’origine ou les compresser ; une importation vérifie d’abord que toute la sauvegarde est lisible, puis seulement remplace vos données.</li><li><strong>Chargement : </strong>moins de données sont téléchargées à la première ouverture, et une nouvelle version ne demande plus de recharger la page.</li><li><strong>Conversations : </strong>archiver la conversation ouverte en commence désormais une nouvelle.</li><li><strong>Modèles : </strong>Laguna S 2.1, qui n’est plus proposé par OpenRouter, a été retiré.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Rien à faire. Les anciennes conversations qui utilisent Laguna S 2.1 passent à Nemotron 3 Ultra, également gratuit.</li></ul>"
+  ],
   "20.1.3": [
     "<strong>Notes de version de Noureon 20.1.3</strong>",
     "Cette version met à jour la liste des modèles.",

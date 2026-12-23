@@ -3,7 +3,7 @@
 export default {
   help: {
     title: 'Centro de ayuda',
-    updated: 'Última actualización: 14 de noviembre de 2026 (desde Noureon 19.10.0)',
+    updated: 'Última actualización: 23 de diciembre de 2026 (desde Noureon 20.2.0)',
     intro: [
       'Noureon es una aplicación web que reúne modelos de IA de muchos proveedores en un solo espacio de trabajo: chat con varios modelos, Consejo de modelos, investigación profunda, archivos y presentaciones, generación de imágenes, extensiones (habilidades, herramientas de línea de comandos y conectores), memoria y sincronización en la nube. Todo funciona en el navegador y se puede instalar como aplicación. Esta página explica cómo funciona cada función, adónde van tus datos y qué hacer cuando algo falla.',
       'Si no encuentras la respuesta, escribe a support@noureon.com (lo que conviene incluir está en «Contacto e informe de problemas», al final). Los Términos de uso y la Política de privacidad son documentos aparte; léelos antes de usar las funciones en la nube.'
@@ -466,7 +466,7 @@ export default {
 
   privacy: {
     title: 'Política de privacidad',
-    updated: 'Última actualización: 23 de diciembre de 2026 (desde Noureon 20.1.3)',
+    updated: 'Última actualización: 23 de diciembre de 2026 (desde Noureon 20.2.0)',
     intro: [
       'Esta política explica qué datos trata Noureon, dónde se guardan, quién los recibe, durante cuánto tiempo y qué opciones tienes. Abarca los flujos de datos por defecto y los adicionales que aparecen cuando activas la sincronización en la nube, la ejecución en el servidor, la memoria y otras funciones.',
       'En una frase: Noureon es «primero en local» por defecto, así que las conversaciones, los ajustes y las claves se guardan en tu navegador; lo que envías va a los proveedores de IA y de búsqueda que elijas; solo cuando inicias sesión en una cuenta en la nube, activas la sincronización o haces que el servidor ejecute respuestas, los datos necesarios se guardan en los servidores de Noureon o pasan por ellos. No vendemos datos personales ni tenemos publicidad integrada ni seguimiento entre sitios.',

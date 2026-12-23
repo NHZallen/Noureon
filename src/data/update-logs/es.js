@@ -1,6 +1,14 @@
 // The update notes in Spanish (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.0": [
+    "<strong>Notas de la versión Noureon 20.2.0</strong>",
+    "Esta versión permite que más modelos trabajen con vídeos y mejora las respuestas interrumpidas, el uso sin conexión, las copias de seguridad y la sincronización entre dispositivos.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Vídeos: </strong>los modelos que pueden ver un vídeo lo ven directamente; los que solo ven imágenes toman fotogramas por sí mismos y pueden ampliar un detalle, y puedes indicar qué parte mirar. A un modelo que no admite ninguna de las dos cosas no se le puede adjuntar un vídeo, y se te explica el motivo.</li><li><strong>Adjuntos más grandes: </strong>con los modelos de OpenCode Go y NVIDIA puedes adjuntar archivos más grandes que antes.</li><li><strong>Respuestas interrumpidas: </strong>cuando una respuesta se corta, se conserva lo que ya estaba escrito y una línea pequeña indica el motivo; los mensajes de error tienen ahora el mismo estilo sencillo.</li><li><strong>Sin conexión: </strong>sin conexión, un mensaje no se envía y su texto se queda en el cuadro de mensaje.</li><li><strong>Varios dispositivos: </strong>las claves API añadidas en distintos dispositivos se conservan todas y ya no se sobrescriben entre sí.</li><li><strong>Copias de seguridad: </strong>al exportar puedes conservar las imágenes originales o comprimirlas; una importación comprueba primero que toda la copia se puede leer y solo entonces sustituye tus datos.</li><li><strong>Carga: </strong>se descargan menos datos la primera vez que abres Noureon, y una versión nueva ya no pide recargar la página.</li><li><strong>Chats: </strong>al archivar el chat abierto, ahora se empieza uno nuevo.</li><li><strong>Modelos: </strong>se ha retirado Laguna S 2.1, que OpenRouter ya no ofrece.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hay que hacer nada. Los chats antiguos que usan Laguna S 2.1 pasan a Nemotron 3 Ultra, también gratuito.</li></ul>"
+  ],
   "20.1.3": [
     "<strong>Notas de la versión Noureon 20.1.3</strong>",
     "Esta versión actualiza la lista de modelos.",
