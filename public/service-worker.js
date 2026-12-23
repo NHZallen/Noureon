@@ -62,7 +62,7 @@ function isSuccessfulHtml(response) {
 }
 
 // What is fetched on every device beforehand: the files the application starts with (the entry of the build and what it imports at once). Everything else, the languages, the libraries that read or make
-// documents, speech to text, the update notes, is kept when it is first used (KEEP_ASSETS, and the cache-first path below): about 1 MB instead of 12. A part of the application that was never opened needs a
+// documents, speech to text, the update notes, is kept when it is first used (KEEP_ASSETS, and the cache-first path below): about 1 MB instead of 7. A part of the application that was never opened needs a
 // connection the first time.
 function collectStartAssets(manifest) {
   const entries = manifest || {};
