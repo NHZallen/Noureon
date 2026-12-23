@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.3": [
+    "<strong>Notes de version de Noureon 20.1.3</strong>",
+    "Cette version met à jour la liste des modèles.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>OpenCode Go : </strong>la liste compte désormais les 32 modèles actuels. Nouveaux : GLM-5.3 Fast, Kimi K3.1 Pro Fast, GLM-5.4, Step 5, Qwen4 Max, MiniMax M4, Kimi K3.2 Flash, DeepSeek V4.1 Flash 1214 Fast, LongCat 2.5, Muse Ember 1.1, Hy4 Flash et Beam Contributor (un modèle de test) ; les modèles retirés du service ont été enlevés.</li><li><strong>Modèles plus récents : </strong>Gemini Helium (à la place de Gemini 4 Hydrogen, aussi pour le rangement de la mémoire et la transcription vocale), Claude Opus 5.6, Claude Sonnet 5.6, GPT-6.3 Astra, GLM 5.4, MiniMax M4, DeepSeek V4.1 Flash 1214, Grok 4.7 et Step 5.</li><li><strong>Images : </strong>Nano Banana 3 prend la relève et peut créer des images à fond transparent ; FLUX 3.1 Image aussi, avec en plus les qualités 2.5K et 3.5K.</li><li><strong>Modèles de jugement : </strong>désormais Jev 1.16 et Gemini Decision 2. Jev 1.16 reconnaît mieux une demande d’utiliser l’agent de navigation.</li><li><strong>Retirés : </strong>Crouton Alpha et Mistral Large 4 de NVIDIA.</li><li><strong>Vidéo : </strong>Claude et Grok 4.7 n’acceptent pas la vidéo, elle ne leur est donc plus envoyée telle quelle.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Rien à faire, et cette version ne comporte aucune mise à jour de la base de données. Les anciennes conversations et les réglages passent au nouveau modèle correspondant ; à défaut, au modèle par défaut.</li></ul>"
+  ],
   "20.1.2": [
     "<strong>Notes de version de Noureon 20.1.2</strong>",
     "Cette version corrige la liste des onglets après qu’un onglet a été fermé par l’agent de navigation.",

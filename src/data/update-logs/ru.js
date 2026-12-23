@@ -1,6 +1,14 @@
 // The update notes in Russian (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.3": [
+    "<strong>Noureon 20.1.3: что нового</strong>",
+    "В этой версии обновлён список моделей.",
+    "<strong>Основные изменения</strong>",
+    "<ul><li><strong>OpenCode Go: </strong>теперь в списке 32 актуальные модели. Новые: GLM-5.3 Fast, Kimi K3.1 Pro Fast, GLM-5.4, Step 5, Qwen4 Max, MiniMax M4, Kimi K3.2 Flash, DeepSeek V4.1 Flash 1214 Fast, LongCat 2.5, Muse Ember 1.1, Hy4 Flash и Beam Contributor (тестовая модель); снятые сервисом модели убраны.</li><li><strong>Более новые модели: </strong>Gemini Helium (вместо Gemini 4 Hydrogen, также для упорядочивания памяти и распознавания речи), Claude Opus 5.6, Claude Sonnet 5.6, GPT-6.3 Astra, GLM 5.4, MiniMax M4, DeepSeek V4.1 Flash 1214, Grok 4.7 и Step 5.</li><li><strong>Изображения: </strong>теперь Nano Banana 3, который умеет делать картинки с прозрачным фоном, и FLUX 3.1 Image с качеством 2.5K и 3.5K.</li><li><strong>Модели оценки: </strong>теперь Jev 1.16 и Gemini Decision 2. Jev 1.16 лучше распознаёт просьбу использовать браузерного агента.</li><li><strong>Убраны: </strong>Crouton Alpha и Mistral Large 4 от NVIDIA.</li><li><strong>Видео: </strong>Claude и Grok 4.7 не принимают видео, поэтому оно больше не отправляется им напрямую.</li></ul>",
+    "<strong>Совместимость</strong>",
+    "<ul><li>Ничего делать не нужно, обновления базы данных в этой версии нет. Старые чаты и настройки переходят на соответствующую новую модель, а если такой нет, то на модель по умолчанию.</li></ul>"
+  ],
   "20.1.2": [
     "<strong>Примечания к выпуску Noureon 20.1.2</strong>",
     "В этой версии исправлен список вкладок после того, как агент-браузер закрывает вкладку.",

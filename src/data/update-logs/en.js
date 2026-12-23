@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.3": [
+    "<strong>Noureon 20.1.3 Release Notes</strong>",
+    "This version updates the model list.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>OpenCode Go: </strong>the list is now the current 32 models. New: GLM-5.3 Fast, Kimi K3.1 Pro Fast, GLM-5.4, Step 5, Qwen4 Max, MiniMax M4, Kimi K3.2 Flash, DeepSeek V4.1 Flash 1214 Fast, LongCat 2.5, Muse Ember 1.1, Hy4 Flash and Beam Contributor (a test model); the models that left the service are gone.</li><li><strong>Newer models: </strong>Gemini Helium (in place of Gemini 4 Hydrogen, also for tidying the memory and speech to text), Claude Opus 5.6, Claude Sonnet 5.6, GPT-6.3 Astra, GLM 5.4, MiniMax M4, DeepSeek V4.1 Flash 1214, Grok 4.7 and Step 5.</li><li><strong>Images: </strong>Nano Banana 3 takes over and can make pictures with a transparent background; FLUX 3.1 Image takes over, with 2.5K and 3.5K quality as well.</li><li><strong>Judgement models: </strong>now Jev 1.16 and Gemini Decision 2. Jev 1.16 is better at seeing that you ask for the browser agent.</li><li><strong>Removed: </strong>Crouton Alpha and NVIDIA's Mistral Large 4.</li><li><strong>Video: </strong>Claude and Grok 4.7 take no video, so it is no longer sent to them as it is.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing needs to be done, and this version has no database update. Old chats and settings move to the matching new model; where there is none, to the default model.</li></ul>"
+  ],
   "20.1.2": [
     "<strong>Noureon 20.1.2 Release Notes</strong>",
     "This version fixes the list of tabs after the browser agent closes one.",

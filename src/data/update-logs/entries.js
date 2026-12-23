@@ -2,6 +2,18 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.1.3",
+    date: "2026-12-23",
+    content: [
+      "<strong>Noureon 20.1.3 發布說明</strong>",
+      "本版本更新模型清單。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>OpenCode Go：</strong>清單改成目前的 32 個模型。新增 GLM-5.3 Fast、Kimi K3.1 Pro Fast、GLM-5.4、Step 5、Qwen4 Max、MiniMax M4、Kimi K3.2 Flash、DeepSeek V4.1 Flash 1214 Fast、LongCat 2.5、Muse Ember 1.1、Hy4 Flash 和 Beam Contributor（測試模型）；下架的舊模型已移除。</li><li><strong>換新的模型：</strong>Gemini Helium（取代 Gemini 4 Hydrogen，記憶整理與語音轉文字也改用它）、Claude Opus 5.6、Claude Sonnet 5.6、GPT-6.3 Astra、GLM 5.4、MiniMax M4、DeepSeek V4.1 Flash 1214、Grok 4.7、Step 5。</li><li><strong>圖片：</strong>換成 Nano Banana 3，可以產生透明背景的圖片；換成 FLUX 3.1 Image，多了 2.5K 與 3.5K 畫質。</li><li><strong>判斷模型：</strong>換成 Jev 1.16 與 Gemini Decision 2。Jev 1.16 比較認得出「用瀏覽器代理」的要求。</li><li><strong>移除：</strong>Crouton Alpha 和 NVIDIA 的 Mistral Large 4。</li><li><strong>影片：</strong>Claude 與 Grok 4.7 不收影片，不再把影片直接傳給它們。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>不需要任何操作，本版本不含資料庫更新。舊對話和設定會自動換成對應的新模型；沒有對應的會回到預設模型。</li></ul>"
+    ]
+  },
+  {
     version: "20.1.2",
     date: "2026-12-04",
     content: [

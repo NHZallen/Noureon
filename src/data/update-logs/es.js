@@ -1,6 +1,14 @@
 // The update notes in Spanish (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.1.3": [
+    "<strong>Notas de la versión Noureon 20.1.3</strong>",
+    "Esta versión actualiza la lista de modelos.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>OpenCode Go: </strong>la lista tiene ahora los 32 modelos actuales. Nuevos: GLM-5.3 Fast, Kimi K3.1 Pro Fast, GLM-5.4, Step 5, Qwen4 Max, MiniMax M4, Kimi K3.2 Flash, DeepSeek V4.1 Flash 1214 Fast, LongCat 2.5, Muse Ember 1.1, Hy4 Flash y Beam Contributor (un modelo de prueba); los modelos que dejó el servicio ya no están.</li><li><strong>Modelos más nuevos: </strong>Gemini Helium (en lugar de Gemini 4 Hydrogen, también para ordenar la memoria y pasar voz a texto), Claude Opus 5.6, Claude Sonnet 5.6, GPT-6.3 Astra, GLM 5.4, MiniMax M4, DeepSeek V4.1 Flash 1214, Grok 4.7 y Step 5.</li><li><strong>Imágenes: </strong>pasa a Nano Banana 3, que puede crear imágenes con fondo transparente, y a FLUX 3.1 Image, que añade las calidades 2.5K y 3.5K.</li><li><strong>Modelos de criterio: </strong>ahora Jev 1.16 y Gemini Decision 2. Jev 1.16 reconoce mejor que se pide usar el agente de navegación.</li><li><strong>Eliminados: </strong>Crouton Alpha y Mistral Large 4 de NVIDIA.</li><li><strong>Vídeo: </strong>Claude y Grok 4.7 no admiten vídeo, así que ya no se les envía tal cual.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hay que hacer nada, y esta versión no trae cambios en la base de datos. Los chats y ajustes antiguos pasan al modelo nuevo correspondiente; si no lo hay, al modelo por defecto.</li></ul>"
+  ],
   "20.1.2": [
     "<strong>Notas de la versión de Noureon 20.1.2</strong>",
     "Esta versión corrige la lista de pestañas después de que el agente de navegación cierra una.",
