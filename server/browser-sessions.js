@@ -56,11 +56,19 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
     if (!session || session.userId !== userId) throw new BrowserSessionError('There is no such browser.', 'not_found');
     return session;
   };
+  // When a person deleted their login state: a browser that was open then keeps nothing any more, or its next save would bring back what was deleted.
+  const droppedAt = new Map();
+  const saving = new Map(); // the save of a person that is on its way
+  const mayKeep = (session) => session.keepLogin && !(session.openedAt <= (droppedAt.get(session.userId) ?? -1));
   // Seals and keeps an archive of the host; a failure is told in the log (the login state of before stays) and returned as false.
   async function keep(session, getArchive, why) {
-    if (!session.keepLogin) return false;
+    if (!mayKeep(session)) return false;
     try {
-      await profiles.save(session.userId, await getArchive());
+      const archive = await getArchive();
+      if (!mayKeep(session)) return false; // deleted while the host was packing
+      const save = profiles.save(session.userId, archive);
+      saving.set(session.userId, save);
+      try { await save; } finally { if (saving.get(session.userId) === save) saving.delete(session.userId); }
       session.savedAt = now();
       log('browser_profile_kept', { why });
       return true;
@@ -248,6 +256,11 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       const id = byUser.get(userId);
       const session = id ? byId.get(id) : null;
       return session ? { sessionId: session.id, conversationId: session.conversationId } : null;
+    },
+    /** The person deletes their login state: the browser they have open (or one that is just closing) keeps nothing from here on. Resolves when no save is on its way; then the stored one can be removed. */
+    async dropLogin(userId) {
+      droppedAt.set(userId, now());
+      await saving.get(userId)?.catch(() => {});
     },
     /** Closes every browser this server opened (when it stops), keeping the login states. */
     async closeAll() {

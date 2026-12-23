@@ -32,7 +32,7 @@ function setup() {
       setKeepDays: async (id, days) => { calls.push(['keep', id, days]); },
       remove: async (id) => { calls.push(['remove', id]); }
     },
-    sessions: { closeOf: async (id) => { calls.push(['closeOf', id]); return true; }, stopAll: async () => { calls.push(['stopAll']); return 3; }, status: async (id) => { calls.push(['status', id]); return { open: true, conversationId: 'c1', idleMsLeft: 600_000 }; } }
+    sessions: { dropLogin: async (id) => { calls.push(['drop', id]); }, closeOf: async (id) => { calls.push(['closeOf', id]); return true; }, stopAll: async () => { calls.push(['stopAll']); return 3; }, status: async (id) => { calls.push(['status', id]); return { open: true, conversationId: 'c1', idleMsLeft: 600_000 }; } }
   };
   const handle = createBrowserAccountRoutes({ browser });
   const run = async (method, path, body, user = { id: A }) => {
@@ -75,7 +75,7 @@ test('the login state: look, log out of one site (only an https site), delete it
   assert.deepEqual(t.calls.find((c) => c[0] === 'clear'), ['clear', A, ['shop.example']]);
   assert.equal((await t.run('POST', '/v1/browser/profile/logout', { origin: 'http://shop.example' })).failed.code, 'bad_request');
   assert.equal((await t.run('DELETE', '/v1/browser/profile')).sent.payload.ok, true);
-  assert.deepEqual(t.calls.find((c) => c[0] === 'remove'), ['remove', A]);
+  assert.deepEqual(t.calls.slice(-2), [['drop', A], ['remove', A]], 'an open browser stops keeping before what is stored is removed');
 });
 
 test('stopping every browser and making codes are for the people in charge; for anyone else there is nothing there', async () => {

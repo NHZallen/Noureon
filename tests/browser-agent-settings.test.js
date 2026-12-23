@@ -5,7 +5,7 @@ import { Window } from 'happy-dom';
 import { KEEP_CHOICES, mountBrowserAgentSection, formatSize } from '../src/app/ui/browser-agent/browser-agent-settings.js';
 import { LOGIN_KEEP_DAYS } from '../server/browser-profile-store.js';
 import { PENDING_INVITE_KEY } from '../src/app/runtime/browser-agent/browser-invite-link.js';
-import { SERVICES, provideService } from '../src/app/runtime/services.js';
+import { SERVICES, provideService, withdrawService } from '../src/app/runtime/services.js';
 import browserAgentTexts from '../src/data/i18n/parts/browser-agent.js';
 
 const texts = browserAgentTexts.en;
@@ -151,19 +151,47 @@ test('the connected accounts are not listed on the first page: a row with their 
   assert.ok(root.querySelector('.ba-switch') && !root.querySelector('.ba-menu'), 'the way back returns to the first page');
 });
 
+test('switching "stay logged in" off asks first: a no changes nothing, a yes deletes the login state and then switches it off; switching it on asks nothing', async () => {
+  const { document } = page();
+  let deletes = true;
+  const calls = [];
+  const client = fakeClient({ deleteProfile: async () => { calls.push('delete'); return { ok: deletes }; } });
+  const { state, configAccess } = config({ browserKeepLogin: true });
+  mountBrowserAgentSection({ document, text, client, configAccess, saveConfig: async () => { calls.push('save'); } });
+  await tick();
+  const asked = [];
+  let answer = false;
+  const dialog = provideService(SERVICES.confirmDialog, async (message, title) => { asked.push([title, message]); return answer; });
+  const toggle = () => document.querySelector('#browser-agent-section .ba-switch');
+  const press = async () => { toggle().click(); await tick(); };
+  try {
+    await press();
+    assert.deepEqual(asked, [[texts.baKeepOffTitle, texts.baKeepOffBody]]);
+    assert.deepEqual([calls, state.browserKeepLogin, toggle().getAttribute('aria-checked'), toggle().disabled], [[], true, 'true', false]);
+    answer = true; deletes = false;
+    await press();
+    assert.deepEqual([calls, state.browserKeepLogin, toggle().getAttribute('aria-checked')], [['delete'], true, 'true'], 'what could not be deleted is not said to be gone');
+    deletes = true;
+    await press();
+    assert.deepEqual([calls, state.browserKeepLogin, toggle().getAttribute('aria-checked')], [['delete', 'delete', 'save'], false, 'false']);
+    await press();
+    assert.deepEqual([asked.length, calls.length, state.browserKeepLogin], [3, 4, true]);
+  } finally { withdrawService(SERVICES.confirmDialog, dialog); }
+});
+
 test('stay logged in is a setting that is saved; the login state can be deleted after a second press', async () => {
   const { document } = page();
   const client = fakeClient();
-  const { state, configAccess } = config({ browserKeepLogin: true });
+  const { state, configAccess } = config({ browserKeepLogin: false });
   let saved = 0;
   mountBrowserAgentSection({ document, text, client, configAccess, saveConfig: async () => { saved += 1; } });
   await tick();
   let root = document.getElementById('browser-agent-section');
   const toggle = root.querySelector('.ba-switch');
-  assert.equal(toggle.getAttribute('aria-checked'), 'true');
+  assert.equal(toggle.getAttribute('aria-checked'), 'false');
   toggle.click();
   await tick();
-  assert.equal(state.browserKeepLogin, false);
+  assert.equal(state.browserKeepLogin, true);
   assert.equal(saved, 1);
   assert.match(root.textContent, /1\.2 MB/, 'the row of the login state says its size and when it was used');
   assert.ok(!/deleted/i.test(root.querySelector('.ba-notice')?.textContent || ''));

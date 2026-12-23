@@ -69,6 +69,43 @@ test('closing stops the browser and then keeps what the host packed; another per
   assert.equal(w.sessions.count(), 0);
 });
 
+test('a login state that was deleted does not come back from a browser that is open: not at the next save, not at the close; the next browser keeps again', async () => {
+  const w = world();
+  const first = await w.sessions.open(A, {});
+  const other = await w.sessions.open(B, {});
+  await w.sessions.dropLogin(A);
+  assert.equal(await w.sessions.saveNow(first.sessionId, A), false);
+  assert.equal(await w.sessions.close(first.sessionId, A), false);
+  assert.deepEqual(w.saved, []);
+  assert.equal(await w.sessions.close(other.sessionId, B), true, 'another person keeps theirs');
+  w.clock.t += 1000;
+  const next = await w.sessions.open(A, {});
+  assert.equal(await w.sessions.close(next.sessionId, A), true);
+  assert.deepEqual(w.saved.map((entry) => entry[0]), [B, A]);
+});
+
+test('deleting waits for a save that is on its way, and stops one the host is still packing (also of a browser that is closing)', async () => {
+  const w = world();
+  const { sessionId } = await w.sessions.open(A, {});
+  let stored; w.profiles.save = () => new Promise((resolve) => { stored = resolve; });
+  const save = w.sessions.saveNow(sessionId, A);
+  await new Promise(setImmediate);
+  let dropped = false;
+  const drop = w.sessions.dropLogin(A).then(() => { dropped = true; });
+  await new Promise(setImmediate);
+  assert.equal(dropped, false, 'the removal comes after the save');
+  stored(); await save; await drop;
+
+  const late = world();
+  const opened = await late.sessions.open(A, {});
+  let packed; late.host.stop = () => new Promise((resolve) => { packed = resolve; });
+  const closing = late.sessions.close(opened.sessionId, A);
+  await late.sessions.dropLogin(A);
+  packed(Buffer.from('final'));
+  assert.equal(await closing, false);
+  assert.deepEqual(late.saved, []);
+});
+
 test('a failed start is cleaned up: the order is withdrawn and the person can try again', async () => {
   const w = world({ stored: { archive: Buffer.from('x'), pendingClear: [] } });
   w.host.putProfile = async () => { throw new BrowserHostError('too large', { status: 413, code: 'too_large' }); };

@@ -6,7 +6,7 @@
 //   GET    /v1/browser/profile                    -> { exists, sizeBytes?, updatedAt?, lastUsedAt?, sites: [], keepDays }   (sites to be logged out of at the next start; keepDays 0: kept for ever)
 //   POST   /v1/browser/profile/keep               { days } -> { ok }     (after how many days without use a login goes: 0 never, 30, 90, 180, 365)
 //   POST   /v1/browser/profile/logout             { origin } -> { ok }   (the site is logged out when the next browser starts, or now when one is running)
-//   DELETE /v1/browser/profile                    -> { ok }              (the whole login state; the vault stays)
+//   DELETE /v1/browser/profile                    -> { ok }              (the whole login state, and an open browser keeps none; the vault stays)
 //   POST   /v1/browser/admin/stop-all             -> { stopped }         (admins only)
 //   POST   /v1/browser/admin/codes                { count } -> { codes } (admins only)
 //   GET    /v1/browser/admin/people               -> { people: [{ id, email, since, inviter, inviterEmail, fixed, revoked }] } (admins only; fixed: named in the environment)
@@ -72,7 +72,7 @@ export function createBrowserAccountRoutes({ browser, limiter = null }) {
         return [200, { ok: true }];
       }
     },
-    { method: 'DELETE', re: /^\/v1\/browser\/profile$/, run: async ({ user }) => { await browser.profiles.remove(user.id); return [200, { ok: true }]; } },
+    { method: 'DELETE', re: /^\/v1\/browser\/profile$/, run: async ({ user }) => { await browser.sessions.dropLogin(user.id); await browser.profiles.remove(user.id); return [200, { ok: true }]; } },
     { method: 'POST', re: /^\/v1\/browser\/admin\/stop-all$/, admin: true, run: async () => [200, { stopped: await browser.sessions.stopAll() }] },
     { method: 'POST', re: /^\/v1\/browser\/admin\/codes$/, admin: true, body: 256, run: async ({ body }) => [200, { codes: await browser.invites.mintLoose(body?.count) }] },
     {

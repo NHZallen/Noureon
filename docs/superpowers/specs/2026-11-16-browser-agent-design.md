@@ -298,7 +298,7 @@ PN＝普通 Docker、Chromium `--no-sandbox`；GQN＝gVisor、Chromium 沙盒開
 
 - 一個使用者一份 Chromium 設定資料夾（cookie、localStorage、IndexedDB…）。每次開瀏覽器：從 Supabase Storage 的私有 bucket `browser-profiles`（只有伺服器的服務金鑰能讀寫）取出、解密、解到容器的 tmpfs；結束時**打包（排除快取：`Cache`、`Code Cache`、`GPUCache`、`Service Worker/CacheStorage`）、加密（key-vault）、存回**；執行中每 5 分鐘也存一次（當機保險）。
 - 資料表 `browser_profiles`（`user_id`、`size_bytes`、`updated_at`、`last_used_at`、`object_path`、`pending_clear`（要在下次啟動時清除的網站清單））。
-- **到期**：預設不到期。使用者選了期限（表 `browser_settings` 的 `login_keep_days`：30、90、180、365，空值＝不清），`last_used_at` 超過就排程刪除（資料表與 bucket 物件一併）。使用者關掉「保留登入狀態」：任務結束不封存，並刪掉現有的。
+- **到期**：預設不到期。使用者選了期限（表 `browser_settings` 的 `login_keep_days`：30、90、180、365，空值＝不清），`last_used_at` 超過就排程刪除（資料表與 bucket 物件一併）。使用者關掉「保持登入」：先跳確認視窗說會刪除登入資訊，按確定才刪掉現有的並關閉，取消就維持開著（Allen 2026-12-23）；之後任務結束不封存。刪除時還開著的瀏覽器也不再存（`dropLogin`），否則下一次自動存檔會把刪掉的存回去。
 - **登出**：對單一網站，畫面上立即顯示已登出（`pending_clear` 記下網域），下次啟動時用 CDP 清掉該網站的 cookie 與儲存資料再封存；**刪除瀏覽器登入狀態**直接刪掉整份。**刪除帳密**同時把該網站加進 `pending_clear`。刪帳號時一併刪除。
 - 大小上限（預設 150 MB），超過就丟棄快取之外最大的資料並提醒；一人一份、一次只能有一個瀏覽器用它，所以不會寫衝突（這就是「每人 1 個」的原因）。
 - 有些網站把登入綁在 IP 或瀏覽器特徵，所以每個使用者的瀏覽器特徵（語言 zh-TW、時區 Asia/Taipei、使用者代理、視窗大小）固定不變；**換了主機（出口 IP 改變）後，部分登入會失效**，這是已知限制。

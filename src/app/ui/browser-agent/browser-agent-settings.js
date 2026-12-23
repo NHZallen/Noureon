@@ -343,9 +343,19 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     toggle.setAttribute('aria-label', text('baKeepLogin'));
     toggle.addEventListener('click', async () => {
       const next = toggle.getAttribute('aria-checked') !== 'true';
+      if (!next) {
+        // Switching it off also deletes what is kept, so it is asked first (Allen, 2026-12-23); without a yes, or when it cannot be deleted, it stays on.
+        toggle.disabled = true;
+        try {
+          if (!(await getService(SERVICES.confirmDialog)?.(text('baKeepOffBody'), text('baKeepOffTitle')))) return;
+          const r = await client.deleteProfile();
+          if (!r.ok) { say(r.message || text('baError')); return; }
+        } finally { toggle.disabled = false; }
+      }
       toggle.setAttribute('aria-checked', String(next));
       configAccess?.mutateConfig?.({ browserKeepLogin: next });
       try { await saveConfig(); } catch { /* the choice stays on this device until the next save */ }
+      if (!next) reload(); // the row of the login state says there is none
     });
     card.append(row(mark(KEEP), body(text('baKeepLogin'), text('baKeepLoginDesc')), toggle));
     const period = el('select', 'ba-select');
