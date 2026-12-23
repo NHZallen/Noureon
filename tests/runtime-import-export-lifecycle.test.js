@@ -67,7 +67,8 @@ function createHarness({
   promptResponses = ['sync-password'],
   importFile,
   confirmAnswer = null,
-  failOnce = ''
+  failOnce = '',
+  savePicker = null
 } = {}) {
   const calls = [];
   const saver = (name) => async () => {
@@ -167,7 +168,7 @@ function createHarness({
 
   const lifecycle = createImportExportLifecycle({
     document,
-    window: {},
+    window: savePicker ? { showSaveFilePicker: savePicker } : {},
     navigator: { userAgent: 'Desktop' },
     URL: {
       createObjectURL: (blob) => {
@@ -744,4 +745,18 @@ test('handleImport replaces only the kinds the person ticked and leaves the rest
   await all.lifecycle.handleImport();
   assert.equal(all.config.uiLanguage, 'fr', 'and the settings come in when everything is taken');
   assert.deepEqual(all.conversations.map((conversation) => conversation.id), ['imported-chat'], 'a plain yes takes everything, as before');
+});
+
+test('the person closes the window that asks where to save: nothing is downloaded and nothing is said to be done', async () => {
+  const closed = async () => { throw Object.assign(new Error('closed'), { name: 'AbortError' }); };
+  const { calls, elements, lifecycle } = createHarness({ conversations: [{ id: 'c', messages: [] }], savePicker: closed });
+  elements.exportHistoryCheck.checked = true;
+  await lifecycle.handleExport();
+  assert.equal(calls.some((call) => call[0] === 'createObjectURL' || call[0] === 'notification' || call[0] === 'toggleModal'), false);
+  assert.equal(elements.confirmExportBtn.disabled, false);
+  // A browser that refuses to open that window (the tap was too long ago) still gives the file.
+  const refused = createHarness({ conversations: [{ id: 'c', messages: [] }], savePicker: async () => { throw Object.assign(new Error('no'), { name: 'SecurityError' }); } });
+  refused.elements.exportHistoryCheck.checked = true;
+  await refused.lifecycle.handleExport();
+  assert.equal(refused.calls.some((call) => call[0] === 'createObjectURL'), true);
 });

@@ -115,13 +115,8 @@ test('monolithic workspace Realtime also limits owner-filtered events to insert 
   assert.doesNotMatch(channel, /event:\s*'DELETE'|event:\s*'\*'/);
 });
 
-test('empty sensitive data can clear remote secrets while locked and vault rotation preserves upload order', async () => {
+test('vault rotation preserves upload order', async () => {
   const source = await readFile(new URL('../src/app/sync/cloud-workspace-sync.js', import.meta.url), 'utf8');
-  const emptyAt = source.indexOf("if (!value || !hasApiKeys(value)) return null;");
-  const unlockedKeyAt = source.indexOf('const key = getUnlockedSyncVaultKey(username);', emptyAt);
-
-  assert.ok(emptyAt >= 0);
-  assert.ok(unlockedKeyAt > emptyAt);
   assert.match(source, /if\s*\(rotation\s*\|\|\s*meta\.sensitive\?\.dirty\)\s*return undefined/);
   assert.match(source, /kind\s*===\s*'sensitive'[\s\S]*?storage\.removeItem\(rotationKey\)[\s\S]*?queueLocalChange\('vault'\)/);
 });

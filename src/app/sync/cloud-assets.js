@@ -61,6 +61,47 @@ function encodeStoragePath(path) {
 
 // How long a list of the kept files that could not be had is not asked for again.
 const LIST_RETRY_MS = 30_000;
+// How long a file that could not be had (the connection, the service) is not asked for again. A file that is not there is not asked for at all.
+const DOWNLOAD_RETRY_MS = 60_000;
+// What is remembered of the files that went through here, at most (each of the lists below on its own): the ones not used for longest go first. Without a limit a long visit kept every picture it had seen.
+const CACHE_MAX_BYTES = 48 * 1024 * 1024;
+
+/** A Map with a limit on the size of what it holds: `sizeOf(value, key)`; the least recently used go first (the newest always stays). */
+export function createSizedCache(maxBytes, sizeOf) {
+  const entries = new Map();
+  let total = 0;
+  const remove = (key) => {
+    total -= entries.get(key).size;
+    entries.delete(key);
+  };
+  return {
+    has: (key) => entries.has(key),
+    get(key) {
+      const entry = entries.get(key);
+      if (!entry) return undefined;
+      entries.delete(key);
+      entries.set(key, entry);
+      return entry.value;
+    },
+    set(key, value) {
+      if (entries.has(key)) remove(key);
+      const size = Math.max(0, Number(sizeOf(value, key)) || 0);
+      entries.set(key, { value, size });
+      total += size;
+      for (const oldest of entries.keys()) {
+        if (total <= maxBytes || entries.size <= 1) break;
+        remove(oldest);
+      }
+    },
+    get bytes() { return total; }
+  };
+}
+
+/** Whether Storage says the file is not there (and not that it could not be asked). */
+export function isMissingAssetError(error) {
+  return [error?.statusCode, error?.status].some((status) => String(status) === '404')
+    || /not.?found|does not exist/i.test(`${error?.code || ''} ${error?.error || ''} ${error?.message || ''}`);
+}
 
 function getAssetCacheKey(userId, path) {
   return `${ASSET_CACHE_PREFIX}${encodeURIComponent(userId)}:${encodeURIComponent(path)}`;
@@ -75,17 +116,21 @@ export function createCloudAssetTransport({
   supabasePublishableKey = import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() || '',
   fetchImpl = globalThis.fetch?.bind(globalThis),
   cryptoProvider = globalThis.crypto,
+  now = Date.now,
+  cacheMaxBytes = CACHE_MAX_BYTES,
   logger = console
 } = {}) {
   const uploadedPaths = new Set();
   let existingObjectPathsPromise = null;
-  const downloadedBlobs = new Map();
-  const dataUrlMarkers = new Map();
-  const base64Markers = new Map();
+  const downloadedBlobs = createSizedCache(cacheMaxBytes, (blob) => blob?.size);
+  // (Known by the whole text of the file: the text is what takes the room.)
+  const dataUrlMarkers = createSizedCache(cacheMaxBytes, (_marker, text) => text.length);
+  const base64Markers = createSizedCache(cacheMaxBytes, (_marker, text) => text.length);
   const generatedImageMarkers = new Map();
-  const hydratedValues = new Map();
+  const hydratedValues = createSizedCache(cacheMaxBytes, (value) => value.size);
   const restoredGeneratedImages = new Set();
   const unavailablePaths = new Set();
+  const failedUntil = new Map();
   const pendingDownloads = new Map();
   const storageBucket = supabase.storage.from(bucket);
   const storageRestBaseUrl = String(supabaseUrl || '').replace(/\/$/, '');
@@ -270,38 +315,41 @@ export function createCloudAssetTransport({
   }
 
   async function downloadMarker(assetMarker, { allowNetwork = true } = {}) {
-    if (unavailablePaths.has(assetMarker.path)) return null;
-    if (!downloadedBlobs.has(assetMarker.path)) {
-      const cached = await readPersistentBlob(assetMarker);
-      if (cached) downloadedBlobs.set(assetMarker.path, cached);
-    }
-    if (!downloadedBlobs.has(assetMarker.path)) {
-      if (!allowNetwork) return null;
-      if (!pendingDownloads.has(assetMarker.path)) {
-        pendingDownloads.set(assetMarker.path, storageBucket.download(assetMarker.path));
+    const { path } = assetMarker;
+    if (unavailablePaths.has(path)) return null;
+    let blob = downloadedBlobs.get(path) || await readPersistentBlob(assetMarker);
+    if (!blob) {
+      if (!allowNetwork || (failedUntil.get(path) || 0) > now()) return null;
+      if (!pendingDownloads.has(path)) {
+        pendingDownloads.set(path, Promise.resolve().then(() => storageBucket.download(path)).catch((error) => ({ data: null, error })).finally(() => pendingDownloads.delete(path)));
       }
-      const { data, error } = await pendingDownloads.get(assetMarker.path);
-      pendingDownloads.delete(assetMarker.path);
-      if (error) {
-        if (!unavailablePaths.has(assetMarker.path)) {
-          unavailablePaths.add(assetMarker.path);
+      const { data, error } = await pendingDownloads.get(path);
+      if (error || !data) {
+        const missing = isMissingAssetError(error);
+        const first = !unavailablePaths.has(path) && !failedUntil.has(path);
+        // Only a file that is not there is given up for this visit; one that could not be had just now is asked for again a little later.
+        if (missing) unavailablePaths.add(path);
+        else failedUntil.set(path, now() + DOWNLOAD_RETRY_MS);
+        if (first) {
           logger.warn('Noureon cloud asset is unavailable; continuing workspace sync without it.', {
-            path: assetMarker.path,
+            path,
             ...describeStorageError(error)
           });
         }
         return null;
       }
-      const blob = normalizeDownloadedBlob(data, assetMarker);
-      downloadedBlobs.set(assetMarker.path, blob);
+      failedUntil.delete(path);
+      blob = normalizeDownloadedBlob(data, assetMarker);
       await persistBlob(assetMarker, blob);
     }
-    return normalizeDownloadedBlob(downloadedBlobs.get(assetMarker.path), assetMarker);
+    downloadedBlobs.set(path, blob);
+    return normalizeDownloadedBlob(blob, assetMarker);
   }
 
   async function externalize(value) {
     if (typeof value === 'string' && value.startsWith('data:')) {
-      if (dataUrlMarkers.has(value)) return dataUrlMarkers.get(value);
+      const known = dataUrlMarkers.get(value);
+      if (known) return known;
       const blob = dataUrlToBlob(value);
       if (!blob) return value;
       const assetMarker = await uploadBlob(blob, 'data-url');
@@ -315,16 +363,15 @@ export function createCloudAssetTransport({
     const output = {};
     for (const [key, child] of Object.entries(value)) {
       if (key === 'data' && typeof child === 'string' && typeof value.mimeType === 'string') {
-        let markersForMime = base64Markers.get(value.mimeType);
-        if (!markersForMime) {
-          markersForMime = new Map();
-          base64Markers.set(value.mimeType, markersForMime);
-        }
-        if (!markersForMime.has(child)) {
+        // (The text itself is the key, not a copy of it with the kind in front: it is large, and the workspace holds it already.)
+        const known = base64Markers.get(child);
+        let assetMarker = known?.mimeType === value.mimeType ? known.marker : null;
+        if (!assetMarker) {
           const blob = new Blob([base64ToBytes(child)], { type: value.mimeType || 'application/octet-stream' });
-          markersForMime.set(child, await uploadBlob(blob, 'base64'));
+          assetMarker = await uploadBlob(blob, 'base64');
+          base64Markers.set(child, { mimeType: value.mimeType, marker: assetMarker });
         }
-        output[key] = markersForMime.get(child);
+        output[key] = assetMarker;
       } else {
         output[key] = await externalize(child);
       }
@@ -361,8 +408,11 @@ export function createCloudAssetTransport({
       if (!blob) return value;
       if (assetMarker.encoding === 'blob') return blob;
       const cacheKey = `${assetMarker.path}:${assetMarker.encoding}`;
-      if (!hydratedValues.has(cacheKey)) hydratedValues.set(cacheKey, blobToEncodedValue(blob, assetMarker.encoding));
-      return hydratedValues.get(cacheKey);
+      const known = hydratedValues.get(cacheKey);
+      if (known) return known.promise;
+      const promise = blobToEncodedValue(blob, assetMarker.encoding);
+      hydratedValues.set(cacheKey, { promise, size: Math.ceil(blob.size * 4 / 3) });
+      return promise;
     }
     if (!value || typeof value !== 'object' || value instanceof Blob) return value;
     if (Array.isArray(value)) {

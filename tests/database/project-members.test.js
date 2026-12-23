@@ -265,6 +265,24 @@ test('the read gives a page at a time, from a time on', async () => {
   assert.ok(first);
 });
 
+test('conversations changed in the very same moment are all read, whichever page they fall on', async () => {
+  const projectId = await sharedProject();
+  await callWith(A, 'upsert_workspace_conversations', Array.from({ length: 5 }, (_, index) => ({ id: id(), title: `Same ${index}`, model: 'm', provider: 'p', created_at: now(), folder_id: projectId, metadata: {} })));
+  const all = (await read(ada, projectId)).conversations;
+  assert.equal(new Set(all.map((chat) => chat.updated_at)).size, 1, 'one moment for the five');
+  const got = [];
+  let since = null;
+  let afterId = null;
+  for (let page = 0; page < 10; page += 1) {
+    const [{ r }] = await database.service.query('select public.server_read_project_for_member($1, $2, $3, 2, null, $4) as r', [ada, projectId, since, afterId]);
+    got.push(...r.conversations.map((chat) => chat.id));
+    if (!r.has_more) break;
+    ({ updated_at: since, id: afterId } = r.conversations.at(-1));
+  }
+  assert.deepEqual(got, all.map((chat) => chat.id));
+  assert.equal((await read(ada, projectId, all.at(-1).updated_at)).conversations.length, 0, 'an older server, with the time alone, reads as before');
+});
+
 test('the server function is for the server only', async () => {
   assert.match((await A.error('select public.server_read_project_for_member($1, $2, null, 50, null)', [ada, id()]))?.message || 'it worked', /permission denied/);
   assert.match((await database.anon.error('select public.server_read_project_for_member($1, $2, null, 50, null)', [ada, id()]))?.message || 'it worked', /permission denied/);

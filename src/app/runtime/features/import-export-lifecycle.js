@@ -1,9 +1,10 @@
 import { ensureConversationsLoaded } from '../kernel/on-demand-loading.js';
 import { createExportSafeConfig } from '../security/sensitive-config-redaction.js';
+import { packBackupFiles } from './backup-files.js';
 import { BadBackupError, checkBackup, keepSettings, readBackupFile, replaceOrUndo, restoreBackupFiles } from './backup-restore.js';
 import { setButtonBusy } from '../../ui/motion/busy-button.js';
 import { getRuntimeText } from '../i18n/runtime-texts.js';
-import { IMAGE_EXTENSIONS, createBackupFileName } from '../../ui/files/file-name-policy.js';
+import { createBackupFileName } from '../../ui/files/file-name-policy.js';
 import {
   decryptSyncVaultPayload,
   encryptSyncVaultPayload,
@@ -274,73 +275,22 @@ export function createImportExportLifecycle({
     try {
       const JSZipCtor = await requireArchiveVendor();
       const zip = new JSZipCtor();
-      const imagesFolder = zip.folder('images');
-      const filesFolder = zip.folder('files');
-
-      if (dataToExport.conversations) {
-        for (const conversation of dataToExport.conversations) {
-          for (const message of conversation.messages) {
-            if (message.parts) {
-              for (const part of message.parts) {
-                if (part.inlineData && part.inlineData.data) {
-                  const originalMime = part.inlineData.mimeType;
-                  if (originalMime.startsWith('image/')) {
-                    const processed = await compressImage(part.inlineData.data, originalMime, 1920, 0.6);
-                    const imageName = `img_${randomUUID().slice(0, 8)}.${processed.ext}`;
-                    imagesFolder.file(imageName, processed.data, { base64: true });
-                    part.inlineData._zipRef = `images/${imageName}`;
-                    part.inlineData.mimeType = processed.mimeType;
-                  } else {
-                    let ext = 'bin';
-                    if (originalMime.includes('pdf')) ext = 'pdf';
-                    else if (originalMime.includes('text') || originalMime.includes('plain')) ext = 'txt';
-                    else if (originalMime.includes('csv')) ext = 'csv';
-                    else if (originalMime.includes('json')) ext = 'json';
-
-                    const attachmentName = `file_${randomUUID().slice(0, 8)}.${ext}`;
-                    filesFolder.file(attachmentName, part.inlineData.data, { base64: true });
-                    part.inlineData._zipRef = `files/${attachmentName}`;
-                  }
-                  delete part.inlineData.data;
-                } else if (part.generatedImage) {
-                  const blob = await getGeneratedImageBlob(part.generatedImage);
-                  if (blob) {
-                    const extension = IMAGE_EXTENSIONS[part.generatedImage.mediaType] || 'png';
-                    const imageName = `generated_${part.generatedImage.id}.${extension}`;
-                    imagesFolder.file(imageName, blob);
-                    part.generatedImage._zipRef = `images/${imageName}`;
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      if (dataToExport.astras) {
-        for (const astra of dataToExport.astras) {
-          if (astra.avatarUrl && astra.avatarUrl.startsWith('data:image')) {
-            const matches = astra.avatarUrl.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
-            if (matches && matches.length === 3) {
-              const mimeType = matches[1];
-              const base64Data = matches[2];
-              const processed = await compressImage(base64Data, mimeType, 256, 0.7);
-              const imageName = `avatar_${astra.id.slice(0, 8)}.${processed.ext}`;
-              imagesFolder.file(imageName, processed.data, { base64: true });
-              astra._avatarZipRef = `images/${imageName}`;
-              delete astra.avatarUrl;
-            }
-          }
-        }
-      }
+      const missing = await packBackupFiles({
+        data: dataToExport, zip, compress: elements.exportCompressCheck?.checked === true, compressImage, getGeneratedImageBlob, randomUUID, logger
+      });
 
       zip.file('data.json', JSON.stringify(dataToExport));
 
       const blob = await zip.generateAsync({
         type: 'blob',
         compression: 'DEFLATE',
-        compressionOptions: { level: 9 }
+        compressionOptions: { level: 6 }
       });
+      const done = () => {
+        toggleModal(elements.exportDataModal, false);
+        showNotification(text('exportSuccess', '資料匯出成功！'), 'success');
+        if (missing) showNotification(text('exportMissingFiles', '{n} files could not be read and are not in the backup; everything else is.').replace('{n}', missing), 'warning');
+      };
 
       if ('showSaveFilePicker' in window) {
         try {
@@ -351,10 +301,11 @@ export function createImportExportLifecycle({
           const writable = await handle.createWritable();
           await writable.write(blob);
           await writable.close();
-          toggleModal(elements.exportDataModal, false);
-          showNotification(text('exportSuccess', '資料匯出成功！'), 'success');
+          done();
           return;
         } catch (error) {
+          // The person closed the window that asks where to save: that is a no, not a wish for a download.
+          if (error?.name === 'AbortError') return;
           logger.log('File System API skipped.');
         }
       }
@@ -393,8 +344,7 @@ export function createImportExportLifecycle({
         saveByLink();
       }
 
-      toggleModal(elements.exportDataModal, false);
-      showNotification(text('exportSuccess', '資料匯出成功！'), 'success');
+      done();
     } catch (error) {
       logger.error('Export failed:', error);
       showNotification(`${text('exportFailed', '匯出失敗')}: ${error.message}`, 'error');

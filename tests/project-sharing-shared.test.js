@@ -175,7 +175,16 @@ test('the reader reads all of a project, then only what changed; a conversation 
   assert.equal((await createSharedProjectReader({ projectId: PROJECT, request: async () => ({ ok: true, status: 200, data: { ...answers[1], conversations: [] } }) }).conversation('c1')).code, 'gone');
 });
 
-
+test('a page goes on after the last conversation, by its time and its id: several of one moment are not left out, and an answer that repeats itself ends the reading', async () => {
+  const sent = [];
+  const page = (ids, hasMore) => ({ ok: true, status: 200, data: { role: 'chat', sharedAt: 'x', project: { id: PROJECT }, owner: {}, conversations: ids.map((id) => chat(id, 'ada', id, 'T1')), hasMore, next: 'T1', nextAfter: ids.at(-1) } });
+  const answers = [page(['c1', 'c2'], true), page(['c3', 'c4'], true), page(['c5'], false), page(['c5'], true)];
+  const reader = createSharedProjectReader({ projectId: PROJECT, request: async (_method, _path, { body }) => { sent.push(JSON.parse(body)); return answers[Math.min(sent.length - 1, 3)]; } });
+  assert.deepEqual((await reader.load()).project.conversations.map((entry) => entry.id).sort(), ['c1', 'c2', 'c3', 'c4', 'c5']);
+  assert.deepEqual(sent, [{}, { since: 'T1', afterId: 'c2' }, { since: 'T1', afterId: 'c4' }]);
+  await reader.refresh();
+  assert.deepEqual(sent.slice(3), [{ since: 'T1', afterId: 'c5' }]);
+});
 
 // ---------- the content of a shared project in the replies, editing, leaving into a project of one's own
 

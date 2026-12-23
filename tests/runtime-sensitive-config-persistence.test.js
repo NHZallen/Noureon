@@ -24,7 +24,7 @@ test('sensitive config persistence uses the user-scoped sensitive key and apiKey
 
   await persistence.saveSensitiveConfig();
   const saved = JSON.parse(writes.get('chatSensitiveConfig_v1_alice'));
-  assert.deepEqual(saved, { apiKeys: store.getApiKeys() });
+  assert.deepEqual(saved, { apiKeys: store.getApiKeys(), keyStamps: {} });
   assert.equal('theme' in saved, false);
   assert.equal('settings' in saved, false);
 

@@ -556,8 +556,10 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         const conversationId = body?.conversationId ? String(body.conversationId).toLowerCase() : null;
         if (conversationId !== null && !/^[0-9a-f-]{36}$/.test(conversationId)) throw new RequestError(ERROR_CODES.badRequest, 'The conversation is not named right.');
         if (since !== null && Number.isNaN(Date.parse(since))) throw new RequestError(ERROR_CODES.badRequest, 'The time is not right.');
+        const afterId = body?.afterId ? String(body.afterId).toLowerCase() : null;
+        if (afterId !== null && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(afterId)) throw new RequestError(ERROR_CODES.badRequest, 'The place in the list is not right.');
         try {
-          send(response, 200, await projectReader.read({ userId: user.id, projectId: projectRead[1].toLowerCase(), since, conversationId }), origin);
+          send(response, 200, await projectReader.read({ userId: user.id, projectId: projectRead[1].toLowerCase(), since, afterId, conversationId }), origin);
           status = 200;
           return;
         } catch (error) {

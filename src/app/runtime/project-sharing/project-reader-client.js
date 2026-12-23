@@ -11,19 +11,22 @@ export function createSharedProjectReader({ projectId, request = serverRequest }
   let head = null;
   let next = null;
 
-  async function pages({ since = null, conversationId = null } = {}) {
-    let cursor = since;
+  // A place in the list is the time of the last conversation and its id (several may have changed in the same moment); an older server gives the time alone.
+  async function pages({ from = null, conversationId = null } = {}) {
+    let cursor = from;
     let first = null;
     const got = [];
     for (let page = 0; page < MAX_PAGES; page += 1) {
       let result;
-      try { result = await request('POST', `/v1/projects/${projectId}/read`, { body: JSON.stringify({ ...(cursor ? { since: cursor } : {}), ...(conversationId ? { conversationId } : {}) }) }); } catch { return { ok: false, code: 'generic' }; }
+      try { result = await request('POST', `/v1/projects/${projectId}/read`, { body: JSON.stringify({ ...(cursor ? { since: cursor.since, ...(cursor.afterId ? { afterId: cursor.afterId } : {}) } : {}), ...(conversationId ? { conversationId } : {}) }) }); } catch { return { ok: false, code: 'generic' }; }
       if (!result?.ok) return { ok: false, code: result?.status === 401 ? 'sign_in' : result?.status === 404 ? 'gone' : 'generic' };
       const data = result.data || {};
       first = first || data;
       got.push(...(data.conversations || []));
-      if (!data.hasMore || !data.next || data.next === cursor) { cursor = data.next || cursor; break; }
-      cursor = data.next;
+      const last = data.next ? { since: data.next, afterId: data.nextAfter || '' } : null;
+      const stuck = last && last.since === cursor?.since && last.afterId === (cursor.afterId || '');
+      cursor = last || cursor;
+      if (!data.hasMore || !last || stuck) break;
     }
     return first ? { ok: true, first, got, cursor } : { ok: false, code: 'generic' };
   }
@@ -53,7 +56,7 @@ export function createSharedProjectReader({ projectId, request = serverRequest }
     },
     async refresh() {
       if (!head) return this.load();
-      const result = await pages({ since: next });
+      const result = await pages({ from: next });
       if (!result.ok) return result;
       const changed = merge(result);
       return { ok: true, project: snapshot(), changed, removed };

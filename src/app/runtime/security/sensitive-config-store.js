@@ -46,9 +46,18 @@ function normalizeApiKeyUpdates(apiKeys = {}, normalizeApiKeyValue = defaultNorm
 
 export function createSensitiveConfigStore({
   initialApiKeys = {},
-  normalizeApiKeyValue = defaultNormalizeApiKeyValue
+  normalizeApiKeyValue = defaultNormalizeApiKeyValue,
+  now = Date.now
 } = {}) {
   let apiKeys = normalizeApiKeys(initialApiKeys, normalizeApiKeyValue);
+  // When each key was last changed on some device (sync/api-key-merge.js): a deletion has its moment too.
+  let keyStamps = {};
+  const stamp = (next) => {
+    for (const provider of Object.keys(next)) {
+      if ((next[provider] || '') !== (apiKeys[provider] || '')) keyStamps = { ...keyStamps, [provider]: Math.max(now(), (Number(keyStamps[provider]) || 0) + 1) };
+    }
+    apiKeys = next;
+  };
   // What the provider's errors may repeat is taken out of the text before it is shown or saved (scrubApiKeys).
   registerApiKeySource(() => apiKeys);
 
@@ -62,28 +71,32 @@ export function createSensitiveConfigStore({
 
   function setApiKey(provider, value) {
     const normalizedProvider = normalizeProviderKey(provider);
-    apiKeys = {
-      ...apiKeys,
-      [normalizedProvider]: normalizeApiKeyValue(value)
-    };
+    stamp({ ...apiKeys, [normalizedProvider]: normalizeApiKeyValue(value) });
     return getApiKeys();
   }
 
   function mergeApiKeys(nextApiKeys = {}) {
-    apiKeys = {
-      ...apiKeys,
-      ...normalizeApiKeyUpdates(nextApiKeys, normalizeApiKeyValue)
-    };
+    stamp({ ...apiKeys, ...normalizeApiKeyUpdates(nextApiKeys, normalizeApiKeyValue) });
     return getApiKeys();
   }
 
-  function replaceApiKeys(nextApiKeys = {}) {
+  /** The keys as they were saved, with the moments they were changed: nothing here is a change made now. */
+  function replaceApiKeys(nextApiKeys = {}, nextStamps = {}) {
     apiKeys = normalizeApiKeys(nextApiKeys, normalizeApiKeyValue);
+    keyStamps = { ...(nextStamps || {}) };
+    return getApiKeys();
+  }
+
+  /** The keys the cloud gave ({ apiKeys, keyStamps }): put over the ones here, with their own moments. */
+  function adoptApiKeys(detail) {
+    if (!detail || typeof detail !== 'object') return getApiKeys();
+    apiKeys = { ...apiKeys, ...normalizeApiKeyUpdates(detail.apiKeys || (detail.keyStamps ? {} : detail), normalizeApiKeyValue) };
+    keyStamps = { ...keyStamps, ...(detail.keyStamps || {}) };
     return getApiKeys();
   }
 
   function clearApiKeys() {
-    apiKeys = createEmptyApiKeys();
+    stamp({ ...Object.fromEntries(Object.keys(apiKeys).map((provider) => [provider, ''])), ...createEmptyApiKeys() });
     return getApiKeys();
   }
 
@@ -93,6 +106,8 @@ export function createSensitiveConfigStore({
     setApiKey,
     mergeApiKeys,
     replaceApiKeys,
+    adoptApiKeys,
+    getKeyStamps: () => ({ ...keyStamps }),
     clearApiKeys
   };
 }
@@ -105,6 +120,7 @@ export function createSensitiveConfigPersistence({
   setItem,
   removeItem,
   getApiKeys,
+  getKeyStamps = () => ({}),
   replaceApiKeys,
   onSaved = () => {},
   eventTarget = globalThis.window
@@ -146,14 +162,14 @@ export function createSensitiveConfigPersistence({
     const nextApiKeys = parsed?.apiKeys && typeof parsed.apiKeys === 'object'
       ? parsed.apiKeys
       : parsed;
-    replaceApiKeys(nextApiKeys || {});
+    replaceApiKeys(nextApiKeys || {}, parsed?.keyStamps || {});
     return getApiKeys();
   }
 
   async function saveSensitiveConfig() {
     const key = getSensitiveConfigKey();
     if (!key) return;
-    const serializedConfig = JSON.stringify({ apiKeys: getApiKeys() });
+    const serializedConfig = JSON.stringify({ apiKeys: getApiKeys(), keyStamps: getKeyStamps() });
     await markCloudSyncPending();
     try {
       await setItem(key, serializedConfig);
@@ -190,15 +206,16 @@ export function createSensitiveConfigPersistence({
     if (!isMine(event?.detail?.username)) return;
     try {
       const typedWhileLocked = wasLocked ? Object.fromEntries(Object.entries(getApiKeys()).filter(([, value]) => value)) : {};
+      const typedStamps = getKeyStamps();
       let loaded = await loadSensitiveConfig();
       wasLocked = false;
       if (Object.keys(typedWhileLocked).length) {
-        replaceApiKeys({ ...(loaded || {}), ...typedWhileLocked });
+        replaceApiKeys({ ...(loaded || {}), ...typedWhileLocked }, { ...getKeyStamps(), ...Object.fromEntries(Object.keys(typedWhileLocked).filter((provider) => typedStamps[provider]).map((provider) => [provider, typedStamps[provider]])) });
         loaded = getApiKeys();
         await saveSensitiveConfig();
       }
       // The rest of the page (the usage rings, the models that need a key) follows the keys it is given.
-      if (loaded) eventTarget.dispatchEvent(new eventTarget.CustomEvent('astra:cloud-sensitive-config', { detail: { apiKeys: loaded } }));
+      if (loaded) eventTarget.dispatchEvent(new eventTarget.CustomEvent('astra:cloud-sensitive-config', { detail: { apiKeys: loaded, keyStamps: getKeyStamps() } }));
     } catch (error) {
       globalThis.console?.warn?.('The API keys could not be read after the unlock.', error);
     }

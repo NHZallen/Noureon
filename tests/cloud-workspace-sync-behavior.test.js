@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { initializeCloudWorkspaceSync } from '../src/app/sync/cloud-workspace-sync.js';
-import { createAndUnlockSyncVault, getSyncVaultStorageKey, getUnlockedSyncVaultKey, lockSyncVault } from '../src/app/sync/sync-vault.js';
+import { createAndUnlockSyncVault, decryptSyncVaultPayload, getSyncVaultStorageKey, getUnlockedSyncVaultKey, lockSyncVault } from '../src/app/sync/sync-vault.js';
 import { digestSettings } from '../src/data/settings-merge.js';
 import { SERVICES, getService, withdrawService } from '../src/app/runtime/services.js';
 
@@ -311,5 +311,71 @@ test('stopping the sync leaves the cloud channels, and the conversation sync, an
     assert.deepEqual(stopped.sort(), ['conversations']);
     assert.equal(getService(SERVICES.cloudAssets), null);
     cleanup();
+  });
+});
+
+// What is sealed in the cloud, opened as a device with the password would.
+const sealed = async (cloud) => (cloud.state.row?.sensitive_config ? decryptSyncVaultPayload(cloud.state.row.sensitive_config, getUnlockedSyncVaultKey(USERNAME)) : null);
+const store = (apiKeys, keyStamps = {}) => JSON.stringify({ apiKeys, keyStamps });
+
+test('keys that two devices change at the same time are both kept, the later change of one key wins, and a deleted key is not brought back', async () => {
+  await withNavigator(true, async () => {
+    const cloud = makeCloud(null);
+    const phone = makeStorage({ chat_lastUser: USERNAME });
+    await createAndUnlockSyncVault({ storage: phone, username: USERNAME, password: 'a long sync password' });
+    const computer = makeStorage({ chat_lastUser: USERNAME });
+    await computer.setItem(KEYS.vault, await phone.getItem(KEYS.vault));
+    const visit = async (storage, work) => {
+      const told = [];
+      const window = makeWindow();
+      const dispatch = window.dispatchEvent;
+      window.dispatchEvent = (event) => { if (event.type === 'astra:cloud-sensitive-config') told.push(event.detail); return dispatch.call(window, event); };
+      const { api } = await start({ cloud, storage, window });
+      try { await work(api); return told; } finally { await api.stop(); cleanup(); }
+    };
+    const send = async (api) => { await api.queueLocalChange('sensitive'); await api.flush(); };
+    await phone.setItem(KEYS.sensitive, store({ gemini: 'g-1', openrouter: 'o-1' }, { gemini: 100, openrouter: 100 }));
+    await visit(phone, send);
+
+    // The computer never heard of that: it added its own key, and changed OpenRouter's later.
+    await computer.setItem(KEYS.sensitive, store({ openrouter: 'o-2', nvidia: 'n-1' }, { openrouter: 200, nvidia: 150 }));
+    const told = await visit(computer, send);
+    assert.deepEqual((await sealed(cloud)).apiKeys, { openrouter: 'o-2', nvidia: 'n-1', gemini: 'g-1' });
+    assert.equal(JSON.parse(await computer.getItem(KEYS.sensitive)).apiKeys.gemini, 'g-1', 'this device has the other one\'s key too');
+    assert.equal(told.at(-1).apiKeys.gemini, 'g-1', 'and its page is told');
+
+    // The phone, still with its old copy, deletes Gemini's key.
+    await phone.setItem(KEYS.sensitive, store({ gemini: '', openrouter: 'o-1' }, { gemini: 300, openrouter: 100 }));
+    await visit(phone, send);
+    assert.deepEqual((await sealed(cloud)).apiKeys, { gemini: '', openrouter: 'o-2', nvidia: 'n-1' });
+    // The computer comes back: the deletion reaches it, and its own saving does not bring the key back.
+    await visit(computer, async (api) => { await api.syncNow(); await send(api); });
+    assert.equal(JSON.parse(await computer.getItem(KEYS.sensitive)).apiKeys.gemini, '');
+    assert.equal((await sealed(cloud)).apiKeys.gemini, '');
+    lockSyncVault(USERNAME);
+  });
+});
+
+test('locked: a device that knows of no deletion does not wipe the keys in the cloud, and deleting the keys here takes the cloud\'s copy away at once', async () => {
+  await withNavigator(true, async () => {
+    const cloud = makeCloud(null);
+    const storage = makeStorage({ chat_lastUser: USERNAME });
+    await createAndUnlockSyncVault({ storage, username: USERNAME, password: 'a long sync password' });
+    await storage.setItem(KEYS.sensitive, store({ gemini: 'g-1' }, { gemini: 100 }));
+    const { api } = await start({ cloud, storage });
+    try {
+      await api.queueLocalChange('sensitive');
+      await api.flush();
+      assert.ok(cloud.state.row.sensitive_config);
+      lockSyncVault(USERNAME, { storage });
+      await storage.setItem(KEYS.sensitive, store({ gemini: '' }));
+      await api.queueLocalChange('sensitive');
+      await api.flush();
+      assert.ok(cloud.state.row.sensitive_config, 'nothing is known of a deletion: it waits');
+      await storage.setItem(KEYS.sensitive, store({ gemini: '' }, { gemini: 200 }));
+      await api.queueLocalChange('sensitive');
+      await api.flush();
+      assert.equal(cloud.state.row.sensitive_config, null);
+    } finally { await api.stop(); lockSyncVault(USERNAME); cleanup(); }
   });
 });

@@ -48,11 +48,11 @@ export function createProjectReader({ db, files = null, pageSize = PAGE } = {}) 
     }
   }
 
-  /** Resolves the page of the project from `since` on: { role, sharedAt, project, owner, conversations: [{ ..., messages }], hasMore, next }. */
-  async function read({ userId, projectId, since = null, conversationId = null }) {
+  /** Resolves the page of the project from `since` (and, for conversations changed in that very moment, after the one with the id `afterId`) on: { role, sharedAt, project, owner, conversations: [{ ..., messages }], hasMore, next, nextAfter }. */
+  async function read({ userId, projectId, since = null, afterId = null, conversationId = null }) {
     let result;
     try {
-      result = await db.rpc('server_read_project_for_member', { p_user_id: userId, p_project_id: projectId, p_since: since, p_limit: pageSize, p_conversation_id: conversationId });
+      result = await db.rpc('server_read_project_for_member', { p_user_id: userId, p_project_id: projectId, p_since: since, p_limit: pageSize, p_conversation_id: conversationId, ...(since && afterId ? { p_after_id: afterId } : {}) });
     } catch {
       throw new ProjectReadError('The project could not be read.', 'database');
     }
@@ -74,7 +74,7 @@ export function createProjectReader({ db, files = null, pageSize = PAGE } = {}) 
     });
     return {
       role: result.role, sharedAt: result.shared_at, project: result.project, owner: { id: result.owner_id, name: result.owner_name },
-      conversations, hasMore: Boolean(result.has_more), next: conversations.length ? conversations.at(-1).updatedAt : since
+      conversations, hasMore: Boolean(result.has_more), next: conversations.length ? conversations.at(-1).updatedAt : since, nextAfter: conversations.length ? conversations.at(-1).id : afterId
     };
   }
   /**

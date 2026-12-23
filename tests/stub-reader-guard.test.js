@@ -8,7 +8,6 @@ import test from 'node:test';
 // Every file here was looked at; a new file that does both fails this test until it is looked at and added, with what it does about stubs.
 
 const audited = {
-  'src/app/runtime/features/import-export-lifecycle.js': 'a backup reads every conversation whole first (ensureConversationsLoaded)',
   'src/app/runtime/kernel/conversation-loader.js': 'the loader itself',
   'src/app/runtime/kernel/on-demand-loading.js': 'the loader\'s facade',
   'src/app/runtime/project-sharing/start-project-sharing.js': 'counts with messageCountOf; the other members\' chats come from the cloud, not from stubs',

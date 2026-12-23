@@ -20,6 +20,7 @@ import { canCaptureConversationMessage } from '../features/temporary-chat-state.
 import { createDeckDesignControl } from '../features/deck-design-control.js';
 import { createVisionCheckScheduler } from '../features/vision-check-scheduler.js';
 import { getSearchProvider } from '../kernel/search-provider.js';
+import { heldOffline } from '../features/offline-gate.js';
 import { stopReplyAndWait } from '../features/reply-stop.js';
 import { createServerReplyReattach } from '../server-reply/reattach.js';
 import { replyCut } from '../reply/reply-cut.js';
@@ -386,6 +387,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
   });
   const handleFormSubmit = async (event, submitOptions = {}) => {
     event?.preventDefault?.();
+    if (heldOffline(showNotification)) return;
     let effectiveSubmitOptions = submitOptions;
     if (!effectiveSubmitOptions.preserveComposer) effectiveSubmitOptions = getComposerEditSubmission() || effectiveSubmitOptions;
     const isEdit = Boolean(effectiveSubmitOptions.preserveComposer);
@@ -396,7 +398,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
       await stopReplyAndWait({ getAbortController, wait: (ms) => new Promise((resolve) => scheduleTimeout(resolve, ms)) });
       await effectiveSubmitOptions.prepare?.();
     } else if (vc.isRunning(activeId)) {
-      // The visual check is still on the last message: nothing is sent until it is done or stopped.
+      // The visual check still runs: nothing is sent until it ends.
       showNotification(visionText(getUiLanguage(), 'sendLockedNotice'), 'warning');
       return;
     } else {

@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '../auth/supabase-client.js';
+import { holdsKeys, keysWereCleared, mergeKeyConfigs } from './api-key-merge.js';
 import { createRuntimeStorageAdapter } from '../runtime/kernel/storage-adapter.js';
 import {
   clearPreviousSyncVaultKeys,
@@ -77,11 +78,6 @@ function parseJson(value) {
   if (!value) return null;
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch { return null; }
-}
-
-function hasApiKeys(value) {
-  const apiKeys = value?.apiKeys || value;
-  return apiKeys && typeof apiKeys === 'object' && Object.values(apiKeys).some(Boolean);
 }
 
 // `deps` replaces what the sync builds for itself (the cloud client, the device storage, the two syncs of records) with stand-ins, for tests.
@@ -254,12 +250,39 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
       if (rotation || meta.sensitive?.dirty) return undefined;
       return value;
     }
-    if (!value || !hasApiKeys(value)) return null;
     if (!await readLocal('vault')) return null;
     if (rotation?.state && rotation.state !== 'pending') return undefined;
     const key = getUnlockedSyncVaultKey(username);
-    if (!key) return undefined;
-    return encryptSyncVaultPayload(value, key);
+    // Locked: the keys wait. Only their deletion does not: the cloud's copy goes at once, and the moments of the deletion follow after the unlock (so that the other devices delete theirs too).
+    if (!key) return keysWereCleared(value) ? null : undefined;
+    const merged = await mergeKeysWithCloud(value, key);
+    return holdsKeys(merged) ? encryptSyncVaultPayload(merged, key) : null;
+  }
+
+  // The keys are merged with the cloud's, provider by provider, before they go up (sync/api-key-merge.js): a key another device added meanwhile is not lost. What this device did not have is given to it.
+  async function mergeKeysWithCloud(value, key) {
+    let cloud = null;
+    try {
+      await fetchRemote();
+      if (remote?.sensitive_config) cloud = await decryptRotatedSensitivePayload(remote.sensitive_config, [key, ...getPreviousSyncVaultKeys(username)]);
+    } catch (error) {
+      // Not reachable (the upload fails too then), or sealed with a password that is gone: this device's keys are what there is.
+      console.warn('Noureon could not read the API keys in the cloud before sending; this device\'s are sent.', error);
+    }
+    if (!cloud) return value;
+    const { value: merged, changesLocal } = mergeKeyConfigs(value, cloud, { prefer: 'local' });
+    if (changesLocal) await keepKeys(merged);
+    return merged;
+  }
+
+  /** Writes keys that came from another device (over what is stored now, which may be newer), and tells the page. */
+  async function keepKeys(value) {
+    let kept = value;
+    await withWorkspaceStorageExclusive(async () => {
+      kept = mergeKeyConfigs(parseJson(await storage.getItem(keys.sensitive)), value).value;
+      await storage.setItem(keys.sensitive, JSON.stringify(kept));
+    });
+    window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: kept }));
   }
 
   async function uploadKind(kind) {
@@ -331,6 +354,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     }
     const timestamp = remoteSnapshot[definition.timestamp] || remoteSnapshot.updated_at;
     let applied = false;
+    let cloudLacks = false;
     await withWorkspaceStorageExclusive(async () => {
       const latest = await readStoredMeta();
       meta = latest;
@@ -340,6 +364,12 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
         activeUpload: activeUploads.has(kind),
         remoteUnchanged: remote === remoteSnapshot
       })) return;
+      if (kind === 'sensitive') {
+        // Merged with what is here: a key only this device has stays, and goes up afterwards.
+        const merged = mergeKeyConfigs(parseJson(await storage.getItem(keys.sensitive)), hydrated);
+        cloudLacks = merged.changesRemote;
+        hydrated = holdsKeys(merged.value) ? merged.value : null;
+      }
       if (hydrated == null) await storage.removeItem(keys[kind]);
       else await storage.setItem(keys[kind], JSON.stringify(hydrated));
       meta = {
@@ -355,7 +385,11 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
       return false;
     }
     if (kind === 'config') window.dispatchEvent(new window.CustomEvent('astra:cloud-config', { detail: hydrated }));
-    if (kind === 'sensitive') window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: hydrated }));
+    if (kind === 'sensitive') {
+      window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: hydrated }));
+      // (Without a sync password on this account nothing of the keys goes up.)
+      if (cloudLacks && await readLocal('vault') && getUnlockedSyncVaultKey(username)) await queueLocalChange('sensitive');
+    }
     if (kind === 'vault') {
       lockSyncVault(username);
       window.dispatchEvent(new window.CustomEvent('astra:cloud-vault', { detail: hydrated }));
@@ -516,15 +550,15 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
           remote.sensitive_config,
           [...previousKeys, getUnlockedSyncVaultKey(username)]
         );
-        let applied = false;
+        let kept = null;
         await withWorkspaceStorageExclusive(async () => {
           const latest = await readStoredMeta();
           if (!rotationSensitiveRevision || latest.sensitive?.localRevision !== rotationSensitiveRevision) return;
-          await storage.setItem(keys.sensitive, JSON.stringify(decrypted));
-          applied = true;
+          kept = mergeKeyConfigs(parseJson(await storage.getItem(keys.sensitive)), decrypted).value;
+          await storage.setItem(keys.sensitive, JSON.stringify(kept));
         });
-        if (applied) {
-          window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: decrypted }));
+        if (kept) {
+          window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: kept }));
           await queueLocalChange('sensitive');
         }
       } else if (!rotation && !previousKeys.length) {

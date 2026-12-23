@@ -192,7 +192,8 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             setItem,
             removeItem,
             getApiKeys: () => sensitiveConfigStore.getApiKeys(),
-            replaceApiKeys: (apiKeys) => sensitiveConfigStore.replaceApiKeys(apiKeys),
+            getKeyStamps: () => sensitiveConfigStore.getKeyStamps(),
+            replaceApiKeys: (...args) => sensitiveConfigStore.replaceApiKeys(...args),
             onSaved: () => getService(SERVICES.workspaceSync)?.queueLocalChange('sensitive')
         });
         const getSensitiveApiKeys = () => sensitiveConfigStore.getApiKeys();
@@ -200,10 +201,7 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
         const mergeSensitiveApiKeys = (apiKeys) => sensitiveConfigStore.mergeApiKeys(apiKeys);
         const clearSensitiveApiKeys = () => sensitiveConfigStore.clearApiKeys();
         const saveSensitiveConfig = async () => { await runtimeSensitiveConfigPersistence.saveSensitiveConfig(); };
-        window.addEventListener('astra:cloud-sensitive-config', (event) => {
-            const apiKeys = event.detail?.apiKeys || event.detail;
-            if (apiKeys && typeof apiKeys === 'object') mergeSensitiveApiKeys(apiKeys);
-        });
+        window.addEventListener('astra:cloud-sensitive-config', (event) => sensitiveConfigStore.adoptApiKeys(event.detail));
         function getApiKeyForProvider(provider) {
             return sensitiveConfigStore.getApiKey(provider);
         }

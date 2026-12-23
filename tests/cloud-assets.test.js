@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import test from 'node:test';
 
-import { createCloudAssetTransport } from '../src/app/sync/cloud-assets.js';
+import { createCloudAssetTransport, createSizedCache, isMissingAssetError } from '../src/app/sync/cloud-assets.js';
 
 function createFixture() {
   const remoteFiles = new Map();
@@ -553,4 +553,38 @@ test('cloud assets that cannot get the list of kept files ask for each file befo
   assert.equal(calls.lists, 1, 'the list is not asked for again right after it failed');
   assert.equal(calls.exists.length, 2);
   assert.deepEqual(calls.uploads, [`user-1/${await sha256Hex([4, 5, 6])}`], 'only the file that is not kept is sent');
+});
+
+test('a file that could not be had just now is asked for again a little later; only one that is not there is given up for the visit', async () => {
+  const fixture = createFixture();
+  let clock = 0;
+  let asked = 0;
+  let answer = { data: null, error: { message: 'Internal error', status: 500 } };
+  const supabase = { storage: { from: () => ({ download: async () => { asked += 1; if (answer instanceof Error) throw answer; return answer; } }) } };
+  const transport = createCloudAssetTransport({ ...fixture, supabase, userId: 'user-1', cryptoProvider: webcrypto, now: () => clock, logger: { warn() {} } });
+  const value = { mimeType: 'image/png', data: { __astraCloudAsset: { path: 'user-1/a', mimeType: 'image/png', encoding: 'base64' } } };
+  assert.deepEqual(await transport.hydrate(value), value);
+  await transport.hydrate(value);
+  assert.equal(asked, 1, 'not again at once');
+  clock = 61_000;
+  answer = new TypeError('Failed to fetch');
+  assert.deepEqual(await transport.hydrate(value), value, 'a connection that is lost is not an error of the sync');
+  clock = 122_000;
+  answer = { data: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), error: null };
+  assert.equal((await transport.hydrate(value)).data, 'AQID');
+  assert.equal(asked, 3);
+  assert.deepEqual([isMissingAssetError({ status: 400, message: 'Object not found' }), isMissingAssetError({ statusCode: '404' }), isMissingAssetError({ status: 500, message: 'Internal' }), isMissingAssetError(new TypeError('Failed to fetch')), isMissingAssetError(null)], [true, true, false, false, false]);
+});
+
+test('what is remembered of the files has a limit: the one not used for longest goes first, and the newest always stays', () => {
+  const cache = createSizedCache(10, (value) => value.length);
+  cache.set('a', '1234');
+  cache.set('b', '1234');
+  assert.equal(cache.get('a'), '1234');
+  cache.set('c', '1234');
+  assert.deepEqual([cache.has('a'), cache.has('b'), cache.has('c'), cache.bytes], [true, false, true, 8]);
+  cache.set('a', '12');
+  assert.equal(cache.bytes, 6);
+  cache.set('large', 'x'.repeat(50));
+  assert.deepEqual([cache.has('large'), cache.has('a'), cache.bytes], [true, false, 50]);
 });

@@ -108,6 +108,7 @@ const RUNTIME_DOM_ELEMENT_IDS = [
   ['exportAstrasCheck', 'export-astras-check'],
   ['exportSettingsCheck', 'export-settings-check'],
   ['exportMemoryCheck', 'export-memory-check'],
+  ['exportCompressCheck', 'export-compress-check'],
   ['cancelImportBtn', 'cancel-import-btn'],
   ['confirmImportBtn', 'confirm-import-btn'],
   ['importFileInput', 'import-file-input'],
