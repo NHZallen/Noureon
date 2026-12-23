@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { createKeyVault } from '../../server/key-vault.js';
@@ -99,6 +104,26 @@ test('sites to log out of are kept with the login state and handed over when it 
   assert.deepEqual((await w.store.load(A)).pendingClear, ['github.com', 'example.org'], 'saving does not forget them');
   await w.store.clearPending(A);
   assert.deepEqual((await w.store.load(A)).pendingClear, []);
+});
+
+test('loading a login state also names the sites nobody used for 14 days; one whose cookies cannot be read is still handed over', async () => {
+  const w = world();
+  const dir = mkdtempSync(join(tmpdir(), 'profile-'));
+  try {
+    mkdirSync(join(dir, 'Default'));
+    const cookies = new DatabaseSync(join(dir, 'Default', 'Cookies'));
+    cookies.exec('create table cookies (host_key text, creation_utc integer, last_access_utc integer)');
+    const at = (days) => BigInt(Math.floor(w.clock.t / 1000) - days * 86_400 + 11_644_473_600) * 1_000_000n;
+    for (const [host, days] of [['.old.example', 15], ['new.example', 13]]) cookies.prepare('insert into cookies values (?, ?, ?)').run(host, at(days), at(days));
+    cookies.close();
+    writeFileSync(join(dir, 'Default', 'noise'), randomBytes(1200)); // a login state under a kilobyte is refused as empty
+    await w.store.save(A, execFileSync('tar', ['czf', '-', '-C', dir, '.']));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.deepEqual((await w.store.load(A)).pendingClear, ['old.example']);
+  await w.store.addPendingClear(A, ['old.example', 'shop.example']);
+  assert.deepEqual((await w.store.load(A)).pendingClear, ['old.example', 'shop.example'], 'each site once');
+  await w.store.save(A, sized('not an archive'));
+  assert.equal((await w.store.load(A)).archive.toString().startsWith('not an archive'), true);
 });
 
 test('remove deletes file and row; the sweep removes only what was unused for 14 days, and retries what failed', async () => {

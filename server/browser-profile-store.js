@@ -4,6 +4,7 @@
 // over and seals what comes back.
 
 import { noop } from '../src/app/runtime/utils/noop.js';
+import { hostsOf, unusedSites } from './browser-profile-sites.js';
 export const PROFILE_BUCKET = 'browser-profiles';
 export const PROFILE_PURPOSE = 'browser-profile';
 export const PROFILE_OBJECT = 'profile';
@@ -47,7 +48,7 @@ export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImp
     row,
     /**
      * The login state to start a browser from: { archive (a Buffer, plain tar.gz), pendingClear } or null when there is none. Marks it used (it expires 14 days after
-     * the last use). Throws BrowserProfileError `unreadable` when what is stored cannot be opened (the key is gone, the object was changed): the caller starts without it.
+     * the last use). `pendingClear` also names the sites nobody used for 14 days (browser-profile-sites.js). Throws BrowserProfileError `unreadable` when what is stored cannot be opened (the key is gone, the object was changed): the caller starts without it.
      */
     async load(userId) {
       const path = pathOf(userId);
@@ -68,7 +69,15 @@ export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImp
         throw new BrowserProfileError('The stored login state cannot be opened.', 'unreadable');
       }
       await db.update('browser_profiles', { user_id: `eq.${userId}` }, { last_used_at: new Date(now()).toISOString() }, { returning: 'user_id' }).catch(() => {});
-      return { archive, pendingClear: Array.isArray(facts.pending_clear) ? facts.pending_clear : [] };
+      let unused = [];
+      try {
+        unused = unusedSites(await hostsOf(archive), now() - ttlMs);
+        if (unused.length) log('browser_sites_expired', { sites: unused.length });
+      } catch (error) {
+        // Not a reason to have no login state: the sites are looked at again at the next start.
+        log('browser_sites_unreadable', { code: error?.code || '' });
+      }
+      return { archive, pendingClear: [...new Set([...(Array.isArray(facts.pending_clear) ? facts.pending_clear : []), ...unused])] };
     },
     /** Seals and stores an archive (what browser-host returned); an archive that is too large is refused (413) and the old one is kept. */
     async save(userId, archive) {

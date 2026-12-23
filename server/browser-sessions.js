@@ -113,10 +113,11 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
         const state = await host.get(session.id);
         onPoll?.(state);
         if (state?.state === 'ready') {
-          // Sites the person logged out of while no browser was running: their login state goes now, before anything is done in the browser.
+          // Sites the person logged out of while no browser was running, and sites nobody used for 14 days: their login state goes now, before anything is done in the browser.
           if (session.pendingClear.length) {
             try {
-              await host.action(session.id, { type: 'clear-site', sites: session.pendingClear });
+              // The host takes fifty at a time.
+              for (let i = 0; i < session.pendingClear.length; i += 50) await host.action(session.id, { type: 'clear-site', sites: session.pendingClear.slice(i, i + 50) });
               session.pendingClear = [];
               session.cleared = true;
               await profiles.clearPending(session.userId);

@@ -320,3 +320,16 @@ test('a person whose access was taken back in the middle of a reply: their brows
   await assert.rejects(w.sessions.open(A, {}), (e) => e instanceof BrowserSessionError && e.code === 'not_allowed');
   assert.equal(await w.sessions.closeOf(A), false);
 });
+
+test('sites to log out of go to the host fifty at a time, before anything is done in the browser', async () => {
+  const sites = Array.from({ length: 120 }, (_, i) => `site${i}.example`);
+  const w = world({ stored: { archive: Buffer.from('x'), pendingClear: sites } });
+  w.profiles.clearPending = async (id) => { w.calls.push(['clearPending', id]); };
+  const { sessionId } = await w.sessions.open(A, {});
+  w.states.set(sessionId, 'ready');
+  await w.sessions.waitReady(sessionId, A);
+  const sent = w.calls.filter((call) => call[0] === 'action').map((call) => call[2]);
+  assert.deepEqual(sent.map((action) => [action.type, action.sites.length]), [['clear-site', 50], ['clear-site', 50], ['clear-site', 20]]);
+  assert.deepEqual(sent.flatMap((action) => action.sites), sites);
+  assert.deepEqual(w.calls.at(-1), ['clearPending', A]);
+});
