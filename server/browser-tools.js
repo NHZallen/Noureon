@@ -8,7 +8,7 @@ import { MAX_RESULT_IMAGE_CHARS } from '../src/data/tool-result.js';
 import { makeThumbnail } from './picture-thumb.js';
 import { LoginError, originOf } from './browser-logins.js';
 import { EXECUTABLE_FILE, pageSubject, pageTakesCard, tripwireFor } from './browser-tripwire.js';
-import { createPageReady } from './browser-page-ready.js';
+import { createPageReady, openPage } from './browser-page-ready.js';
 import { createBrowserPlan, planText, MAX_PLAN_TASKS, MAX_TASK_CHARS } from './browser-plan.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
@@ -307,7 +307,21 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
   // What an action that changes the page answers with: the look at the page as it is now (the model would call browser_snapshot next anyway; this saves it a turn). The things it lists are what the
   // tripwire reads, as for a look of the model's own. A look that fails is not told: the action was done, and the plain answer is given.
   const looksAfter = (call, args) => autoLook && (['browser_open', 'browser_click', 'browser_press', 'browser_back', 'browser_scroll', 'browser_wait'].includes(call.name) || (call.name === 'browser_type' && args.submit === true));
-  const pageReady = createPageReady({ sleep, stopped: () => Boolean(signal?.aborted || userEnded || sessions.heldByUser?.(userId)) });
+  const handsOff = () => Boolean(signal?.aborted || userEnded || sessions.heldByUser?.(userId));
+  const pageReady = createPageReady({ sleep, stopped: handsOff });
+  // A page that was left while one of its files was still loading is not opened a second time when that ends badly: the model is at work in it.
+  const openAt = (sessionId, request) => openPage({
+    sleep, stopped: handsOff,
+    read: () => act(sessionId, { type: 'text', maxChars: 4_000 }, 1),
+    navigate: async (left) => {
+      try { return await act(sessionId, request, 1); } catch (error) {
+        if (!retryable(error) || signal?.aborted || left()) throw error;
+        await sleep(1000);
+        if (left()) throw error;
+        return act(sessionId, request, 1);
+      }
+    }
+  });
   async function lookAfter(sessionId, did, { opened = false } = {}) {
     // The person took the browser over while the action went on (a wait that was already running): no look at the page is taken until they give it back (the answer is then a plain "done").
     if (sessions.heldByUser?.(userId)) {
@@ -595,7 +609,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       if (!request) return 'That is not a browser tool.';
       // The picture of a look is taken while the page is read (they do not wait for each other).
       const earlyPicture = call.name === 'browser_snapshot' ? picture(sessionId).catch(() => null) : null;
-      const result = await act(sessionId, request).catch((error) => { earlyPicture?.catch(() => {}); throw error; });
+      const result = await (autoLook && call.name === 'browser_open' ? openAt(sessionId, request) : act(sessionId, request)).catch((error) => { earlyPicture?.catch(() => {}); throw error; });
       if (result?.url) lastDomain = domainOf(result.url) || lastDomain;
       // Where the click or the typing was on the screen: the page draws the circle of the model there (a point that is not two numbers of 0 to 1 is not told).
       if (result?.at && result.at.x >= 0 && result.at.x <= 1 && result.at.y >= 0 && result.at.y <= 1) {

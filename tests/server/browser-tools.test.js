@@ -111,7 +111,7 @@ test('an action that changes the page answers with the look at the page after it
     assert.match(answer.content, lead, name);
     assert.match(answer.content, /\[21\] button "Pay now"/, `${name} lists what can be acted on`);
     assert.equal(answer.images.length, 1, `${name} gives a picture`);
-    assert.deepEqual(types().slice(before).sort(), [...(name === 'browser_open' ? ['navigate', 'text'] : [name.replace('browser_', '')]), 'screenshot', 'snapshot'].sort(), `${name} (the text of a page that was just opened is read once more: is it still growing?)`);
+    assert.deepEqual([...new Set(types().slice(before))].sort(), [...(name === 'browser_open' ? ['navigate', 'text'] : [name.replace('browser_', '')]), 'screenshot', 'snapshot'].sort(), `${name} (the text of a page that is being opened is read: is it out, is it still growing?)`);
   }
   const quiet = await t.loader.run(call('browser_type', { ref: 3, text: 'x' }));
   assert.equal(typeof quiet, 'string', 'typing without submit is told as before');
@@ -149,12 +149,31 @@ test('a page that draws its content after it has loaded is given to the model wi
 
 test('a page that is still growing when the time is up is given as it is, and the model is told', async () => {
   let reads = 0;
+  let looked = false;
   const size = () => Math.round(reads <= 9 ? reads * 90 : 810 * 1.12 ** (reads - 9));
-  const t = setup({ sleep: async () => {}, actions: { snapshot: () => ({ ...PAGE, elements: [], text: 'w'.repeat(size()) }), text: () => { reads += 1; return { ok: true, text: 'w'.repeat(size()) }; } } });
+  const t = setup({ sleep: async () => {}, actions: { snapshot: () => { looked = true; return { ...PAGE, elements: [], text: 'w'.repeat(size()) }; }, text: () => { if (looked) reads += 1; return { ok: true, text: 'w'.repeat(size()) }; } } });
   t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
   const answer = await t.loader.run(call('browser_open', { url: 'https://slow.example/' }));
   assert.match(answer.content, /^Done\. Here is the page now\. \(It is still changing; this is what it shows so far\.\)/);
   assert.match(answer.content, /w{2000}/, 'with what it showed at the end, not at the start');
+});
+
+test('a page with one file that never comes is given when its words are out; when its loading fails later it is not opened a second time under the model', async () => {
+  const posts = 'news text '.repeat(150);
+  let reads = 0;
+  let failLoading;
+  const t = setup({ sleep: async () => {}, actions: {
+    navigate: () => new Promise((_, reject) => { failLoading = () => reject(new BrowserHostError('x', { status: 504, code: 'timeout' })); }),
+    text: () => { reads += 1; return reads === 1 ? { ok: true, url: 'https://old.example/', text: 'old' } : { ok: true, url: 'https://ads.example/', title: 'Ads', text: posts }; },
+    snapshot: () => ({ ...PAGE, url: 'https://ads.example/', text: posts })
+  } });
+  t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
+  const answer = await t.loader.run(call('browser_open', { url: 'https://ads.example/' }));
+  assert.match(answer.content, /^Done\. Here is the page now\.[\s\S]*news text/);
+  failLoading();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(t.calls.filter((entry) => entry[0] === 'action' && entry[1].type === 'navigate').length, 1);
+  assert.equal(t.events.some((event) => event.event === 'failed'), false);
 });
 
 test('with BROWSER_AUTO_LOOK off an action answers as before and the model is told to look itself', async () => {

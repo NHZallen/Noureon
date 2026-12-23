@@ -73,3 +73,49 @@ export function createPageReady({ stopped = () => false, sleep, now = Date.now, 
 
   return { wait };
 }
+
+// How long a page is given to finish by itself, and when it is not waited for any more. The host answers `navigate` when every file of the page is in, or after 15 s: one advertisement that never comes cost
+// 15 s on each page of a site full of them, while the words were there after a moment (NOU-246). A page that is done within `leastMs` is opened exactly as before (its pictures are in, too).
+export const PAGE_OPEN = Object.freeze({ everyMs: 350, leastMs: 3_000, shortChars: 800, quietMs: 1_000, quietShortMs: 3_000, mostMs: 20_000 });
+
+/**
+ * Opens a page: the answer of `navigate(left)`, or, when the page is still loading after a while but its words are out and quiet, what `read()` ({ url, title, text }) says of it. `left()` is true from then
+ * on: a page that was left loading is not opened again when its loading fails. The page is the new one when its address is another than at the first reading; an address that does not change (the same page
+ * opened again) is waited for as before.
+ */
+export async function openPage({ navigate, read, stopped = () => false, sleep, now = Date.now, limits = PAGE_OPEN }) {
+  let left = false;
+  let end = null;
+  const going = Promise.resolve(navigate(() => left)).then((result) => ({ result, error: null }), (error) => ({ result: null, error })).then((value) => { end = value; return value; });
+  const startedAt = now();
+  let slept = 0;
+  const passed = () => Math.max(slept, now() - startedAt);
+  let from = null;
+  let moved = false;
+  let size = 0;
+  let changedAt = 0;
+  // (After `mostMs` only the answer of the host counts: it has a limit of its own.)
+  while (!end && !stopped() && passed() < limits.mostMs) {
+    // (A page that is just being replaced cannot be read: that is no failure, it is read again.)
+    const here = await Promise.race([going.then(() => null), Promise.resolve(read()).catch(() => null)]);
+    if (end || stopped()) break;
+    if (here?.url) {
+      from ??= here.url;
+      const length = sizeOf(here.text);
+      if (moved ? grew(size, length) || length < size / 2 : here.url !== from && /^https?:/i.test(here.url)) {
+        moved = true;
+        size = length;
+        changedAt = passed();
+      }
+      if (moved && size > 0 && passed() >= limits.leastMs && passed() - changedAt >= (size < limits.shortChars ? limits.quietShortMs : limits.quietMs)) {
+        left = true;
+        return { ok: true, url: here.url, title: here.title || '' };
+      }
+    }
+    await Promise.race([going, sleep(limits.everyMs)]);
+    slept += limits.everyMs;
+  }
+  const { result, error } = await going;
+  if (error) throw error;
+  return result;
+}
