@@ -4,6 +4,8 @@
 
 import { createHash } from 'node:crypto';
 
+import { LIMITS } from './protocol.js';
+
 export const ASSET_BUCKET = 'user-assets';
 const ASSET_MARKER = '__astraCloudAsset';
 
@@ -118,7 +120,7 @@ export function createFileStore({ url, serviceKey, db = null, quotaBytes = USER_
   }
 
   /** The bytes of a file by its path, whoever's folder it is in. Only for a caller that has already checked that the reader may have it (a member of a shared project, server/project-reader.js). */
-  async function loadPath(path, { maxBytes = 25 * 1024 * 1024 } = {}) {
+  async function loadPath(path, { maxBytes = LIMITS.maxSharedFileBytes } = {}) {
     if (!SAFE_PATH.test(String(path || ''))) throw new FileStoreError('That is not the path of a file.');
     let response;
     try {

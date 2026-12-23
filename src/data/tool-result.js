@@ -34,3 +34,26 @@ export const roundImages = (results = []) => results.flatMap((result) => (Array.
 
 /** A round for a snapshot kept to resume from: without the pictures (they are large, and only the round after the call needs them). */
 export const withoutImages = (turns = []) => turns.map((turn) => ({ ...turn, results: (turn.results || []).map(({ images: _images, ...rest }) => rest) }));
+
+// Rounds in a row that may ask only for tools that do not exist; then no tools are offered any more and the model writes its answer.
+export const MAX_UNKNOWN_ROUNDS = 3;
+
+/**
+ * The calls of a reply's rounds, with the ones to tools that do not exist (a name with a letter missing, a tool of another app): every call of a round must be answered, or the service refuses the next request
+ * and the reply is lost, and a round with only such calls ended the reply with nothing written. `take(calls, { knows, wrote })` gives the calls of the round to answer: none when it is over (no calls, or words
+ * were written and nothing real was asked for). `answer(call, tools)` is what the model is told for an unknown one.
+ */
+export function createRoundCalls() {
+  let unknownRounds = 0;
+  return {
+    get givenUp() { return unknownRounds >= MAX_UNKNOWN_ROUNDS; },
+    take(calls, { knows, wrote = false }) {
+      const asked = Array.isArray(calls) ? calls : [];
+      const real = asked.some((call) => knows(call.name));
+      if (!real && (wrote || !asked.length)) return [];
+      unknownRounds = real ? 0 : unknownRounds + 1;
+      return asked;
+    },
+    answer: (call, tools) => keepToolResult(call, `There is no tool named "${String(call.name || '').slice(0, 80)}". ${tools.length ? `The tools are: ${tools.map((tool) => tool.name).join(', ')}.` : 'There are no tools now.'} Call one of them, or answer without a tool.`)
+  };
+}

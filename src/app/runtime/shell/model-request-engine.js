@@ -21,6 +21,8 @@ import { createMemoryModelRunner } from './memory-model-runner.js';
 import { getModelReasoningConfig, isCouncilEnabled, modelSupportsToolCalling, normalizeReasoningEffort } from './model-registry.js';
 import { createCurrentModelJson } from './current-model-json.js';
 import { opencodeModelReadsOfficeViaPdf } from './opencode-models.js';
+import { DEFAULT_SERVER_API_URL } from '../server-reply/server-reply.js';
+import { createRelayFetch } from '../../../shared/run-record/relay.js';
 import { createPageCouncilMembers } from '../council/council-members-page.js';
 
 export function createModelRequestEngine({
@@ -45,7 +47,9 @@ export function createModelRequestEngine({
         modelSupportsVision,
         getModelReasoningConfig,
         normalizeReasoningEffort,
-        getText: (key) => i18n[config.uiLanguage]?.[key] || ''
+        getText: (key) => i18n[config.uiLanguage]?.[key] || '',
+        // OpenCode Go and NVIDIA do not answer a browser: their requests go through our server.
+        fetchImpl: createRelayFetch({ serverUrl: DEFAULT_SERVER_API_URL, fetchImpl: (...args) => fetch(...args) })
     });
     const runMemoryModel = createMemoryModelRunner({ streamApiCall, models: MODELS });
     const providerRequestSupport = createProviderRequestSupport({

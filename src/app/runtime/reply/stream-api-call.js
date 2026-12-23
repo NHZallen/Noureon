@@ -381,7 +381,6 @@ const buildOpenRouterRequest = ({
     });
   }
 
-  let hasOpenRouterFileAttachment = false;
   [...historyForApi, currentMessageForApi].forEach((message) => {
     const role = message.role === 'model' ? 'assistant' : message.role;
     const hasAttachment = message.parts.some((part) => part.inlineData);
@@ -405,7 +404,6 @@ const buildOpenRouterRequest = ({
               }
             };
           }
-          hasOpenRouterFileAttachment = true;
           return {
             type: 'file',
             file: {
@@ -436,12 +434,7 @@ const buildOpenRouterRequest = ({
     ...(generationConfig.topP !== null && { top_p: generationConfig.topP }),
     ...(generationConfig.maxTokens !== null && { max_tokens: generationConfig.maxTokens })
   };
-  if (hasOpenRouterFileAttachment) {
-    payload.plugins = [{
-      id: 'file-parser',
-      pdf: { engine: 'mistral-ocr' }
-    }];
-  }
+  // (No engine is named for a file: OpenRouter gives a PDF to a model that reads one as it is, and reads it with mistral-ocr, at 2 dollars a thousand pages, only for the others.)
   if (reasoningConfig?.providerParameter === 'openrouterReasoningEffort' && reasoningEffort) {
     payload.reasoning = { effort: reasoningEffort };
   }
@@ -512,8 +505,6 @@ const buildOpenRouterResponsesRequest = ({
     ...(generationConfig.topP !== null && { top_p: generationConfig.topP }),
     ...(generationConfig.maxTokens !== null && { max_output_tokens: generationConfig.maxTokens })
   };
-  const hasFile = input.some((item) => item.content.some((part) => part.type === 'input_file'));
-  if (hasFile) payload.plugins = [{ id: 'file-parser', pdf: { engine: 'mistral-ocr' } }];
   if (reasoningConfig?.providerParameter === 'openrouterReasoningEffort' && reasoningEffort) {
     payload.reasoning = { effort: reasoningEffort, ...(wantsReasoningSummary ? { summary: 'auto' } : {}) };
   } else if (wantsReasoningSummary) {

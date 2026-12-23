@@ -4,6 +4,7 @@ import { bearerToken, createTokenVerifier } from './auth.js';
 import { createLogger } from './log.js';
 import { ERROR_CODES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { createRateLimiter } from './rate-limit.js';
+import { createRelay } from './relay.js';
 import { createMetrics, routeLabel } from './metrics.js';
 import { BODIES } from './route-bodies.js';
 import { parse } from '../src/app/runtime/utils/schema.js';
@@ -121,8 +122,10 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const browserAccount = createBrowserAccountRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
   const browserLogins = createBrowserLoginRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
 
+  const relay = createRelay({ fetchImpl, allowedOrigins: config.allowedOrigins, now });
+
   const corsHeaders = (origin) => (origin && config.allowedOrigins.includes(origin)
-    ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '600' }
+    ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, x-opencode-session', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '600' }
     : { Vary: 'Origin' });
 
   const send = (response, status, body, origin) => {
@@ -165,6 +168,8 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         status = 204;
         return;
       }
+      status = await relay(request, response, { url, address: clientAddress(request), origin, corsHeaders: corsHeaders(origin), securityHeaders: SECURITY_HEADERS });
+      if (status) return;
       const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); } };
       if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext)) return;
       if (route === 'GET /metricsz' && config.metricsToken) {
@@ -254,27 +259,32 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         response.writeHead(200, { ...SECURITY_HEADERS, ...corsHeaders(origin), 'Cache-Control': 'no-store, no-transform', 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' });
         status = 200;
         let unwatch = null;
-        const beat = setInterval(() => response.write(': keep-alive\n\n'), 15_000);
+        let over = false;
+        // Nothing is written after the end: a write to an answer that is over is an error nobody catches, and that stops the whole server.
+        const write = (text) => { if (!over && !response.destroyed && !response.writableEnded) response.write(text); };
+        const beat = setInterval(() => write(': keep-alive\n\n'), 15_000);
         const end = () => {
+          over = true;
           clearInterval(beat);
           unwatch?.();
           if (!response.writableEnded) response.end();
         };
         request.on('close', end);
+        response.on('error', end);
         unwatch = runs.watch({
           userId: user.id,
           runId: runPath[1],
           send: (event) => {
-            response.write(`data: ${JSON.stringify(event)}\n\n`);
+            write(`data: ${JSON.stringify(event)}\n\n`);
             // A page that cannot keep up is let go (it reads the rest from the message).
             if (response.writableLength > 2 * 1024 * 1024) end();
           },
           close: end
         });
         if (!unwatch) {
-          response.write(`data: ${JSON.stringify({ done: 'gone' })}\n\n`);
+          write(`data: ${JSON.stringify({ done: 'gone' })}\n\n`);
           end();
-        }
+        } else if (over) unwatch(); // The first thing it was sent (all that is written so far) already ended it.
         return;
       }
       if (runPath && request.method === 'POST' && runPath[2] === '/stop') {
@@ -587,7 +597,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         const mimeType = String(body?.mimeType || 'application/octet-stream').slice(0, 120);
         if (typeof body?.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.data) || !/^[\w.+-]+\/[\w.+-]+$/.test(mimeType)) throw new RequestError(ERROR_CODES.badRequest, 'The file is not sent right.');
         const bytes = Buffer.from(body.data, 'base64');
-        if (!bytes.length || bytes.length > 30 * 1024 * 1024) throw new RequestError(ERROR_CODES.requestTooLarge, 'The file must be at most 30 MB.', { reason: 'too_large' });
+        if (!bytes.length || bytes.length > LIMITS.maxSharedFileBytes) throw new RequestError(ERROR_CODES.requestTooLarge, 'The file must be at most 30 MB.', { reason: 'too_large' });
         try {
           send(response, 200, await projectReader.upload({ userId: user.id, projectId: projectUpload[1].toLowerCase(), bytes: new Uint8Array(bytes), mimeType }), origin);
           status = 200;

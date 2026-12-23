@@ -11,6 +11,7 @@ import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.
 import { addNumberedSources } from '../src/shared/citations/source-numbering.js';
 import { parseAndNormalizeChartSchema } from '../src/shared/charts/chart-schema.js';
 import { getCompactChartGuidance } from '../src/shared/charts/chart-selection-policy.js';
+import { createRoundCalls } from '../src/data/tool-result.js';
 import { hostOf } from '../src/shared/run-record/run-sources.js';
 import { getErrorMessage, readErrorBody, ReplyError, scrubMessage } from './executor.js';
 import { createModelAccess, DEFAULT_GENERATION } from './model-access.js';
@@ -685,8 +686,9 @@ export async function executeResearch({
         const toolTurns = Array.isArray(inItem.toolTurns) ? [...inItem.toolTurns] : [];
         let text = typeof inItem.text === 'string' ? inItem.text : '';
         const prompt = itemPrompt({ topic, plan, item, notes, language });
+        const roundCalls = createRoundCalls();
         for (;;) {
-          const canCall = itemCalls.left > 0;
+          const canCall = itemCalls.left > 0 && !roundCalls.givenUp;
           let response = null;
           let roundText = '';
           try {
@@ -707,11 +709,15 @@ export async function executeResearch({
             if (!work.signal.aborted) throw error;
           }
           if (roundText) text = `${text ? `${text}\n\n` : ''}${roundText}`.trim();
-          const calls = (response?.toolCalls || []).filter((call) => research.handles(call.name));
+          const calls = roundCalls.take(response?.toolCalls, { knows: (name) => research.handles(name), wrote: Boolean(roundText) });
           if (work.signal.aborted || !canCall || calls.length === 0) break;
           research.prefetch(calls);
           const results = [];
           for (const call of calls) {
+            if (!research.handles(call.name)) {
+              results.push(roundCalls.answer(call, RESEARCH_TOOLS));
+              continue;
+            }
             const content = await research.run(call);
             results.push({ id: call.id, geminiId: call.geminiId, name: call.name, content });
             if (work.signal.aborted) break;

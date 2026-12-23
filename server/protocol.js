@@ -42,6 +42,8 @@ export const LIMITS = Object.freeze({
   // New runs a person may start in a minute.
   createPerMinute: 10,
   maxRequestBytes: 25 * 1024 * 1024,
+  // A file of a shared project: the same limit when it is added and when it is read (a file of 25 to 30 MB could be added and never opened).
+  maxSharedFileBytes: 30 * 1024 * 1024,
   maxSystemInstructionChars: 400_000,
   // The slip of the memory (the notes and old conversations that bear on a message): at most two notes and two pieces of conversation, a few thousand characters.
   maxMemorySlipChars: 4_000,

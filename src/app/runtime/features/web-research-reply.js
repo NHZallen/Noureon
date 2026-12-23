@@ -7,7 +7,7 @@
 import { loaderInstruction } from '../../../data/skill-tool.js';
 import { loaderEndEvent, loaderStepEvent, sandboxText } from '../sandbox/sandbox-texts.js';
 import { hostOf } from '../../../shared/run-record/run-sources.js';
-import { keepToolResult, withoutImages } from '../../../data/tool-result.js';
+import { createRoundCalls, keepToolResult, withoutImages } from '../../../data/tool-result.js';
 import { localDate, resultDate } from '../reply/model-request-formatting.js';
 import { absoluteLinks, findPassages, pageWindow } from './web-page-text.js';
 import { steerTurnFields } from '../reply/steer-queue.js';
@@ -355,10 +355,12 @@ export async function runWebResearchReply({
   let text = typeof resume?.text === 'string' ? resume.text : '';
   const guidance = [researchGuidance(today), skills ? loaderInstruction(skills) : ''].filter(Boolean).join('\n\n');
   const takesSkills = (name) => Boolean(skills?.handles(name));
+  const roundCalls = createRoundCalls();
 
   for (;;) {
     const skillTools = skills ? skills.tools : [];
-    const canCall = research.left > 0 || skillTools.length > 0;
+    const tools = roundCalls.givenUp ? [] : [...(research.left > 0 ? RESEARCH_TOOLS : []), ...skillTools];
+    const canCall = tools.length > 0;
     let response = null;
     let roundStarted = false;
     // The words of a round are the answer (the model is told to write none before a call), so they show as they come.
@@ -375,7 +377,7 @@ export async function runWebResearchReply({
     try {
       await streamApiCall(requestParts, emit, signal, false, {
         ...requestOptions,
-        tools: canCall ? [...(research.left > 0 ? RESEARCH_TOOLS : []), ...skillTools] : [],
+        tools,
         toolTurns,
         additionalSystemInstruction: [requestOptions.additionalSystemInstruction, guidance].filter(Boolean).join('\n\n'),
         onToolArguments: ({ name, arguments: raw }) => requestOptions.onToolArguments?.({ name, arguments: raw }),
@@ -385,7 +387,7 @@ export async function runWebResearchReply({
       // A stop keeps what was written; anything else is the caller's to handle.
       if (!signal?.aborted) throw error;
     }
-    const calls = (response?.toolCalls || []).filter((call) => research.handles(call.name) || takesSkills(call.name));
+    const calls = roundCalls.take(response?.toolCalls, { knows: (name) => research.handles(name) || takesSkills(name), wrote: roundStarted });
     if (signal?.aborted || !canCall || calls.length === 0) {
       // The words of the round were the answer: the work is over.
       if (roundStarted && canCall) onEvent({ type: 'answered' });
@@ -397,6 +399,10 @@ export async function runWebResearchReply({
     const results = [];
     for (const call of calls) {
       let content;
+      if (!research.handles(call.name) && !takesSkills(call.name)) {
+        results.push(roundCalls.answer(call, tools));
+        continue;
+      }
       if (takesSkills(call.name)) {
         const step = loaderStepEvent(skills, call, language);
         if (step) onEvent(step);

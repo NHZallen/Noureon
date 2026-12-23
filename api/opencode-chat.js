@@ -17,6 +17,7 @@ const BASE_URL = 'https://opencode.ai/inference/go/v1';
 const PATHS = { chat: '/chat/completions', responses: '/responses', messages: '/messages' };
 // Google's form: `models/<id>:streamGenerateContent?alt=sse` (lines of text, like the others). The model is named in the path.
 const MODEL_ID = /^[A-Za-z0-9._-]{1,100}$/;
+const UPSTREAM_TIMEOUT_MS = 295_000;
 const USER_AGENT = 'Noureon/1 (+https://noureon.com)';
 const SESSION_ID = /^[A-Za-z0-9._-]{1,100}$/;
 
@@ -51,9 +52,10 @@ export default async function handler(req, res) {
   const sent = String(req.headers['x-opencode-session'] || '');
   const session = SESSION_ID.test(sent) ? sent : `noureon-${Math.random().toString(36).slice(2, 12)}`;
 
-  // The page closing the connection stops what is asked of the service too.
+  // The page closing the connection stops what is asked of the service too, and a request that never ends is stopped just before the function's own limit (300 s, vercel.json).
   const controller = new AbortController();
   res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
 
   try {
     const body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
@@ -67,7 +69,7 @@ export default async function handler(req, res) {
         'x-opencode-session': session
       },
       body,
-      signal: controller.signal
+      signal
     });
 
     res.status(upstream.status);
@@ -90,6 +92,11 @@ export default async function handler(req, res) {
     res.end();
   } catch (error) {
     if (controller.signal.aborted) return;
+    // Broken off in the middle: the connection is cut, so the page sees an answer that did not end (a second status cannot be sent any more).
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
     res.status(502).json({
       error: 'OpenCode proxy request failed',
       detail: error?.message || 'Unknown error'

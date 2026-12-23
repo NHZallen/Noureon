@@ -9,7 +9,7 @@ import { RUN_STATUS, applyToolEnd, noteWebStep, toolOfEvent } from '../../../sha
 import { partialJsonString } from '../features/tool-call-formats.js';
 import { RESEARCH_TOOLS, createResearchCalls, researchGuidance } from '../features/web-research-reply.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
-import { keepToolResult } from '../../../data/tool-result.js';
+import { createRoundCalls, keepToolResult } from '../../../data/tool-result.js';
 import { steerTurnFields } from '../reply/steer-queue.js';
 import { noop } from '../utils/noop.js';
 
@@ -274,12 +274,14 @@ export async function runSandboxReply({
     ? createResearchCalls({ ...researchTools, language, signal, onEvent: (event) => { noteWebStep((run.web ||= []), event); onEvent(event); } })
     : null;
 
+  const roundCalls = createRoundCalls();
   for (;;) {
     const canRun = toolsAllowed && run.steps.length < maxRuns;
     const canResearch = Boolean(research && research.left > 0);
     const skillTools = skillLoader ? skillLoader.tools : [];
     const canSkill = skillTools.length > 0;
-    const canCall = canRun || canResearch || canSkill;
+    const offered = roundCalls.givenUp ? [] : [...(canRun ? [host === 'server' ? (network ? RUN_PYTHON_TOOL_SERVER_NET : RUN_PYTHON_TOOL_SERVER) : RUN_PYTHON_TOOL, ...(useCli ? [RUN_COMMAND_TOOL] : []), ...(canAskCredentials ? [REQUEST_CREDENTIALS_TOOL] : [])] : []), ...(canResearch ? RESEARCH_TOOLS : []), ...(canSkill ? skillTools : [])];
+    const canCall = !roundCalls.givenUp && (canRun || canResearch || canSkill);
     let response = null;
     deliver.continuing = false;
     roundTextStart = text.length;
@@ -331,7 +333,7 @@ export async function runSandboxReply({
           onEvent({ type: 'code', text: partialJsonString(raw, name === RUN_COMMAND_TOOL.name ? 'command' : 'code') });
         }
       },
-      tools: [...(canRun ? [host === 'server' ? (network ? RUN_PYTHON_TOOL_SERVER_NET : RUN_PYTHON_TOOL_SERVER) : RUN_PYTHON_TOOL, ...(useCli ? [RUN_COMMAND_TOOL] : []), ...(canAskCredentials ? [REQUEST_CREDENTIALS_TOOL] : [])] : []), ...(canResearch ? RESEARCH_TOOLS : []), ...(canSkill ? skillTools : [])],
+      tools: offered,
       toolTurns,
       additionalSystemInstruction: [requestOptions.additionalSystemInstruction, guidance].filter(Boolean).join('\n\n'),
       onResponseComplete: (value) => { response = value; }
@@ -373,7 +375,8 @@ export async function runSandboxReply({
       }
       break;
     }
-    const calls = (response?.toolCalls || []).filter((call) => isRunTool(call.name) || isCredentialRequest(call.name) || research?.handles(call.name) || skillLoader?.handles(call.name));
+    const knows = (name) => Boolean(isRunTool(name) || isCredentialRequest(name) || research?.handles(name) || skillLoader?.handles(name));
+    const calls = roundCalls.take(response?.toolCalls, { knows, wrote: Boolean(text.slice(roundTextStart).trim()) });
     // The thinking goes to the run it led to, or to the end of the reply.
     let roundThought = takeThought();
     if (!canCall || !calls.length) {
@@ -391,6 +394,10 @@ export async function runSandboxReply({
     const results = [];
     for (const call of calls) {
       const reply = (content) => results.push({ id: call.id, geminiId: call.geminiId, name: call.name, content });
+      if (!knows(call.name)) {
+        results.push(roundCalls.answer(call, offered));
+        continue;
+      }
       if (isCredentialRequest(call.name)) {
         // The window that asks the person for a tool's login: the reply waits for the answer, and the model only learns whether it was given.
         const tool = cliTools.find((entry) => entry.id === String(call.args?.tool || '').trim());

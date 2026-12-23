@@ -79,7 +79,7 @@ export function createTranscriber({ provider, getApiKey = () => '', model = '', 
     const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${used}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() },
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe the speech in this audio word for word, in the language spoken. Give only the words, with no comment. If there is no speech, give nothing.' }, { inline_data: { mime_type: mimeType, data: toBase64(data) } }] }] }),
+      body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe the speech in this audio word for word, in the language spoken. Give only the words, with no comment. If there is no speech, give nothing.' }, { inline_data: { mime_type: mimeType, data: toBase64(data) } }] }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }),
       signal
     });
     if (!response?.ok) throw await failure(response, 'Gemini');

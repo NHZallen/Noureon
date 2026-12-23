@@ -4,7 +4,7 @@
 // Every word the model writes as text is the answer and streams as it comes.
 
 import { loaderInstruction } from '../../../data/skill-tool.js';
-import { keepToolResult } from '../../../data/tool-result.js';
+import { createRoundCalls, keepToolResult } from '../../../data/tool-result.js';
 import { loaderEndEvent, loaderStepEvent } from '../sandbox/sandbox-texts.js';
 import { steerTurnFields } from './steer-queue.js';
 import { noop } from '../utils/noop.js';
@@ -17,9 +17,10 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
   const toolTurns = [];
   let text = '';
   const guidance = loaderInstruction(loader);
+  const roundCalls = createRoundCalls();
 
   for (;;) {
-    const tools = loader.tools;
+    const tools = roundCalls.givenUp ? [] : loader.tools;
     const canCall = tools.length > 0;
     let response = null;
     let roundStarted = false;
@@ -43,11 +44,15 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
       // A stop keeps what was written; anything else is the caller's to handle.
       if (!signal?.aborted) throw error;
     }
-    const calls = (response?.toolCalls || []).filter((call) => loader.handles(call.name));
+    const calls = roundCalls.take(response?.toolCalls, { knows: (name) => loader.handles(name), wrote: roundStarted });
     if (signal?.aborted || !canCall || calls.length === 0) break;
 
     const results = [];
     for (const call of calls) {
+      if (!loader.handles(call.name)) {
+        results.push(roundCalls.answer(call, tools));
+        continue;
+      }
       const step = loaderStepEvent(loader, call, language);
       if (step) onEvent(step);
       results.push(keepToolResult(call, await loader.run(call)));

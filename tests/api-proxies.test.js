@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import nvidiaChat from '../api/nvidia-chat.js';
+import opencodeChat from '../api/opencode-chat.js';
 import tavilySearch from '../api/tavily-search.js';
 
 // A response as the platform gives one to a function: what was set, written and ended, and a way to say the page went away.
@@ -16,6 +17,7 @@ const respond = () => {
     write(chunk) { this.headersSent = true; this.chunks.push(Buffer.from(chunk).toString('utf8')); return true; },
     end(value) { if (value !== undefined) this.body = value; this.headersSent = true; this.writableEnded = true; return this; },
     on(event, listener) { (listeners[event] ||= []).push(listener); return this; },
+    destroy() { this.destroyed = true; return this; },
     emit(event) { for (const listener of listeners[event] || []) listener(); }
   };
   return res;
@@ -124,16 +126,17 @@ test('NVIDIA chat: a service that answers without a stream is passed on whole, w
   });
 });
 
-test('NVIDIA chat: a stream that breaks after it began is ended, not turned into a second answer', async () => {
+for (const [name, handler] of [['NVIDIA chat', nvidiaChat], ['OpenCode chat', opencodeChat]]) test(`${name}: a stream that breaks after it began is cut, so the page sees it did not end, and not turned into a second answer`, async () => {
   const broken = new ReadableStream({
     start(controller) { controller.enqueue(new TextEncoder().encode('data: {"a":1}\n\n')); },
     pull() { throw new Error('connection reset'); }
   });
   await withFetch(async () => new Response(broken, { status: 200, headers: { 'content-type': 'text/event-stream' } }), async () => {
     const res = respond();
-    await nvidiaChat({ method: 'POST', headers: { authorization: 'Bearer k' }, body: {} }, res);
+    await handler({ method: 'POST', headers: { authorization: 'Bearer k' }, body: {} }, res);
     assert.equal(res.code, 200, 'no 502 over a stream that already began');
-    assert.equal(res.writableEnded, true);
+    assert.equal(res.destroyed, true);
+    assert.equal(res.writableEnded, false);
     assert.equal(res.chunks[0], 'data: {"a":1}\n\n');
   });
 });

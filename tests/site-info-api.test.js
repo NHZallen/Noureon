@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 
 import handler, { siteNameOf } from '../api/site-info.js';
-import { siteIconDeps } from '../api/_site-fetch.js';
+import { decodedBody, siteIconDeps } from '../api/_site-fetch.js';
 
 const respond = () => ({
   headers: {}, code: 0, body: null,
@@ -72,4 +74,19 @@ test('only public sites are read, and bad requests are answered quietly', async 
     await handler({ method: 'GET', query: { hosts } }, many);
     assert.equal(asked.length, 12, 'twelve sites at most in one request');
   }, { privateHosts: ['inside.example'] });
+});
+
+test('a packed page whose connection breaks off, or that is damaged, ends the reading with an error instead of waiting for ever', async () => {
+  const packed = gzipSync('<html><title>Site</title></html>');
+  const read = async (feed) => {
+    const answer = Object.assign(new PassThrough(), { headers: { 'content-encoding': 'gzip' } });
+    const body = decodedBody(answer);
+    feed(answer);
+    const chunks = [];
+    for await (const chunk of body) chunks.push(chunk);
+    return Buffer.concat(chunks).toString('utf8');
+  };
+  assert.equal(await read((answer) => answer.end(packed)), '<html><title>Site</title></html>');
+  await assert.rejects(read((answer) => { answer.write(packed.subarray(0, 12)); setImmediate(() => answer.destroy(new Error('reset'))); }));
+  await assert.rejects(read((answer) => answer.end('not gzip')));
 });

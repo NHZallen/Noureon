@@ -48,7 +48,9 @@ export function createSettingsProviderStructuredHelpers({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         responseMimeType: 'application/json',
-        responseSchema
+        responseSchema,
+        // A title or a list of tags needs no long thinking, which is slower and is paid for.
+        thinkingConfig: { thinkingLevel: 'low' }
       }
     };
     try {

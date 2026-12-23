@@ -69,8 +69,9 @@ export default async function handler(req, res) {
     res.end();
   } catch (error) {
     if (controller.signal.aborted) return;
+    // Broken off in the middle: the connection is cut, so the page sees an answer that did not end.
     if (res.headersSent) {
-      res.end();
+      res.destroy();
       return;
     }
     res.status(502).json({

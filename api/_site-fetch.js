@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
-import { Readable } from 'node:stream';
+import { Readable, pipeline } from 'node:stream';
 import zlib from 'node:zlib';
 
 // How this server looks at another site on a visitor's behalf (its icon, its name): only public sites, with every stop
@@ -77,6 +77,15 @@ const publicAddresses = async (hostname) => {
 const DECODERS = { gzip: () => zlib.createGunzip(), 'x-gzip': () => zlib.createGunzip(), deflate: () => zlib.createInflate(), br: () => zlib.createBrotliDecompress() };
 
 /**
+ * The body of an answer, unpacked. `pipeline` and not `pipe`: a connection that breaks off, or damaged data, ends the reading with an error; with `pipe` the reader waited until
+ * the function's own limit.
+ */
+export function decodedBody(response) {
+  const decode = DECODERS[String(response.headers['content-encoding'] || '').trim().toLowerCase()];
+  return decode ? pipeline(response, decode(), () => {}) : response;
+}
+
+/**
  * A GET to the address that was checked, never to one the name resolves to later: the name is not looked up again (a name that answers a
  * public address to the check and an inside one to the connection is the trick this stops). The name still goes in the Host header and
  * in the TLS server name, so the site and its certificate are the same. Answers like fetch with redirect 'manual'.
@@ -93,8 +102,7 @@ export function fetchPinned(url, { pinned, headers = {}, signal } = {}) {
   const client = target.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
     const request = client.request(target, { method: 'GET', headers, signal, lookup: pinnedLookup, agent: false }, (response) => {
-      const decode = DECODERS[String(response.headers['content-encoding'] || '').trim().toLowerCase()];
-      const body = decode ? response.pipe(decode()) : response;
+      const body = decodedBody(response);
       const status = response.statusCode || 502;
       const bodyless = status === 204 || status === 304 || (status >= 300 && status < 400);
       if (bodyless) response.resume();

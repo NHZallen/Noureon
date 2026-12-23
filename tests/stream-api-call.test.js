@@ -319,7 +319,7 @@ test('OpenRouter requests preserve payload, headers, attachments, and streamed d
   const systemMessage = payload.messages.find((message) => message.role === 'system');
   assert.equal(payload.model, 'openrouter/model');
   assert.equal(payload.stream, true);
-  assert.deepEqual(payload.plugins, [{ id: 'file-parser', pdf: { engine: 'mistral-ocr' } }]);
+  assert.equal('plugins' in payload, false, 'no engine is named: a model that reads a PDF gets it as it is, at no extra price');
   assert.doesNotMatch(systemMessage.content, /# Chart output rules/);
   assert.doesNotMatch(systemMessage.content, /```chart/);
   assert.deepEqual(received, ['Hello']);
@@ -623,7 +623,7 @@ test('a failed Responses stream is an error, and pictures and files go as input 
     { type: 'input_text', text: '[File 1 of 1 in this message: r.pdf]' },
     { type: 'input_file', filename: 'r.pdf', file_data: 'data:application/pdf;base64,BBBB' }
   ]);
-  assert.deepEqual(body.plugins, [{ id: 'file-parser', pdf: { engine: 'mistral-ocr' } }]);
+  assert.equal('plugins' in body, false);
 });
 
 test('the pages Gemini\'s web search used are reported once the answer has streamed', async () => {

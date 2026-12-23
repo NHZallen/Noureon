@@ -38,7 +38,6 @@ export function createUpstreamFetch({ fetchImpl = fetch, timeoutMs = 45_000 } = 
   return async function searchFetch(input, init = {}) {
     const path = String(input);
     const key = keyOf(init);
-    const body = parse(init);
     const signal = init.signal;
     if (!path.startsWith('/api/')) return fetchImpl(input, init);
     if (!key) return reply(401, { error: 'Missing key' });
@@ -56,14 +55,16 @@ export function createUpstreamFetch({ fetchImpl = fetch, timeoutMs = 45_000 } = 
       return fetchImpl(`${OPENCODE_BASE_URL}${target}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'text/event-stream', 'User-Agent': OPENCODE_USER_AGENT, 'x-opencode-session': session },
-        body: typeof init.body === 'string' ? init.body : JSON.stringify(body),
+        body: typeof init.body === 'string' ? init.body : '{}',
         signal
       });
     }
     if (path === '/api/nvidia-chat') {
       // The chat itself, streamed: no time limit but the reply's own (the signal).
-      return fetchImpl(NVIDIA_CHAT_URL, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: typeof init.body === 'string' ? init.body : JSON.stringify(body), signal });
+      return fetchImpl(NVIDIA_CHAT_URL, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: typeof init.body === 'string' ? init.body : '{}', signal });
     }
+    // (The chats above go on as they came, not read: they may hold pictures and a video.)
+    const body = parse(init);
     if (path === '/api/tavily-search') {
       return upstream(TAVILY_SEARCH_URL, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, signal);
     }

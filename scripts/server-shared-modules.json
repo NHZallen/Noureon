@@ -709,6 +709,10 @@
       "note": "Reviewed 2026-12-04: pure functions, no browser globals, no imports (the shape of a request body, said once and checked; server/route-bodies.js)."
     },
     {
+      "path": "src/shared/run-record/relay.js",
+      "note": "Reviewed 2026-12-23: no browser globals, no imports (the header of the relay to OpenCode Go and NVIDIA, and the fetch of a page that uses it: server/relay.js; the fetch itself is given)."
+    },
+    {
       "path": "src/app/runtime/utils/noop.js",
       "note": "Reviewed 2026-12-04: one function that does nothing, no imports, no browser globals (the default of a callback that may be left out)."
     }
