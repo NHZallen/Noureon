@@ -1,33 +1,363 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://noureon.com/</loc>
-    <lastmod>2026-07-07</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/zh-tw</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/en</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/fr</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/ru</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/es</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/"/>
   </url>
   <url>
     <loc>https://noureon.com/help</loc>
-    <lastmod>2026-10-10</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/help"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/help"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/help"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/help"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/help"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/help"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/zh-tw/help</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/help"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/help"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/help"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/help"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/help"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/help"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/en/help</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/help"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/help"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/help"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/help"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/help"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/help"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/fr/help</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/help"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/help"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/help"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/help"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/help"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/help"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/ru/help</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/help"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/help"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/help"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/help"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/help"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/help"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/es/help</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/help"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/help"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/help"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/help"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/help"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/help"/>
   </url>
   <url>
     <loc>https://noureon.com/terms</loc>
-    <lastmod>2026-10-10</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/terms"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/terms"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/terms"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/terms"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/terms"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/zh-tw/terms</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/terms"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/terms"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/terms"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/terms"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/terms"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/en/terms</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/terms"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/terms"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/terms"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/terms"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/terms"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/fr/terms</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/terms"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/terms"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/terms"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/terms"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/terms"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/ru/terms</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/terms"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/terms"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/terms"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/terms"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/terms"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/es/terms</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/terms"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/terms"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/terms"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/terms"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/terms"/>
   </url>
   <url>
     <loc>https://noureon.com/privacy</loc>
-    <lastmod>2026-10-10</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/privacy"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/privacy"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/privacy"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/zh-tw/privacy</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/privacy"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/privacy"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/privacy"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/en/privacy</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/privacy"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/privacy"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/privacy"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/fr/privacy</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/privacy"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/privacy"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/privacy"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/ru/privacy</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/privacy"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/privacy"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/privacy"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/es/privacy</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/privacy"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/privacy"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/privacy"/>
   </url>
   <url>
     <loc>https://noureon.com/updates</loc>
-    <lastmod>2026-10-08</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/updates"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/updates"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/updates"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/updates"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/updates"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/updates"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/zh-tw/updates</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/updates"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/updates"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/updates"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/updates"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/updates"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/updates"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/en/updates</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/updates"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/updates"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/updates"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/updates"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/updates"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/updates"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/fr/updates</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/updates"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/updates"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/updates"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/updates"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/updates"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/updates"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/ru/updates</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/updates"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/updates"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/updates"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/updates"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/updates"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/updates"/>
+  </url>
+  <url>
+    <loc>https://noureon.com/es/updates</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://noureon.com/zh-tw/updates"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noureon.com/en/updates"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://noureon.com/fr/updates"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://noureon.com/ru/updates"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://noureon.com/es/updates"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://noureon.com/updates"/>
   </url>
 </urlset>

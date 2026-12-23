@@ -27,10 +27,13 @@ const NETWORK_ONLY_PATH_PREFIXES = [
 // The public pages (help, terms, privacy, updates) are plain HTML files, not the application. A navigation to one of them must go to the network
 // alone: the worker stores every successful HTML navigation as the cached shell ('/'), and a terms page stored there would open in
 // place of the application when the network is slow or away.
+// The addresses of one language (/fr, /fr/help) are kept from the cache for the same reason: each is a page written in that language.
 const PUBLIC_PAGE_PATHS = ['/help', '/terms', '/privacy', '/updates'];
+const LANGUAGE_PAGE_PATH = /^\/(?:zh-tw|en|fr|ru|es)(?:\/(?:help|terms|privacy|updates))?$/;
 
 function isPublicPageRequest(url) {
-  return PUBLIC_PAGE_PATHS.includes(url.pathname.replace(/\/+$/, ''));
+  const path = url.pathname.replace(/\/+$/, '');
+  return PUBLIC_PAGE_PATHS.includes(path) || LANGUAGE_PAGE_PATH.test(path);
 }
 
 function pathMatchesPrefix(pathname, prefix) {

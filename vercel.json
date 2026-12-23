@@ -258,6 +258,106 @@
     {
       "source": "/updates",
       "destination": "/updates.html"
+    },
+    {
+      "source": "/zh-tw",
+      "destination": "/zh-tw.html"
+    },
+    {
+      "source": "/zh-tw/help",
+      "destination": "/zh-tw/help.html"
+    },
+    {
+      "source": "/zh-tw/terms",
+      "destination": "/zh-tw/terms.html"
+    },
+    {
+      "source": "/zh-tw/privacy",
+      "destination": "/zh-tw/privacy.html"
+    },
+    {
+      "source": "/zh-tw/updates",
+      "destination": "/zh-tw/updates.html"
+    },
+    {
+      "source": "/en",
+      "destination": "/en.html"
+    },
+    {
+      "source": "/en/help",
+      "destination": "/en/help.html"
+    },
+    {
+      "source": "/en/terms",
+      "destination": "/en/terms.html"
+    },
+    {
+      "source": "/en/privacy",
+      "destination": "/en/privacy.html"
+    },
+    {
+      "source": "/en/updates",
+      "destination": "/en/updates.html"
+    },
+    {
+      "source": "/fr",
+      "destination": "/fr.html"
+    },
+    {
+      "source": "/fr/help",
+      "destination": "/fr/help.html"
+    },
+    {
+      "source": "/fr/terms",
+      "destination": "/fr/terms.html"
+    },
+    {
+      "source": "/fr/privacy",
+      "destination": "/fr/privacy.html"
+    },
+    {
+      "source": "/fr/updates",
+      "destination": "/fr/updates.html"
+    },
+    {
+      "source": "/ru",
+      "destination": "/ru.html"
+    },
+    {
+      "source": "/ru/help",
+      "destination": "/ru/help.html"
+    },
+    {
+      "source": "/ru/terms",
+      "destination": "/ru/terms.html"
+    },
+    {
+      "source": "/ru/privacy",
+      "destination": "/ru/privacy.html"
+    },
+    {
+      "source": "/ru/updates",
+      "destination": "/ru/updates.html"
+    },
+    {
+      "source": "/es",
+      "destination": "/es.html"
+    },
+    {
+      "source": "/es/help",
+      "destination": "/es/help.html"
+    },
+    {
+      "source": "/es/terms",
+      "destination": "/es/terms.html"
+    },
+    {
+      "source": "/es/privacy",
+      "destination": "/es/privacy.html"
+    },
+    {
+      "source": "/es/updates",
+      "destination": "/es/updates.html"
     }
   ],
   "functions": {

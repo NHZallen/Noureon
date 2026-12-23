@@ -24,6 +24,8 @@
       es: ['Preparando tu espacio de trabajo', 'Un momento']
     };
     var language = localStorage.getItem('noureon_login_language') || localStorage.getItem('noureon_ui_language');
+    // The home page of a language (noureon.com/fr) is written in it already and stays so for a visitor who never picked one.
+    if (!language && typeof location !== 'undefined' && /^\/(zh-tw|en|fr|ru|es)\/?$/.test(location.pathname)) return;
     if (!texts[language] && language !== 'zh-TW') {
       language = '';
       var wanted = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];

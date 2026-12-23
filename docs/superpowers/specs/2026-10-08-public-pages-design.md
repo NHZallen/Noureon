@@ -125,3 +125,12 @@
 - 設定的「協助中心」改成連到 `/help` 的一列（像條款與隱私權政策一樣），首頁頁尾也連它。
 - `PRIVACY.md` 由英文版產生（`node scripts/generate-privacy-md.mjs`），`tests/legal-texts.test.js` 檢查它是最新的。
 - **以後改功能或資料流：** 改 `src/data/legal` 五種語言（測試會擋掉少了某一節、某個服務名稱、某個上限數字的情況），重新產生 `PRIVACY.md`，再 `npm run build`。內容依據是程式與 `PRIVACY.md` 舊稿，不是法律審閱；管轄法律、營運主體等仍要由擁有者決定。
+
+## 2026-12-23：每種語言一個網址
+
+- **原因（Allen）**：Google 搜尋結果有的英文、有的中文。搜尋引擎一個網址只存一種語言。
+- **做法**：首頁、協助中心、條款、隱私權政策、更新紀錄各有 `/zh-tw`、`/en`、`/fr`、`/ru`、`/es` 的網址（例如 `/fr/help`），彼此用 `hreflang` 標明（中文用 `zh`，給所有讀中文的人）；沒有語言的網址（`/`、`/help`）是 `x-default`，照舊依瀏覽器語言。畫面沒有改變。
+- **首頁**：`build-public-pages.mjs` 從建好的 `index.html` 做五份，換掉 `lang`、簡介、canonical 和載入中的兩行字。沒選過語言的訪客在 `/fr` 看到法文（`startup-lifecycle.js`），已登入的人網址換回 `/`。
+- **離線快取**：新網址和公開頁面一樣只走網路（`service-worker.js`），否則會被存成 App 外殼。
+- **新增頁面或語言時**：`src/data/language-addresses.js`、`vercel.json` 的 rewrites、`service-worker.js`、`index.html` 的 `hreflang`、`public/sitemap.xml`。測試 `tests/public-pages.test.js` 會檢查。
+- **上線後**：可在 Google Search Console 重新提交 `sitemap.xml`；重新收錄要幾天到幾週。

@@ -1,6 +1,7 @@
 import { getRuntimeText } from '../i18n/runtime-texts.js';
 import { installStaleChunkRecovery } from '../../../pwa/stale-chunk-recovery.js';
 import { detectSystemLanguage, readLastUiLanguage, readLoginLanguage, rememberLoginLanguage } from './login-language.js';
+import { languageOfPath } from '../../../data/language-addresses.js';
 import { SERVICES, provideService } from '../services.js';
 
 export function createStartupLifecycle({
@@ -89,7 +90,9 @@ export function createStartupLifecycle({
     async function initializeApp() {
         // The language picked on the sign-in page before the page was reloaded (signing in reloads it) is kept; so is the one the app was last in
         // (a person who signed out sees the home page in it, not in Chinese again). A first visit, with neither, follows the language of the system.
-        const pickedLanguage = readLoginLanguage() || readLastUiLanguage() || detectSystemLanguage();
+        // The home page of a language (noureon.com/fr) comes in that language for a visitor who never picked one, so that a search engine reads it in it too.
+        const addressLanguage = languageOfPath(window?.location?.pathname);
+        const pickedLanguage = readLoginLanguage() || readLastUiLanguage() || addressLanguage || detectSystemLanguage();
         if (pickedLanguage) {
             const config = getConfig();
             config.uiLanguage = pickedLanguage;
@@ -104,6 +107,8 @@ export function createStartupLifecycle({
 
             if (savedUser) {
                 setCurrentUser(JSON.parse(savedUser));
+                // Someone already signed in is in the application, not on the home page of a language: the address is the application's own.
+                if (addressLanguage) window.history?.replaceState?.(null, '', '/');
                 await loadConfig();
                 await loadAppData();
                 applyUiTheme();

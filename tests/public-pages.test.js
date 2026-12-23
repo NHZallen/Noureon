@@ -276,3 +276,59 @@ test('the look of the index: the folds move, the bar sticks, nothing moves for t
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.pg-fold[^}]*transition: none/);
   assert.match(css, /@media \(scripting: none\) \{ \.pg-fold \{ grid-template-rows: 1fr; \}/);
 });
+
+
+// ---- an address for each language (a search engine keeps one language for one address) ----
+const SLUGS = ['zh-tw', 'en', 'fr', 'ru', 'es'];
+
+test('the page of one language holds that language alone, at its own address, and says where the others are', () => {
+  const html = renderPublicPage('help', 'fr');
+  assert.match(html, /<html lang="fr" data-page-lang="fr" data-page-path="\/help">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/noureon\.com\/fr\/help">/);
+  assert.deepEqual([...new Set([...html.matchAll(/data-lang="([^"]+)"/g)].map((match) => match[1]))], ['fr']);
+  assert.doesNotMatch(html, /data-lang="fr"[^>]* hidden| hidden data-lang/);
+  assert.match(html, /href="\/fr\/terms"/, 'the links of the foot stay in the language');
+  for (const [code, address] of [['zh', '/zh-tw/help'], ['en', '/en/help'], ['fr', '/fr/help'], ['ru', '/ru/help'], ['es', '/es/help'], ['x-default', '/help']]) {
+    assert.ok(html.includes(`<link rel="alternate" hreflang="${code}" href="https://noureon.com${address}">`), code);
+    assert.ok(renderPublicPage('help').includes(`hreflang="${code}" href="https://noureon.com${address}"`), `the page that follows the browser says so too: ${code}`);
+  }
+});
+
+test('every address of a language is rewritten to its file, is in the site map and is kept from the offline cache', async () => {
+  const { rewrites } = await readJson('vercel.json');
+  const sitemap = await readFile(new URL('../public/sitemap.xml', import.meta.url), 'utf8');
+  const worker = await readFile(new URL('../public/service-worker.js', import.meta.url), 'utf8');
+  const [, pattern] = /const LANGUAGE_PAGE_PATH = \/(.+)\/;\n/.exec(worker);
+  const languagePath = new RegExp(pattern);
+  for (const slug of SLUGS) {
+    for (const path of [`/${slug}`, ...['help', 'terms', 'privacy', 'updates'].map((name) => `/${slug}/${name}`)]) {
+      assert.ok(rewrites.some((rule) => rule.source === path && rule.destination === `${path}.html`), path);
+      assert.ok(sitemap.includes(`<loc>https://noureon.com${path}</loc>`), path);
+      assert.match(path, languagePath, path);
+    }
+  }
+  for (const path of ['/', '/cli', '/projects', '/s/abc']) assert.doesNotMatch(path, languagePath, `${path} is the application`);
+});
+
+test('the home page of a language is the built page with the head in that language; a change of index.html that would be missed stops the build', async () => {
+  const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const { renderHomePage } = await import('../scripts/build-public-pages.mjs');
+  const french = renderHomePage(index, 'fr');
+  assert.match(french, /<html lang="fr">/);
+  assert.match(french, /<meta name="description" content="Un conseil/);
+  assert.match(french, /<link rel="canonical" href="https:\/\/noureon\.com\/fr" \/>/);
+  assert.match(french, /Préparation de votre espace de travail/);
+  assert.match(index, /hreflang="x-default" href="https:\/\/noureon\.com\/"/);
+  assert.throws(() => renderHomePage(index.replace('rel="canonical"', 'rel="other"'), 'fr'), /canonical/);
+});
+
+test('the address names the language of the application too, and the page of one language stays in it', async () => {
+  const { languageOfPath } = await import('../src/data/language-addresses.js');
+  assert.deepEqual(['/fr', '/zh-tw/help', '/', '/cli', '/s/abc'].map(languageOfPath), ['fr', 'zh-TW', '', '', '']);
+  const window = new Window({ url: 'https://example.test/fr/help' });
+  window.document.write(renderPublicPage('help', 'fr'));
+  Object.defineProperty(window.navigator, 'languages', { value: ['en-US'], configurable: true });
+  window.eval(SCRIPT);
+  assert.equal(window.document.documentElement.lang, 'fr');
+  assert.equal(window.document.querySelector('#pg-lang').value, 'fr');
+});

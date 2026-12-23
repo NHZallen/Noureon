@@ -35,15 +35,19 @@
     if (select) select.value = lang;
   }
 
-  show(remembered() || fromBrowser());
+  // The page of one language (/fr/help) stays in it whatever the browser says; the choice of another goes to its address.
+  var fixed = document.documentElement.getAttribute('data-page-lang');
+  if (!fixed) show(remembered() || fromBrowser());
 
   var select = document.getElementById('pg-lang');
   if (select) {
+    if (fixed) select.value = fixed;
     select.addEventListener('change', function () {
       var lang = select.value;
       if (LANGUAGES.indexOf(lang) < 0) return;
-      show(lang);
       try { window.localStorage.setItem(KEY, lang); } catch (error) { /* the choice is only not remembered */ }
+      if (fixed) window.location.assign('/' + lang.toLowerCase() + document.documentElement.getAttribute('data-page-path'));
+      else show(lang);
     });
   }
 

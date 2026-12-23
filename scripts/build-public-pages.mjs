@@ -5,7 +5,7 @@
 // The look and the small scripts are two files outside the page (public/pages.css, public/pages.js): the content security policy
 // allows no script written in the page.
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 import i18n from '../src/data/i18n/index.js';
@@ -14,6 +14,7 @@ import updateLogEntries from '../src/data/update-logs/entries.js';
 import { loadUpdateTranslations } from '../src/data/update-logs/translations.js';
 import { PRODUCT_VERSION } from '../src/data/version.js';
 import { parseLogBlocks } from '../src/app/ui/updates/update-log-view.js';
+import { HREFLANG, LANGUAGE_SLUGS } from '../src/data/language-addresses.js';
 
 export const SITE = 'https://noureon.com';
 export const LANGUAGES = Object.freeze(['zh-TW', 'en', 'fr', 'ru', 'es']);
@@ -36,8 +37,18 @@ const GLOBE = '<svg class="pg-globe" viewBox="0 0 256 256" width="20" height="20
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const trimColon = (text) => text.replace(/[：:]\s*$/, '').trim();
-// Every language is written, the first is shown, the others are hidden: `render` gets the language and the attributes that say so.
-const perLanguage = (render) => LANGUAGES.map((lang, index) => render(lang, `${index ? ' hidden' : ''} data-lang="${lang}" lang="${lang}"`)).join('');
+// The languages of a page are written one after the other, the first is shown, the others are hidden: `render` gets the language and the attributes that say so.
+// The page of one language (noureon.com/fr/help) holds that language alone.
+const forLanguages = (languages) => (render) => languages.map((lang, index) => render(lang, `${index ? ' hidden' : ''} data-lang="${lang}" lang="${lang}"`)).join('');
+
+/** The address of a page in a language ('' is the home page; no language: the address that follows the browser). */
+export const addressOf = (path, lang) => (lang ? `/${LANGUAGE_SLUGS[lang]}${path}` : path || '/');
+
+/** The links that tell a search engine the other addresses of a page: one for each language and the one for everyone else. */
+export const alternateLinks = (path) => [
+  ...LANGUAGES.map((lang) => `<link rel="alternate" hreflang="${HREFLANG[lang]}" href="${SITE}${addressOf(path, lang)}">`),
+  `<link rel="alternate" hreflang="x-default" href="${SITE}${addressOf(path)}">`
+].join('\n');
 
 // The pages that are a document of sections (src/data/legal), and the update notes.
 const documentPage = (key, path) => ({
@@ -82,7 +93,7 @@ const renderNotes = (log, lang) => {
 };
 
 // One version: its number, its date and its link are the same in every language; the notes are written once for each language.
-const renderVersion = (log) => {
+const renderVersion = (log, perLanguage) => {
   const id = `v${escapeHtml(log.version)}`;
   return `<article class="pg-ver" id="${id}"><h3><a class="pg-v" href="#${id}">${escapeHtml(log.version)}</a><time class="pg-d">${escapeHtml(log.date)}</time></h3>`
     + perLanguage((lang, attrs) => `<div class="pg-body"${attrs}>${renderNotes(log, lang)}</div>`)
@@ -113,7 +124,7 @@ const description = (page, lang) => {
 
 // A document: the date, the introduction, a list of its sections, then each section with its heading, its paragraphs and its lists. The ids of the
 // sections carry the language, because every language is in the page.
-const renderDocumentBody = (page) => `<div class="pg-col">${perLanguage((lang, attrs) => {
+const renderDocumentBody = (page, perLanguage) => `<div class="pg-col">${perLanguage((lang, attrs) => {
   const doc = LEGAL[lang][page.doc];
   const anchor = (section) => `${lang}-${page.doc}-${section.id}`;
   const blocks = (list) => list.map((block) => (Array.isArray(block)
@@ -149,10 +160,10 @@ const renderIndex = (months) => {
     + `<div class="pg-fold"><div class="pg-fold-in">${year.months.map((month, monthIndexInYear) => monthIndex(month, !yearIndex && !monthIndexInYear)).join('')}</div></div></section>`).join('') + '</div>';
 };
 
-const renderUpdatesBody = () => {
+const renderUpdatesBody = (perLanguage) => {
   const months = groupByMonth(updateLogEntries);
   const index = renderIndex(months);
-  const list = months.map((month) => `<section class="pg-month" id="m${month.key}"><h2>${month.key}</h2>${month.logs.map(renderVersion).join('')}</section>`).join('');
+  const list = months.map((month) => `<section class="pg-month" id="m${month.key}"><h2>${month.key}</h2>${month.logs.map((log) => renderVersion(log, perLanguage)).join('')}</section>`).join('');
   // The bar of the index sticks to the top of the window when the page is scrolled (on a narrow window); the sheet of the index opens under it.
   const bar = `<div class="pg-stick"><span class="pg-cur" id="pg-cur">${months[0].key}</span>`
     + `<button type="button" class="pg-ix-btn" aria-expanded="false" aria-controls="pg-sheet">${perLanguage((lang, attrs) => `<span${attrs}>${escapeHtml(WORDS[lang].index)}</span>`)}</button>`
@@ -162,11 +173,13 @@ const renderUpdatesBody = () => {
 };
 
 /** The HTML of one page. Every language is in the page (the first is shown, the others hidden) so that a reader without script and a search engine still get the words. */
-export function renderPublicPage(name) {
+export function renderPublicPage(name, only = '') {
   const page = PUBLIC_PAGES[name];
   if (!page) throw new Error(`Unknown public page: ${name}`);
-  const first = LANGUAGES[0];
-  const options = LANGUAGES.map((lang) => `<option value="${lang}">${LANGUAGE_NAMES[lang]}</option>`).join('');
+  if (only && !LANGUAGES.includes(only)) throw new Error(`Unknown language: ${only}`);
+  const first = only || LANGUAGES[0];
+  const perLanguage = forLanguages(only ? [only] : LANGUAGES);
+  const options = LANGUAGES.map((lang) => `<option value="${lang}"${lang === only ? ' selected' : ''}>${LANGUAGE_NAMES[lang]}</option>`).join('');
   const header = '<header class="pg-header"><a class="pg-brand" href="/"><img class="pg-mark" src="/icon-192.png" width="26" height="26" alt=""><span class="pg-name">Noureon</span></a><div class="pg-tools">'
     + `<label class="pg-lang">${GLOBE}<select id="pg-lang" aria-label="Language">${options}</select></label>`
     + perLanguage((lang, attrs) => `<a class="pg-go" href="/"${attrs} data-title="${escapeHtml(page.title(lang))} · Noureon" data-description="${escapeHtml(description(page, lang))}">${escapeHtml(WORDS[lang].goToApp)}</a>`)
@@ -176,25 +189,26 @@ export function renderPublicPage(name) {
       ? `<p class="pg-meta">${perLanguage((lang, attrs) => `<span${attrs}>${escapeHtml(WORDS[lang].currentVersion)} <b>${escapeHtml(PRODUCT_VERSION)}</b></span>`)}</p>`
       : '')
     + '</div>';
-  const footLinks = Object.entries(PUBLIC_PAGES).map(([key, other]) => perLanguage((lang, attrs) => `<a href="${other.path}"${attrs}${key === name ? ' aria-current="page"' : ''}>${escapeHtml(other.title(lang))}</a>`)).join('');
+  const footLinks = Object.entries(PUBLIC_PAGES).map(([key, other]) => perLanguage((lang, attrs) => `<a href="${addressOf(other.path, only)}"${attrs}${key === name ? ' aria-current="page"' : ''}>${escapeHtml(other.title(lang))}</a>`)).join('');
   const footer = `<footer class="pg-footer"><nav class="pg-links">${footLinks}</nav>`
     + perLanguage((lang, attrs) => `<p class="pg-support"${attrs}>${escapeHtml(i18n[lang].supportEmail)}: <a href="mailto:support@noureon.com">support@noureon.com</a></p>`)
     + '</footer>';
   return `<!doctype html>
-<html lang="${first}">
+<html lang="${first}"${only ? ` data-page-lang="${only}" data-page-path="${page.path}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(page.title(first))} · Noureon</title>
 <meta name="description" content="${escapeHtml(description(page, first))}">
-<link rel="canonical" href="${SITE}${page.path}">
+<link rel="canonical" href="${SITE}${addressOf(page.path, only)}">
+${alternateLinks(page.path)}
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="stylesheet" href="/pages.css">
 <script src="/theme-init.js"></script>
 </head>
 <body class="pg-${page.kind}">
 ${header}
-<main class="pg-main">${hero}${page.kind === 'updates' ? renderUpdatesBody() : renderDocumentBody(page)}</main>
+<main class="pg-main">${hero}${page.kind === 'updates' ? renderUpdatesBody(perLanguage) : renderDocumentBody(page, perLanguage)}</main>
 ${footer}
 <button type="button" class="pg-up">${perLanguage((lang, attrs) => `<span class="pg-sr"${attrs}>${escapeHtml(WORDS[lang].toTop)}</span>`)}<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m6 14.5 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <script src="/pages.js" defer></script>
@@ -203,14 +217,55 @@ ${footer}
 `;
 }
 
+// What a search engine shows under the home page in each language, and the two lines of the page while the app loads (the same words as public/startup-language.js).
+const HOME_HEAD = Object.freeze({
+  'zh-TW': { description: '讓多個頂尖模型一起辯論你的問題；關掉分頁也會繼續進行的深度研究；做好就能下載的檔案。使用你自己的 API 金鑰，開放原始碼。', loading: ['正在準備工作空間', '請稍候'] },
+  en: { description: 'A council of top models that debate your question, deep research that keeps running after you close the tab, and files ready to download. Bring your own API key. Open source.', loading: ['Getting your workspace ready', 'One moment'] },
+  fr: { description: 'Un conseil des meilleurs modèles qui débattent de votre question, une recherche approfondie qui continue après la fermeture de l’onglet, et des fichiers prêts à télécharger. Avec votre propre clé API. Open source.', loading: ['Préparation de votre espace de travail', 'Un instant'] },
+  ru: { description: 'Совет лучших моделей, которые обсуждают ваш вопрос, глубокое исследование, которое продолжается после закрытия вкладки, и готовые к скачиванию файлы. Со своим API-ключом. Открытый исходный код.', loading: ['Подготовка рабочего пространства', 'Минутку'] },
+  es: { description: 'Un consejo de los mejores modelos que debaten tu pregunta, una investigación a fondo que sigue aunque cierres la pestaña y archivos listos para descargar. Con tu propia clave de API. Código abierto.', loading: ['Preparando tu espacio de trabajo', 'Un momento'] }
+});
+
+/** The home page of one language: the built index.html with the words of its head (and of the loading page) in that language, and its own address. */
+export function renderHomePage(indexHtml, lang) {
+  const { description: text, loading } = HOME_HEAD[lang];
+  const address = `${SITE}${addressOf('', lang)}`;
+  const replace = (html, pattern, value) => {
+    if (!pattern.test(html)) throw new Error(`index.html has no ${pattern} for the home page of a language`);
+    return html.replace(pattern, (found, before, after) => `${before}${value}${after}`);
+  };
+  let html = indexHtml;
+  html = replace(html, /(<html lang=")[^"]*(")/, lang);
+  for (const name of ['name="description"', 'property="og:description"', 'name="twitter:description"']) {
+    html = replace(html, new RegExp(`(<meta ${name} content=")[^"]*(")`), escapeHtml(text));
+  }
+  html = replace(html, /(<link rel="canonical" href=")[^"]*(")/, address);
+  html = replace(html, /(<meta property="og:url" content=")[^"]*(")/, address);
+  html = replace(html, /(<h1 id="startup-skeleton-title"[^>]*>)[^<]*(<)/, escapeHtml(loading[0]));
+  html = replace(html, /(<span class="startup-skeleton__message-label">)[^<]*(<)/, escapeHtml(loading[1]));
+  return html;
+}
+
 export async function buildPublicPages(outDir = new URL('../dist/', import.meta.url)) {
   await mkdir(outDir, { recursive: true });
   const names = Object.keys(PUBLIC_PAGES);
   for (const name of names) await writeFile(new URL(`${name}.html`, outDir), renderPublicPage(name));
+  for (const lang of LANGUAGES) {
+    const folder = new URL(`${LANGUAGE_SLUGS[lang]}/`, outDir);
+    await mkdir(folder, { recursive: true });
+    for (const name of names) await writeFile(new URL(`${name}.html`, folder), renderPublicPage(name, lang));
+  }
   return names;
+}
+
+/** The home page of every language, made of the index.html the application was built into. */
+export async function buildHomePages(outDir = new URL('../dist/', import.meta.url)) {
+  const indexHtml = await readFile(new URL('index.html', outDir), 'utf8');
+  for (const lang of LANGUAGES) await writeFile(new URL(`${LANGUAGE_SLUGS[lang]}.html`, outDir), renderHomePage(indexHtml, lang));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const names = await buildPublicPages();
+  await buildHomePages();
   console.log(`Public pages written: ${names.map((name) => `${name}.html`).join(', ')}`);
 }
