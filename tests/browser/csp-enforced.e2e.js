@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 
+import { closeSettings, openSettings } from '../helpers/browser/app.js';
 import { launchBrowser } from '../helpers/browser/launch.js';
 import { serveDist } from '../helpers/browser/serve-dist.js';
 
-// The content security policy that staging enforces (vercel.json), in a real browser: the page is served with exactly that header, a person
+// The content security policy that the app enforces on every host of its own (vercel.json), in a real browser: the page is served with exactly that header, a person
 // goes through the main flow (sign up, key, settings, a reply with formulas, code and a file, a PowerPoint download that embeds fonts with
 // WebAssembly) and nothing may be blocked. The same run without 'wasm-unsafe-eval' must be caught, or "nothing was blocked" would prove nothing.
 
 const dist = new URL('../../dist/', import.meta.url).pathname;
 const vercel = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
-const enforced = vercel.headers.find((rule) => rule.has?.some((condition) => condition.value === 'staging.noureon.com'))
+const enforced = vercel.headers.find((rule) => rule.source === '/(.*)' && rule.missing?.some((condition) => condition.value === 'run.noureon.com'))
   .headers.find((header) => header.key === 'Content-Security-Policy').value;
 
 let browser;
@@ -49,10 +50,7 @@ const blockedUnder = async (policy) => {
     await page.waitForSelector('#app-container.visible');
     await page.click('#close-latest-update-modal-btn');
 
-    await page.click('#menu-toggle-btn');
-    await page.waitForTimeout(400);
-    await page.click('#settings-btn');
-    await page.waitForSelector('#settings-modal.visible');
+    await openSettings(page);
     for (const section of ['model-management', 'user', 'memory']) {
       await page.locator(`#settings-nav [data-section="${section}"]`).click().catch(() => {});
     }
@@ -61,7 +59,7 @@ const blockedUnder = async (policy) => {
     await key.click();
     await key.pressSequentially('sk-or-test-key', { delay: 10 });
     await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyState === 'masked', null, { timeout: 10_000 });
-    await page.click('#close-settings-btn');
+    await closeSettings(page);
     await page.click('#model-picker-btn');
     await page.getByText('OpenRouter · Vision', { exact: false }).first().click();
     await page.reload({ waitUntil: 'networkidle' });
@@ -85,7 +83,7 @@ const blockedUnder = async (policy) => {
   }
 };
 
-test('the policy staging enforces blocks nothing in the main flow, including a PowerPoint download that uses WebAssembly', async () => {
+test('the policy the app enforces blocks nothing in the main flow, including a PowerPoint download that uses WebAssembly', async () => {
   assert.deepEqual(await blockedUnder(enforced), []);
 });
 

@@ -117,11 +117,17 @@ test('moving the open conversation to the trash leaves it first, then saves at o
   assert.ok(other.log.includes('sidebar'));
 });
 
-test('archiving the open conversation opens the next one left, or a new one', async () => {
+test('archiving the open conversation opens a new one and draws it, never pointing at another conversation behind the screen', async () => {
   const h = harness({ conversations: [conv('a'), conv('trash', { deletedAt: 'x' }), conv('c')], currentId: 'a' });
   await h.actions().archiveChat('a');
-  assert.equal(h.list()[0].archived, true);
-  assert.equal(h.current(), 'c');
+  assert.equal(h.list().find((entry) => entry.id === 'a').archived, true);
+  assert.ok(!['a', 'trash', 'c'].includes(h.current()), 'not another conversation');
+  assert.ok(h.log.some((entry) => entry === 'renderAll' || entry[0] === 'renderAll'), 'the new one is on the screen');
+
+  const other = harness({ conversations: [conv('a'), conv('b')], currentId: 'b' });
+  await other.actions().archiveChat('a');
+  assert.equal(other.current(), 'b', 'archiving another one leaves the open one alone');
+  assert.ok(other.log.includes('sidebar'));
 
   const last = harness({ conversations: [conv('a')], currentId: 'a' });
   await last.actions().archiveChat('a');

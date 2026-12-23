@@ -24,3 +24,4 @@ opencode-probe-result.json
 model-probe-all.log
 gemini-decision-probe-result.json
 browser-host/chromium-seccomp.json
+video-probe-result.json

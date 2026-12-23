@@ -157,9 +157,8 @@ export function createBatchImportLifecycle(dependencies = {}) {
             }
         });
         if (selectedConversationIds.has(conversationStateAccess.getCurrentConversationId())) {
-            const nextConv = conversations.find(c => !c.archived && !c.deletedAt);
-            conversationStateAccess.setCurrentConversationId(nextConv ? nextConv.id : null);
-            if (!conversationStateAccess.getCurrentConversationId()) startNewChat();
+            // The open conversation is left at once, for a new chat, as in handleBatchDelete.
+            await startNewChat({ keepSidebarOpen: true });
         }
         await saveAppData();
         toggleSelectionMode();

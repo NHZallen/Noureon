@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 
+import { closeSettings, openSettings, showChatList } from '../helpers/browser/app.js';
 import { launchBrowser } from '../helpers/browser/launch.js';
 import { serveDist } from '../helpers/browser/serve-dist.js';
 
@@ -27,10 +28,14 @@ after(async () => {
 
 const sse = (payload) => `data: ${JSON.stringify(payload)}\n\n`;
 
+// The requests that ask for a reply (the title of a new chat is asked for with a request of its own).
+const chatRequests = (provider) => provider.filter((request) => request.body && !request.body.includes('Generate a concise title'));
+
 // A new person in a new browser profile. Everything that is not the site itself is refused, except the provider, which answers as scripted.
 const newPerson = async (viewport = { width: 1280, height: 800 }) => {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  page.setDefaultTimeout(12_000);
   const problems = [];
   page.on('pageerror', (error) => problems.push(String(error)));
   const provider = [];
@@ -66,13 +71,8 @@ const signUp = async (page, username) => {
   await page.click('#close-latest-update-modal-btn');
 };
 
-const saveKey = async (page, openSidebar) => {
-  if (openSidebar) {
-    await page.click('#menu-toggle-btn');
-    await page.waitForTimeout(400);
-  }
-  await page.click('#settings-btn');
-  await page.waitForSelector('#settings-modal.visible');
+const saveKey = async (page) => {
+  await openSettings(page);
   await page.locator('#settings-nav [data-section="model-management"]').click();
   const input = page.locator('#openrouter-api-key-input-all');
   await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyIntentBound === 'true');
@@ -82,7 +82,7 @@ const saveKey = async (page, openSidebar) => {
   await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyState === 'masked', null, { timeout: 10_000 });
   assert.equal(await input.getAttribute('data-api-key-state'), 'masked', 'the key was kept and shown masked');
   assert.notEqual(await input.inputValue(), KEY, 'the key is not shown in the clear');
-  await page.click('#close-settings-btn');
+  await closeSettings(page);
 };
 
 // The key is written to the browser's database a moment after it is accepted: a reload before that would lose it, as it would for anyone.
@@ -115,7 +115,7 @@ test('a new person signs up, sets a key, talks to a model, and finds the chat ag
     await signUp(page, 'tester');
     assert.equal(await page.locator('#message-input').isDisabled(), true, 'nothing can be written without a key');
 
-    await saveKey(page, true);
+    await saveKey(page);
     await pickModel(page);
     await waitForStoredKey(page);
     // The key is read again when the page loads, as it is every time the person comes back.
@@ -127,10 +127,11 @@ test('a new person signs up, sets a key, talks to a model, and finds the chat ag
     await page.click('#submit-btn');
     await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('Hello from the fake model.'));
 
-    assert.equal(provider.length, 1, 'one chat request to the provider');
-    assert.match(provider[0].url, /\/chat\/completions$/);
-    assert.equal(provider[0].authorization, `Bearer ${KEY}`, 'the person\'s own key is used');
-    assert.match(provider[0].body, /Say hello/);
+    const asked = chatRequests(provider);
+    assert.equal(asked.length, 1, 'one chat request to the provider');
+    assert.match(asked[0].url, /\/chat\/completions$/);
+    assert.equal(asked[0].authorization, `Bearer ${KEY}`, 'the person\'s own key is used');
+    assert.match(asked[0].body, /Say hello/);
     assert.match(await page.locator('#chat-container').innerText(), /Say hello/);
 
     // The page comes back on a new chat; the one that was had is in the list of chats.
@@ -139,12 +140,48 @@ test('a new person signs up, sets a key, talks to a model, and finds the chat ag
     const saved = page.locator('#history-list').getByText('Say hello');
     await saved.waitFor({ state: 'attached' });
     if (!(await saved.isVisible())) {
-      await page.click('#menu-toggle-btn');
+      await showChatList(page);
       await saved.waitFor({ state: 'visible' });
     }
     await saved.click();
     await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('Hello from the fake model.'));
     assert.deepEqual(problems, [], 'no error was thrown in the page');
+  } finally {
+    await context.close();
+  }
+});
+
+test('archiving the open chat leaves it for a new one: the next message goes into the new chat, not into another that is there', async () => {
+  const { context, page, problems, provider } = await newPerson();
+  const chats = () => page.locator('#history-list').innerText();
+  const send = async (text) => {
+    await page.fill('#message-input', text);
+    await page.click('#submit-btn');
+    await page.waitForFunction((words) => {
+      const chat = document.querySelector('#chat-container')?.innerText || '';
+      return chat.includes(words) && chat.includes('Hello from the fake model.') && document.querySelector('#message-input')?.value === '';
+    }, text);
+  };
+  try {
+    await signUp(page, 'archiver');
+    await saveKey(page);
+    await pickModel(page);
+    await page.waitForFunction(() => !document.querySelector('#message-input').disabled);
+    await send('The first chat');
+    await page.click('#rail-new-chat');
+    await send('The second chat');
+    const second = page.locator('#history-list .chat-options-btn').first();
+    await second.click();
+    await page.getByText('Archive', { exact: true }).locator('visible=true').first().click();
+    await page.waitForFunction(() => !document.querySelector('#chat-container')?.innerText.includes('The second chat'));
+    assert.doesNotMatch(await chats(), /The second chat/, 'the archived chat is out of the list');
+    await send('A third question');
+    const last = JSON.parse(chatRequests(provider).at(-1).body);
+    assert.doesNotMatch(JSON.stringify(last.messages), /The first chat|The second chat/, 'the message is not part of another chat');
+    await page.locator('#history-list').getByText('The first chat').first().click();
+    await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('The first chat'));
+    assert.doesNotMatch(await page.locator('#chat-container').innerText(), /A third question/, 'the first chat is as it was');
+    assert.deepEqual(problems, []);
   } finally {
     await context.close();
   }

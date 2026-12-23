@@ -207,19 +207,18 @@ test('batch archive uses runtime dialog notification after save and selection to
   await harness.lifecycle.handleBatchArchive();
 
   assert.equal(harness.conversations[0].archived, true);
-  assert.deepEqual(harness.calls.map((call) => call[0]), ['setCurrentConversationId', 'startNewChat', 'saveAppData', 'toggleSelectionMode', 'runtimeDialogCoordinator.showNotification']);
+  assert.deepEqual(harness.calls.map((call) => call[0]), ['startNewChat', 'saveAppData', 'toggleSelectionMode', 'runtimeDialogCoordinator.showNotification']);
 });
 
-test('batch archive falls back to the next unarchived live conversation without stale selection state', async () => {
+test('batch archive leaves the open conversation for a new chat, even when another one could be shown', async () => {
   // The defaults: c1 is open and selected, c2 could be shown.
   const harness = createHarness();
 
   await harness.lifecycle.handleBatchArchive();
 
   assert.equal(harness.conversations[0].archived, true);
-  assert.equal(harness.currentConversationId, 'c2');
-  assert.equal(harness.calls.some((call) => call[0] === 'startNewChat'), false);
-  assert.deepEqual(harness.calls.map((call) => call[0]), ['setCurrentConversationId', 'saveAppData', 'toggleSelectionMode', 'runtimeDialogCoordinator.showNotification']);
+  assert.notEqual(harness.currentConversationId, 'c2', 'another conversation is not made the current one behind the screen');
+  assert.deepEqual(harness.calls.map((call) => call[0]), ['startNewChat', 'saveAppData', 'toggleSelectionMode', 'runtimeDialogCoordinator.showNotification']);
 });
 
 test('batch move modal and move handoff use injected folder and selection dependencies', async () => {

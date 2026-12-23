@@ -155,17 +155,11 @@ export function createConversationActions({
         event?.stopPropagation();
         const currentConversations = liveConversationsBridge.getConversations();
         const conv = currentConversations.find(c => c.id === id);
-        if(conv) conv.archived = true;
+        if (conv) conv.archived = true;
+        // The open conversation is left at once, for a new chat (as when it is deleted): pointing at another conversation without showing it sent the next message there.
+        if (conversationStateAccess.getCurrentConversationId() === id) await startNewChat({ keepSidebarOpen: true });
+        else renderSidebar();
         await saveAppData();
-        if (conversationStateAccess.getCurrentConversationId() === id) {
-            const latestConversations = liveConversationsBridge.getConversations();
-            const nextConv = latestConversations.find(c => !c.archived && !c.deletedAt);
-            conversationStateAccess.setCurrentConversationId(nextConv ? nextConv.id : null);
-            if (!conversationStateAccess.getCurrentConversationId()) startNewChat();
-            else loadChat(conversationStateAccess.getCurrentConversationId());
-        } else {
-            renderSidebar();
-        }
     };
     const unarchiveChat = async (id, event) => {
         event?.stopPropagation();
