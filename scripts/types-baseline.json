@@ -64,7 +64,7 @@
   "src/app/runtime/reply/provider-request-support.js": 13,
   "src/app/runtime/reply/search-query-rewriter.js": 6,
   "src/app/runtime/reply/skills-reply.js": 1,
-  "src/app/runtime/reply/stream-api-call.js": 17,
+  "src/app/runtime/reply/stream-api-call.js": 15,
   "src/app/runtime/sandbox/sandbox-guidance.js": 6,
   "src/app/runtime/sandbox/sandbox-reply.js": 10,
   "src/app/runtime/sandbox/search-briefing.js": 1,

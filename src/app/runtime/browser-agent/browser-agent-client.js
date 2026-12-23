@@ -3,13 +3,13 @@
 
 import { serverRequest } from '../cli/cli-server-bridge.js';
 
-const failure = (result) => ({ ok: false, code: result.data?.error?.code || result.code || `http-${result.status}`, message: String(result.data?.error?.message || '').slice(0, 240) });
+const failure = (result) => ({ ok: false, code: result.data?.error?.code || result.code || `http-${result.status}`, message: String(result.data?.error?.message || '').slice(0, 240), reason: String(result.data?.error?.reason || '') });
 const json = (body) => ({ body: JSON.stringify(body) });
 
-/** Where this person stands: { ok, allowed, admin, codes: [{ code, used }] }. */
+/** Where this person stands: { ok, allowed, admin, revoked, codes: [{ code, used, usedBy? }] }. */
 export async function getAccess() {
   const result = await serverRequest('GET', '/v1/browser/access');
-  return result.ok ? { ok: true, allowed: result.data?.allowed === true, admin: result.data?.admin === true, codes: Array.isArray(result.data?.codes) ? result.data.codes : [] } : failure(result);
+  return result.ok ? { ok: true, allowed: result.data?.allowed === true, admin: result.data?.admin === true, revoked: result.data?.revoked === true, codes: Array.isArray(result.data?.codes) ? result.data.codes : [] } : failure(result);
 }
 
 /** Uses an invite code: { ok } or { ok: false, message } (the server says in plain words why the code cannot be used). */
@@ -67,4 +67,21 @@ export async function stopAllBrowsers() {
 export async function mintCodes(count) {
   const result = await serverRequest('POST', '/v1/browser/admin/codes', json({ count }));
   return result.ok ? { ok: true, codes: Array.isArray(result.data?.codes) ? result.data.codes : [] } : failure(result);
+}
+
+/** Everyone who came in with a code: { ok, people: [{ id, email, since, inviter, inviterEmail, fixed, revoked }] }. */
+export async function listPeople() {
+  const result = await serverRequest('GET', '/v1/browser/admin/people');
+  return result.ok ? { ok: true, people: Array.isArray(result.data?.people) ? result.data.people : [] } : failure(result);
+}
+
+/** Takes access back from a person, with `branch` also from everyone who came in through them. */
+export async function revokePerson(userId, branch = false) {
+  const result = await serverRequest('POST', '/v1/browser/admin/revoke', json({ userId, branch }));
+  return result.ok ? { ok: true, revoked: Number(result.data?.revoked) || 0 } : failure(result);
+}
+
+export async function restorePerson(userId) {
+  const result = await serverRequest('POST', '/v1/browser/admin/restore', json({ userId }));
+  return result.ok ? { ok: true } : failure(result);
 }

@@ -6,15 +6,22 @@ import { InviteError } from '../server/browser-invites.js';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const ADMIN = '99999999-9999-4999-8999-999999999999';
+const B = '22222222-2222-4222-8222-222222222222';
+const OUT = '33333333-3333-4333-8333-333333333333';
 
 function setup() {
   const calls = [];
   const access = new Set([A, ADMIN]);
   const browser = {
-    mayUse: Object.assign(async (id) => access.has(id), { forget: (id) => calls.push(['forget', id]) }),
+    mayUse: Object.assign(async (id) => access.has(id), { forget: (id) => calls.push(['forget', id]), named: async (id) => id === ADMIN }),
+    emailOf: async (id) => ({ [A]: 'anna@example.com', [B]: 'bob@example.com' })[id] || '',
     isAdmin: async (id) => id === ADMIN,
     invites: {
-      codesOf: async (id, o) => { calls.push(['codesOf', id, o]); return [{ code: 'NRN-AAAA-BBBB', used: false }]; },
+      codesOf: async (id, o) => { calls.push(['codesOf', id, o]); return [{ code: 'NRN-AAAA-BBBB', used: false, usedById: null }, { code: 'NRN-EEEE-FFFF', used: true, usedById: B }]; },
+      wasRevoked: async (id) => id === OUT,
+      people: async () => [{ id: A, inviter: null, since: 's1', revoked: false }, { id: B, inviter: A, since: 's2', revoked: false }, { id: ADMIN, inviter: null, since: 's3', revoked: false }],
+      revoke: async (id, o) => { calls.push(['revoke', id, o]); const lost = o.branch ? [id, B] : [id]; lost.forEach((x) => access.delete(x)); return lost; },
+      restore: async (id) => { calls.push(['restore', id]); if (id === 'x') throw new InviteError('bad_user', 'That person never came in with a code.'); return { ok: true }; },
       redeem: async (id, code) => { calls.push(['redeem', id, code]); if (code === 'bad') throw new InviteError('invalid_code', 'That code cannot be used.'); if (code === 'have') throw new InviteError('already', 'You already have access.'); if (code === 'many') throw new InviteError('too_many', 'Too many wrong codes. Try again in an hour.'); access.add(id); return { ok: true }; },
       mintLoose: async (n) => { calls.push(['mint', n]); return ['NRN-CCCC-DDDD']; }
     },
@@ -23,7 +30,7 @@ function setup() {
       addPendingClear: async (id, sites) => { calls.push(['clear', id, sites]); return true; },
       remove: async (id) => { calls.push(['remove', id]); }
     },
-    sessions: { stopAll: async () => { calls.push(['stopAll']); return 3; }, status: async (id) => { calls.push(['status', id]); return { open: true, conversationId: 'c1', idleMsLeft: 600_000 }; } }
+    sessions: { closeOf: async (id) => { calls.push(['closeOf', id]); return true; }, stopAll: async () => { calls.push(['stopAll']); return 3; }, status: async (id) => { calls.push(['status', id]); return { open: true, conversationId: 'c1', idleMsLeft: 600_000 }; } }
   };
   const handle = createBrowserAccountRoutes({ browser });
   const run = async (method, path, body, user = { id: A }) => {
@@ -37,9 +44,10 @@ function setup() {
 
 test('where a person stands: allowed with their codes, or not allowed with nothing', async () => {
   const t = setup();
-  assert.deepEqual((await t.run('GET', '/v1/browser/access')).sent.payload, { allowed: true, admin: false, codes: [{ code: 'NRN-AAAA-BBBB', used: false }] });
+  assert.deepEqual((await t.run('GET', '/v1/browser/access')).sent.payload, { allowed: true, admin: false, revoked: false, codes: [{ code: 'NRN-AAAA-BBBB', used: false }, { code: 'NRN-EEEE-FFFF', used: true, usedBy: 'b***@example.com' }] }, 'who used a code is only shown masked, and never by id');
   const stranger = await t.run('GET', '/v1/browser/access', null, { id: 'stranger-id' });
-  assert.deepEqual(stranger.sent.payload, { allowed: false, admin: false, codes: [] });
+  assert.deepEqual(stranger.sent.payload, { allowed: false, admin: false, revoked: false, codes: [] });
+  assert.deepEqual((await t.run('GET', '/v1/browser/access', null, { id: OUT })).sent.payload, { allowed: false, admin: false, revoked: true, codes: [] });
   assert.equal((await t.run('GET', '/v1/browser/access', null, { id: ADMIN })).sent.payload.admin, true);
 });
 
@@ -79,4 +87,23 @@ test('the person asks where their own browser stands (for the countdown of the t
   const answer = await t.run('GET', '/v1/browser/status');
   assert.deepEqual(answer.sent.payload, { open: true, conversationId: 'c1', idleMsLeft: 600_000 });
   assert.deepEqual(t.calls.at(-1), ['status', A]);
+});
+
+test('people, taking access back and giving it again are for the people in charge; for anyone else there is nothing there', async () => {
+  const t = setup();
+  for (const [method, path] of [['GET', 'people'], ['POST', 'revoke'], ['POST', 'restore']]) assert.equal((await t.run(method, `/v1/browser/admin/${path}`, { userId: B })).failed.code, 'not_found', path);
+  assert.ok(!t.calls.some((c) => ['revoke', 'restore'].includes(c[0])));
+  const { people } = (await t.run('GET', '/v1/browser/admin/people', null, { id: ADMIN })).sent.payload;
+  assert.deepEqual(people.map((p) => [p.email, p.inviterEmail, p.fixed]), [['anna@example.com', '', false], ['bob@example.com', 'anna@example.com', false], ['', '', true]]);
+  assert.equal((await t.run('POST', '/v1/browser/admin/restore', { userId: 'x' }, { id: ADMIN })).failed.code, 'bad_request');
+  assert.equal((await t.run('POST', '/v1/browser/admin/restore', { userId: B }, { id: ADMIN })).sent.payload.ok, true);
+});
+
+test('taking access back works at once: the kept answer is forgotten and the open browser of each person is closed', async () => {
+  const t = setup();
+  const answer = await t.run('POST', '/v1/browser/admin/revoke', { userId: A, branch: true }, { id: ADMIN });
+  assert.deepEqual(answer.sent.payload, { revoked: 2 });
+  assert.deepEqual(t.calls, [['revoke', A, { branch: true }], ['forget', A], ['forget', B], ['closeOf', A], ['closeOf', B]]);
+  await t.run('POST', '/v1/browser/admin/revoke', { userId: A, branch: 'yes' }, { id: ADMIN });
+  assert.deepEqual(t.calls.findLast((c) => c[0] === 'revoke')[2], { branch: false }, 'only a plain true takes the branch');
 });

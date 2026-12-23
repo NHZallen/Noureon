@@ -40,6 +40,15 @@ html.share-page, html.share-page body { height: 100%; overflow: hidden; }
 .sp-admin-title { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
 .sp-admin-reasons { margin: 0.25rem 0 0.75rem; padding-left: 1.1rem; font-size: 0.8125rem; color: var(--text-secondary); overflow-wrap: anywhere; }
 .sp-admin-card .sp-report-row { margin-top: 0.75rem; }
+.sp-btn.is-danger { color: var(--state-danger); }
+/* The people of the browser agent (browser-admin/browser-people.js): one row each, moved in under the person who invited them. */
+.sp-people { margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.sp-person { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.75rem 0 0.75rem calc(var(--depth, 0) * 1.25rem); border-top: 1px solid var(--border-color); }
+.sp-person-words { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; flex: 1 1 14rem; }
+.sp-person-name { font-size: 0.9375rem; color: var(--text-primary); overflow-wrap: anywhere; }
+.sp-person.is-out .sp-person-name { color: var(--text-tertiary); }
+.sp-person-facts { font-size: 0.8125rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.sp-admin-card .sp-person .sp-report-row { margin-top: 0; }
 .sp-admin-card a.sp-btn { text-decoration: none; display: inline-block; }
 .sp-banner { margin: 0.75rem 0; padding: 0.6rem 0.9rem; border: 1px dashed var(--border-color); border-radius: 0.6rem; font-size: 0.8125rem; color: var(--text-secondary); }
 .sp-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 2000; max-width: calc(100vw - 2rem); padding: 0.55rem 1rem; border: 1px solid var(--border-color); border-radius: 0.75rem; background: var(--modal-bg); color: var(--text-primary); font-size: 0.8125rem; box-shadow: var(--shadow-sm); }

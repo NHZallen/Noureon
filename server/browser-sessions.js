@@ -40,7 +40,7 @@ export function tabActionOf(request) {
 
 const HOLD_GRACE_MS = 60_000;
 
-export function createBrowserSessions({ host, profiles, log = noop, now = Date.now, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), saveEveryMs = 5 * 60_000, sweepEveryMs = 60 * 60_000, tickMs = 30_000, makeId = () => `b${randomBytes(12).toString('hex')}` }) {
+export function createBrowserSessions({ host, profiles, mayOpen = async (userId) => Boolean(userId), log = noop, now = Date.now, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), saveEveryMs = 5 * 60_000, sweepEveryMs = 60 * 60_000, tickMs = 30_000, makeId = () => `b${randomBytes(12).toString('hex')}` }) {
   const byId = new Map();
   const byUser = new Map();
   let timer = null;
@@ -76,6 +76,8 @@ export function createBrowserSessions({ host, profiles, log = noop, now = Date.n
      * may still be queued or starting: `waitReady`). A person who has a browser already gets that one.
      */
     async open(userId, { screen = { w: 1024, h: 768 }, keepLogin = true, conversationId = '' } = {}) {
+      // Asked at every start, not only when the reply began: access may have been taken back in between.
+      if (!(await mayOpen(userId))) throw new BrowserSessionError('This person may not use the browser agent.', 'not_allowed');
       const existing = byUser.get(userId);
       if (existing) return { sessionId: existing, state: 'open', reused: true };
       let loaded = null;
@@ -249,6 +251,13 @@ export function createBrowserSessions({ host, profiles, log = noop, now = Date.n
     /** Closes every browser this server opened (when it stops), keeping the login states. */
     async closeAll() {
       for (const session of [...byId.values()]) await this.close(session.id, session.userId).catch(() => {});
+    },
+    /** Closes the browser a person has open, whichever conversation it is in (their access was taken back); the login state is kept. Resolves whether there was one. */
+    async closeOf(userId) {
+      const id = byUser.get(userId);
+      if (!id) return false;
+      await this.close(id, userId);
+      return true;
     },
     /** For the people in charge: every browser this server opened is closed (the login states are kept); resolves how many. */
     async stopAll() {

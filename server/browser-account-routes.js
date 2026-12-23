@@ -1,6 +1,6 @@
 // The routes of the person's own side of the browser agent (design doc §7, §9): whether they may use it and their invite codes, redeeming a code, their login state (look, log out of one site,
 // delete it all), and for the people in charge: stopping every browser and making codes. Whoever is signed in may ask where they stand; the rest follows the rules named on each route.
-//   GET    /v1/browser/access                     -> { allowed, admin, codes: [{ code, used }] }
+//   GET    /v1/browser/access                     -> { allowed, admin, revoked, codes: [{ code, used, usedBy? }] }   (usedBy: the address of the person, masked)
 //   POST   /v1/browser/redeem                     { code } -> { ok }
 //   GET    /v1/browser/status                     -> { open, conversationId?, state?, idleMsLeft?, taskMsLeft?, closedReason? }   (the person's own browser, for the countdown of the tag)
 //   GET    /v1/browser/profile                    -> { exists, sizeBytes?, updatedAt?, lastUsedAt?, sites: [] }   (sites to be logged out of at the next start)
@@ -8,11 +8,15 @@
 //   DELETE /v1/browser/profile                    -> { ok }              (the whole login state; the vault stays)
 //   POST   /v1/browser/admin/stop-all             -> { stopped }         (admins only)
 //   POST   /v1/browser/admin/codes                { count } -> { codes } (admins only)
+//   GET    /v1/browser/admin/people               -> { people: [{ id, email, since, inviter, inviterEmail, fixed, revoked }] } (admins only; fixed: named in the environment)
+//   POST   /v1/browser/admin/revoke               { userId, branch } -> { revoked } (admins only; branch: also everyone who came in through them)
+//   POST   /v1/browser/admin/restore              { userId } -> { ok }   (admins only)
 import { ERROR_CODES } from './protocol.js';
 import { InviteError } from './browser-invites.js';
 import { originOf } from './browser-logins.js';
+import { maskEmail } from './browser-config.js';
 
-const KIND = { too_many: 'rate_limited', bad_user: 'bad_request', invalid_code: 'bad_request', own_code: 'bad_request', already: 'wrong_phase' };
+const KIND = { too_many: 'rate_limited', bad_user: 'bad_request', invalid_code: 'bad_request', own_code: 'bad_request', already: 'wrong_phase', revoked: 'wrong_phase' };
 
 export function createBrowserAccountRoutes({ browser, limiter = null }) {
   const routes = [
@@ -21,7 +25,12 @@ export function createBrowserAccountRoutes({ browser, limiter = null }) {
       run: async ({ user }) => {
         const allowed = await browser.mayUse(user.id);
         const admin = allowed && await browser.isAdmin(user.id);
-        return [200, { allowed, admin, codes: allowed ? await browser.invites.codesOf(user.id, { hasAccess: true }).catch(() => []) : [] }];
+        const codes = allowed ? await browser.invites.codesOf(user.id, { hasAccess: true }).catch(() => []) : [];
+        return [200, {
+          allowed, admin,
+          revoked: !allowed && await browser.invites.wasRevoked(user.id).catch(() => false),
+          codes: await Promise.all(codes.map(async ({ usedById, ...code }) => ({ ...code, ...(usedById ? { usedBy: maskEmail(await browser.emailOf(usedById)) } : {}) })))
+        }];
       }
     },
     {
@@ -55,7 +64,30 @@ export function createBrowserAccountRoutes({ browser, limiter = null }) {
     },
     { method: 'DELETE', re: /^\/v1\/browser\/profile$/, run: async ({ user }) => { await browser.profiles.remove(user.id); return [200, { ok: true }]; } },
     { method: 'POST', re: /^\/v1\/browser\/admin\/stop-all$/, admin: true, run: async () => [200, { stopped: await browser.sessions.stopAll() }] },
-    { method: 'POST', re: /^\/v1\/browser\/admin\/codes$/, admin: true, body: 256, run: async ({ body }) => [200, { codes: await browser.invites.mintLoose(body?.count) }] }
+    { method: 'POST', re: /^\/v1\/browser\/admin\/codes$/, admin: true, body: 256, run: async ({ body }) => [200, { codes: await browser.invites.mintLoose(body?.count) }] },
+    {
+      method: 'GET', re: /^\/v1\/browser\/admin\/people$/, admin: true,
+      run: async () => {
+        const list = await browser.invites.people();
+        const emails = new Map();
+        for (const id of new Set(list.flatMap((entry) => [entry.id, entry.inviter]).filter(Boolean))) emails.set(id, await browser.emailOf(id));
+        return [200, { people: await Promise.all(list.map(async (entry) => ({ ...entry, email: emails.get(entry.id) || '', inviterEmail: emails.get(entry.inviter) || '', fixed: await browser.mayUse.named(entry.id) }))) }];
+      }
+    },
+    {
+      method: 'POST', re: /^\/v1\/browser\/admin\/revoke$/, admin: true, body: 256,
+      run: async ({ body }) => {
+        const lost = await browser.invites.revoke(body?.userId, { branch: body?.branch === true });
+        // Out at once: nothing new is opened for them, and the browser they have open is closed (its login state is kept).
+        for (const id of lost) browser.mayUse.forget?.(id);
+        for (const id of lost) if (!(await browser.mayUse(id))) await browser.sessions.closeOf(id).catch(() => {});
+        return [200, { revoked: lost.length }];
+      }
+    },
+    {
+      method: 'POST', re: /^\/v1\/browser\/admin\/restore$/, admin: true, body: 256,
+      run: async ({ body }) => { await browser.invites.restore(body?.userId); browser.mayUse.forget?.(body.userId); return [200, { ok: true }]; }
+    }
   ];
   return async function handle(request, { url, authenticate, readJson, send, fail }) {
     if (!browser?.invites) return false;

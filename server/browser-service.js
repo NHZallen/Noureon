@@ -14,7 +14,7 @@ export function createBrowserService({ config, db, vault, url, serviceKey, log =
   if (!config?.enabled) return null;
   const host = createBrowserHostClient({ url: config.hosts[0], secret: config.secret, fetchImpl });
   const profiles = createBrowserProfileStore({ db, vault, url, serviceKey, fetchImpl, log });
-  const sessions = createBrowserSessions({ host, profiles, log });
+  const sessions = createBrowserSessions({ host, profiles, log, mayOpen: (userId) => mayUse(userId) });
   const logins = createBrowserLogins({ db, vault });
   const invites = createBrowserInvites({ db });
   const health = createBrowserHealth({ host, mailer, to: alertTo, log });
@@ -28,6 +28,7 @@ export function createBrowserService({ config, db, vault, url, serviceKey, log =
     profiles,
     mayUse,
     isAdmin,
+    emailOf,
     maxActions: config.maxActions,
     autoLook: config.autoLook,
     /** Said once at the start, so a host that cannot be reached shows in the log at once and not as replies that cannot open a browser. */

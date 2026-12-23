@@ -79,7 +79,7 @@ export async function initializeAdminPage({ window, document, supabase = getSupa
   const body = el(document, 'div', 'sp-admin-body');
   const draws = {
     reports: () => drawShareReports({ document, supabase, text: (key, values) => shareAdminText(language, key, values), main: body }),
-    browser: () => drawBrowserAdmin({ window, document, text: (key, values) => browserAdminText(language, key, values), main: body, serverClient })
+    browser: () => drawBrowserAdmin({ window, document, text: (key, values) => browserAdminText(language, key, values), main: body, serverClient, language })
   };
   const show = async (part) => {
     for (const button of tabs.children) button.setAttribute('aria-selected', String(button.dataset.part === part));

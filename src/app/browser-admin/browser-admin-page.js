@@ -1,8 +1,9 @@
 // The browser agent part of noureon.com/admin (admin-page/admin-page.js): where the owner of the service looks after the browser agent (docs/superpowers/specs/2026-11-16-browser-agent-design.md, §9): stop
-// every browser, make invite codes. Whether the account may see it is decided by the page around it (the server names the people in charge, BROWSER_ADMINS); every call is checked again by the server.
+// every browser, make invite codes, see who came in through whom and take access back (browser-people.js). Whether the account may see it is decided by the page around it (the server names the people in charge, BROWSER_ADMINS); every call is checked again by the server.
 // The page asks the server with the token of the session it has; it holds no password and no secret.
 
 import * as client from '../runtime/browser-agent/browser-agent-client.js';
+import { drawBrowserPeople } from './browser-people.js';
 
 const el = (document, tag, className, text) => {
   const node = document.createElement(tag);
@@ -12,7 +13,7 @@ const el = (document, tag, className, text) => {
 };
 
 /** Draws the part into `main`, with the words of `text(key, values)`. */
-export async function drawBrowserAdmin({ window, document, text, main, serverClient = client }) {
+export async function drawBrowserAdmin({ window, document, text, main, serverClient = client, language = 'en' }) {
   main.replaceChildren(el(document, 'h1', 'sp-title', text('title')));
 
   const card = (titleKey, descKey) => {
@@ -67,5 +68,7 @@ export async function drawBrowserAdmin({ window, document, text, main, serverCli
     codesRow.append(make);
   }
   codesCard.append(codesRow, note, list);
-  main.append(stopCard, codesCard);
+  const peopleCard = card('peopleTitle', 'peopleDesc');
+  main.append(stopCard, codesCard, peopleCard);
+  await drawBrowserPeople({ document, text, card: peopleCard, serverClient, language });
 }

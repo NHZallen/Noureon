@@ -287,3 +287,30 @@ test('the five languages have the same words', () => {
   const keys = Object.keys(browserAgentTexts['zh-TW']).sort();
   for (const language of ['en', 'fr', 'ru', 'es']) assert.deepEqual(Object.keys(browserAgentTexts[language]).sort(), keys, language);
 });
+
+test('access was taken back: no code to redeem or give away, and what they kept can still be deleted', async () => {
+  const { document } = page();
+  const client = fakeClient({ getAccess: async () => ({ ok: true, allowed: false, admin: false, revoked: true, codes: [] }) });
+  mountBrowserAgentSection({ document, text, client });
+  await tick();
+  const root = document.getElementById('browser-agent-section');
+  assert.match(root.textContent, /Your access to the browser agent was taken back/);
+  assert.equal(root.querySelector('.ba-code'), null);
+  assert.equal(root.querySelector('.ba-code-text'), null);
+  assert.match((await openAccounts(document)).textContent, /Shop/);
+});
+
+test('a used code says who used it, with the address the server masked; a refused code is said in the language of the page', async () => {
+  const { document } = page();
+  mountBrowserAgentSection({ document, text, client: fakeClient({ getAccess: async () => ({ ok: true, allowed: true, admin: false, codes: [{ code: 'NRN-CCCC-DDDD', used: true, usedBy: 'b***@example.com' }] }) }) });
+  await tick();
+  assert.equal(document.querySelector('.ba-used-by').textContent, 'b***@example.com');
+  const other = page().document;
+  const french = (key) => browserAgentTexts.fr[key] ?? key;
+  mountBrowserAgentSection({ document: other, text: french, client: fakeClient({ getAccess: async () => ({ ok: true, allowed: false, codes: [] }), redeemCode: async () => ({ ok: false, message: 'Too many wrong codes.', reason: 'too_many' }) }) });
+  await tick();
+  other.querySelector('.ba-code').value = 'NRN-AAAA-BBBB';
+  other.querySelector('.ba-btn.is-primary').click();
+  await tick();
+  assert.match(other.getElementById('browser-agent-section').textContent, /Trop de codes erronés/);
+});

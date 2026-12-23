@@ -84,14 +84,18 @@ export function browserAdmin(config, { userId = '', email = '' } = {}) {
   return config.admins.has(String(userId).toLowerCase()) || (Boolean(email) && config.admins.has(String(email).toLowerCase()));
 }
 
+/** An address as somebody else may see it: `a***@example.com`. */
+export const maskEmail = (email) => { const [name, domain] = String(email || '').split('@'); return name && domain ? `${name[0]}***@${domain}` : ''; };
+
 /** `mayUse(userId)` for the replies: by account id at once, by email when the list has emails, else by an invite code that was redeemed (asked of `invites`, kept a minute). */
 export function createBrowserAccess({ config, emailOf = null, invites = null, now = Date.now }) {
   const known = new Map();
   const hasEmails = [...config.allowed].some((entry) => entry.includes('@'));
+  // Named in the environment (BROWSER_ALLOWED, BROWSER_ADMINS): their access cannot be taken back from the page.
+  const named = async (userId) => browserAllows(config, { userId }) || Boolean(hasEmails && emailOf && browserAllows(config, { userId, email: await emailOf(userId) }));
   const mayUse = async function mayUse(userId) {
     if (!config.enabled || !userId) return false;
-    if (browserAllows(config, { userId })) return true;
-    if (hasEmails && emailOf && browserAllows(config, { userId, email: await emailOf(userId) })) return true;
+    if (await named(userId)) return true;
     if (!invites) return false;
     const cached = known.get(userId);
     if (cached && cached.until > now()) return cached.yes;
@@ -101,7 +105,8 @@ export function createBrowserAccess({ config, emailOf = null, invites = null, no
     known.set(userId, { yes, until: now() + 60_000 });
     return yes;
   };
-  // A person who has just redeemed a code is let in at once, not a minute later.
+  // A person who has just redeemed a code is let in at once, and one whose access was taken back is out at once, not a minute later.
   mayUse.forget = (userId) => { known.delete(userId); };
+  mayUse.named = named;
   return mayUse;
 }

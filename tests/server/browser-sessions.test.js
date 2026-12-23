@@ -7,7 +7,7 @@ import { BrowserSessionError, createBrowserSessions } from '../../server/browser
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 
-function world({ stored = null } = {}) {
+function world({ stored = null, mayOpen } = {}) {
   const clock = { t: 1_000_000 };
   const calls = [];
   const states = new Map();
@@ -27,7 +27,7 @@ function world({ stored = null } = {}) {
     sweepExpired: async () => { calls.push(['sweep']); return 0; }
   };
   let n = 0;
-  const sessions = createBrowserSessions({ host, profiles, now: () => clock.t, sleep: async () => { clock.t += 1500; }, makeId: () => `browser${String(++n).padStart(8, '0')}`, saveEveryMs: 300_000, sweepEveryMs: 3_600_000 });
+  const sessions = createBrowserSessions({ host, profiles, ...(mayOpen ? { mayOpen } : {}), now: () => clock.t, sleep: async () => { clock.t += 1500; }, makeId: () => `browser${String(++n).padStart(8, '0')}`, saveEveryMs: 300_000, sweepEveryMs: 3_600_000 });
   return { sessions, clock, calls, states, saved, host, profiles };
 }
 
@@ -305,4 +305,18 @@ test('the stream was lost while the person holds the browser: the viewer that go
   await w.sessions.control(sessionId, A, { mode: 'user', viewerId: 'v3' });
   await w.sessions.closeViewer(sessionId, A, 'v3');
   assert.equal(w.sessions.heldByUser(A), false);
+});
+
+test('a person whose access was taken back in the middle of a reply: their browser is closed with the login state kept, and no new one opens', async () => {
+  let allowed = true;
+  const w = world({ mayOpen: async () => allowed });
+  await w.sessions.open(A, {});
+  await w.sessions.open(B, {});
+  allowed = false;
+  assert.equal(await w.sessions.closeOf(A), true);
+  assert.equal(w.sessions.has(A), false);
+  assert.equal(w.sessions.has(B), true, 'nobody else is touched');
+  assert.deepEqual(w.saved.at(-1), [A, 'final']);
+  await assert.rejects(w.sessions.open(A, {}), (e) => e instanceof BrowserSessionError && e.code === 'not_allowed');
+  assert.equal(await w.sessions.closeOf(A), false);
 });

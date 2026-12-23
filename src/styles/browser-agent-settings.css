@@ -25,6 +25,7 @@
 #settings-modal .ba .ba-tag { flex: none; padding: 0.05rem 0.55rem; border: 1px solid var(--border-color); border-radius: 9999px; font-size: 0.8125rem; color: var(--text-secondary) !important; }
 #settings-modal .ba .ba-tag.is-on { border-color: var(--state-success); color: var(--state-success) !important; }
 
+#settings-modal .ba .ba-used-by { min-width: 0; overflow-wrap: anywhere; }
 #settings-modal .ba .ba-code-text { white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9375rem; letter-spacing: 0.06em; }
 #settings-modal .ba .ba-code { flex: 1; min-width: 0; height: 2.25rem; padding: 0 0.75rem; border: 1px solid var(--border-color); border-radius: 0.6rem; background: var(--input-field-bg); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9375rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-primary) !important; }
 #settings-modal .ba .ba-code:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: 1px; }

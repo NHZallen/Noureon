@@ -318,6 +318,12 @@ PN＝普通 Docker、Chromium `--no-sandbox`；GQN＝gVisor、Chromium 沙盒開
 - 邀請樹：`invited_by` 串起來。後台管理頁（沿用 `admin_*` 函式的做法，只有 Allen）：列出誰邀請誰、手動加人、收回權限（可選擇連同他邀請的人一起收回）、看碼是否已用、**停止所有瀏覽器**（§2.5）。
 - 設定頁（Sun）：有權限的人看到自己的碼（複製；已用的標示被誰用，遮罩信箱）；沒權限的人看到「輸入邀請碼」。
 - 上線前期：用環境變數 `BROWSER_ALLOWED`（信箱或帳號 id，逗號分隔）限制，做法和 `CONNECTOR_GOOGLE_ALLOWED` 相同。
+- **實作結果（NOU-210，2026-12-23）**：和上面的設計不同的地方。沒有 `browser_invite_allowance` 表，也沒有資料庫函式：兌換、收回都在 `server/browser-invites.js`。誰邀請誰從用過的碼（`owner_id`、`redeemed_by`）推出來，不另外存。
+  - 後台（`src/app/browser-admin/browser-people.js`）列出使用者與邀請關係，可以收回一個人、或連同往下的所有人，也可以恢復。收回＝刪掉 `browser_access` 那一列，並刪掉還沒用的碼；「用過碼但沒有那一列」就是被收回的人，別人的碼也不能再讓他進來。
+  - 立刻生效：關掉他正在開的瀏覽器（登入狀態照存），進行中的回覆也不能再開（`sessions.open` 每次都問 `mayOpen`）。他存過的密碼與登入狀態不刪，本人仍可在設定頁查看與刪除。
+  - 環境變數（`BROWSER_ALLOWED`、`BROWSER_ADMINS`）指定的人不能從後台收回。設了 `BROWSER_ADMINS` 就可以不設 `BROWSER_ALLOWED`。
+  - 用過的碼就是用過：帳號刪除後資料庫會清空 `redeemed_by`，改用 `redeemed_at` 判斷，不然同一組碼能再用一次。
+  - 沒有做「手動加人」：產生一組碼給對方即可。
 
 ## 10. 安全與隔離
 
@@ -360,7 +366,7 @@ PN＝普通 Docker、Chromium `--no-sandbox`；GQN＝gVisor、Chromium 沙盒開
 ### 10.5 WARP
 
 - 這台主機已有一個 `warp` 容器（`caomingjun/warp`，沒有對外發布的埠）；出口代理用它當 SOCKS5 上游（`EGRESS_UPSTREAM_SOCKS`），P0 用唯讀指令找出它的位址，不改它。**只讓瀏覽器容器的網頁流量經 WARP**，不要全隧道（§6）。
-- 要確認：WARP 的服務條款是否允許這種伺服器端自動化使用（我不確定，Allen 要看一下）；WARP 的出口 IP 是共用的，部分網站會要求驗證碼或擋下；所有瀏覽器流量會經過 Cloudflare，隱私政策要寫。
+- 要確認：WARP 的服務條款是否允許這種伺服器端自動化使用（我不確定，Allen 要看一下）；WARP 的出口 IP 是共用的，部分網站會要求驗證碼或擋下；所有瀏覽器流量會經過 Cloudflare，隱私政策要寫。（2026-12-23 補進五種語言的隱私權政策，NOU-212。）
 - 容器出口的擋內網規則在 WARP **之前**套用。
 
 ### 10.6 上線前檢查（全部通過才發邀請碼）

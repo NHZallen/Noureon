@@ -13,6 +13,8 @@ const CONFIRM_MS = 4000;
 const PASSWORD_SHOWN_MS = 30_000;
 const MESSAGE_MS = 4500;
 const COPIED_MS = 1600;
+// Why a code was refused, by the reason the server gives.
+const REFUSED = { invalid_code: 'baCodeInvalid', own_code: 'baCodeOwn', too_many: 'baCodeTooMany', revoked: 'baRevoked' };
 
 const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
 
@@ -208,7 +210,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       const result = await client.redeemCode(input.value);
       if (result.ok) { forgetPending(); redo(); return; }
       go.disabled = false;
-      say(result.message || text('baError'));
+      say(REFUSED[result.reason] ? text(REFUSED[result.reason]) : result.message || text('baError'));
     };
     go.addEventListener('click', submit);
     input.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); void submit(); } });
@@ -367,7 +369,8 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       const linkButton = iconButton(LINK, text('baCopyLink'));
       linkButton.hidden = used;
       linkButton.addEventListener('click', () => { void copy(inviteUrl(win.location?.origin || 'https://noureon.com', entry.code), linkButton); });
-      const line = row(mark(TICKET), code, spacer, pill(text(used ? 'baCodeUsed' : 'baCodeUnused'), used ? 'is-on' : ''), copyButton, linkButton);
+      const who = used && entry.usedBy ? [el('span', 'ba-desc ba-used-by', entry.usedBy)] : [];
+      const line = row(mark(TICKET), code, ...who, spacer, pill(text(used ? 'baCodeUsed' : 'baCodeUnused'), used ? 'is-on' : ''), copyButton, linkButton);
       line.classList.add('is-wrap'); // on a narrow screen the buttons go under the code instead of running off the edge
       card.append(line);
     }
@@ -388,10 +391,12 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     const access = await client.getAccess();
     if (turn !== drawing) return;
     if (!access.ok) root.append(el('p', 'ba-note', text('baError')));
-    else if (!access.allowed) root.append(inviteBlock(reload));
+    else if (!access.allowed && !access.revoked) root.append(inviteBlock(reload));
     else {
       // A code from a link that arrives at a person who can already use the browser agent is not used up.
-      if (pendingCode()) { forgetPending(); root.prepend(el('p', 'ba-notice', text('baRedeemAlready'))); }
+      if (pendingCode()) { forgetPending(); if (!access.revoked) root.prepend(el('p', 'ba-notice', text('baRedeemAlready'))); }
+      // Access was taken back: what they kept is still theirs to see and delete, and there is nothing to redeem or give away.
+      if (access.revoked && view === 'main') { const line = el('p', 'ba-notice', text('baRevoked')); line.setAttribute('role', 'status'); root.append(line); }
       const [logins, profile] = await Promise.all([client.listLogins(), client.getProfile()]);
       if (turn !== drawing) return;
       const list = logins.ok ? logins.logins : [];
