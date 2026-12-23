@@ -3,7 +3,8 @@
 //   GET    /v1/browser/access                     -> { allowed, admin, revoked, codes: [{ code, used, usedBy? }] }   (usedBy: the address of the person, masked)
 //   POST   /v1/browser/redeem                     { code } -> { ok }
 //   GET    /v1/browser/status                     -> { open, conversationId?, state?, idleMsLeft?, taskMsLeft?, closedReason? }   (the person's own browser, for the countdown of the tag)
-//   GET    /v1/browser/profile                    -> { exists, sizeBytes?, updatedAt?, lastUsedAt?, sites: [] }   (sites to be logged out of at the next start)
+//   GET    /v1/browser/profile                    -> { exists, sizeBytes?, updatedAt?, lastUsedAt?, sites: [], keepDays }   (sites to be logged out of at the next start; keepDays 0: kept for ever)
+//   POST   /v1/browser/profile/keep               { days } -> { ok }     (after how many days without use a login goes: 0 never, 30, 90, 180, 365)
 //   POST   /v1/browser/profile/logout             { origin } -> { ok }   (the site is logged out when the next browser starts, or now when one is running)
 //   DELETE /v1/browser/profile                    -> { ok }              (the whole login state; the vault stays)
 //   POST   /v1/browser/admin/stop-all             -> { stopped }         (admins only)
@@ -15,6 +16,7 @@ import { ERROR_CODES } from './protocol.js';
 import { InviteError } from './browser-invites.js';
 import { originOf } from './browser-logins.js';
 import { maskEmail } from './browser-config.js';
+import { LOGIN_KEEP_DAYS } from './browser-profile-store.js';
 
 const KIND = { too_many: 'rate_limited', bad_user: 'bad_request', invalid_code: 'bad_request', own_code: 'bad_request', already: 'wrong_phase', revoked: 'wrong_phase' };
 
@@ -48,8 +50,16 @@ export function createBrowserAccountRoutes({ browser, limiter = null }) {
     {
       method: 'GET', re: /^\/v1\/browser\/profile$/,
       run: async ({ user }) => {
-        const facts = await browser.profiles.row(user.id);
-        return [200, facts ? { exists: true, sizeBytes: Number(facts.size_bytes) || 0, updatedAt: facts.updated_at, lastUsedAt: facts.last_used_at, sites: Array.isArray(facts.pending_clear) ? facts.pending_clear : [] } : { exists: false, sites: [] }];
+        const [facts, keepDays] = await Promise.all([browser.profiles.row(user.id), browser.profiles.keepDays(user.id)]);
+        return [200, facts ? { exists: true, sizeBytes: Number(facts.size_bytes) || 0, updatedAt: facts.updated_at, lastUsedAt: facts.last_used_at, sites: Array.isArray(facts.pending_clear) ? facts.pending_clear : [], keepDays } : { exists: false, sites: [], keepDays }];
+      }
+    },
+    {
+      method: 'POST', re: /^\/v1\/browser\/profile\/keep$/, body: 128,
+      run: async ({ user, body, problem }) => {
+        if (!LOGIN_KEEP_DAYS.includes(body?.days)) problem('bad_request', 'That is not one of the choices.');
+        await browser.profiles.setKeepDays(user.id, body.days);
+        return [200, { ok: true }];
       }
     },
     {

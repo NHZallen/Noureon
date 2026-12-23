@@ -14,6 +14,8 @@ const PASSWORD_SHOWN_MS = 30_000;
 const MESSAGE_MS = 4500;
 const COPIED_MS = 1600;
 // Why a code was refused, by the reason the server gives.
+// After how many days without use a login goes, with the words of each (the server takes only these, server/browser-profile-store.js); 0 keeps it.
+export const KEEP_CHOICES = [[0, 'baKeepNever'], [30, 'baKeepMonth1'], [90, 'baKeepMonth3'], [180, 'baKeepMonth6'], [365, 'baKeepYear1']];
 const REFUSED = { invalid_code: 'baCodeInvalid', own_code: 'baCodeOwn', too_many: 'baCodeTooMany', revoked: 'baRevoked' };
 
 const fill = (template, values) => String(template).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -26,6 +28,7 @@ const icon = (document, paths, size = 18) => {
 };
 // The marks in front of the rows (the same line style as the rest of the settings).
 const KEEP = '<path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 4v5h-5"></path>';
+const CLOCK = '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>';
 const TRASH = '<path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"></path><path d="M9 7V4h6v3"></path>';
 const ACCOUNTS = '<circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6"></path><path d="M18 14.4c1.8.8 3 2.6 3 5.6"></path>';
 const TICKET = '<path d="M3 9a2 2 0 0 0 0 6v2a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-2a2 2 0 0 1 0-6V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1z"></path><path d="M14 6v12" stroke-dasharray="2 3"></path>';
@@ -345,12 +348,28 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       try { await saveConfig(); } catch { /* the choice stays on this device until the next save */ }
     });
     card.append(row(mark(KEEP), body(text('baKeepLogin'), text('baKeepLoginDesc')), toggle));
+    const period = el('select', 'ba-select');
+    period.setAttribute('aria-label', text('baKeepPeriod'));
+    for (const [days, key] of KEEP_CHOICES) { const option = el('option', '', text(key)); option.value = String(days); period.append(option); }
+    let chosen = String(profile.keepDays || 0);
+    period.value = chosen;
+    // Not known (the server could not be asked): nothing is shown as chosen, and nothing can be chosen.
+    if (!profile.ok) { period.value = ''; period.disabled = true; }
+    period.addEventListener('change', async () => {
+      period.disabled = true;
+      const r = await client.setKeepDays(Number(period.value));
+      period.disabled = false;
+      if (r.ok) chosen = period.value; else { period.value = chosen; say(r.message || text('baError')); }
+    });
+    card.append(row(mark(CLOCK), body(text('baKeepPeriod'), text('baKeepPeriodDesc')), period));
     const info = profile.exists ? fill(text('baStateInfo'), { size: formatSize(profile.sizeBytes), when: when(profile.lastUsedAt) }) : text('baStateNone');
     const wipe = el('button', 'ba-btn is-danger');
     wipe.type = 'button';
     wipe.disabled = !profile.exists;
     twice(wipe, text('baDeleteAll'), text('baConfirmAll'), 'profile', async () => { const r = await client.deleteProfile(); if (r.ok) reload(); else say(r.message || text('baError')); });
-    card.append(row(mark(TRASH), body(text('baStateRow'), info), wipe));
+    const state = row(mark(TRASH), body(text('baStateRow'), info), wipe);
+    state.classList.add('is-wrap'); // a long label (Russian) puts the button under the text on a narrow screen instead of squeezing the text to nothing
+    card.append(state);
     block.append(card);
     return block;
   }

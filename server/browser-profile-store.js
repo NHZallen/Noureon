@@ -9,7 +9,10 @@ export const PROFILE_BUCKET = 'browser-profiles';
 export const PROFILE_PURPOSE = 'browser-profile';
 export const PROFILE_OBJECT = 'profile';
 export const PROFILE_MAX_BYTES = 150 * 1024 * 1024;
-export const PROFILE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+// How long a login nobody uses is kept, in days: 0 is for ever (what a person has who chose nothing), the others are what a person can choose (the table browser_settings takes only these).
+export const LOGIN_KEEP_DAYS = [0, 30, 90, 180, 365];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SWEEP_PAGE = 100;
 
 const USER_ID = /^[0-9a-f-]{36}$/i;
 const SITE = /^[a-z0-9.-]{1,253}$/;
@@ -23,7 +26,7 @@ export class BrowserProfileError extends Error {
   }
 }
 
-export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImpl = fetch, now = Date.now, maxBytes = PROFILE_MAX_BYTES, ttlMs = PROFILE_TTL_MS, timeoutMs = 120_000, log = noop }) {
+export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImpl = fetch, now = Date.now, maxBytes = PROFILE_MAX_BYTES, timeoutMs = 120_000, log = noop }) {
   const auth = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
   const pathOf = (userId) => {
     if (!USER_ID.test(String(userId || ''))) throw new BrowserProfileError('That is not a person.', 'bad_user');
@@ -38,6 +41,28 @@ export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImp
     return rows?.[0] || null;
   }
 
+  /** The days a person chose, 0 when they chose nothing. */
+  async function keepDays(userId) {
+    pathOf(userId);
+    const rows = await db.select('browser_settings', { filters: { user_id: `eq.${userId}` }, select: 'login_keep_days', limit: 1 });
+    const days = Number(rows?.[0]?.login_keep_days) || 0;
+    return LOGIN_KEEP_DAYS.includes(days) ? days : 0;
+  }
+
+  // The sites of an opened login state nobody used for as long as the person chose; none when they chose nothing. What cannot be read is no reason to have no login state, and none to log anybody out.
+  async function unusedIn(userId, archive) {
+    try {
+      const days = await keepDays(userId);
+      if (!days) return [];
+      const unused = unusedSites(await hostsOf(archive), now() - days * DAY_MS);
+      if (unused.length) log('browser_sites_expired', { sites: unused.length });
+      return unused;
+    } catch (error) {
+      log('browser_sites_unreadable', { code: error?.code || '' });
+      return [];
+    }
+  }
+
   async function removeObject(path) {
     const response = await fetchImpl(`${url}/storage/v1/object/${PROFILE_BUCKET}`, { method: 'DELETE', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [path] }), signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) throw new BrowserProfileError(`The login state could not be removed (${response.status}).`, 'failed', response.status);
@@ -46,9 +71,16 @@ export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImp
   return {
     /** The facts of a person's stored login state, or null. */
     row,
+    keepDays,
+    /** Sets how long a login nobody uses is kept (one of LOGIN_KEEP_DAYS). It counts from the next start of a browser and the next sweep. */
+    async setKeepDays(userId, days) {
+      pathOf(userId);
+      if (!LOGIN_KEEP_DAYS.includes(days)) throw new BrowserProfileError('That is not one of the choices.', 'bad_days', 400);
+      await db.upsert('browser_settings', { user_id: userId, login_keep_days: days || null, updated_at: new Date(now()).toISOString() }, { onConflict: 'user_id' });
+    },
     /**
-     * The login state to start a browser from: { archive (a Buffer, plain tar.gz), pendingClear } or null when there is none. Marks it used (it expires 14 days after
-     * the last use). `pendingClear` also names the sites nobody used for 14 days (browser-profile-sites.js). Throws BrowserProfileError `unreadable` when what is stored cannot be opened (the key is gone, the object was changed): the caller starts without it.
+     * The login state to start a browser from: { archive (a Buffer, plain tar.gz), pendingClear } or null when there is none. Marks it used.
+     * `pendingClear` also names the sites nobody used for as long as the person chose (browser-profile-sites.js). Throws BrowserProfileError `unreadable` when what is stored cannot be opened (the key is gone, the object was changed): the caller starts without it.
      */
     async load(userId) {
       const path = pathOf(userId);
@@ -69,14 +101,7 @@ export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImp
         throw new BrowserProfileError('The stored login state cannot be opened.', 'unreadable');
       }
       await db.update('browser_profiles', { user_id: `eq.${userId}` }, { last_used_at: new Date(now()).toISOString() }, { returning: 'user_id' }).catch(() => {});
-      let unused = [];
-      try {
-        unused = unusedSites(await hostsOf(archive), now() - ttlMs);
-        if (unused.length) log('browser_sites_expired', { sites: unused.length });
-      } catch (error) {
-        // Not a reason to have no login state: the sites are looked at again at the next start.
-        log('browser_sites_unreadable', { code: error?.code || '' });
-      }
+      const unused = await unusedIn(userId, archive);
       return { archive, pendingClear: [...new Set([...(Array.isArray(facts.pending_clear) ? facts.pending_clear : []), ...unused])] };
     },
     /** Seals and stores an archive (what browser-host returned); an archive that is too large is refused (413) and the old one is kept. */
@@ -118,17 +143,25 @@ export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImp
       await removeObject(path);
       await db.remove('browser_profiles', { user_id: `eq.${userId}` });
     },
-    /** Removes the login states that were not used for 14 days; returns how many. A file that cannot be removed keeps its row, so the next pass tries again. */
+    /** Removes the login states that were not used for as long as their person chose (whoever chose nothing keeps theirs); returns how many. A file that cannot be removed keeps its row, so the next pass tries again. */
     async sweepExpired() {
-      const before = new Date(now() - ttlMs).toISOString();
-      const rows = await db.select('browser_profiles', { filters: { last_used_at: `lt.${before}` }, select: 'user_id', limit: 200 });
       let removed = 0;
-      for (const { user_id: userId } of rows || []) {
-        try {
-          await this.remove(userId);
-          removed += 1;
-        } catch (error) {
-          log('browser_profile_sweep_failed', { code: error?.code || '', status: error?.status || 0 });
+      for (const days of LOGIN_KEEP_DAYS.filter(Boolean)) {
+        const before = new Date(now() - days * DAY_MS).toISOString();
+        for (let after = ''; ;) {
+          const chose = (await db.select('browser_settings', { filters: { login_keep_days: `eq.${days}`, ...(after ? { user_id: `gt.${after}` } : {}) }, select: 'user_id', order: 'user_id.asc', limit: SWEEP_PAGE })) || [];
+          if (!chose.length) break;
+          after = chose.at(-1).user_id;
+          const rows = await db.select('browser_profiles', { filters: { user_id: `in.(${chose.map((entry) => entry.user_id).join(',')})`, last_used_at: `lt.${before}` }, select: 'user_id', limit: SWEEP_PAGE });
+          for (const { user_id: userId } of rows || []) {
+            try {
+              await this.remove(userId);
+              removed += 1;
+            } catch (error) {
+              log('browser_profile_sweep_failed', { code: error?.code || '', status: error?.status || 0 });
+            }
+          }
+          if (chose.length < SWEEP_PAGE) break;
         }
       }
       return removed;

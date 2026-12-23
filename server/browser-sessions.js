@@ -113,7 +113,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
         const state = await host.get(session.id);
         onPoll?.(state);
         if (state?.state === 'ready') {
-          // Sites the person logged out of while no browser was running, and sites nobody used for 14 days: their login state goes now, before anything is done in the browser.
+          // Sites the person logged out of while no browser was running, and sites nobody used for as long as the person chose: their login state goes now, before anything is done in the browser.
           if (session.pendingClear.length) {
             try {
               // The host takes fifty at a time.
@@ -213,7 +213,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       await host.stop(session.id, { save: false }).catch(() => {});
       return false;
     },
-    /** One round of upkeep: periodic saves, browsers the host stopped by itself, and (once an hour) the login states nobody used for 14 days. */
+    /** One round of upkeep: periodic saves, browsers the host stopped by itself, and (once an hour) the login states nobody used for as long as their person chose. */
     async tick() {
       for (const session of [...byId.values()]) {
         try {

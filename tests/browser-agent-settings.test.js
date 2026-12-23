@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
-import { mountBrowserAgentSection, formatSize } from '../src/app/ui/browser-agent/browser-agent-settings.js';
+import { KEEP_CHOICES, mountBrowserAgentSection, formatSize } from '../src/app/ui/browser-agent/browser-agent-settings.js';
+import { LOGIN_KEEP_DAYS } from '../server/browser-profile-store.js';
 import { PENDING_INVITE_KEY } from '../src/app/runtime/browser-agent/browser-invite-link.js';
 import { SERVICES, provideService } from '../src/app/runtime/services.js';
 import browserAgentTexts from '../src/data/i18n/parts/browser-agent.js';
@@ -29,6 +30,7 @@ function fakeClient(over = {}) {
     revealLogin: async (id) => { calls.push(['reveal', id]); return { ok: true, username: 'who@example.com', password: 'S3cret-pw-1' }; },
     deleteLogin: async (id) => { calls.push(['deleteLogin', id]); return { ok: true }; },
     logoutSite: async (origin) => { calls.push(['logout', origin]); return { ok: true }; },
+    setKeepDays: async (days) => { calls.push(['keepDays', days]); return { ok: true }; },
     deleteProfile: async () => { calls.push(['deleteProfile']); return { ok: true }; },
     ...over
   };
@@ -174,6 +176,36 @@ test('stay logged in is a setting that is saved; the login state can be deleted 
   await tick();
   assert.deepEqual(client.calls.at(-1), ['deleteProfile']);
   assert.equal(document.querySelector('#browser-agent-section .ba-notice'), null, 'no line that says the login state was deleted');
+});
+
+test('how long a login is kept without use: never at first, the choices the server takes, and the old choice again when it could not be kept', async () => {
+  assert.deepEqual(KEEP_CHOICES.map(([days]) => days), LOGIN_KEEP_DAYS);
+  const { document } = page();
+  const change = async (select, value) => { select.value = value; select.dispatchEvent(new document.defaultView.Event('change')); await tick(); };
+  let fails = false;
+  const client = fakeClient();
+  const { setKeepDays } = client;
+  client.setKeepDays = async (days) => (fails ? { ok: false } : setKeepDays(days));
+  mountBrowserAgentSection({ document, text, client });
+  await tick();
+  const select = document.querySelector('#browser-agent-section .ba-select');
+  assert.deepEqual([...select.options].map((option) => option.textContent), ['Never', '1 month', '3 months', '6 months', '1 year']);
+  assert.equal(select.value, '0');
+  await change(select, '180');
+  assert.deepEqual(client.calls.at(-1), ['keepDays', 180]);
+  assert.equal(select.disabled, false);
+  fails = true;
+  await change(select, '30');
+  assert.equal(select.value, '180', 'what is shown is what is kept');
+
+  const chosen = page();
+  mountBrowserAgentSection({ document: chosen.document, text, client: fakeClient({ getProfile: async () => ({ ok: true, exists: false, keepDays: 365 }) }) });
+  await tick();
+  assert.equal(chosen.document.querySelector('.ba-select').value, '365', 'also with no login state kept yet');
+  const unknown = page();
+  mountBrowserAgentSection({ document: unknown.document, text, client: fakeClient({ getProfile: async () => ({ ok: false }) }) });
+  await tick();
+  assert.equal(unknown.document.querySelector('.ba-select').disabled, true, 'a choice that is not known is not shown as "never"');
 });
 
 test('the person\'s own codes are listed, the unused one can be copied; there is nothing for the people in charge here', async () => {

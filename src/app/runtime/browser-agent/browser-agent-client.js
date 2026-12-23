@@ -41,10 +41,16 @@ export async function deleteLogin(id) {
   return result.ok ? { ok: true } : failure(result);
 }
 
-/** The facts of the login state kept for the browser: { ok, exists, sizeBytes, lastUsedAt }. */
+/** The facts of the login state kept for the browser: { ok, exists, sizeBytes, lastUsedAt, keepDays (0: kept until the person deletes it) }. */
 export async function getProfile() {
   const result = await serverRequest('GET', '/v1/browser/profile');
-  return result.ok ? { ok: true, exists: result.data?.exists === true, sizeBytes: Number(result.data?.sizeBytes) || 0, lastUsedAt: result.data?.lastUsedAt || '' } : failure(result);
+  return result.ok ? { ok: true, exists: result.data?.exists === true, sizeBytes: Number(result.data?.sizeBytes) || 0, lastUsedAt: result.data?.lastUsedAt || '', keepDays: Number(result.data?.keepDays) || 0 } : failure(result);
+}
+
+/** After how many days without use a login goes: 0 (never), 30, 90, 180 or 365. */
+export async function setKeepDays(days) {
+  const result = await serverRequest('POST', '/v1/browser/profile/keep', json({ days }));
+  return result.ok ? { ok: true } : failure(result);
 }
 
 /** Logs the browser out of one site (an https address). */

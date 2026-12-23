@@ -28,6 +28,8 @@ function setup() {
     profiles: {
       row: async (id) => (id === A ? { size_bytes: 1234, updated_at: 'u', last_used_at: 'l', pending_clear: ['shop.example'] } : null),
       addPendingClear: async (id, sites) => { calls.push(['clear', id, sites]); return true; },
+      keepDays: async (id) => (id === A ? 90 : 0),
+      setKeepDays: async (id, days) => { calls.push(['keep', id, days]); },
       remove: async (id) => { calls.push(['remove', id]); }
     },
     sessions: { closeOf: async (id) => { calls.push(['closeOf', id]); return true; }, stopAll: async () => { calls.push(['stopAll']); return 3; }, status: async (id) => { calls.push(['status', id]); return { open: true, conversationId: 'c1', idleMsLeft: 600_000 }; } }
@@ -63,8 +65,12 @@ test('redeeming a code lets the person in at once; a wrong code is a plain error
 
 test('the login state: look, log out of one site (only an https site), delete it all', async () => {
   const t = setup();
-  assert.deepEqual((await t.run('GET', '/v1/browser/profile')).sent.payload, { exists: true, sizeBytes: 1234, updatedAt: 'u', lastUsedAt: 'l', sites: ['shop.example'] });
-  assert.deepEqual((await t.run('GET', '/v1/browser/profile', null, { id: ADMIN })).sent.payload, { exists: false, sites: [] });
+  assert.deepEqual((await t.run('GET', '/v1/browser/profile')).sent.payload, { exists: true, sizeBytes: 1234, updatedAt: 'u', lastUsedAt: 'l', sites: ['shop.example'], keepDays: 90 });
+  assert.deepEqual((await t.run('GET', '/v1/browser/profile', null, { id: ADMIN })).sent.payload, { exists: false, sites: [], keepDays: 0 });
+  assert.equal((await t.run('POST', '/v1/browser/profile/keep', { days: 180 })).sent.payload.ok, true);
+  assert.equal((await t.run('POST', '/v1/browser/profile/keep', { days: 0 })).sent.payload.ok, true);
+  for (const days of [14, '30', null, undefined]) assert.equal((await t.run('POST', '/v1/browser/profile/keep', { days })).failed.code, 'bad_request', String(days));
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'keep'), [['keep', A, 180], ['keep', A, 0]]);
   assert.equal((await t.run('POST', '/v1/browser/profile/logout', { origin: 'https://shop.example/cart' })).sent.payload.ok, true);
   assert.deepEqual(t.calls.find((c) => c[0] === 'clear'), ['clear', A, ['shop.example']]);
   assert.equal((await t.run('POST', '/v1/browser/profile/logout', { origin: 'http://shop.example' })).failed.code, 'bad_request');

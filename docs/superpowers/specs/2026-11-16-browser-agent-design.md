@@ -32,7 +32,7 @@
 
 - 密碼庫裡的帳號，**模型一律可以使用**，沒有「不給模型用」的開關；密碼加密存在伺服器，模型只拿得到名稱。【定】
 - 密碼庫有這個網站的帳號：模型自己登入，不跳卡片、不打擾使用者。沒有：跳出「選擇登入方式」的卡片，方式依網站實際提供的而定（Google、Apple、通行金鑰、簡訊、帳號密碼）。【定】
-- **登入狀態保留**：每人一份瀏覽器資料，加密存在伺服器；**14 天沒有使用瀏覽器代理就自動清除**；總開關「保留登入狀態」預設開，關掉就是任務結束即登出。【定，Allen 2026-11-17】
+- **登入狀態保留**：每人一份瀏覽器資料，加密存在伺服器；**預設一直保留，使用者可以選「1 個月／3 個月／6 個月／1 年沒用就登出」**（Allen 2026-12-23 改定，原本是 14 天自動清除）；總開關「保留登入狀態」預設開，關掉就是任務結束即登出。【定，Allen 2026-11-17】
 - 自己登入（Google 登入、接管登入）、沒有存密碼庫的網站，登入狀態也保留。【定】
 - 設定頁「已連結的帳號」逐個網站有**登出**（只清這個網站的登入狀態，帳密留著）與**刪除帳密**（一併登出）；沒登入的網站不顯示「登出」；另有**刪除瀏覽器登入狀態**（整個瀏覽器登出，密碼庫不動）。【定】
 - TOTP 驗證碼**不存**，每次問使用者。【定】
@@ -298,15 +298,16 @@ PN＝普通 Docker、Chromium `--no-sandbox`；GQN＝gVisor、Chromium 沙盒開
 
 - 一個使用者一份 Chromium 設定資料夾（cookie、localStorage、IndexedDB…）。每次開瀏覽器：從 Supabase Storage 的私有 bucket `browser-profiles`（只有伺服器的服務金鑰能讀寫）取出、解密、解到容器的 tmpfs；結束時**打包（排除快取：`Cache`、`Code Cache`、`GPUCache`、`Service Worker/CacheStorage`）、加密（key-vault）、存回**；執行中每 5 分鐘也存一次（當機保險）。
 - 資料表 `browser_profiles`（`user_id`、`size_bytes`、`updated_at`、`last_used_at`、`object_path`、`pending_clear`（要在下次啟動時清除的網站清單））。
-- **到期**：`last_used_at` 超過 14 天，排程刪除（資料表與 bucket 物件一併）。使用者關掉「保留登入狀態」：任務結束不封存，並刪掉現有的。
+- **到期**：預設不到期。使用者選了期限（表 `browser_settings` 的 `login_keep_days`：30、90、180、365，空值＝不清），`last_used_at` 超過就排程刪除（資料表與 bucket 物件一併）。使用者關掉「保留登入狀態」：任務結束不封存，並刪掉現有的。
 - **登出**：對單一網站，畫面上立即顯示已登出（`pending_clear` 記下網域），下次啟動時用 CDP 清掉該網站的 cookie 與儲存資料再封存；**刪除瀏覽器登入狀態**直接刪掉整份。**刪除帳密**同時把該網站加進 `pending_clear`。刪帳號時一併刪除。
 - 大小上限（預設 150 MB），超過就丟棄快取之外最大的資料並提醒；一人一份、一次只能有一個瀏覽器用它，所以不會寫衝突（這就是「每人 1 個」的原因）。
 - 有些網站把登入綁在 IP 或瀏覽器特徵，所以每個使用者的瀏覽器特徵（語言 zh-TW、時區 Asia/Taipei、使用者代理、視窗大小）固定不變；**換了主機（出口 IP 改變）後，部分登入會失效**，這是已知限制。
 - **還原範圍的取捨（待確認）**：目前設計每次整份還原，一旦瀏覽器被攻破，所有網站的登入狀態一起暴露（§10.2）。較安全的做法是只在模型第一次走到某個網域時，才還原那個網域的登入資料（需要 CDP 逐網域注入 cookie 與儲存資料，複雜度較高）。**建議 P4 之後做**，第一版先整份還原並在隱私文件寫清楚。
 - **結論（NOU-242，2026-12-23）：改成「每個網站各自到期」，不做逐網域還原。**
   - 不做的原因：逐網域還原只防「瀏覽器程式本身被攻破」這一種情況，而攻破瀏覽器的人可以自己開其他網站，讓系統把那些登入也還原出來，擋不住。代價卻很大：要改成用 CDP 搬 cookie、localStorage、IndexedDB，其中不可匯出的金鑰（`CryptoKey`）搬不走，用它登入的網站會一直被登出；用 Google 登入的跳轉也要另外處理。
-  - 改做的：以前到期是整份一起算，只要常用瀏覽器，很久沒去的網站也一直登入著，和政策寫的 14 天不符。現在開瀏覽器時，主伺服器從封存檔的 cookie 檔讀每個網站最後用到的時間（`server/browser-profile-sites.js`），超過 14 天沒用的用現有的 `clear-site` 登出。上下層網域有一個用過就都留著。cookie 檔只寫進記憶體（`/dev/shm`），用完就刪。
-  - 不用改 browser-host，也沒有 migration。用真的 Chromium 驗過：過期的網站登出（連 localStorage），其他網站不受影響。
+  - 改做的：以前到期是整份一起算，只要常用瀏覽器，很久沒去的網站也一直登入著，和當時政策寫的 14 天不符。現在開瀏覽器時，主伺服器從封存檔的 cookie 檔讀每個網站最後用到的時間（`server/browser-profile-sites.js`），超過使用者所選期限沒用的，用現有的 `clear-site` 登出；沒選期限就不讀、不登出。上下層網域有一個用過就都留著。cookie 檔只寫進記憶體（`/dev/shm`），用完就刪。
+  - 期限存在伺服器（`20261223120000_browser_settings.sql`），因為使用者不回來時伺服器也要照做；讀不到設定時當成「不清」。`GET /v1/browser/profile` 回 `keepDays`，`POST /v1/browser/profile/keep { days }` 設定。
+  - 不用改 browser-host。用真的 Chromium 驗過：過期的網站登出（連 localStorage），其他網站不受影響。
   - 限制：完全不用 cookie、只靠 localStorage 或 IndexedDB 登入的網站看不出最後使用時間，只會跟著整份到期或手動登出。
 
 ### 8.2 上傳與下載
@@ -343,7 +344,7 @@ PN＝普通 Docker、Chromium `--no-sandbox`；GQN＝gVisor、Chromium 沙盒開
 | # | 威脅 | 對策 | 狀態 |
 |---|---|---|---|
 | 1 | 瀏覽器被網頁漏洞攻破，逃出容器，碰到主機。同機部署（§2.6），Chromium 的沙盒是主要的一道牆 | **Chromium 不用 `--no-sandbox`，開自己的沙盒**（`probe-chromium-sandbox.sh` 與 `chrome://sandbox` 驗證）；為此容器要能建立使用者命名空間：用 `make-chromium-seccomp.sh` 產生的 seccomp 規則（Docker 預設加 `clone`、`clone3`、`unshare`、`setns`、`chroot`），不夠才加只給瀏覽器容器用的 AppArmor 設定（動主機，先經 Allen 同意）；**不放寬主機層級的 `apparmor_restrict_unprivileged_userns`**；非 root、`--cap-drop=ALL`、`no-new-privileges`、唯讀根檔案系統（能做的範圍內）、不掛主機目錄、每人一個容器、任務有時限；**主機上不放任何密鑰**（只有控制通道的簽章密鑰與短期憑證）；Chromium 與 neko 映像定期更新。**不用 gVisor（第七到九輪：手感與 CPU 代價太大，§3.3）。殘餘風險：Chromium 沙盒被繞過再加核心漏洞會碰到正式主機，已由 Allen 接受（§2.6）** | **必做** |
-| 2 | 登入狀態（cookie）被一次攻破全部拿走，並可繞過兩步驟驗證 | 資料用每人金鑰加密；14 天到期；可逐網站登出；§8.1 的逐網域還原（建議）；Chromium 站點隔離維持預設開 | 第一版部分做 |
+| 2 | 登入狀態（cookie）被一次攻破全部拿走，並可繞過兩步驟驗證 | 資料用每人金鑰加密；使用者可選期限自動登出（預設不清，所以外洩時的範圍比原本的 14 天大）；可逐網站登出；§8.1 的逐網域還原（建議）；Chromium 站點隔離維持預設開 | 第一版部分做 |
 | 3 | **信用卡資料經過我們的系統**，可能落入 PCI DSS 範圍 | 卡片資料從使用者的瀏覽器**直送 browser-host**（一次性憑證、TLS）、只在記憶體內、填完立刻清除、**不寫日誌、不存、不進主伺服器**；確認卡只顯示末四碼。**合規要不要找人確認，Allen 決定**（我不是合規專家） | **必做**＋待確認 |
 | 4 | 濫用：把瀏覽器當匿名跳板（掃描、刷網站、垃圾訊息）、耗盡資源 | 邀請制＋邀請樹可收回；使用規範；單次任務 2 小時、操作次數上限；每人 1 個；每網域頻率限制；只記網域與時間；一鍵停止；出口 IP 與正式站分開（獨立 VPS）| **必做** |
 | 5 | 容器連到不該連的地方：內網、主機本身、**雲端中繼資料位址（169.254.169.254，若有）**、主機的公開 IP 與管理介面、其他容器 | **瀏覽器容器不能主動連任何地方，唯一的出口是 `browser-host/egress-proxy.mjs`**（防火牆 `firewall.sh`：`DOCKER-USER` 與 `INPUT` 預設拒絕，只放行到代理的埠；容器間互不通）。代理自己解析名稱，答案裡**任何一個**是私有或保留位址、IMDS、**主機自己的公開 IP** 就拒絕（防 DNS rebinding 與十進位位址），只放行 80、443，連線到的是檢查過的位址；主機自己的公開 IP 與 Coolify、Traefik 等同機服務也在擋的名單內。已寫好、有單元測試；`smoke-test.sh` 在主機上驗證（P0） | **必做** |
@@ -385,7 +386,7 @@ PN＝普通 Docker、Chromium `--no-sandbox`；GQN＝gVisor、Chromium 沙盒開
 6. 絆線繞過測試（改文字、換語言、動態產生按鈕）。
 7. Chromium 沙盒確實開啟（`chrome://sandbox` 或等價檢查）。
 8. `BROWSER_ENABLED=false` 與「停止所有瀏覽器」有效，並且會存下登入狀態。
-9. 2 小時上限、閒置 1 小時、14 天到期都有測試（用縮短的時間）。
+9. 2 小時上限、閒置 1 小時、登入狀態的期限都有測試（用縮短的時間）。
 10. 主機 CPU、排隊、掉線警報會寄信。
 
 審查：**Allen 與 Sun 都要看過 §10**（金鑰與權限、容器與網路隔離）。
@@ -531,7 +532,7 @@ PN＝普通 Docker、Chromium `--no-sandbox`；GQN＝gVisor、Chromium 沙盒開
 **主伺服器端**（只寫模組與測試，尚未接進 `main.js`，P2 才接）：
 - `server/key-vault.js`：新增 `sealBlob`／`openBlob`（檔案、位元組；每人且每個用途一把 HKDF 金鑰，使用者、用途、檔名綁在 AAD；格式 `nb1`，與 `nk2` 文字互不相通）。
 - `server/browser-host-client.js`：簽章的控制通道客戶端（與 `browser-host/auth.mjs` 的規格一致，測試直接對真的 browser-host HTTP 層驗證；不 import `browser-host/`，因為伺服器映像只複製 `server/` 與 `src/`）。
-- `server/browser-profile-store.js`：登入狀態的封存與還原（bucket `browser-profiles`、表 `browser_profiles`、`pending_clear`、14 天到期清理；先寫檔案再寫列；讀不開回報 `unreadable`，不猜）。
+- `server/browser-profile-store.js`：登入狀態的封存與還原（bucket `browser-profiles`、表 `browser_profiles`、`pending_clear`、照使用者所選期限清理；先寫檔案再寫列；讀不開回報 `unreadable`，不猜）。
 - `server/browser-sessions.js`：開瀏覽器（載入、解開、先交給主機再啟動）、每 5 分鐘存、關閉時停瀏覽器後才打包、主機自己停掉的瀏覽器會把保留的登入狀態收回、每小時清過期。每人一個。已知限制：開啟中的清單在記憶體，伺服器重啟後該次執行的登入狀態只剩最後一次定時存檔。
 - migration `20261116100000_browser_profiles.sql`（表、RLS 只讓本人讀事實欄位、私有 bucket，沒有任何給使用者的 storage 政策）：**只套測試專案**；金鑰與權限部分需 Allen 與 Sun 兩人審。
 

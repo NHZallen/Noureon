@@ -1,4 +1,4 @@
-// Which sites of a kept login state are logged out because nobody used them for 14 days (server/browser-profile-sites.js), from a real archive with a real cookie file.
+// Which sites of a kept login state are logged out because nobody used them for as long as the person chose (server/browser-profile-sites.js), from a real archive with a real cookie file.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ function archiveOf(cookies, { place = 'Default' } = {}) {
 }
 const unusedIn = async (cookies, options) => unusedSites(await hostsOf(archiveOf(cookies, options)), NOW - 14 * DAY);
 
-test('a site nobody used for 14 days goes, one that was used stays, whichever of its cookies was used', async () => {
+test('a site nobody used for the chosen time (here 14 days) goes, one that was used stays, whichever of its cookies was used', async () => {
   assert.deepEqual(await unusedIn([['.old.example', 20], ['older.example', 40], ['.shop.example', 40], ['.shop.example', 1], ['edge.example', 14]]), ['older.example', 'old.example']);
   assert.deepEqual(await unusedIn([['old.example', 20]], { place: 'Default/Network' }), ['old.example'], 'the other place Chromium keeps the file');
   assert.deepEqual(await unusedIn([['made.example', null, 2], ['stale.example', null, 30]]), ['stale.example'], 'a cookie never used counts from the day it was made');

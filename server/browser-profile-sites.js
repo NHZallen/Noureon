@@ -1,5 +1,5 @@
-// Which sites of a kept login state nobody used for 14 days (docs/superpowers/specs/2026-11-16-browser-agent-design.md, §8.1; Linear NOU-242). The login state is one archive for all the sites of a
-// person, so its own end date only comes when the browser is not used at all: a site visited once stayed logged in for as long as the person used any other. Chromium writes down when each cookie was
+// Which sites of a kept login state nobody used for as long as the person chose (docs/superpowers/specs/2026-11-16-browser-agent-design.md, §8.1; Linear NOU-242). The login state is one archive for all the sites of a
+// person, so an end date for the whole only comes when the browser is not used at all: a site visited once would stay logged in for as long as the person used any other. Chromium writes down when each cookie was
 // last used; the sites whose cookies are all older are logged out when the next browser starts, the same way as a site the person logged out of (`clear-site`).
 // The cookie file is read here, on the main server, from the archive that was just opened. It is written only to memory (/dev/shm), never to a disk, and removed at once; where there is no such place
 // nothing is read. Nothing but the names of the sites comes out.
