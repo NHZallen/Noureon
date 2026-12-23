@@ -59,6 +59,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
   // When a person deleted their login state: a browser that was open then keeps nothing any more, or its next save would bring back what was deleted.
   const droppedAt = new Map();
   const saving = new Map(); // the save of a person that is on its way
+  const workers = new Map(); // the replies that are at work with a browser: their key -> the browser
   const mayKeep = (session) => session.keepLogin && !(session.openedAt <= (droppedAt.get(session.userId) ?? -1));
   // Seals and keeps an archive of the host; a failure is told in the log (the login state of before stays) and returned as false.
   async function keep(session, getArchive, why) {
@@ -256,6 +257,24 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       const id = byUser.get(userId);
       const session = id ? byId.get(id) : null;
       return session ? { sessionId: session.id, conversationId: session.conversationId } : null;
+    },
+    /** A reply (`key`: anything of its own) is at work with this browser from now on, until `workDone(key)`: while one is, another conversation has to ask before it takes the browser. */
+    atWork(id, userId, key) { if (byId.get(id)?.userId === userId) workers.set(key, id); },
+    workDone(key) { workers.delete(key); },
+    /** Whether somebody is using the browser the person has open: a reply at work, or the person holding it on the live screen. */
+    inUse(userId) {
+      const id = byUser.get(userId);
+      return Boolean(id) && (this.heldByUser(userId) || [...workers.values()].includes(id));
+    },
+    /**
+     * Gives the browser the person has open to another conversation, when nobody is using it: { sessionId }, or null (none is open, it is in use, or this conversation wants the logins treated otherwise).
+     * It saves closing it, keeping the login state and starting a new one (about half a minute). At once: two conversations cannot both get it.
+     */
+    takeOver(userId, conversationId, { keepLogin = true } = {}) {
+      const session = byId.get(byUser.get(userId));
+      if (!session || session.keepLogin !== Boolean(keepLogin) || this.inUse(userId)) return null;
+      session.conversationId = String(conversationId || '');
+      return { sessionId: session.id };
     },
     /** The person deletes their login state: the browser they have open (or one that is just closing) keeps nothing from here on. Resolves when no save is on its way; then the stored one can be removed. */
     async dropLogin(userId) {

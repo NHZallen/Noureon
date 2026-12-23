@@ -313,12 +313,11 @@ function cardPanel({ document, language, info, answer, helpers }) {
 }
 
 
-// The person's one browser is in another conversation: stop it and use it here, wait for it (how long at most is said), or go on without a browser.
-function busyPanel({ document, language, info, answer }) {
+// The person's one browser is being used in another conversation: stop it and use it here, wait for it, or go on without a browser. (When nobody uses it there it is taken over without a question.)
+function busyPanel({ document, language, answer }) {
   const t = (key, values) => sandboxText(language, key, values);
   const root = make(document, 'div', 'bpanel');
   root.setAttribute('role', 'group');
-  const hint = info.minutes > 0 ? t('browserBusyHint', { minutes: info.minutes }) : t('browserBusyHintUnknown');
   root.append(make(document, 'div', 'bpanel-title', t('browserBusyTitle')), make(document, 'div', 'bpanel-summary', t('browserBusyBody')));
   const row = make(document, 'div', 'bpanel-row');
   const wait = make(document, 'button', 'bpanel-button', t('browserBusyWait'));
@@ -327,7 +326,7 @@ function busyPanel({ document, language, info, answer }) {
   row.append(wait, stop);
   const skip = make(document, 'button', 'bpanel-link', t('browserBusySkip'));
   skip.type = 'button';
-  root.append(row, make(document, 'div', 'bpanel-hint', hint), skip);
+  root.append(row, make(document, 'div', 'bpanel-hint', t('browserBusyHint')), skip);
   let sent = false;
   const finish = (decision) => { if (sent) return; sent = true; root.classList.add('is-sent'); root.querySelectorAll('button').forEach((el) => { el.disabled = true; }); answer({ decision }); };
   wait.addEventListener('click', () => finish('wait'));

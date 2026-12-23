@@ -902,33 +902,42 @@ test('by default no warning is given before the end of a task (only the end itse
   assert.deepEqual(timers, [7_200_000]);
 });
 
-function busySetup({ answer, otherGoneAfterMs = 0 }) {
+function busySetup({ answer, otherGoneAfterMs = 0, inUse = undefined, joinable = true, status = { open: true, state: 'ready', taskMsLeft: 90 * 60_000 }, tabs = [{ tabId: 'OLD-1' }, { tabId: 'OLD-2' }], failTabs = false }) {
   const asked = [];
   let other = { sessionId: 'b-other', conversationId: 'other-conversation' };
   let mine = null;
   const calls = [];
   const events = [];
+  const work = [];
   let clock = 0;
   const sessions = {
     current: () => mine || other,
-    status: async () => ({ open: true, idleMsLeft: 12 * 60_000 + 1 }),
+    status: async () => status,
+    ...(inUse === undefined ? {} : {
+      inUse: () => inUse(clock),
+      takeOver: (userId, conversationId) => { if (!joinable || inUse(clock)) return null; calls.push(['takeOver']); other = null; mine = { sessionId: 'b-other', conversationId }; return { sessionId: 'b-other' }; },
+      atWork: (id) => { work.push(id); }, workDone: () => { work.push('done'); }
+    }),
     open: async (userId, options) => { calls.push(['open']); mine = { sessionId: 'b-mine', conversationId: options.conversationId }; return { sessionId: 'b-mine' }; },
     waitReady: async () => ({ state: 'ready' }),
-    action: async (id, userId, action) => (action.type === 'navigate' ? { ok: true, url: 'https://shop.example/', title: 'Shop' } : { ok: true }),
-    close: async (id) => { calls.push(['close', id]); if (id === 'b-other') other = null; return true; }
+    action: async (id, userId, action) => {
+      if (action.type === 'tabs') { if (failTabs) throw new Error('gone'); calls.push(['tabs', action.op, action.tabId].filter(Boolean)); return action.op === 'list' ? { ok: true, tabs } : { ok: true, tabId: 'NEW' }; }
+      return action.type === 'navigate' ? { ok: true, url: 'https://shop.example/', title: 'Shop' } : { ok: true };
+    },
+    close: async (id) => { calls.push(['close', id]); if (id === 'b-other') { other = null; mine = null; } return true; }
   };
   const loader = createBrowserLoader({
     sessions, userId: 'u1', conversationId: 'c1', language: 'en', emit: (event) => events.push(event),
     ask: async (kind, info) => { asked.push([kind, info]); return answer; },
     sleep: async (ms) => { clock += ms; if (otherGoneAfterMs && clock >= otherGoneAfterMs) other = null; }
   });
-  return { loader, asked, calls, events };
+  return { loader, asked, calls, events, work };
 }
 
-test('the browser is in another conversation: the person is asked, with the longest wait; "stop it" closes that one and opens here', async () => {
+test('the browser is in another conversation: the person is asked; "stop it" closes that one and opens here', async () => {
   const t = busySetup({ answer: { decision: 'stop' } });
   const result = await t.loader.run(call('browser_open', { url: 'https://shop.example/' }));
-  assert.deepEqual(t.asked, [['busy', { minutes: 13 }]]);
+  assert.deepEqual(t.asked, [['busy', {}]]);
   assert.deepEqual(t.calls, [['close', 'b-other'], ['open']]);
   assert.match(asText(result), /Done\./);
 });
@@ -939,6 +948,42 @@ test('"wait for it": nothing is opened until the other browser is gone, and the 
   assert.deepEqual(t.calls, [['open']], 'the other one was not closed');
   assert.equal(t.events.find((event) => event.event === 'queued')?.label, 'Waiting for the other conversation\'s browser');
   assert.match(asText(result), /Done\./);
+});
+
+test('a browser another conversation left open and nobody uses is taken over without a question: no restart, one empty tab, and this reply is at work with it until its end', async () => {
+  const t = busySetup({ inUse: () => false });
+  assert.match(asText(await t.loader.run(call('browser_tabs', { op: 'list' }))), /No browser is open\. Call browser_open/, 'before that the model is told to open one, not to ask the person to close the other');
+  const result = await t.loader.run(call('browser_open', { url: 'https://shop.example/' }));
+  assert.match(asText(result), /Done\./);
+  assert.deepEqual(t.asked, []);
+  assert.deepEqual(t.calls, [['takeOver'], ['tabs', 'list'], ['tabs', 'new'], ['tabs', 'close', 'OLD-1'], ['tabs', 'close', 'OLD-2']]);
+  assert.deepEqual(t.work, ['b-other']);
+  await t.loader.releaseUnused();
+  assert.deepEqual(t.work, ['b-other', 'done'], 'at the end of the reply it is free again');
+  assert.equal(t.calls.some((entry) => entry[0] === 'close'), false);
+});
+
+test('when it cannot be taken over (the logins are to be treated otherwise, too little time is left, it does not answer) it is closed and a new one starts, still without a question', async () => {
+  for (const setupOf of [{ joinable: false }, { status: { open: true, state: 'ready', taskMsLeft: 5 * 60_000 } }, { status: { open: false } }, { failTabs: true }]) {
+    const t = busySetup({ inUse: () => false, ...setupOf });
+    assert.match(asText(await t.loader.run(call('browser_open', { url: 'https://shop.example/' }))), /Done\./);
+    assert.deepEqual(t.asked, []);
+    assert.deepEqual(t.calls.filter((entry) => ['close', 'open'].includes(entry[0])), [['close', 'b-other'], ['open']]);
+  }
+});
+
+test('while it is in use there the person is asked; "wait for it" takes it over as soon as that reply is done; "stop it" closes it, unless it was done in the meantime', async () => {
+  const waited = busySetup({ inUse: (clock) => clock < 3_000, answer: { decision: 'wait' } });
+  assert.match(asText(await waited.loader.run(call('browser_open', { url: 'https://shop.example/' }))), /Done\./);
+  assert.deepEqual(waited.asked, [['busy', {}]]);
+  assert.equal(waited.calls[0][0], 'takeOver');
+  const stopped = busySetup({ inUse: () => true, answer: { decision: 'stop' } });
+  await stopped.loader.run(call('browser_open', { url: 'https://shop.example/' }));
+  assert.deepEqual(stopped.calls, [['close', 'b-other'], ['open']]);
+  let asks = 0;
+  const done = busySetup({ inUse: () => { asks += 1; return asks < 2; }, answer: { decision: 'stop' } });
+  await done.loader.run(call('browser_open', { url: 'https://shop.example/' }));
+  assert.equal(done.calls[0][0], 'takeOver');
 });
 
 test('"go on without a browser", a question that was not answered, or no way to ask: nothing is opened and the model is told what to do', async () => {

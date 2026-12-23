@@ -370,3 +370,30 @@ test('sites to log out of go to the host fifty at a time, before anything is don
   assert.deepEqual(sent.flatMap((action) => action.sites), sites);
   assert.deepEqual(w.calls.at(-1), ['clearPending', A]);
 });
+
+test('the browser of a conversation goes over to another one only when nobody uses it: no reply is at work and the person does not hold it; nothing is stopped or started', async () => {
+  const w = world();
+  w.host.control = async () => ({ ok: true });
+  const { sessionId } = await w.sessions.open(A, { conversationId: 'first' });
+  const work = {};
+  assert.equal(w.sessions.inUse(A), false);
+  w.sessions.atWork(sessionId, B, {});
+  assert.equal(w.sessions.inUse(A), false, 'another person cannot mark it');
+  w.sessions.atWork(sessionId, A, work);
+  assert.equal(w.sessions.inUse(A), true);
+  assert.equal(w.sessions.takeOver(A, 'second'), null);
+  w.sessions.workDone(work);
+  await w.sessions.control(sessionId, A, { mode: 'user', viewerId: 'v1' });
+  assert.equal(w.sessions.takeOver(A, 'second'), null, 'the person holds it');
+  await w.sessions.control(sessionId, A, { mode: 'model' });
+  assert.equal(w.sessions.takeOver(A, 'second', { keepLogin: false }), null, 'it keeps the login state, and this conversation wants none kept');
+  assert.equal(w.sessions.takeOver(B, 'second'), null);
+  assert.deepEqual(w.sessions.takeOver(A, 'second'), { sessionId });
+  assert.deepEqual(w.sessions.current(A), { sessionId, conversationId: 'second' });
+  assert.equal(w.calls.filter((call) => call[0] === 'create').length, 1);
+  assert.equal(w.calls.some((call) => call[0] === 'stop'), false);
+  // A browser that was closed is not in use, whatever a reply still says.
+  w.sessions.atWork(sessionId, A, work);
+  await w.sessions.close(sessionId, A);
+  assert.equal(w.sessions.inUse(A), false);
+});

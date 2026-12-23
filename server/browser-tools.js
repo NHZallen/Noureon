@@ -89,6 +89,9 @@ export function snapshotText(page) {
   ].join('\n');
 }
 
+// A browser that is taken over from another conversation must have at least this much of its time left; else a new one is started.
+const MIN_TASK_LEFT_MS = 20 * 60_000;
+
 const retryable = (error) => ['timeout', 'unreachable'].includes(error?.code) || error?.status === 502 || error?.status === 504;
 
 /**
@@ -194,6 +197,9 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
   // When the model asks for the browser, it joins what is already going on; a browser that was not asked for by the end of the reply is let go (`releaseUnused`).
   let warming = null;
   let warmedId = null;
+  // This reply is at work with the browser until its end (`releaseUnused`): another conversation of the person asks before it takes it.
+  const workKey = {};
+  const atWork = (sessionId) => sessions.atWork?.(sessionId, userId, workKey);
   let quiet = false;
   let lastPoll = null;
   let usedAny = false;
@@ -212,6 +218,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       try {
         const opened = await sessions.open(userId, { conversationId, keepLogin });
         warmedId = opened.sessionId;
+        atWork(warmedId);
         await sessions.waitReady(opened.sessionId, userId, {
           timeoutMs: waitForSpaceMs,
           signal: own.signal,
@@ -234,32 +241,58 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
   }
   async function releaseUnused() {
     clearLimit();
-    if (!warming) return;
-    await warming.catch(() => {});
-    if (warmedId && !usedAny && sessions.current(userId)?.sessionId === warmedId) await (sessions.discard ? sessions.discard(warmedId, userId) : sessions.close(warmedId, userId)).catch(() => {});
+    try {
+      if (!warming) return;
+      await warming.catch(() => {});
+      if (warmedId && !usedAny && sessions.current(userId)?.sessionId === warmedId) await (sessions.discard ? sessions.discard(warmedId, userId) : sessions.close(warmedId, userId)).catch(() => {});
+    } finally {
+      sessions.workDone?.(workKey);
+    }
   }
 
-  // The person's one browser is in another conversation: they choose to stop it, to wait, or to go on without a browser (the question needs `ask`; without it the model is told, as before).
+  // The person's one browser is being used in another conversation: they choose to stop it, to wait, or to go on without a browser (the question needs `ask`; without it the model is told, as before).
   async function askAboutBusy() {
     if (!ask) return '';
-    let minutes = 0;
-    try {
-      const status = await sessions.status?.(userId);
-      if (Number.isFinite(status?.idleMsLeft)) minutes = Math.ceil(status.idleMsLeft / 60_000);
-    } catch { /* the estimate is only a help */ }
-    const result = await ask('busy', { minutes });
+    const result = await ask('busy', {});
     if (result.cancelled || result.timeout) return result.cancelled ? 'cancel' : 'skip';
     return result.decision || '';
   }
-  // Waits until the other browser is gone (it closes by itself after its idle time), at most `waitForSpaceMs`; true when the place is free.
+  // Waits until nobody uses the other browser any more (its reply is over, or it is gone), at most `waitForOtherMs`; true when it is free.
   async function waitForOther() {
     emit({ type: 'browser', event: 'queued', position: 0, label: sandboxText(language, 'browserWaitOther') });
     const until = Date.now() + waitForOtherMs;
     while (!signal?.aborted && !userEnded && Date.now() < until) {
-      if (!sessions.current(userId)) return true;
-      await sleep(5000);
+      if (!otherInUse()) return true;
+      await sleep(1000);
     }
     return false;
+  }
+
+  // The browser of another conversation of this person, and somebody is using it there.
+  const otherInUse = () => Boolean(sessions.current(userId)) && (sessions.inUse ? sessions.inUse(userId) : true);
+  // The browser another conversation left open and nobody uses goes on here (Allen, 2026-12-23), with one empty tab: what was open there is not shown to this conversation. When it cannot (it has too little time
+  // left, it does not answer, the logins are to be treated otherwise) it is closed and a new one is started.
+  async function joinOther() {
+    const other = sessions.current(userId);
+    if (!other) return openNew();
+    const joined = sessions.takeOver?.(userId, conversationId, { keepLogin });
+    if (joined) {
+      atWork(joined.sessionId);
+      const state = await sessions.status(userId).catch(() => null);
+      if (state?.open && state.state === 'ready' && !(state.taskMsLeft < MIN_TASK_LEFT_MS) && await emptyTabs(joined.sessionId)) return { sessionId: joined.sessionId, taskMsLeft: state.taskMsLeft };
+    }
+    await sessions.close(other.sessionId, userId).catch(() => {});
+    return openNew();
+  }
+  async function emptyTabs(sessionId) {
+    try {
+      const { tabs = [] } = await act(sessionId, { type: 'tabs', op: 'list' }, 1);
+      await act(sessionId, { type: 'tabs', op: 'new' }, 1);
+      await Promise.all(tabs.map((tab) => act(sessionId, { type: 'tabs', op: 'close', tabId: tab.tabId }, 1)));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // The browser of this person: the one that is open (it must be of this conversation), or a new one (it may have to wait for a free place).
@@ -272,17 +305,24 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     const here = sessions.current(userId);
     if (here) {
       if (here.conversationId && here.conversationId !== conversationId) {
-        const answer = await askAboutBusy(here);
-        if (answer === 'stop') { await sessions.close(here.sessionId, userId).catch(() => {}); return openNew(); }
-        if (answer === 'wait') {
-          // The person waits for the other one to be done: nothing is opened until it is gone (it closes by itself when nobody uses it), and the card says so.
-          if (!(await waitForOther())) return { problem: 'The other browser was still in use, so this one could not start. Say so to the user, and go on without a browser or ask them to try again later.' };
+        if (!otherInUse()) return joinOther();
+        const answer = await askAboutBusy();
+        if (answer === 'stop') {
+          // (It may have been done in the meantime.)
+          if (!otherInUse()) return joinOther();
+          await sessions.close(here.sessionId, userId).catch(() => {});
           return openNew();
+        }
+        if (answer === 'wait') {
+          // The person waits for the other one to be done: nothing is opened until nobody uses it any more, and the card says so.
+          if (!(await waitForOther())) return { problem: 'The other browser was still in use, so this one could not start. Say so to the user, and go on without a browser or ask them to try again later.' };
+          return joinOther();
         }
         if (answer === 'skip') return { problem: 'The user chose to go on without the browser. Do not use any browser tool again in this reply; answer without it and say so briefly.' };
         return { problem: 'You already have a browser open in another conversation. Say so to the user; they can close it there first.' };
       }
       // (A browser that was started while the model thought: the host said how much time it had left when it was ready.)
+      atWork(here.sessionId);
       return { sessionId: here.sessionId, taskMsLeft: lastPoll?.state === 'ready' ? lastPoll.taskMsLeft : undefined };
     }
     return openNew();
@@ -290,6 +330,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
 
   async function openNew() {
     const opened = await sessions.open(userId, { conversationId, keepLogin });
+    atWork(opened.sessionId);
     const ready = await sessions.waitReady(opened.sessionId, userId, {
       timeoutMs: waitForSpaceMs,
       signal: waitSignal,
@@ -510,7 +551,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
           const closed = sessions.closedReason?.(userId);
           if (closed) emit({ type: 'browser', event: 'failed', label: sandboxText(language, closed === 'idle' ? 'browserIdleClosed' : 'browserTimeUp') });
         }
-        if (!sessionId) return sessions.current(userId) ? 'You already have a browser open in another conversation. Say so to the user; they can close it there first.' : 'No browser is open. Call browser_open with an address first.';
+        if (!sessionId) return otherInUse() ? 'You already have a browser open in another conversation. Say so to the user; they can close it there first.' : 'No browser is open. Call browser_open with an address first.';
       }
       // Once for each browser: the page may ask for the live screen of it (the viewer comes from the server's own routes; nothing of the host is in this event).
       if (announcedLive !== sessionId) { announcedLive = sessionId; emit({ type: 'browser', event: 'live', sessionId }); }

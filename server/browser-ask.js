@@ -6,7 +6,7 @@
 //   kind 'code'     { domain, digits }                                                                   answer { code } | { method: 'other' } | { method: 'resend' }
 //   kind 'payment'  { domain, methods: ['card', 'applepay', 'other'] }                                  answer { method }
 //   kind 'card'     { domain, host, path, ticket }  the card goes from the page to the browser host, not here   answer { done: true, filled, missing } | { cancel: true }
-//   kind 'busy'     { minutes }                                                                         answer { decision: 'stop' | 'wait' | 'skip' }  (the person's one browser is in another conversation; minutes = at most how long until it closes by itself)
+//   kind 'busy'     {}                                                                                  answer { decision: 'stop' | 'wait' | 'skip' }  (the person's one browser is being used in another conversation)
 //   kind 'takeover' { domain, reason }                                                                   answer { decision: 'done' | 'cancel' }  (the person works the browser themselves, then gives it back)
 
 import { randomUUID } from 'node:crypto';
@@ -24,7 +24,7 @@ const CARD_FIELDS = new Set(['number', 'exp', 'expMonth', 'expYear', 'cvc', 'nam
 const fieldNames = (list) => (Array.isArray(list) ? list.filter((name) => CARD_FIELDS.has(name)) : []);
 const KINDS = {
   busy: {
-    info: (info) => ({ minutes: Math.max(0, Math.min(1440, Math.round(Number(info.minutes) || 0))) }),
+    info: () => ({}),
     check: (answer) => (['stop', 'wait', 'skip'].includes(answer?.decision) ? { result: { decision: answer.decision }, shown: answer.decision } : null)
   },
   payment: {
