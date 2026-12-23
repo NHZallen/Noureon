@@ -8,7 +8,7 @@ import { BROWSER_ENDED_BY_USER, BROWSER_INSTRUCTION, BROWSER_TOOLS, createBrowse
 
 const PAGE = { ok: true, tabId: 'T1', url: 'https://shop.example/items?q=secret-search', title: 'Shop', scroll: { y: 0, height: 2000, view: 700 }, elements: [{ ref: 3, role: 'searchbox', name: 'Search' }, { ref: 4, role: 'password field', name: 'Password' }, { ref: 5, role: 'button', name: 'Go', disabled: true }], text: 'Welcome to the shop', truncated: false };
 
-function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined, current = null, actions = {}, language = 'en', maxActions = 0, autoLook = undefined, logins = null, ask = null, files = null, keepLogin, inputFiles = null } = {}) {
+function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined, current = null, actions = {}, language = 'en', maxActions = 0, autoLook = undefined, logins = null, ask = null, files = null, keepLogin, inputFiles = null, sleep = undefined } = {}) {
   const calls = [];
   const events = [];
   let open = current;
@@ -19,7 +19,7 @@ function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined,
     action: async (id, userId, action) => { calls.push(['action', action]); const handler = actions[action.type]; if (handler) return handler(action); return action.type === 'screenshot' ? { ok: true, mime: 'image/jpeg', base64: 'AAAA' } : action.type === 'snapshot' ? PAGE : { ok: true, url: 'https://shop.example/', title: 'Shop' }; },
     close: async (id) => { calls.push(['close', id]); open = null; return true; }
   };
-  const loader = createBrowserLoader({ sessions, logins, ask, files, userId: 'u1', conversationId: 'c1', language, emit: (event) => events.push(event), maxActions, ...(autoLook === undefined ? {} : { autoLook }), inputFiles, signal, ...(frameWaitMs === undefined ? {} : { frameWaitMs }), ...(readFileMs === undefined ? {} : { readFileMs }), ...(keepLogin === undefined ? {} : { keepLogin }), sleep: async () => {} });
+  const loader = createBrowserLoader({ sessions, logins, ask, files, userId: 'u1', conversationId: 'c1', language, emit: (event) => events.push(event), maxActions, ...(autoLook === undefined ? {} : { autoLook }), inputFiles, signal, ...(sleep ? { sleep } : {}), ...(frameWaitMs === undefined ? {} : { frameWaitMs }), ...(readFileMs === undefined ? {} : { readFileMs }), ...(keepLogin === undefined ? {} : { keepLogin }), sleep: async () => {} });
   return { loader, calls, events, sessions, setOpen: (value) => { open = value; } };
 }
 const call = (name, args = {}) => ({ id: 'x', name, args });
@@ -92,7 +92,7 @@ test('each action reaches the browser as the one action it is; closing says the 
   await t.loader.run(call('browser_wait', { ms: 500 }));
   await t.loader.run(call('browser_tabs', { op: 'new', url: 'https://b.example/' }));
   // (the actions that change the page are each followed by a look and a picture of the page: see the test of the look after an action)
-  assert.deepEqual(t.calls.filter((entry) => entry[0] === 'action' && !['snapshot', 'screenshot'].includes(entry[1].type)).map((entry) => entry[1]), [
+  assert.deepEqual(t.calls.filter((entry) => entry[0] === 'action' && !['snapshot', 'screenshot', 'text'].includes(entry[1].type)).map((entry) => entry[1]), [
     { type: 'click', ref: 3 }, { type: 'type', ref: 3, text: 'red shoes', submit: true }, { type: 'press', key: 'Enter' }, { type: 'scroll', direction: 'down' }, { type: 'back' }, { type: 'wait', ms: 500 }, { type: 'tabs', op: 'new', url: 'https://b.example/' }
   ]);
   assert.match(await t.loader.run(call('browser_close')), /logins are kept/);
@@ -111,7 +111,7 @@ test('an action that changes the page answers with the look at the page after it
     assert.match(answer.content, lead, name);
     assert.match(answer.content, /\[21\] button "Pay now"/, `${name} lists what can be acted on`);
     assert.equal(answer.images.length, 1, `${name} gives a picture`);
-    assert.deepEqual(types().slice(before).sort(), [name === 'browser_open' ? 'navigate' : name.replace('browser_', ''), 'screenshot', 'snapshot'].sort(), name);
+    assert.deepEqual(types().slice(before).sort(), [...(name === 'browser_open' ? ['navigate', 'text'] : [name.replace('browser_', '')]), 'screenshot', 'snapshot'].sort(), `${name} (the text of a page that was just opened is read once more: is it still growing?)`);
   }
   const quiet = await t.loader.run(call('browser_type', { ref: 3, text: 'x' }));
   assert.equal(typeof quiet, 'string', 'typing without submit is told as before');
@@ -121,6 +121,40 @@ test('an action that changes the page answers with the look at the page after it
   assert.equal(asked[0].summary, 'Pay now');
   failLook = true;
   assert.match(asText(await t.loader.run(call('browser_click', { ref: 22 }))), /Done\. The tab shows this/, 'the look failed: the plain answer');
+});
+
+test('a page that draws its content after it has loaded is given to the model with that content, not empty; another address reached by a click too; a page that stays where it is is not read again', async () => {
+  const posts = 'news text '.repeat(100);
+  let reads = 0;
+  let url = 'https://app.example/home';
+  const body = () => (reads < 3 ? '' : posts);
+  const t = setup({ sleep: async () => {}, actions: {
+    snapshot: () => ({ ...PAGE, url, elements: body() ? PAGE.elements : [], text: body() }),
+    text: () => { reads += 1; return { ok: true, url, text: body() }; }
+  } });
+  t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
+  const opened = await t.loader.run(call('browser_open', { url }));
+  assert.match(opened.content, /news text news text/);
+  assert.match(opened.content, /\[3\] searchbox "Search"/, 'the numbers are those of the look with the content');
+  assert.equal(opened.images.length, 1, 'one picture, of the page with its content');
+  assert.doesNotMatch(opened.content, /still changing/);
+  const before = reads;
+  await t.loader.run(call('browser_scroll', { direction: 'down' }));
+  assert.equal(reads, before, 'the same page: no reading of its own');
+  reads = 0;
+  url = 'https://app.example/post/1';
+  assert.match((await t.loader.run(call('browser_click', { ref: 3 }))).content, /news text news text/, 'a click that led to another address waits for the content too');
+  assert.match(t.loader.instruction, /do not call browser_wait after opening a page/);
+});
+
+test('a page that is still growing when the time is up is given as it is, and the model is told', async () => {
+  let reads = 0;
+  const size = () => Math.round(reads <= 9 ? reads * 90 : 810 * 1.12 ** (reads - 9));
+  const t = setup({ sleep: async () => {}, actions: { snapshot: () => ({ ...PAGE, elements: [], text: 'w'.repeat(size()) }), text: () => { reads += 1; return { ok: true, text: 'w'.repeat(size()) }; } } });
+  t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
+  const answer = await t.loader.run(call('browser_open', { url: 'https://slow.example/' }));
+  assert.match(answer.content, /^Done\. Here is the page now\. \(It is still changing; this is what it shows so far\.\)/);
+  assert.match(answer.content, /w{2000}/, 'with what it showed at the end, not at the start');
 });
 
 test('with BROWSER_AUTO_LOOK off an action answers as before and the model is told to look itself', async () => {

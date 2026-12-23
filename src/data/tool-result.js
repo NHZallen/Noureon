@@ -35,6 +35,20 @@ export const roundImages = (results = []) => results.flatMap((result) => (Array.
 /** A round for a snapshot kept to resume from: without the pictures (they are large, and only the round after the call needs them). */
 export const withoutImages = (turns = []) => turns.map((turn) => ({ ...turn, results: (turn.results || []).map(({ images: _images, ...rest }) => rest) }));
 
+/**
+ * The pictures of the browser that are sent again with every round: each look at a page brings one, and what the page showed twenty looks ago only makes every request larger and slower. The last few stay (the
+ * model may compare); the words of every look stay. They are let go a few at a time, not one each round: a request whose beginning is as it was is answered faster by services that keep it.
+ */
+export const BROWSER_PICTURES = Object.freeze({ most: 6, kept: 3 });
+export function letGoOfOldPictures(turns = [], { most, kept } = BROWSER_PICTURES) {
+  const looks = turns.flatMap((turn) => turn.results || []).filter((result) => result.images?.length && String(result.name || '').startsWith('browser_'));
+  if (looks.length <= most) return;
+  for (const look of looks.slice(0, -kept)) {
+    delete look.images;
+    look.content += '\n(The picture of this earlier look is not shown any more.)';
+  }
+}
+
 // Rounds in a row that may ask only for tools that do not exist; then no tools are offered any more and the model writes its answer.
 export const MAX_UNKNOWN_ROUNDS = 3;
 

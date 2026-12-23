@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { keepToolResult, roundImages, toolResult, withoutImages } from '../src/data/tool-result.js';
+import { BROWSER_PICTURES, keepToolResult, letGoOfOldPictures, roundImages, toolResult, withoutImages } from '../src/data/tool-result.js';
 import { applyGeminiTools, applyOpenAiTools, applyResponsesTools } from '../src/app/runtime/features/tool-call-formats.js';
 import { applyAnthropicTools } from '../src/app/runtime/reply/anthropic-messages-format.js';
 import { makeThumbnail } from '../server/picture-thumb.js';
@@ -80,4 +80,25 @@ test('a thumbnail is a small JPEG when the drawing library is there; a picture i
   const kept = await makeThumbnail(garbage, 'image/png');
   assert.ok(kept === null || kept.mimeType === 'image/png');
   assert.equal(await makeThumbnail(Buffer.alloc(300_000, 1), 'image/png'), null, 'too large to go as it is');
+});
+
+test('of the pictures of the browser only the last few are sent again; the words of every look stay, and the pictures of other tools too', () => {
+  const look = (n) => ({ assistant: {}, results: [keepToolResult({ id: `b${n}`, name: 'browser_open' }, { content: `page ${n}`, images: [IMAGE] })] });
+  const turns = [turn([keepToolResult(call, { content: 'drawn', images: [IMAGE] })])];
+  const shown = () => turns.flatMap((entry) => entry.results).filter((result) => result.images && result.name === 'browser_open').map((result) => result.content);
+  let most = 0;
+  let changed = 0;
+  for (let n = 1; n <= 30; n += 1) {
+    turns.push(look(n));
+    const before = shown().length;
+    letGoOfOldPictures(turns);
+    if (shown().length < before) changed += 1;
+    most = Math.max(most, shown().length);
+    assert.equal(shown().at(-1), `page ${n}`, 'the page as it is now is always shown');
+  }
+  assert.equal(most, BROWSER_PICTURES.most);
+  assert.equal(changed, 6, 'a few at a time, so that most requests begin as the one before did');
+  assert.match(turns[1].results[0].content, /^page 1\n\(The picture of this earlier look/);
+  assert.equal(turns[1].results[0].content.match(/not shown any more/g).length, 1, 'said once');
+  assert.equal(turns[0].results[0].images.length, 1, 'a picture another tool gave stays');
 });

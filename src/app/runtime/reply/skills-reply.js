@@ -4,7 +4,7 @@
 // Every word the model writes as text is the answer and streams as it comes.
 
 import { loaderInstruction } from '../../../data/skill-tool.js';
-import { createRoundCalls, keepToolResult } from '../../../data/tool-result.js';
+import { createRoundCalls, keepToolResult, letGoOfOldPictures } from '../../../data/tool-result.js';
 import { loaderEndEvent, loaderStepEvent } from '../sandbox/sandbox-texts.js';
 import { steerTurnFields } from './steer-queue.js';
 import { noop } from '../utils/noop.js';
@@ -60,6 +60,7 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
       if (signal?.aborted) break;
     }
     toolTurns.push({ assistant: response, results, ...steerTurnFields(steer) });
+    letGoOfOldPictures(toolTurns);
     if (signal?.aborted) break;
   }
   return { text, calls: loader.used };

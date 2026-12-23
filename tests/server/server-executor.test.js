@@ -244,14 +244,18 @@ test('the times pages show come from the server: the reply\'s own clock, and how
 
 test('the time before the first word is told in marks: when the model was asked, its first thought and its first words, in that order', async () => {
   const marks = [];
+  const times = [];
   await executeReply({
     spec: specFor(),
     secrets,
     onMark: (label, ms) => marks.push([label, ms]),
+    onRoundTime: (time) => times.push(time),
     fetchImpl: async () => streamResponse(sse({ choices: [{ delta: { reasoning: 'Let me think' } }] }, content('Hel'), content('lo')))
   });
   assert.deepEqual(marks.map((mark) => mark[0]), ['model_asked', 'first_thought', 'first_words']);
   assert.ok(marks.every((mark) => Number.isFinite(mark[1]) && mark[1] >= 0));
+  assert.equal(times.length, 1, 'and how long the turn took is told once, when it ends');
+  assert.ok(times[0].gap === 0 && times[0].first >= 0 && times[0].ms >= times[0].first);
 });
 
 test('a model that searches by itself may also use a connector in the same reply (one loop, both kinds of tool)', async () => {

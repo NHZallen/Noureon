@@ -9,7 +9,7 @@ import { RUN_STATUS, applyToolEnd, noteWebStep, toolOfEvent } from '../../../sha
 import { partialJsonString } from '../features/tool-call-formats.js';
 import { RESEARCH_TOOLS, createResearchCalls, researchGuidance } from '../features/web-research-reply.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
-import { createRoundCalls, keepToolResult } from '../../../data/tool-result.js';
+import { createRoundCalls, keepToolResult, letGoOfOldPictures } from '../../../data/tool-result.js';
 import { steerTurnFields } from '../reply/steer-queue.js';
 import { noop } from '../utils/noop.js';
 
@@ -528,6 +528,7 @@ export async function runSandboxReply({
     }
     // What the person added is taken here, with the steps run so far (the server cuts the reply into messages at this point).
     toolTurns.push({ assistant: response, results, ...steerTurnFields(steer, { steps: run.steps }) });
+    letGoOfOldPictures(toolTurns);
     if (signal?.aborted || run.steps.some((step) => step.stopped)) break;
     const pythonCalls = calls.filter((entry) => isRunTool(entry.name)).length;
     const latest = run.steps.slice(-pythonCalls);

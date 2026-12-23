@@ -29,6 +29,7 @@ import { transcribeServerParts } from './transcribe-parts.js';
 import { createConnectorAsk } from './mcp/ask.js';
 import { combineLoaders, createConnectorLoader } from './mcp/tool-loader.js';
 import { createBrowserLoader } from './browser-tools.js';
+import { timedStream } from './round-times.js';
 import { withBrowserReading } from './browser-page-fallback.js';
 import { createBrowserAsk } from './browser-ask.js';
 import { createMemoryLoader } from '../src/data/memory-tool.js';
@@ -105,7 +106,7 @@ export class ReplyError extends Error {
  * With CLI tools, `credentials` (server/cli-credentials.js) gives the person's secure credentials for them, and `netControl` is what the run manager
  * answers the person's questions about sites with (it is given the function that does so once the sandbox is there).
  */
-export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
+export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
   const resume = spec.tools.advanced ? null : resumeFrom;
   const mode = spec.tools.webSearch;
   const language = spec.request.language;
@@ -274,7 +275,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     update();
   };
 
-  const { streamApiCall, upstreamFetch, modelInfo, conversation, keyFor, config } = access;
+  const { upstreamFetch, modelInfo, conversation, keyFor, config } = access;
+  const streamApiCall = timedStream(access.streamApiCall, { onTime: onRoundTime, now });
   const requestOptions = {
     conversation,
     modelInfo,

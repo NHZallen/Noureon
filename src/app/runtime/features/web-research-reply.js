@@ -7,7 +7,7 @@
 import { loaderInstruction } from '../../../data/skill-tool.js';
 import { loaderEndEvent, loaderStepEvent, sandboxText } from '../sandbox/sandbox-texts.js';
 import { hostOf } from '../../../shared/run-record/run-sources.js';
-import { createRoundCalls, keepToolResult, withoutImages } from '../../../data/tool-result.js';
+import { createRoundCalls, keepToolResult, letGoOfOldPictures, withoutImages } from '../../../data/tool-result.js';
 import { localDate, resultDate } from '../reply/model-request-formatting.js';
 import { absoluteLinks, findPassages, pageWindow } from './web-page-text.js';
 import { steerTurnFields } from '../reply/steer-queue.js';
@@ -415,6 +415,7 @@ export async function runWebResearchReply({
       if (signal?.aborted) break;
     }
     toolTurns.push({ assistant: response, results, ...steerTurnFields(steer) });
+    letGoOfOldPictures(toolTurns);
     if (signal?.aborted) break;
     onRound({ toolTurns: withoutImages(toolTurns), text, research: research.snapshot() });
   }

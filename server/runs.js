@@ -12,6 +12,7 @@ import { createResearchControls, executeResearch } from './research.js';
 import { runStartErrorCode } from './run-store.js';
 import { executeVisionCheck, visionFiles, visionNoteMetadata } from './vision-check.js';
 import { visionText } from '../src/shared/files/vision/vision-texts.js';
+import { MAX_ROUND_TIMES } from './round-times.js';
 import { createSteerQueue } from '../src/app/runtime/reply/steer-queue.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
@@ -270,6 +271,7 @@ export function createRunManager({
     const controls = isResearch ? createResearchControls() : null;
     const controller = new AbortController();
     // How long the start took: on the page first (the numbers it sent: c_…), then here (executor.js).
+    const times = [];
     const marks = Object.fromEntries(Object.entries(spec.clientMarks && typeof spec.clientMarks === 'object' ? spec.clientMarks : {}).map(([label, ms]) => [`c_${label}`, Math.round(Number(ms) || 0)]));
     // How the person's answer to a question about a site gets to the sandbox that asked (the reply sets `answer` when it has one).
     const netControl = { answer: null };
@@ -465,6 +467,8 @@ export function createRunManager({
         browser,
         // How long each part before the first word took, said in the log (so a slow start can be told from a slow model).
         onMark: (label, ms) => { marks[label] = Math.round(ms); log('run_timing', { runId, label, ms: Math.round(ms) }); },
+        // How long each turn of the model and the tools between took (only times).
+        onRoundTime: (time) => { if (times.length < MAX_ROUND_TIMES) times.push(time); },
         memory,
         memoryOut,
         netControl,
@@ -517,7 +521,7 @@ export function createRunManager({
       const extras = { ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
       await writer.finish(result.parts, 'complete', Object.keys(extras).length ? extras : null);
       finalStatus = 'complete';
-      await close(runId, { status: result.status === 'stopped' ? 'stopped' : 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, ...(Object.keys(marks).length ? { marks } : {}), ...(result.rounds?.length ? { rounds: result.rounds } : {}) }, ...(isImage ? { clearSpec: true } : {}) });
+      await close(runId, { status: result.status === 'stopped' ? 'stopped' : 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, ...(Object.keys(marks).length ? { marks } : {}), ...(result.rounds?.length ? { rounds: result.rounds } : {}), ...(times.length ? { times } : {}) }, ...(isImage ? { clearSpec: true } : {}) });
       // A reply that wrote a presentation is looked at next, as a run of its own (recorded before the page is told this one is over).
       if (result.status === 'done' && !controller.signal.aborted && result.notice?.kind !== 'interrupted') visionNext = await planVision({ userId, spec: cursor.messageId === spec.assistantMessageId ? spec : { ...spec, assistantMessageId: cursor.messageId, sequence: cursor.sequence }, secrets, result }).catch((error) => {
         log('vision_not_started', { runId, message: String(error?.message || '').slice(0, 160) });
