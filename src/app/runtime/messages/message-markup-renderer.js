@@ -8,6 +8,8 @@ import { registerSandboxFileParts } from '../../../shared/sandbox/sandbox-files.
 import { liftSandboxRunBlock, withRunFilesListed } from '../../../shared/run-record/sandbox-run-block.js';
 import { replySourcesButtonHTML } from '../../ui/citations/citation-pills.js';
 import { imageThumbsPlaceholder } from '../../ui/image-wait/image-wait-markup.js';
+import { replyNoticeHTML } from '../../ui/reply-notice/reply-notice.js';
+import { noticeOfMessage } from '../../../shared/run-record/reply-notice.js';
 import { renderGeneratedImageSet } from '../images/generated-image-set.js';
 
 const resolveImageAspectRatio = (requestedRatio) => ({
@@ -84,6 +86,9 @@ export function buildMessageRenderView({
     // A reply the automatic visual check asked for is marked, so it does not read as an answer to the user.
     let autoNoteHTML = '';
     let researchCard = false;
+    // Why the reply is not whole, as a line under it; a reply that failed is that line and nothing else.
+    const notice = isUser ? null : noticeOfMessage(message);
+    const noticeHTML = replyNoticeHTML(notice, uiLanguage);
     // The pictures of a run of pictures (the card of each, or the set of several).
     // A picture's number is its place among the pictures of the whole message, whichever words stand between.
     const drawnNumberOf = new Map();
@@ -153,7 +158,7 @@ export function buildMessageRenderView({
             } else {
                 // Files made in Advanced mode are parts; their cards come from the text.
                 registerSandboxFileParts(message.parts);
-                contentHTML = `<div>${renderMarkdownWithFormulas(withRunFilesListed(textParts.join('\n'), message.parts))}</div>`;
+                contentHTML = notice?.kind === 'failed' ? '' : `<div>${renderMarkdownWithFormulas(withRunFilesListed(textParts.join('\n'), message.parts))}</div>`;
             }
         }
         // A deep research is a card (ui/research/), drawn into this place once the message is on the page.
@@ -259,7 +264,7 @@ export function buildMessageRenderView({
         const lastText = segments.map((segment) => segment.kind).lastIndexOf('text');
         const bubble = (html, isLast) => `
                     <div class="p-3 md:p-4 rounded-lg shadow-sm max-w-full md:max-w-xl message-bubble relative">
-                        <div class="prose prose-sm max-w-none text-[var(--text-primary)] ${isLast ? contentPaddingClass : ''} message-content"><div>${html}</div>${isLast && visionRetry && historySourceTexts.retryLabel ? `<div class="vision-retry-row"><button type="button" class="vision-retry" data-vision-retry="${escapeHTML(message.id)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>${escapeHTML(historySourceTexts.retryLabel)}</button></div>` : ''}</div>
+                        <div class="prose prose-sm max-w-none text-[var(--text-primary)] ${isLast ? contentPaddingClass : ''} message-content"><div>${html}</div>${isLast ? noticeHTML : ''}${isLast && visionRetry && historySourceTexts.retryLabel ? `<div class="vision-retry-row"><button type="button" class="vision-retry" data-vision-retry="${escapeHTML(message.id)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>${escapeHTML(historySourceTexts.retryLabel)}</button></div>` : ''}</div>
                         ${isLast ? actionButtons : ''}
                     </div>`;
         sequenceHTML = segments.map((segment, index) => (segment.kind === 'pictures'
@@ -267,7 +272,7 @@ export function buildMessageRenderView({
             : bubble(renderMarkdownWithFormulas(withRunFilesListed(segment.texts.join('\n'), message.parts)), index === lastText))).join('');
     }
 
-    const hasBubbleContent = isLoadingMessage || contentHTML.trim();
+    const hasBubbleContent = isLoadingMessage || contentHTML.trim() || noticeHTML;
     const imageStackClass = generatedImageHTML ? ' image-message-stack' : '';
     const sequenceClass = sequenceHTML ? ' reply-with-pictures' : '';
     const quoteStackClass = quoteReferenceHTML ? ' message-stack-has-quote' : '';
@@ -279,7 +284,7 @@ export function buildMessageRenderView({
                     ${quoteReferenceHTML}
                     ${hasBubbleContent && !sequenceHTML ? `
                         <div class="p-3 md:p-4 rounded-lg shadow-sm max-w-full md:max-w-xl message-bubble relative${researchCard ? ' research-bubble' : ''}" >
-                            <div class="prose prose-sm max-w-none text-[var(--text-primary)] ${contentPaddingClass} message-content">${contentHTML}${visionRetry && historySourceTexts.retryLabel ? `<div class="vision-retry-row"><button type="button" class="vision-retry" data-vision-retry="${escapeHTML(message.id)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>${escapeHTML(historySourceTexts.retryLabel)}</button></div>` : ''}</div>
+                            <div class="prose prose-sm max-w-none text-[var(--text-primary)] ${contentPaddingClass} message-content">${contentHTML}${noticeHTML}${visionRetry && historySourceTexts.retryLabel ? `<div class="vision-retry-row"><button type="button" class="vision-retry" data-vision-retry="${escapeHTML(message.id)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>${escapeHTML(historySourceTexts.retryLabel)}</button></div>` : ''}</div>
                             ${actionButtons}
                         </div>
                     ` : ''}

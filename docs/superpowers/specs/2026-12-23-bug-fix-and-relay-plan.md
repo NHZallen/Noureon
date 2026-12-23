@@ -148,4 +148,21 @@
 
 ## 7. 結果
 
-（每個階段做完記在這裡）
+### P0、P1（完成，推到 `staging`）
+
+- 1：封存開著的對話後換成新對話。瀏覽器測試修好，每次推 `staging` 也跑。
+- 2 到 5、9、10：伺服器重啟、斷線、超時、寫不進資料庫時，已寫的內容留著，不重做一遍；沒寫完的回覆下面有一行黃字（斷線、長度上限、安全機制、太久），紅色錯誤大模塊改成同一種樣式。說明存在訊息裡（`replyNotice`），重新整理和另一台裝置都看得到。
+- 7、16：匯入先讀完、檢查完、把圖片和附件放回去，最後才一次取代；存檔失敗就把對話、設定、金鑰放回原樣。登入頁的匯入共用同一份程式（`features/backup-restore.js`），也會還原畫出來的圖，帳號最後才寫入。讀不出來的附件會說有幾個。
+
+### 影片探測（Allen 在 2026-12-23 用真的金鑰跑 `scripts/video-probe.mjs`，27 隻）
+
+| 結果 | 模型 |
+| --- | --- |
+| 能看，`video_url` | Kimi K3.1 Pro、K3.1 Pro Fast、K3.2 Flash、GLM-5.4、GLM-5.3 Flash、Step 5、Hy4、Hy4 Flash、MiMo V2.6 Pro、V2.6 Flash |
+| 能看，`video` 區塊 | Qwen4 Max、Qwen3.7 Plus、MiniMax M4、M3、M3.1 Flash |
+| 能看，其他格式 | Grok 4.7（`input_file`）、Muse Ember 1.1（`input_video`）、Gemini 4 Argon（`inlineData`） |
+| 不收（400） | Kimi K3、GPT-5.6 Luna、GPT-6 Luna、Claude Haiku 5.5、DeepSeek V4.1 Flash Fast、LongCat 2.5 |
+| 收了但沒看到或看錯 | DeepSeek V4.1 Flash、Qwen3.8 Max、Qwen3.8 Flash |
+
+- 之前的實際情況：名單把 27 隻都當成能看影片，但組請求時除了 Gemini 4 Argon 都把影片換成一行「附件已省略」，所以能看的也看不到，不能看的也沒有截圖。現在能看的用上表的格式送（`VIDEO_FORMS`，`shell/opencode-models.js`），其他 9 隻改用截圖工具。
+- OpenRouter 的名單和官方模型表（`/api/v1/models` 的 `input_modalities`，同一天）逐隻比過，改了 GPT-6 Luna 和 Qwen3.7 Plus（官方表沒有影片輸入），現在全部一致。NVIDIA 的 5 隻以前就實測過。

@@ -76,8 +76,9 @@ test('before the first word a reply shows only a breathing dot, a quiet line aft
   assert.match(renderSingleModelProgress({ elapsedMs: 3000, stage: 'searchTranslation' }), /正在搜尋網路……/);
   assert.match(createHarness({ uiLanguage: 'en' }).renderSingleModelProgress({ elapsedMs: 20_000, stage: 'preparing' }), /Still getting ready…/);
 
-  const errorHTML = renderSingleModelError({ elapsedMs: 999, modelName: '模型 B' }, '爆炸 <err>');
-  assert.match(errorHTML, /single-progress-panel-error/);
+  const errorHTML = renderSingleModelError('爆炸 <err>');
+  assert.match(errorHTML, /class="reply-notice is-error" role="alert"/);
+  assert.doesNotMatch(errorHTML, /<details|progress-panel/, 'a line, not a box');
   assert.match(errorHTML, /請求失敗/);
   assert.match(errorHTML, /爆炸 &lt;err&gt;/);
 });

@@ -110,7 +110,7 @@ export async function runCouncilResponseRenderLifecycle({
     }
     try {
       const made = await continueWithReply({ targetElement: contentDiv, signal, ...options });
-      return { text: String(made?.fullResponse ?? ''), extraParts: made?.extraParts || [] };
+      return { text: String(made?.fullResponse ?? ''), extraParts: made?.extraParts || [], notice: made?.notice || null };
     } finally {
       held?.remove();
     }
@@ -157,6 +157,7 @@ export async function runCouncilResponseRenderLifecycle({
         fullResponse: recorded(sources.length && !hasSandboxRunBlock(text) ? `${formatSandboxRunBlock({ status: 'done', steps: [], sources })}${text}` : text),
         metadata: councilResult.metadata,
         extraParts: [...(councilResult.synthesis.extraParts || []), ...(councilResult.extraParts || [])],
+        ...(councilResult.synthesis.notice ? { notice: councilResult.synthesis.notice } : {}),
         responseRenderedInRealtime: true
       };
     }
@@ -192,6 +193,7 @@ export async function runCouncilResponseRenderLifecycle({
       fullResponse: recorded(sources.length && !hasSandboxRunBlock(fullResponse) ? `${formatSandboxRunBlock({ status: 'done', steps: [], elapsedMs: councilElapsed, sources })}${fullResponse}` : fullResponse),
       metadata: councilResult.metadata,
       ...(councilResult.extraParts?.length ? { extraParts: councilResult.extraParts } : {}),
+      ...(councilResult.notice ? { notice: councilResult.notice } : {}),
       responseRenderedInRealtime
     };
   } finally {

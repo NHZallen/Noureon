@@ -19,6 +19,10 @@
       "table": "PERMISSION_TEXTS"
     },
     {
+      "path": "src/shared/run-record/reply-notice.js",
+      "table": "TEXTS"
+    },
+    {
       "path": "src/app/runtime/i18n/runtime-texts.js",
       "table": "TEXTS"
     },

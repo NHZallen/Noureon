@@ -98,15 +98,13 @@ test('a reply that failed for that reason says so instead of showing the browser
       conversation,
       targetElement: target,
       errorPrefix: '抱歉，發生錯誤：',
-      fallbackModelName: 'M',
-      getLatestProgress: () => null,
       stopSingleModelLifecycle: () => {},
-      renderError: (progress, message) => { rendered = message; return message; },
+      renderError: (message) => { rendered = message; return message; },
       persistAppData: async () => {}
     });
     assert.doesNotMatch(result.errorMessage, /dynamically imported/);
     assert.match(result.errorMessage, /重新載入|Reload|Recharg|Перезагр|Recarga/);
-    assert.equal(rendered, result.errorMessage);
+    assert.match(rendered, /重新載入|Reload|Recharg|Перезагр|Recarga/);
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.ok(shown.length <= 1);
   });
@@ -116,10 +114,8 @@ test('a reply that failed for that reason says so instead of showing the browser
     conversation: { messages: [] },
     targetElement: { innerHTML: '' },
     errorPrefix: '抱歉，發生錯誤：',
-    fallbackModelName: 'M',
-    getLatestProgress: () => null,
     stopSingleModelLifecycle: () => {},
-    renderError: (progress, message) => message,
+    renderError: (message) => message,
     persistAppData: async () => {}
   });
   assert.equal(other.errorMessage, '抱歉，發生錯誤：HTTP 500', 'other errors are unchanged');

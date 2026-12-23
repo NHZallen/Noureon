@@ -107,7 +107,8 @@ export function createMessageListLifecycle({
         const serialized = JSON.stringify(canonicalizeForView({
             role: message.role || 'model',
             parts: (message.parts || []).map(getMessagePartViewState),
-            historySourceConversationIds: message.metadata?.historySourceConversationIds || []
+            historySourceConversationIds: message.metadata?.historySourceConversationIds || [],
+            ...(message.metadata?.replyNotice?.kind ? { notice: message.metadata.replyNotice.kind } : {})
         }));
         let hash = 2166136261;
         for (let index = 0; index < serialized.length; index += 1) {

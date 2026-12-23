@@ -21,7 +21,6 @@ test('runtime i18n dictionary is complete for every supported language', () => {
 
 test('Russian and Spanish dynamic UI copy is native rather than English or Chinese fallback', () => {
   assert.equal(getRuntimeTexts('ru').reasoning, 'Глубина рассуждений');
-  assert.equal(getRuntimeTexts('ru').requestFailed, 'Ошибка запроса');
   assert.equal(getRuntimeTexts('es').translatedDocuments, 'Documentos traducidos');
   assert.equal(getRuntimeTexts('es').clearAllApiKeys, 'Borrar todas las claves API');
   assert.equal(getRuntimeTexts('zh-TW').chartGenerating, '圖表生成中…');

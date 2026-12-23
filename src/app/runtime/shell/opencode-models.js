@@ -159,6 +159,25 @@ export const opencodeModelReadsFile = (model, mimeType) => {
   if (mimeType === 'application/pdf') return PDF_API_IDS.has(BY_ID.get(model.id)?.apiId);
   return OFFICE_MIME_TYPES.has(mimeType) && OFFICE_API_IDS.has(BY_ID.get(model.id)?.apiId);
 };
+// The models that watch a video, and the form of the part it is sent in (Allen's run of scripts/video-probe.mjs on 2026-12-23: an MP4 of three colours, blue, yellow, red, was named in order).
+// Every other model that sees pictures is given no video and looks at frames of it with a tool instead: Kimi K3, both GPT Luna, Claude Haiku 5.5, LongCat 2.5 and DeepSeek V4.1 Flash Fast refused it (400),
+// DeepSeek V4.1 Flash took it and answered "NO VIDEO", and Qwen3.8 Max and Flash took it and named the colours wrong (a colour that is not there, one too many): an answer that cannot be trusted.
+//   video_url    chat:      { type: 'video_url', video_url: { url } }
+//   video        messages:  { type: 'video', source: { type: 'base64', media_type, data } }
+//   input_file   responses: { type: 'input_file', filename, file_data }     (Grok; it knows no input_video)
+//   input_video  responses: { type: 'input_video', video_url }              (Muse Ember)
+//   inlineData   Google's own form
+const VIDEO_FORMS = Object.freeze({
+  'kimi-k3.1-pro-fast': 'video_url', 'kimi-k3.1-pro': 'video_url', 'kimi-k3.2-flash': 'video_url', 'glm-5.4': 'video_url', 'glm-5.3-flash': 'video_url', 'step-5': 'video_url',
+  'hy4': 'video_url', 'hy4-flash': 'video_url', 'mimo-v2.6-pro': 'video_url', 'mimo-v2.6-flash': 'video_url',
+  'qwen4-max': 'video', 'qwen3.7-plus': 'video', 'minimax-m4': 'video', 'minimax-m3': 'video', 'minimax-m3.1-flash': 'video',
+  'grok-4.7': 'input_file', 'muse-ember-1.1': 'input_video', 'gemini-4-argon': 'inlineData'
+});
+/** The form a video is sent in to a model of OpenCode that watches one; '' for a model that does not (or was not tried). */
+export const opencodeVideoForm = (model) => (isOpencodeModel(model) ? VIDEO_FORMS[String(BY_ID.get(model.id)?.apiId)] || '' : '');
+/** A video of an iPhone is a `.mov`, the same kind of container as an MP4: it goes under the name the probe tried. */
+export const opencodeVideoMimeType = (mimeType) => (mimeType === 'video/quicktime' ? 'video/mp4' : mimeType);
+
 export const opencodeModelSupportsVision = (model) => isOpencodeModel(model) && VISION_IDS.has(model.id);
 
 // The depth of thinking each model takes (the probe of 2026-10-13, §14 of the design: each depth tried alone). A model gives its thinking only in the

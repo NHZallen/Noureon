@@ -1,0 +1,32 @@
+/* The line under a reply that was cut short, and what stands in the place of one that failed (ui/reply-notice/reply-notice.js): small text with an icon, no box. */
+.reply-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.5;
+}
+.reply-notice:first-child { margin-top: 0; }
+.reply-notice.is-warning { color: var(--state-warning); }
+.reply-notice.is-error { color: var(--state-danger); }
+.reply-notice svg {
+    flex: none;
+    width: 0.95rem;
+    height: 0.95rem;
+    margin-top: 0.14rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+/* (The page paints every svg in the colour of the text: base.css.) */
+.reply-notice.is-warning svg,
+.reply-notice.is-error svg { color: inherit; }
+.reply-notice-detail {
+    display: block;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}

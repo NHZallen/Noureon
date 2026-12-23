@@ -350,6 +350,11 @@ export async function runSandboxReply({
           run.fallback = 'search-conflict';
           continue;
         }
+        // What was written and run before it broke off goes with the error: the caller keeps it.
+        const kept = takeThought();
+        if (kept) Object.assign(run, { thought: kept, thoughtKind, thoughtMs: thoughtMs() });
+        Object.assign(run, { status: RUN_STATUS.done, elapsedMs: Date.now() - startedAt });
+        if (text.trim() || run.steps.length) error.partial = { text, answer: text.slice(roundTextStart).trim(), rounds, run: run.steps.length || run.thought || run.tools?.length ? run : null };
         throw error;
       }
     }

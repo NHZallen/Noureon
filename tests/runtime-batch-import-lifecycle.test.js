@@ -91,8 +91,6 @@ function createHarness(overrides = {}) {
       personalMemories = nextAppData.personalMemories || [];
       return { conversations, folders, astras, personalMemories };
     },
-    replaceFolders: (nextFolders) => (folders = nextFolders),
-    replacePersonalMemories: (nextPersonalMemories) => (personalMemories = nextPersonalMemories),
     getSelectedConversationIds: () => selectedConversationIds,
     conversationStateAccess: {
       getCurrentConversationId: () => currentConversationId,
@@ -247,7 +245,7 @@ test('importing a backup replaces the data, keeps its settings and API keys, and
   const harness = createHarness({ getCurrentUser: () => ({ username: 'user' }) });
   await harness.lifecycle.performImport({ conversations: [{ id: 'imported' }], settings: { uiLanguage: 'fr' }, apiKeys: { gemini: 'imported-key' } });
 
-  assert.deepEqual(harness.conversations, [{ id: 'imported' }]);
+  assert.deepEqual(harness.conversations, [{ id: 'imported', messages: [] }]);
   assert.equal(harness.config.uiLanguage, 'fr');
   assert.deepEqual(harness.calls.map(([name]) => name), ['replaceAllAppData', 'saveAppData', 'mergeSensitiveApiKeys', 'saveSensitiveConfig', 'saveConfig']);
   assert.deepEqual(harness.calls[2][1], { gemini: 'imported-key' });

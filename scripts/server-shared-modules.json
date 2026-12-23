@@ -458,6 +458,10 @@
       "note": "Reviewed 2026-10-03: no browser globals (the words \"document\" and \"window\" there are ordinary words)."
     },
     {
+      "path": "src/shared/run-record/reply-notice.js",
+      "note": "Reviewed 2026-12-23: no browser globals (why a reply is not whole, and the words that say so; docs/superpowers/specs/2026-12-23-bug-fix-and-relay-plan.md)."
+    },
+    {
       "path": "src/shared/run-record/sandbox-run-block.js"
     },
     {

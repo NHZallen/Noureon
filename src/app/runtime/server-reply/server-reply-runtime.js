@@ -211,7 +211,8 @@ export function createBrowserServerReply({
       noted.add(row.id);
       writeNoted(noted);
       const language = getUiLanguage();
-      return { id: row.message_id, role: 'model', parts: [{ text: `${serverReplyText(language, 'errorPrefix')}${serverReplyText(language, FAILURE_TEXT[row.error_code] || 'unknownError')}` }], createdAt: row.finished_at };
+      const said = serverReplyText(language, FAILURE_TEXT[row.error_code] || 'unknownError');
+      return { id: row.message_id, role: 'model', parts: [{ text: `${serverReplyText(language, 'errorPrefix')}${said}` }], metadata: { replyNotice: { kind: 'failed', detail: said } }, createdAt: row.finished_at };
     },
     plan: (context) => {
       const plan = planServerReply({ config: getConfig(), ...context, hasAccount: hasAccount(), hasTranslator: Boolean(getSingleDocumentTranslatorModel()) });

@@ -540,6 +540,7 @@ export async function executeCouncil({
     status: 'done',
     run: { ...(synthesisMade?.run || {}), elapsedMs: elapsed() },
     toolCalls,
+    ...(synthesisMade?.notice ? { notice: synthesisMade.notice } : {}),
     ...(synthesisMade?.artifacts ? { artifacts: synthesisMade.artifacts } : {}),
     // The synthesis as a reply (its request and keys), for the visual check of the presentations it wrote (server/runs.js).
     ...(synthesisMade && synthesisReply?.spec.tools.visionCheck ? { visionSource: synthesisReply } : {})

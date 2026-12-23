@@ -2,13 +2,7 @@
 // uses for an error of its own (its "Sorry, an error occurred:"), so a reply that failed while the page was closed reads the same.
 // The text a provider itself gave is kept as it is.
 
-const PREFIX = {
-  'zh-TW': '抱歉，發生錯誤：',
-  en: 'Sorry, an error occurred: ',
-  fr: 'Désolé, une erreur est survenue : ',
-  ru: 'Извините, произошла ошибка: ',
-  es: 'Lo sentimos, ocurrió un error: '
-};
+import { ERROR_PREFIX as PREFIX } from '../src/shared/run-record/reply-notice.js';
 
 const OWN = {
   time_limit: {
@@ -55,8 +49,13 @@ const OWN = {
   }
 };
 
-export function errorText(language, failure) {
-  const lang = PREFIX[language] ? language : 'en';
+const languageOf = (language) => (Object.hasOwn(PREFIX, language) ? language : 'en');
+
+/** What went wrong, without the words that go before it. */
+export function errorWords(language, failure) {
+  const lang = languageOf(language);
   const own = OWN[failure?.code];
-  return `${PREFIX[lang]}${own ? own[lang] : failure?.message || OWN.internal_error[lang]}`;
+  return own ? own[lang] : failure?.message || OWN.internal_error[lang];
 }
+
+export const errorText = (language, failure) => `${PREFIX[languageOf(language)]}${errorWords(language, failure)}`;

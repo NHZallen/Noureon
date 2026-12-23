@@ -7,7 +7,7 @@
 // This file joins them, and draws the wait row before the first words.
 
 import { sendMarks } from './send-marks.js';
-import { lookableVideoParts, prepareChatVideos, withChatVideoNotes } from '../messages/chat-video.js';
+import { lookableVideoParts } from '../messages/lookable-videos.js';
 import { getPageTranscription } from '../memory-store/memory-ref.js';
 import { addNumberedSources } from '../../../shared/citations/source-numbering.js';
 import { watchCitations } from '../../ui/citations/citation-pills.js';
@@ -46,7 +46,10 @@ const createReplyRecord = ({ userParts, synthesis, replyMode }) => {
     sandboxParts: [],
     // Where in the answer each picture a text model drew stood (data/picture-interleave.js).
     pictureOffsets: [],
-    sandboxDocuments: ''
+    sandboxDocuments: '',
+    // Why it is not whole: what broke it off ({ kind, detail }), and how the service ended the last answer ('length', 'blocked' or ''): shared/run-record/reply-notice.js.
+    notice: null,
+    finishKind: ''
   };
   return reply;
 };
@@ -169,7 +172,7 @@ export function createSingleModelResponseLifecycle({
       startTicker(targetElement, startedAt);
       await transcription.ensureParts(userParts, { signal, onProgress: ({ name, done, total, file, files }) => progress('preparing', `${getRuntimeText(uiLanguage, 'transcribingSpeech')}${files > 1 ? ` (${file}/${files})` : ''}${name ? ` — ${name}` : ''}${total ? ` ${done}/${total}` : ''}`) });
       // The note for a video that is looked at with the tool has the words said in it.
-      if (chatVideos) request.requestUserParts = withChatVideoNotes(userParts, chatVideos);
+      if (chatVideos) request.requestUserParts = chatVideos.withNotes(userParts);
     };
     // A video attached to this message, for a model that sees pictures and calls tools but cannot take a video whole: the model is told what the video is and looks at it with view_project_file
     // (messages/chat-video.js). The message keeps the video; the request has a note in its place, and for the server the copy kept in the person's cloud is what the tool reads.
@@ -179,7 +182,7 @@ export function createSingleModelResponseLifecycle({
       stop();
       progress('preparing', getRuntimeText(uiLanguage, 'readingVideo'));
       startTicker(targetElement, startedAt);
-      const prepared = await prepareChatVideos(userParts, modelInfo, true);
+      const prepared = await (await import('../messages/chat-video.js')).prepareChatVideos(userParts, modelInfo, true);
       if (prepared.entries.length) {
         chatVideos = prepared;
         projectFiles = await (await import('../projects/project-files-access.js')).createProjectFilesAccess({ conversation, toolsAllowed: filesToolsAllowed, canViewPictures: true, attachments: prepared.entries });
@@ -187,7 +190,7 @@ export function createSingleModelResponseLifecycle({
       }
     }
     // What the request is made from: the message with a note in place of each video that is looked at with the tool.
-    request.requestUserParts = chatVideos ? withChatVideoNotes(userParts, chatVideos) : userParts;
+    request.requestUserParts = chatVideos ? chatVideos.withNotes(userParts) : userParts;
     request.chatVideoParts = chatVideos?.parts || [];
     // The wait row while the files, the search packet and the addresses of the message are prepared on this page.
     const prepareHere = (options) => {
@@ -248,7 +251,7 @@ export function createSingleModelResponseLifecycle({
       getRunStartedAt: () => runStartedAt,
       onStepsShown: () => { stepsShown = true; }
     });
-    const streamOptions = { projectFilesCatalog: projectFiles?.catalogText || '', modelInfo, conversation, webSearchEnabled, onMemoryContextResolved, onSources: reply.addSearchSources, onSupports: (supports) => { reply.groundingSupports = supports; }, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, ...prep.skillOptions,
+    const streamOptions = { projectFilesCatalog: projectFiles?.catalogText || '', modelInfo, conversation, webSearchEnabled, onMemoryContextResolved, onSources: reply.addSearchSources, onSupports: (supports) => { reply.groundingSupports = supports; }, onFinishKind: (kind) => { reply.finishKind = kind; }, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, ...prep.skillOptions,
       ...(synthesis ? { historyForApi: [], ignoreConversationWebSearch: true, requestPurpose: NOURAS_REQUEST_PURPOSE.COUNCIL_SYNTHESIS, additionalSystemInstruction: [prep.skillOptions.additionalSystemInstruction, synthesis.instruction].filter(Boolean).join('\n\n') } : {}) };
     // 3. Made here, or followed from the server.
     const local = createLocalReply({ streamApiCall, buildSingleModelTranslatedRequestParts, getConfig, webResearch, now }, { request, prep, reply, view, streamOptions });
@@ -366,6 +369,7 @@ export function createSingleModelResponseLifecycle({
       picturesShown: drewHere && flowResult.shownAll,
       responseRenderedInRealtime,
       extraParts: reply.sandboxParts,
+      notice: signal?.aborted ? null : reply.notice || (reply.finishKind ? { kind: reply.finishKind } : null),
       // The reply was cut where the person's messages were taken: the message it goes on in (reply-cut.js).
       cut: signal?.aborted ? null : reply.cut || null,
       serverRun,

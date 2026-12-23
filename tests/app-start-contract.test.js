@@ -75,6 +75,7 @@ test('main css is an ordered split manifest with every imported file under the s
     'chat-generated-image.css',
     'chat-reply-layout.css',
     'reply-wait.css',
+    'reply-notice.css',
     'generated-image-set.css',
     'modals.css',
     'personalization.css',

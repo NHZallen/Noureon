@@ -3,19 +3,15 @@
 // which takes frames from it (the same tool as for the videos of a project: src/data/project-files-tool.js; the page cuts them with ffmpeg.wasm, the server with ffmpeg from the copy kept in
 // the person's cloud). What the page learns about the file is kept with the part of the message (`part.mediaInfo`: { hash, duration }), so it is learned once. Page only.
 
-import { modelSupportsUploadedFile } from '../shell/model-registry.js';
+import { isVideo, lookableVideoParts } from './lookable-videos.js';
 import { hasTranscript } from '../transcription/transcript-parts.js';
 import { formatTime } from '../../../data/project-media.js';
 
 import { CHAT_VIDEO_PREFIX } from '../../../data/project-piece-id.js';
 
-export { CHAT_VIDEO_PREFIX };
-const isVideo = (part) => Boolean(part?.inlineData && /^video\//i.test(String(part.inlineData.mimeType || '')) && typeof part.inlineData.data === 'string' && part.inlineData.data);
+export { CHAT_VIDEO_PREFIX, lookableVideoParts };
 const fromBase64 = (data) => Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
 const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-
-/** The videos of a message that the model is to look at with the tool: it sees pictures and calls tools (`canLook`), and cannot take this video itself. */
-export const lookableVideoParts = (parts, modelInfo, canLook) => (canLook && Array.isArray(parts) ? parts.filter((part) => isVideo(part) && !modelSupportsUploadedFile(modelInfo, { inlineData: part.inlineData })) : []);
 
 /** `part.mediaInfo` ({ hash (sha256 of the bytes: the name of the copy in the cloud), duration (seconds) }) made when it is not there yet; resolves false for a video that cannot be read. */
 async function learn(part, { getToolbox, cryptoProvider }) {
@@ -54,7 +50,8 @@ export async function prepareChatVideos(parts, modelInfo, canLook, { all = false
     used.add(name);
     found.push({ part, entry: { id: `${CHAT_VIDEO_PREFIX}${part.mediaInfo.hash.slice(0, 16)}`, name, kind: 'video', kindText: `video ${formatTime(part.mediaInfo.duration)}`, size: Math.floor(part.inlineData.data.length * 0.75), fileHash: part.mediaInfo.hash, mimeType: part.inlineData.mimeType, duration: part.mediaInfo.duration, attached: false, bytes: async () => ({ mimeType: part.inlineData.mimeType, data: part.inlineData.data }) } });
   }
-  return { entries: found.map((item) => item.entry), parts: found.map((item) => item.part), byPart: new Map(found.map((item) => [item.part, item.entry])) };
+  const prepared = { entries: found.map((item) => item.entry), parts: found.map((item) => item.part), byPart: new Map(found.map((item) => [item.part, item.entry])) };
+  return { ...prepared, withNotes: (list) => withChatVideoNotes(list, prepared) };
 }
 
 /** The note that stands for a video in the request (with the transcript, when there is one). */

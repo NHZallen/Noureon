@@ -1,3 +1,4 @@
+import { BadBackupError, keepSettings, readBackupFile, replaceOrUndo, restoreBackupFiles } from './backup-restore.js';
 import { setButtonBusy } from '../../ui/motion/busy-button.js';
 import { getRuntimeText } from '../i18n/runtime-texts.js';
 
@@ -20,12 +21,15 @@ export function createAuthImportLifecycle({
   createPasswordRecord,
   getUserKey,
   setItem,
+  getConversations = () => [],
+  getFolders = () => [],
+  getAstras = () => [],
+  getPersonalMemories = () => [],
   replaceAllAppData,
-  replaceFolders,
-  replacePersonalMemories,
   saveAppData,
   saveConfig,
   saveSensitiveConfig = async () => {},
+  saveGeneratedImageBlob = async () => {},
   processInChunks,
   getBackupUsername,
   hashString,
@@ -88,36 +92,16 @@ export function createAuthImportLifecycle({
     };
 
     try {
-      updateProgress(5, 'Reading import file...');
-      await delay(1000);
+      updateProgress(5, text('importReadingFile', 'Reading the file...'));
 
-      let rawData = null;
-      let zip = null;
+      const { data: rawData, zip } = await readBackupFile(file, {
+        requireArchive: requireArchiveVendor,
+        onStep: (step) => updateProgress(step === 'structure' ? 15 : 10, step === 'unzip'
+          ? text('importUnzipping', 'Unzipping...')
+          : text('importParsingJson', 'Reading the JSON...'))
+      });
 
-      if (file.name.endsWith('.zip') || file.type.includes('zip')) {
-        updateProgress(10, 'Extracting ZIP...');
-        const JSZipCtor = await requireArchiveVendor();
-        zip = await JSZipCtor.loadAsync(file);
-
-        let jsonFile = zip.file('data.json');
-        if (!jsonFile) {
-          const files = Object.keys(zip.files);
-          const jsonFileName = files.find((name) => name.endsWith('.json'));
-          if (jsonFileName) jsonFile = zip.file(jsonFileName);
-        }
-
-        if (!jsonFile) throw new Error('ZIP file does not contain JSON data.');
-
-        updateProgress(15, 'Parsing import data...');
-        const jsonContent = await jsonFile.async('string');
-        rawData = JSON.parse(jsonContent);
-      } else {
-        updateProgress(10, 'Parsing JSON...');
-        const fileText = await file.text();
-        rawData = JSON.parse(fileText);
-      }
-
-      updateProgress(20, 'Verifying identity...');
+      updateProgress(20);
 
       const backupUsername = getBackupUsername(rawData);
       if (!backupUsername) {
@@ -135,111 +119,58 @@ export function createAuthImportLifecycle({
         }
       }
 
-      const importTargetUserJson = elements.authForm?.dataset?.importTargetUser;
-      let persistedUserForImport;
-      if (importTargetUserJson) {
-        persistedUserForImport = setCurrentUser(JSON.parse(importTargetUserJson));
-        await setItem(getUserKey(persistedUserForImport.username), JSON.stringify(persistedUserForImport));
-        await setItem('chat_lastUser', persistedUserForImport.username);
-      } else {
-        const userKey = getUserKey(username);
-        const nextUser = await createPasswordRecord(username, password);
-        const persistedUser = setCurrentUser(nextUser);
-        persistedUserForImport = persistedUser;
-        await setItem(userKey, JSON.stringify(persistedUser));
-        await setItem('chat_lastUser', username);
-      }
-      if (elements.authForm?.dataset?.importTargetUser) {
-        delete elements.authForm.dataset.importTargetUser;
-      }
-
       const importedApiKeys = await resolveImportedApiKeys(rawData);
 
-      updateProgress(30, 'Identity verified. Restoring data...');
+      updateProgress(30, text('importPreparing', 'Getting ready to import...'));
 
-      const activeAppData = replaceAllAppData({
-        conversations: [],
-        folders: [],
-        astras: [],
-        personalMemories: []
+      // The account is made only when the backup has been read; a generated picture is saved under the name of the account, so it comes after.
+      const targetUserJson = elements.authForm?.dataset?.importTargetUser;
+      const nextUser = targetUserJson ? JSON.parse(targetUserJson) : await createPasswordRecord(username, password);
+
+      const user = setCurrentUser(nextUser);
+      const missing = await restoreBackupFiles({
+        astras: rawData.astras,
+        conversations: rawData.conversations,
+        zip,
+        processInChunks,
+        saveGeneratedImageBlob,
+        onAstras: (current, total) => updateProgress(30 + (current / total) * 10, text('importingNouras', 'Importing Nouras ({current}/{total})...').replace('{current}', current).replace('{total}', total)),
+        onConversations: (current, total) => updateProgress(40 + (current / total) * 50, text('importingChats', 'Restoring chats ({current}/{total})...').replace('{current}', current).replace('{total}', total)),
+        logger
       });
 
-      const astrasToImport = rawData.astras || [];
-      if (astrasToImport.length > 0) {
-        await processInChunks(astrasToImport, async (astra) => {
-          if (astra._avatarZipRef && zip) {
-            try {
-              const fileInZip = zip.file(astra._avatarZipRef);
-              if (fileInZip) {
-                const base64 = await fileInZip.async('base64');
-                let mime = 'image/png';
-                if (astra._avatarZipRef.endsWith('.jpg') || astra._avatarZipRef.endsWith('.jpeg')) mime = 'image/jpeg';
-                astra.avatarUrl = `data:${mime};base64,${base64}`;
-                delete astra._avatarZipRef;
-              }
-            } catch (error) {
-              logger.warn('Noura avatar restore failed', error);
-            }
-          }
-          activeAppData.astras.push(astra);
-        }, 10, (current, total) => {
-          const percent = 30 + (current / total) * 10;
-          updateProgress(percent, `Restoring Nouras (${current}/${total})...`);
+      updateProgress(95, text('importWriting', 'Saving to the database...'));
+
+      const before = { conversations: getConversations(), folders: getFolders(), astras: getAstras(), personalMemories: getPersonalMemories() };
+      const settings = keepSettings(getConfig, mutateConfig);
+      await replaceOrUndo(async () => {
+        replaceAllAppData({
+          conversations: rawData.conversations || [],
+          folders: rawData.folders || [],
+          astras: rawData.astras || [],
+          personalMemories: rawData.personalMemories || []
         });
-      }
+        await saveAppData();
+        if (rawData.settings) {
+          const { theme: _retiredTheme, ...safeSettings } = rawData.settings;
+          mutateConfig((config) => Object.assign(config, safeSettings));
+        }
+        if (importedApiKeys) {
+          mergeSensitiveApiKeys(importedApiKeys);
+          await saveSensitiveConfig();
+        }
+        await saveConfig();
+        await setItem(getUserKey(user.username), JSON.stringify(user));
+        await setItem('chat_lastUser', user.username);
+      }, () => {
+        // Nobody is signed in on this page: what is put back is what the page holds, and the account is not written until the end.
+        replaceAllAppData(before);
+        settings.undo();
+        setCurrentUser(null);
+      }, logger);
+      if (elements.authForm?.dataset?.importTargetUser) delete elements.authForm.dataset.importTargetUser;
 
-      if (rawData.folders) {
-        activeAppData.folders = replaceFolders(rawData.folders);
-      }
-      if (rawData.personalMemories) {
-        activeAppData.personalMemories = replacePersonalMemories(rawData.personalMemories);
-      }
-
-      const conversationsToImport = rawData.conversations || [];
-      if (conversationsToImport.length > 0) {
-        await processInChunks(conversationsToImport, async (conversation) => {
-          for (const message of conversation.messages) {
-            if (message.parts) {
-              for (const part of message.parts) {
-                if (part.inlineData && part.inlineData._zipRef && zip) {
-                  try {
-                    const fileName = part.inlineData._zipRef;
-                    const fileInZip = zip.file(fileName);
-                    if (fileInZip) {
-                      const base64 = await fileInZip.async('base64');
-                      part.inlineData.data = base64;
-                      delete part.inlineData._zipRef;
-                    }
-                  } catch (error) {
-                    logger.warn('Attachment restore failed', error);
-                  }
-                }
-              }
-            }
-          }
-          activeAppData.conversations.push(conversation);
-        }, 5, (current, total) => {
-          const percent = 40 + (current / total) * 50;
-          updateProgress(percent, `Restoring conversations (${current}/${total})...`);
-        });
-      }
-
-      updateProgress(95, 'Saving imported data...');
-
-      await saveAppData();
-      if (rawData.settings) {
-        mutateConfig((config) => {
-          Object.assign(config, rawData.settings);
-          return config;
-        });
-      }
-      if (importedApiKeys) {
-        mergeSensitiveApiKeys(importedApiKeys);
-        await saveSensitiveConfig();
-      }
-      await saveConfig();
-
-      updateProgress(100, 'Import successful.');
+      updateProgress(100, text('importDone', 'Import complete!'));
       await delay(500);
 
       toggleModal(elements.importDataModalAuth, false);
@@ -259,10 +190,12 @@ export function createAuthImportLifecycle({
 
       initChatApp();
       showNotification(text('importSuccess', 'Import success.'), 'success');
+      if (missing) showNotification(text('importMissingFiles', '{n} files of the backup could not be read; everything else was imported.').replace('{n}', missing), 'warning');
     } catch (error) {
       logger.error(error);
-      showNotification(`${text('importFailed', 'Import failed')}: ${error.message}`, 'error');
-      updateProgress(0, 'Error');
+      const why = error instanceof BadBackupError ? text('importBadBackup', 'This file is not a Noureon backup, or it is damaged.') : error.message;
+      showNotification(`${text('importFailed', 'Import failed')}: ${why}`, 'error');
+      updateProgress(0, text('importFailed', 'Import failed'));
       importProgressBarAuth.classList.add('bg-red-500');
       importStatusTextAuth.classList.add('text-red-500');
     } finally {

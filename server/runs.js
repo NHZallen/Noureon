@@ -3,7 +3,7 @@
 
 import { executeCouncil } from './council-run.js';
 import { executeReply, ReplyError, scrubMessage } from './executor.js';
-import { errorText } from './error-texts.js';
+import { errorText, errorWords } from './error-texts.js';
 import { executeImage } from './image-run.js';
 import { createRunNaming } from './conversation-naming.js';
 import { createMessageWriter } from './message-writer.js';
@@ -21,6 +21,8 @@ const CURATOR_MS = 30_000;
 // A run whose heartbeat is older than this has no process: the next sweep takes it up.
 const STALE_SECONDS = 45;
 const SWEEP_MS = 30_000;
+// The record that a run is over is tried again this many times (a moment apart, longer each time).
+const CLOSE_RETRIES = 3;
 const RESTART = Symbol('restart');
 // Pages open on the same account (tabs, devices) may watch replies live; not more than this many at once.
 const MAX_WATCHERS_PER_USER = 12;
@@ -71,9 +73,12 @@ export function createRunManager({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   setRepeating = setInterval,
-  clearRepeating = clearInterval
+  clearRepeating = clearInterval,
+  closeWait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 }) {
   const active = new Map();
+  // Runs that are over here but could not be recorded as over: { how they ended }. They are recorded at the next sweep, never made again.
+  const unclosed = new Map();
   const watchers = new Map();
   let draining = false;
   let sweeper = null;
@@ -240,6 +245,22 @@ export function createRunManager({
     live.subscribers.clear();
   };
 
+  /** Records that a run is over. Never throws: the message is written by now, and a record that fails must not touch it. */
+  const close = async (runId, ending) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await store.finish(runId, ending);
+        unclosed.delete(runId);
+        return;
+      } catch (error) {
+        log('finish_failed', { runId, attempt, message: String(error?.message || '').slice(0, 160) });
+        if (attempt >= CLOSE_RETRIES) break;
+        await closeWait(500 * 2 ** attempt);
+      }
+    }
+    unclosed.set(runId, ending);
+  };
+
   async function run({ runId, userId, spec, secrets, resume, decks = new Map() }) {
     const isVision = spec.kind === 'vision';
     const isResearch = spec.kind === 'research';
@@ -300,6 +321,10 @@ export function createRunManager({
         await current.writer.finish(parts, status, extra);
       }
     };
+    // What it takes to go on after a restart, as it is kept with the run: the request, and after a cut the request as it goes on from there.
+    let kept = spec;
+    let checkpointing = Promise.resolve();
+    let wasCut = false;
     const isUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || ''));
     const cut = ({ items, finishing }) => {
       const previous = segment;
@@ -312,6 +337,7 @@ export function createRunManager({
       segment = { writer: newWriter(next.messageId, next.sequence), ready: new Promise((resolve) => { open = resolve; }), isReady: false, latest: null };
       const current = segment;
       live.holding = true;
+      wasCut = true;
       applyLive(live, { seg: note });
       void (async () => {
         try {
@@ -326,7 +352,21 @@ export function createRunManager({
           for (const user of users) {
             await db.rpc('server_upsert_workspace_message', { p_user_id: userId, p_row: { id: user.id, conversation_id: spec.conversationId, role: 'user', parts: [{ text: user.text }], metadata: { steer: true }, status: 'complete', sequence: user.sequence, created_at: new Date(now()).toISOString() } });
           }
-          await store.setMessage(runId, next.messageId);
+          kept = {
+            ...kept,
+            // (The keys were sealed for the message the reply began in.)
+            sealedFor: kept.sealedFor || spec.assistantMessageId,
+            assistantMessageId: next.messageId,
+            sequence: next.sequence,
+            request: {
+              ...kept.request,
+              history: [...(kept.request.history || []), { role: 'user', parts: kept.request.currentMessage.parts }, { role: 'model', parts }],
+              currentMessage: { parts: [{ text: users.map((user) => user.text).join('\n\n') }] },
+              memorySlip: undefined
+            }
+          };
+          await checkpointing;
+          await store.goOnIn(runId, next.messageId, kept);
         } catch (error) {
           log('segment_write_failed', { runId, ...diagnosis(error, secrets) });
         } finally {
@@ -444,12 +484,12 @@ export function createRunManager({
           applyLive(live, event);
           if (!event.r) fan(live, event);
         },
-        onCheckpoint: async (checkpoint) => {
-          try {
-            await store.saveCheckpoint(runId, checkpoint, { progress: isResearch });
-          } catch (error) {
-            log('checkpoint_failed', { runId, message: String(error?.message || '').slice(0, 160) });
-          }
+        onCheckpoint: (checkpoint) => {
+          // After a cut the note would be of the whole reply, and the message it goes on in is only the rest: a restart begins the rest again (goOnIn).
+          if (wasCut) return checkpointing;
+          checkpointing = store.saveCheckpoint(runId, checkpoint, { progress: isResearch })
+            .catch((error) => log('checkpoint_failed', { runId, message: String(error?.message || '').slice(0, 160) }));
+          return checkpointing;
         }
       });
       if (controller.signal.reason === RESTART) return;
@@ -459,22 +499,27 @@ export function createRunManager({
         finalStatus = 'complete';
         // How each file ended is kept with the run and in the log: the check leaves no other trace when nothing was corrected.
         log('vision_ended', { runId, outcomes: (result.outcomes || []).join(','), details: JSON.stringify(result.details || []).slice(0, 600) });
-        await store.finish(runId, { status: controller.signal.aborted ? 'stopped' : 'done', usage: { checked: result.checked, outcomes: result.outcomes || [], details: result.details || [] } });
+        await close(runId, { status: controller.signal.aborted ? 'stopped' : 'done', usage: { checked: result.checked, outcomes: result.outcomes || [], details: result.details || [] } });
         return;
       }
       if (controller.signal.reason === 'time_limit') {
-        await writer.finish(result.parts, 'error', { serverError: { code: ERROR_CODES.timeLimit, message: 'The reply took too long.' } });
-        await store.finish(runId, { status: 'failed', errorCode: ERROR_CODES.timeLimit, usage: { toolCalls: result.toolCalls }, ...(isImage ? { clearSpec: true } : {}) });
+        // What was written in that time stays, and says why it ends there; with nothing written it is an error.
+        const words = String(result.parts[0]?.text || '').trim() || result.parts.length > 1;
+        const failure = { code: ERROR_CODES.timeLimit, message: 'The reply took too long.' };
+        if (words) await writer.finish(result.parts, 'complete', { replyNotice: { kind: 'time_limit' } });
+        else await writer.finish([{ text: errorText(spec.request.language, failure) }], 'error', { serverError: failure, replyNotice: { kind: 'failed', detail: errorWords(spec.request.language, failure) } });
+        if (words) finalStatus = 'complete';
+        await close(runId, { status: 'failed', errorCode: ERROR_CODES.timeLimit, usage: { toolCalls: result.toolCalls }, ...(isImage ? { clearSpec: true } : {}) });
         return;
       }
       // What the person added that no boundary of the reply took: the page sends it as the next message (what the model did see is in the reply's run record).
       // What the memory did in this reply (the notes it looked up, the changes it made) stays with the message.
-      const kept = { ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
-      await writer.finish(result.parts, 'complete', Object.keys(kept).length ? kept : null);
+      const extras = { ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
+      await writer.finish(result.parts, 'complete', Object.keys(extras).length ? extras : null);
       finalStatus = 'complete';
-      await store.finish(runId, { status: result.status === 'stopped' ? 'stopped' : 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, ...(Object.keys(marks).length ? { marks } : {}), ...(result.rounds?.length ? { rounds: result.rounds } : {}) }, ...(isImage ? { clearSpec: true } : {}) });
+      await close(runId, { status: result.status === 'stopped' ? 'stopped' : 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, ...(Object.keys(marks).length ? { marks } : {}), ...(result.rounds?.length ? { rounds: result.rounds } : {}) }, ...(isImage ? { clearSpec: true } : {}) });
       // A reply that wrote a presentation is looked at next, as a run of its own (recorded before the page is told this one is over).
-      if (result.status === 'done' && !controller.signal.aborted) visionNext = await planVision({ userId, spec: cursor.messageId === spec.assistantMessageId ? spec : { ...spec, assistantMessageId: cursor.messageId, sequence: cursor.sequence }, secrets, result }).catch((error) => {
+      if (result.status === 'done' && !controller.signal.aborted && result.notice?.kind !== 'interrupted') visionNext = await planVision({ userId, spec: cursor.messageId === spec.assistantMessageId ? spec : { ...spec, assistantMessageId: cursor.messageId, sequence: cursor.sequence }, secrets, result }).catch((error) => {
         log('vision_not_started', { runId, message: String(error?.message || '').slice(0, 160) });
         return null;
       });
@@ -499,15 +544,11 @@ export function createRunManager({
         fan(live, end);
       } else try {
         // A research that failed keeps its plan and what it had found on the card (the error carries the message as it stood).
-        await writer.finish(isResearch && Array.isArray(error?.parts) ? error.parts : [{ text: errorText(spec.request.language, failure) }], 'error', { serverError: failure });
+        await writer.finish(isResearch && Array.isArray(error?.parts) ? error.parts : [{ text: errorText(spec.request.language, failure) }], 'error', { serverError: failure, ...(isResearch ? {} : { replyNotice: { kind: 'failed', detail: errorWords(spec.request.language, failure) } }) });
       } catch (writeError) {
         log('final_write_failed', { runId, message: String(writeError?.message || '').slice(0, 160) });
       }
-      try {
-        await store.finish(runId, { status: 'failed', errorCode: failure.code, ...(isImage ? { clearSpec: true } : {}) });
-      } catch (storeError) {
-        log('finish_failed', { runId, message: String(storeError?.message || '').slice(0, 160) });
-      }
+      await close(runId, { status: 'failed', errorCode: failure.code, ...(isImage ? { clearSpec: true } : {}) });
     } finally {
       // Those watching are told it is over only once the finished message is written, so what they read then is whole.
       if (controller.signal.reason === RESTART) closeWatchers(live);
@@ -815,17 +856,25 @@ export function createRunManager({
       }
       let taken = [];
       try {
+        // The database was away longer than a run may go without a sign of life: the runs of this process say that they are here before anyone looks for the ones that lost theirs.
+        await store.touch([...active.keys()]);
         taken = await store.claimStale({ staleSeconds: STALE_SECONDS, maxAttempts: limits.maxResumes, limit: 5 });
       } catch (error) {
         log('claim_failed', { message: String(error?.message || '').slice(0, 160) });
         return 0;
       }
       for (const claimed of Array.isArray(taken) ? taken : []) {
+        // Being made here (its sign of life came too late), or over here and only its record is missing: it is not made a second time.
+        if (active.has(claimed.id)) continue;
+        if (unclosed.has(claimed.id)) {
+          await close(claimed.id, unclosed.get(claimed.id));
+          continue;
+        }
         try {
           const rows = await db.select('server_runs', { filters: { id: `eq.${claimed.id}` }, select: 'spec', limit: 1 });
           const spec = rows?.[0]?.spec;
           if (!spec) throw new Error('no request was kept for this run');
-          const secrets = vault.open(claimed.key_envelope, claimed.key_version, { userId: claimed.user_id, messageId: claimed.message_id });
+          const secrets = vault.open(claimed.key_envelope, claimed.key_version, { userId: claimed.user_id, messageId: spec.sealedFor || spec.assistantMessageId || claimed.message_id });
           const checkpoint = claimed.checkpoint && typeof claimed.checkpoint === 'object' ? claimed.checkpoint : null;
           log('run_resumed', { runId: claimed.id, attempts: claimed.attempts, fromCheckpoint: Boolean(checkpoint) });
           void run({ runId: claimed.id, userId: claimed.user_id, spec, secrets, resume: checkpoint });

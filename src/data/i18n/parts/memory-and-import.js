@@ -2,7 +2,6 @@
 export default {
     'zh-TW': {
         importNoUser: '無法在沒有登入使用者的情況下匯入資料。',
-        importZipNoJson: 'ZIP 檔案中找不到 JSON 資料。',
         importReadingFile: '正在讀取檔案...',
         importUnzipping: '正在解壓縮 ZIP...',
         importParsingStructure: '正在解析 JSON 結構...',
@@ -12,10 +11,12 @@ export default {
         importingChats: '正在還原對話 ({current}/{total})...',
         importWriting: '正在寫入資料庫...',
         importDone: '匯入完成！',
+        importBadBackup: '這個檔案不是 Noureon 的備份，或內容已損壞。',
+        importNothingChanged: '你原本的資料沒有更動。',
+        importMissingFiles: '備份裡有 {n} 個檔案讀不出來，其他內容都已匯入。',
     },
     en: {
         importNoUser: 'Data cannot be imported without a signed-in user.',
-        importZipNoJson: 'No JSON data was found in the ZIP file.',
         importReadingFile: 'Reading the file...',
         importUnzipping: 'Unzipping...',
         importParsingStructure: 'Reading the JSON structure...',
@@ -25,10 +26,12 @@ export default {
         importingChats: 'Restoring chats ({current}/{total})...',
         importWriting: 'Saving to the database...',
         importDone: 'Import complete!',
+        importBadBackup: 'This file is not a Noureon backup, or it is damaged.',
+        importNothingChanged: 'Your data was not changed.',
+        importMissingFiles: '{n} files of the backup could not be read; everything else was imported.',
     },
     fr: {
         importNoUser: 'Impossible d’importer des données sans utilisateur connecté.',
-        importZipNoJson: 'Aucune donnée JSON trouvée dans le fichier ZIP.',
         importReadingFile: 'Lecture du fichier...',
         importUnzipping: 'Décompression du ZIP...',
         importParsingStructure: 'Analyse de la structure JSON...',
@@ -38,10 +41,12 @@ export default {
         importingChats: 'Restauration des conversations ({current}/{total})...',
         importWriting: 'Enregistrement dans la base de données...',
         importDone: 'Importation terminée !',
+        importBadBackup: 'Ce fichier n’est pas une sauvegarde Noureon, ou il est endommagé.',
+        importNothingChanged: 'Vos données n’ont pas été modifiées.',
+        importMissingFiles: '{n} fichiers de la sauvegarde n’ont pas pu être lus ; tout le reste a été importé.',
     },
     ru: {
         importNoUser: 'Невозможно импортировать данные без вошедшего пользователя.',
-        importZipNoJson: 'В ZIP-файле не найдены данные JSON.',
         importReadingFile: 'Чтение файла...',
         importUnzipping: 'Распаковка ZIP...',
         importParsingStructure: 'Разбор структуры JSON...',
@@ -51,10 +56,12 @@ export default {
         importingChats: 'Восстановление чатов ({current}/{total})...',
         importWriting: 'Сохранение в базу данных...',
         importDone: 'Импорт завершён!',
+        importBadBackup: 'Этот файл не является резервной копией Noureon или повреждён.',
+        importNothingChanged: 'Ваши данные не изменены.',
+        importMissingFiles: 'Не удалось прочитать файлов резервной копии: {n}; всё остальное импортировано.',
     },
     es: {
         importNoUser: 'No se pueden importar datos sin un usuario con sesión iniciada.',
-        importZipNoJson: 'No se encontraron datos JSON en el archivo ZIP.',
         importReadingFile: 'Leyendo el archivo...',
         importUnzipping: 'Descomprimiendo el ZIP...',
         importParsingStructure: 'Analizando la estructura JSON...',
@@ -64,5 +71,8 @@ export default {
         importingChats: 'Restaurando conversaciones ({current}/{total})...',
         importWriting: 'Guardando en la base de datos...',
         importDone: '¡Importación completada!',
+        importBadBackup: 'Este archivo no es una copia de seguridad de Noureon o está dañado.',
+        importNothingChanged: 'Tus datos no han cambiado.',
+        importMissingFiles: 'No se pudieron leer {n} archivos de la copia; todo lo demás se importó.',
     }
 };

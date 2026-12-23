@@ -7,6 +7,7 @@ import { opencodeErrorHint, opencodeErrorMessage } from '../src/app/runtime/repl
 import { OPENCODE_CHAT_PATH, buildOpencodeRequest } from '../src/app/runtime/reply/opencode-request.js';
 import { createStreamApiCall } from '../src/app/runtime/reply/stream-api-call.js';
 import { applyOpenAiTools, modelThinkingKind } from '../src/app/runtime/features/tool-call-formats.js';
+import { lookableVideoParts } from '../src/app/runtime/messages/lookable-videos.js';
 import { MODELS, getCanonicalModelId, getModelApiId, getModelReasoningConfig, normalizeReasoningEffort, getModelTiers, getProviderLabel, modelSupportsDocumentUpload, modelSupportsToolCalling, modelSupportsUploadedFile, modelSupportsVision, modelSupportsWebSearch } from '../src/app/runtime/shell/model-registry.js';
 import { OPENCODE_GO_MODELS, OPENCODE_FORMATS, OPENCODE_REASONING_CONFIGS, opencodeFormatOf, opencodeModelReadsFile, opencodeThinkingFields } from '../src/app/runtime/shell/opencode-models.js';
 import { createUpstreamFetch } from '../server/upstream-fetch.js';
@@ -627,4 +628,42 @@ test('Iceman Contributor Free is a hidden free test model that takes text only, 
   assert.deepEqual(OPENCODE_REASONING_CONFIGS['opencode-go/iceman-contributor-free'].options, ['low', 'medium', 'high', 'xhigh']);
   const pdf = { inlineData: { mimeType: 'application/pdf', data: 'JVBERi0x', name: 'a.pdf' } };
   assert.equal(modelSupportsUploadedFile(iceman, pdf), false);
+});
+
+test('a video goes to the models that watch one, in the form the probe of 2026-12-23 saw each take; the nine that see pictures but no video are not sent it, so they look at frames of it', async () => {
+  const video = { inlineData: { mimeType: 'video/quicktime', data: 'AAAAGGZ0', name: 'clip.mov' } };
+  const looksAtFrames = ['kimi-k3', 'qwen3.8-max', 'qwen3.8-flash', 'gpt-5.6-luna', 'gpt-6-luna', 'claude-haiku-5-5', 'deepseek-v4.1-flash', 'deepseek-v4.1-flash-fast', 'longcat-2.5'];
+  const seesPictures = OPENCODE_GO_MODELS.filter((entry) => entry.opencodeVision).map((entry) => entry.apiId);
+  assert.deepEqual(seesPictures.filter((apiId) => !modelSupportsUploadedFile(model(apiId), video)).sort(), [...looksAtFrames].sort());
+  for (const apiId of looksAtFrames) assert.equal(lookableVideoParts([video], model(apiId), true).length, 1, `${apiId} looks at frames`);
+  assert.equal(modelSupportsUploadedFile(model('glm-5.3'), video), false, 'a model that sees nothing takes no video');
+
+  const sent = async (apiId) => {
+    const info = model(apiId);
+    const requests = [];
+    const streamApiCall = createStreamApiCall({
+      getActiveConversation: () => ({ id: 'c', model: info.id, messages: [], genConfig: { temperature: 0.4, topP: 0.8, maxTokens: null } }),
+      normalizeConversationModel: () => info,
+      getModelApiId,
+      getApiKeyForProvider: () => 'oc_sk_secret',
+      getDefaultGenConfig: () => ({ temperature: 0.7, topP: 0.95, maxTokens: null }),
+      getConfig: () => ({ aiDefaultLanguage: 'en', uiLanguage: 'en', isLearningMode: false, memoryEnabled1: false }),
+      getAstras: () => [],
+      getPersonalMemories: () => [],
+      modelSupportsUploadedFile,
+      modelSupportsVision,
+      getModelReasoningConfig,
+      normalizeReasoningEffort,
+      fetchImpl: async (url, options) => { requests.push(JSON.parse(options.body)); return reply({ chunks: [] }); }
+    });
+    await streamApiCall([{ text: 'What is in it?' }, video], () => {});
+    return requests[0];
+  };
+  const url = 'data:video/mp4;base64,AAAAGGZ0';
+  assert.deepEqual((await sent('kimi-k3.1-pro')).messages[1].content[2], { type: 'video_url', video_url: { url } });
+  assert.deepEqual((await sent('qwen4-max')).messages[0].content[2], { type: 'video', source: { type: 'base64', media_type: 'video/mp4', data: 'AAAAGGZ0' } });
+  assert.deepEqual((await sent('grok-4.7')).input[0].content[2], { type: 'input_file', filename: 'clip.mov', file_data: url });
+  assert.deepEqual((await sent('muse-ember-1.1')).input[0].content[2], { type: 'input_video', video_url: url });
+  assert.ok(JSON.stringify(await sent('gemini-4-argon')).includes('AAAAGGZ0'));
+  for (const apiId of looksAtFrames) assert.equal(JSON.stringify(await sent(apiId)).includes('AAAAGGZ0'), false, `${apiId} is sent no video`);
 });

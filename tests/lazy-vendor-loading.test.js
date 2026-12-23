@@ -100,5 +100,5 @@ test('P2P and archive packages are dynamic-only and absent from main static impo
   assert.match(p2pSource, /function initP2P[\s\S]*requireSharingVendors\(\)/);
   assert.match(p2pSource, /async function setupSenderConnection[\s\S]*await requireArchiveVendor\(\)/);
   assert.match(importExportSource, /const JSZipCtor = await requireArchiveVendor\(\)/);
-  assert.match(authImportSource, /const JSZipCtor = await requireArchiveVendor\(\)/);
+  for (const source of [importExportSource, authImportSource]) assert.match(source, /requireArchive: requireArchiveVendor/);
 });

@@ -1,3 +1,4 @@
+import { replyNoticeHTML } from '../../ui/reply-notice/reply-notice.js';
 import { getRuntimeTexts } from '../i18n/runtime-texts.js';
 import { councilTimelineHTML } from '../../ui/council/council-timeline.js';
 
@@ -39,11 +40,8 @@ export function createResponseProgressRenderers({ escapeHTML, getUiLanguage, get
     return `<div class="reply-wait" role="status" aria-label="${escapeHTML(localized.preparingRequest)}" ${phase}><span class="reply-wait-dot" aria-hidden="true"></span>${still}</div>`;
   };
 
-  const renderSingleModelError = (progress = {}, errorMessage = '') => {
-    const localized = getRuntimeTexts(getLanguage());
-    const elapsedSeconds = Math.max(1, Math.round((progress.elapsedMs || 0) / 1000));
-    return `<details class="single-progress-panel single-progress-panel-error" open><summary><span>${escapeHTML(progress.modelName || '')}</span><span>${elapsedSeconds}s</span></summary><div class="council-progress-heading"><span class="council-progress-stage">${escapeHTML(localized.requestFailed)}</span><span class="council-progress-time">${elapsedSeconds}s</span></div><div class="council-progress-message">${escapeHTML(errorMessage || localized.requestFailed)}</div><div class="council-progress-note">${escapeHTML(localized.progressFailedNote)}</div></details>`;
-  };
+  // A reply that failed: one line and what the service said (`errorMessage`, without the words that go before it in the saved text).
+  const renderSingleModelError = (errorMessage = '') => replyNoticeHTML({ kind: 'failed', detail: errorMessage }, getLanguage());
 
   return { renderCouncilProgress, renderSingleModelError, renderSingleModelProgress };
 }

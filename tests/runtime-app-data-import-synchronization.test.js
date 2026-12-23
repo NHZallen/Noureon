@@ -99,7 +99,7 @@ test('performImport without a signed-in user changes nothing', async () => {
   assert.deepEqual(harness.steps, []);
 });
 
-test('handleImport clears the store, saves the settings, fills the new arrays, saves, and only then moves the page on', async () => {
+test('handleImport replaces the store in one step with the finished backup, saves it, then the settings, and only then moves the page on', async () => {
   const harness = createImport({
     file: jsonFile({
       backup_identity: { username: 'alice' },
@@ -123,18 +123,17 @@ test('handleImport clears the store, saves the settings, fills the new arrays, s
 
   await harness.lifecycle.handleImport();
 
-  const empty = { conversations: [], folders: [], astras: [], personalMemories: [] };
   const imported = { conversations: ['archived', 'trashed', 'open'], folders: ['f1'], astras: ['n1'], personalMemories: ['m1'] };
   assert.deepEqual(harness.steps, [
-    ['saveConfig', empty],
     ['saveAppData', imported],
+    ['saveConfig', imported],
     ['toggleModal'],
     ['notification', 'success'],
     ['applyUiTheme'],
     ['applyLanguage', 'fr'],
     ['loadChat', 'open']
   ]);
-  assert.equal(harness.store.getConversations(), replacedArrays[0], 'conversations are pushed into the array the store holds');
+  assert.deepEqual(replacedArrays.map(ids), [['archived', 'trashed', 'open']], 'never replaced by an empty or half filled list');
 });
 
 test('handleImport starts a new chat when no imported conversation is open', async () => {
@@ -185,7 +184,7 @@ test('handleImport keeps a Noura whose picture cannot be restored, without it', 
   assert.ok(harness.steps.some(([step, type]) => step === 'notification' && type === 'success'));
 });
 
-test('handleImport does not roll back what was imported when saving fails', async () => {
+test('handleImport puts back what was there when saving fails', async () => {
   const harness = createImport({
     file: jsonFile({ backup_identity: { username: 'alice' }, conversations: [{ id: 'c1', messages: [] }] }),
     dependencies: { saveAppData: async () => { throw new Error('disk full'); } }
@@ -193,7 +192,7 @@ test('handleImport does not roll back what was imported when saving fails', asyn
 
   await harness.lifecycle.handleImport();
 
-  assert.deepEqual(ids(harness.store.getConversations()), ['c1']);
+  assert.deepEqual(ids(harness.store.getConversations()), ['before']);
   assert.deepEqual(harness.steps.at(-1), ['notification', 'error']);
   assert.equal(harness.elements.importPercentage.textContent, '0%');
   assert.equal(harness.elements.confirmImportBtn.disabled, false);
@@ -223,7 +222,7 @@ function createAuthImport({ rawData, ...overrides }) {
   return { ...harness, config, elements, lifecycle };
 }
 
-test('processAuthImport saves the user first, then replaces the store, saves it, then the settings, then opens the app', async () => {
+test('processAuthImport replaces the store, saves it, then the settings, then the account, then opens the app', async () => {
   const harness = createAuthImport({
     rawData: { backup_identity: { username: 'alice' }, settings: { uiLanguage: 'fr' }, conversations: [{ id: 'c1', messages: [] }] }
   });
@@ -232,10 +231,10 @@ test('processAuthImport saves the user first, then replaces the store, saves it,
 
   const imported = { conversations: ['c1'], folders: [], astras: [], personalMemories: [] };
   assert.deepEqual(harness.steps, [
-    ['setItem', 'chatUser_alice', ['before']],
-    ['setItem', 'chat_lastUser', ['before']],
     ['saveAppData', imported],
     ['saveConfig', imported],
+    ['setItem', 'chatUser_alice', ['c1']],
+    ['setItem', 'chat_lastUser', ['c1']],
     ['toggleModal'],
     ['initChatApp'],
     ['notification', 'success']
@@ -243,7 +242,7 @@ test('processAuthImport saves the user first, then replaces the store, saves it,
   assert.equal(harness.config.uiLanguage, 'fr');
 });
 
-test('processAuthImport does not roll back what was imported when saving fails', async () => {
+test('processAuthImport puts back what was there, and writes no account, when saving fails', async () => {
   const harness = createAuthImport({
     rawData: { backup_identity: { username: 'alice' }, conversations: [{ id: 'c1', messages: [] }] },
     saveAppData: async () => { throw new Error('disk full'); }
@@ -251,8 +250,8 @@ test('processAuthImport does not roll back what was imported when saving fails',
 
   await harness.lifecycle.processAuthImport();
 
-  assert.deepEqual(ids(harness.store.getConversations()), ['c1']);
+  assert.deepEqual(ids(harness.store.getConversations()), ['before']);
   assert.deepEqual(harness.steps.at(-1), ['notification', 'error']);
   assert.equal(harness.elements.confirmImportBtnAuth.disabled, false);
-  assert.equal(harness.steps.some(([step]) => step === 'initChatApp'), false);
+  assert.equal(harness.steps.some(([step]) => step === 'initChatApp' || step === 'setItem'), false);
 });

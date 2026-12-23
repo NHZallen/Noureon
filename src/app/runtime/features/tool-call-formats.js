@@ -197,9 +197,16 @@ export function createGeminiCollector({ onReasoning = null, onToolArguments = nu
   const supports = [];
   const supportKeys = new Set();
   let text = '';
+  let finishReason = '';
+  let failure = '';
   return {
     // Returns the visible text of one streamed chunk.
     add(chunk) {
+      // An error in the middle of the stream comes as a chunk of its own; a question that is refused has no answer at all, only the reason; an answer that is cut short says why in its last chunk.
+      if (chunk?.error && !failure) failure = `${chunk.error.message || 'The response stream reported an error.'}${chunk.error.code ? ` (${chunk.error.code})` : ''}`;
+      const refused = chunk?.promptFeedback?.blockReason;
+      if (refused) finishReason = refused === 'OTHER' ? 'SAFETY' : refused;
+      if (chunk?.candidates?.[0]?.finishReason) finishReason = chunk.candidates[0].finishReason;
       const grounding = chunk?.candidates?.[0]?.groundingMetadata;
       for (const support of grounding?.groundingSupports || []) {
         const words = String(support?.segment?.text || '');
@@ -236,7 +243,8 @@ export function createGeminiCollector({ onReasoning = null, onToolArguments = nu
       text += visible;
       return visible;
     },
-    result: () => ({ text, parts, toolCalls, reasoningDetails: [], sources: [...sources], supports: [...supports] })
+    get failure() { return failure; },
+    result: () => ({ text, parts, finishReason, toolCalls, reasoningDetails: [], sources: [...sources], supports: [...supports] })
   };
 }
 

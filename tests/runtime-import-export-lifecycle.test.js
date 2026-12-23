@@ -66,9 +66,16 @@ function createHarness({
   vaultUnlocked = true,
   promptResponses = ['sync-password'],
   importFile,
-  confirmAnswer = null
+  confirmAnswer = null,
+  failOnce = ''
 } = {}) {
   const calls = [];
+  const saver = (name) => async () => {
+    calls.push([name]);
+    if (failOnce !== name) return;
+    failOnce = '';
+    throw new Error('disk full');
+  };
   const confirmOptions = [];
   const elements = {
     exportHistoryCheck: createElement('exportHistoryCheck'),
@@ -208,9 +215,9 @@ function createHarness({
       personalMemories = next;
       return personalMemories;
     },
-    saveAppData: async () => calls.push(['saveAppData']),
-    saveConfig: async () => calls.push(['saveConfig']),
-    saveSensitiveConfig: async () => calls.push(['saveSensitiveConfig']),
+    saveAppData: saver('saveAppData'),
+    saveConfig: saver('saveConfig'),
+    saveSensitiveConfig: saver('saveSensitiveConfig'),
     processInChunks: async (items, processFn, chunkSize, onProgress) => {
       for (let index = 0; index < items.length; index += 1) {
         await processFn(items[index]);
@@ -323,7 +330,7 @@ test('performImport accepts legacy backups that store Nouras under the astras fi
   assert.deepEqual(harness.sensitiveApiKeys, { keep: 'yes', imported: 'key' });
 });
 
-test('handleImport validates, confirms, clears through bridges, chunks live arrays, and saves before UI handoffs', async () => {
+test('handleImport validates, confirms, replaces and saves the lists, then the settings and the keys, before UI handoffs', async () => {
   const rawData = {
     backup_identity: { username: 'alice' },
     conversations: [
@@ -369,13 +376,11 @@ test('handleImport validates, confirms, clears through bridges, chunks live arra
   ].includes(name)), [
     'confirm',
     'replaceAllAppData',
+    'saveAppData',
     'mutateConfig',
     'mergeSensitiveApiKeys',
     'saveSensitiveConfig',
     'saveConfig',
-    'replaceFolders',
-    'replacePersonalMemories',
-    'saveAppData',
     'toggleModal',
     'notification',
     'applyUiTheme',
@@ -560,25 +565,49 @@ test('performImport decrypts encrypted API key backups before sensitive persiste
   assert.equal(harness.calls.some((call) => call[0] === 'prompt'), false);
 });
 
-test('handleImport preserves partial-state behavior without rollback on outer errors', async () => {
-  const rawData = {
-    backup_identity: { username: 'alice' },
-    conversations: [{ id: 'conv-1', messages: [] }],
-    astras: [{ id: 'astra-1' }]
-  };
-  const harness = createHarness({
-    importFile: {
-      name: 'backup.json',
-      type: 'application/json',
-      async text() {
-        return JSON.stringify(rawData);
-      }
-    }
-  });
+const importOf = (rawData) => ({ name: 'backup.json', type: 'application/json', async text() { return typeof rawData === 'string' ? rawData : JSON.stringify(rawData); } });
 
+test('a backup that is damaged replaces nothing: no list, setting or key is touched', async () => {
+  const damaged = [
+    'not json',
+    '[]',
+    { backup_identity: { username: 'alice' }, conversations: {} },
+    { backup_identity: { username: 'alice' }, conversations: [{ id: 'ok', messages: [] }, null] },
+    { backup_identity: { username: 'alice' }, conversations: [{ id: 'bad', messages: 'x' }] },
+    { backup_identity: { username: 'alice' }, settings: ['x'] }
+  ];
+  for (const rawData of damaged) {
+    const kept = [{ id: 'mine', messages: [] }];
+    const harness = createHarness({ conversations: kept, importFile: importOf(rawData) });
+    await harness.lifecycle.handleImport();
+    assert.equal(harness.conversations, kept);
+    for (const name of ['replaceAllAppData', 'saveAppData', 'mutateConfig', 'mergeSensitiveApiKeys', 'saveConfig']) assert.equal(harness.calls.some((call) => call[0] === name), false, name);
+    assert.equal(harness.calls.some((call) => call[0] === 'notification' && call[1] === 'error'), true);
+  }
+});
+
+test('a chat of a backup with no messages is imported as an empty one, and does not stop the import', async () => {
+  const harness = createHarness({ importFile: importOf({ backup_identity: { username: 'alice' }, conversations: [{ id: 'empty' }, { id: 'two', messages: [null, { role: 'user', parts: [{ text: 'hi' }] }] }] }) });
   await harness.lifecycle.handleImport();
-  assert.equal(harness.conversations[0].id, 'conv-1');
-  assert.equal(harness.calls.some((call) => call[0] === 'replaceAllAppData'), true);
+  assert.deepEqual(harness.conversations.map((chat) => [chat.id, chat.messages.length]), [['empty', 0], ['two', 1]]);
+});
+
+test('an import whose saving fails puts everything back: the chats, the settings and the keys', async () => {
+  for (const failing of ['saveAppData', 'saveSensitiveConfig', 'saveConfig']) {
+    const kept = [{ id: 'mine', messages: [] }];
+    const harness = createHarness({
+      conversations: kept,
+      failOnce: failing,
+      importFile: importOf({ backup_identity: { username: 'alice' }, conversations: [{ id: 'theirs', messages: [] }], settings: { uiLanguage: 'fr', added: true }, apiKeys: { keep: 'changed', extra: 'new' } })
+    });
+    await harness.lifecycle.handleImport();
+    assert.equal(harness.conversations, kept, failing);
+    assert.equal(harness.config.uiLanguage, 'en', failing);
+    assert.equal('added' in harness.config, false, failing);
+    assert.deepEqual({ ...harness.sensitiveApiKeys, extra: harness.sensitiveApiKeys.extra || '' }, { keep: 'yes', extra: '' }, failing);
+    assert.equal(harness.calls.filter((call) => call[0] === 'saveAppData').length, 2, `${failing}: what was there is written again`);
+    assert.equal(harness.calls.some((call) => call[0] === 'notification' && call[1] === 'success'), false);
+  }
 });
 
 test('import/export lifecycle module avoids auth, startup, runtime entry, and fragment ownership', () => {

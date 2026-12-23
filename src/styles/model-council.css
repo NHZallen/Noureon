@@ -222,7 +222,6 @@ button.council-tl-member-head .council-tl-member-name {
     font-weight: 800;
 }
 
-.single-progress-panel,
 .thinking-collapse {
     margin: 0.15rem 0 0.25rem;
     padding: 0.75rem 0.85rem;
@@ -231,7 +230,6 @@ button.council-tl-member-head .council-tl-member-name {
     background: color-mix(in srgb, var(--input-field-bg) 88%, transparent);
 }
 
-.single-progress-panel summary,
 .thinking-collapse summary {
     display: flex;
     align-items: center;
@@ -242,24 +240,8 @@ button.council-tl-member-head .council-tl-member-name {
     font-weight: 850;
 }
 
-.single-progress-panel[open] summary,
 .thinking-collapse[open] summary {
     margin-bottom: 0.65rem;
-}
-
-.single-progress-panel-error {
-    border-color: color-mix(in srgb, var(--state-danger) 42%, var(--border-color));
-    background: color-mix(in srgb, var(--state-danger) 9%, var(--input-field-bg));
-}
-
-.single-progress-panel-error .council-progress-stage {
-    background: color-mix(in srgb, var(--state-danger) 16%, transparent);
-    color: var(--state-danger);
-}
-
-.single-progress-panel-error .council-progress-message {
-    color: var(--state-danger);
-    overflow-wrap: anywhere;
 }
 
 .translator-model-picker {

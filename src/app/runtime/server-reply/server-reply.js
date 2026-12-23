@@ -2,6 +2,7 @@
 // request together (history, system instruction, model, tools, keys) and hands it to the server, which makes the reply and writes it
 // into the same message the app already syncs. This file is that hand-over and the following of the reply until it is done.
 
+import { normalizeNotice } from '../../../shared/run-record/reply-notice.js';
 import { sendMarks } from '../reply/send-marks.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { pictureOffsets } from '../../../data/picture-interleave.js';
@@ -686,6 +687,8 @@ export function createServerReply({
           // What the person added that the reply never reached a boundary for (the page sends it as the next message).
           // The reply was cut after this message: the messages of the person that follow it, and the message the reply goes on in.
           segment: cutOf(row.metadata?.segment),
+          // Why the reply is not whole (it was cut short), or null.
+          notice: normalizeNotice(row.metadata?.replyNotice),
           steersLeft: (Array.isArray(row.metadata?.steersLeft) ? row.metadata.steersLeft : []).map((entry) => String(entry?.text ?? '').trim()).filter(Boolean),
           // What the memory did on the server for this reply (the notes looked up, the changes it made, the conversations looked into): the message the page saves keeps it.
           memory: Object.fromEntries([['used', 'memoryUsed'], ['events', 'memoryUpdated'], ['history', 'memoryHistory'], ['files', 'projectFilesUsed']].map(([key, name]) => [key, Array.isArray(row.metadata?.[name]) ? row.metadata[name] : []])) };

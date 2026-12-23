@@ -28,7 +28,7 @@ const fallbackSessionId = () => {
 const systemText = (systemInstruction) => (systemInstruction?.parts || []).map((part) => part.text).filter(Boolean).join('\n');
 
 /**
- * { url, payload, headers } for a model of OpenCode Go. `buildChatMessages()` and `buildResponsesInput(messages)` are the page's own builders of the
+ * { url, payload, headers } for a model of OpenCode Go. `buildChatMessages()` and `buildResponsesInput(messages, modelInfo)` are the page's own builders of the
  * two forms it already has (passed in, so this file does not import the big one).
  */
 export function buildOpencodeRequest({
@@ -67,7 +67,7 @@ export function buildOpencodeRequest({
     const instructions = systemText(systemInstruction);
     payload = {
       model: modelId,
-      input: buildResponsesInput(conversation),
+      input: buildResponsesInput(conversation, modelInfo),
       stream: true,
       ...(instructions ? { instructions } : {}),
       ...(maxTokens !== null ? { max_output_tokens: maxTokens } : {})

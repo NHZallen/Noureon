@@ -6,7 +6,7 @@ import {
 } from '../kernel/config-normalization.js';
 import { GPT_IMAGE_26_FORMATS } from '../images/image-formats.js';
 
-import { OPENCODE_GO_MODELS, OPENCODE_GO_MODEL_IDS, OPENCODE_GO_PROVIDER, OPENCODE_REASONING_CONFIGS, isOpencodeModel, opencodeModelReadsFile, opencodeModelReadsPdf, opencodeModelSupportsVision } from './opencode-models.js';
+import { OPENCODE_GO_MODELS, OPENCODE_GO_MODEL_IDS, OPENCODE_GO_PROVIDER, OPENCODE_REASONING_CONFIGS, isOpencodeModel, opencodeModelReadsFile, opencodeModelReadsPdf, opencodeModelSupportsVision, opencodeVideoForm } from './opencode-models.js';
 
 // The Gemini models of Google's own API; the same ones reached through OpenRouter (one key instead of Google's) have the same list prices and release day (`google/<id>`).
 const GEMINI_RELEASES = {
@@ -241,8 +241,8 @@ export const OPENROUTER_VISION_MODELS = [
     'z-ai/glm-5.4',
     'x-ai/grok-4.7'
 ];
-// Models that see pictures but take no video (no Claude lists video input at OpenRouter: the owner's look at the list on 2026-12-23 for Opus and Sonnet 5.6; Haiku 5.5 is the same family; Claude Fable 5.2: 404 "No endpoints found that support input video", the probe of 2026-11-13; 400 on a video_url: Step 5 Preview, DeepSeek V4.1 Flash and GLM-5.3 Flash on NVIDIA; the probe of 2026-10-16).
-export const NO_VIDEO_MODEL_IDS = Object.freeze(['anthropic/claude-fable-5.2', 'anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6', 'deepseek/deepseek-v4.1-flash-1214', 'nvidia/stepfun-ai/step-5-preview', 'nvidia/z-ai/glm-5.3-flash', 'nvidia/moonshotai/kimi-k3.1-pro', 'openai/gpt-6.1-terra', 'openai/gpt-6.2-sol', 'openai/gpt-6.3-astra', 'x-ai/grok-4.7']);
+// Models that see pictures but take no video (no Claude lists video input at OpenRouter: the owner's look at the list on 2026-12-23 for Opus and Sonnet 5.6; Haiku 5.5 is the same family; Claude Fable 5.2: 404 "No endpoints found that support input video", the probe of 2026-11-13; 400 on a video_url: Step 5 Preview, DeepSeek V4.1 Flash and GLM-5.3 Flash on NVIDIA; the probe of 2026-10-16; GPT-6 Luna and Qwen3.7 Plus: OpenRouter's list names no video input for them, 2026-12-23). The models of OpenCode have their own table, by what the probe saw: VIDEO_FORMS in opencode-models.js.
+export const NO_VIDEO_MODEL_IDS = Object.freeze(['anthropic/claude-fable-5.2', 'anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6', 'deepseek/deepseek-v4.1-flash-1214', 'nvidia/stepfun-ai/step-5-preview', 'nvidia/z-ai/glm-5.3-flash', 'nvidia/moonshotai/kimi-k3.1-pro', 'openai/gpt-6-luna', 'openai/gpt-6.1-terra', 'openai/gpt-6.2-sol', 'openai/gpt-6.3-astra', 'qwen/qwen3.7-plus', 'x-ai/grok-4.7']);
 export const NVIDIA_VISION_MODELS = [
     'moonshotai/kimi-k3.1-pro',
     'z-ai/glm-5.3-flash',
@@ -599,6 +599,7 @@ export const modelSupportsUploadedFile = (model, file) => {
     const mimeType = file.type || file.mimeType || file.inlineData?.mimeType || '';
     if (!mimeType) return true;
     if (mimeType.startsWith('video/') && NO_VIDEO_MODEL_IDS.includes(model.id)) return false;
+    if (mimeType.startsWith('video/') && isOpencodeModel(model)) return Boolean(opencodeVideoForm(model));
     if (mimeType.startsWith('image/') || mimeType.startsWith('video/')) {
         return modelSupportsVision(model);
     }

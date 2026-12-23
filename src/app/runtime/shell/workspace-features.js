@@ -103,8 +103,6 @@ export function createWorkspaceFeatures({
         getAstras: () => runtimeAppDataStore.getAstras(),
         getPersonalMemories: () => runtimeAppDataStore.getPersonalMemories(),
         replaceAllAppData: (nextAppData) => runtimeAppDataStore.replaceAll(nextAppData),
-        replaceFolders: (nextFolders) => runtimeAppDataStore.replaceFolders(nextFolders),
-        replacePersonalMemories: (nextPersonalMemories) => runtimeAppDataStore.replacePersonalMemories(nextPersonalMemories),
         getSelectedConversationIds: selection.getSelectedConversationIds,
         conversationStateAccess,
         runtimeDialogCoordinator,

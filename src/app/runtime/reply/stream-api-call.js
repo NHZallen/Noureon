@@ -1,3 +1,4 @@
+import { finishKindOf } from '../../../shared/run-record/reply-notice.js';
 import { recordUsed, toolsOffered } from '../memory-store/memory-trace.js';
 import { NOURAS_REQUEST_PURPOSE, resolveNourasInstructions, shouldApplyNouras } from '../nouras/nouras-policy.js';
 import { memoryScopeOf, projectIdOf, projectInstructionTextFor } from '../projects/project-instructions.js';
@@ -8,7 +9,7 @@ import { applyGeminiTools, applyOpenAiTools, applyResponsesTools, createGeminiCo
 import { applyAnthropicTools, createAnthropicCollector } from './anthropic-messages-format.js';
 import { opencodeErrorMessage } from './opencode-errors.js';
 import { buildOpencodeRequest } from './opencode-request.js';
-import { opencodeFormatOf, opencodeModelReadsOfficeViaPdf, opencodeModelReadsPdf } from '../shell/opencode-models.js';
+import { opencodeFormatOf, opencodeModelReadsOfficeViaPdf, opencodeModelReadsPdf, opencodeVideoForm, opencodeVideoMimeType } from '../shell/opencode-models.js';
 import { createOfficeReader } from '../../ui/files/office-text/office-reader.js';
 
 // A reply that was cut where the person added a message (reply/reply-cut.js) leaves a message with nothing but its process: it says nothing to the model and is left out, and the
@@ -283,16 +284,17 @@ const buildOpenAiCompatibleMessages = ({
       const mimeType = part.inlineData.mimeType || '';
       const base64Data = part.inlineData.data;
       const fullDataUrl = `data:${mimeType};base64,${base64Data}`;
-      // OpenCode Go's models take pictures but not video, and the service refuses a field it does not know (no `detail`).
-      const takesVideo = provider !== 'opencode-go';
+      // OpenCode Go: only the models the probe saw watch a video are sent one (opencode-models.js), and the service refuses a field it does not know (no `detail`).
+      const viaOpencode = provider === 'opencode-go';
+      const takesVideo = !viaOpencode || (role === 'user' && opencodeVideoForm(modelInfo) === 'video_url');
       if (
         (mimeType.startsWith('image/') || (takesVideo && mimeType.startsWith('video/'))) &&
         modelSupportsVision(modelInfo)
       ) {
         content.push(
           mimeType.startsWith('video/')
-            ? { type: 'video_url', video_url: { url: fullDataUrl } }
-            : { type: 'image_url', image_url: { url: fullDataUrl, ...(takesVideo ? { detail: 'high' } : {}) } }
+            ? { type: 'video_url', video_url: { url: viaOpencode ? `data:${opencodeVideoMimeType(mimeType)};base64,${base64Data}` : fullDataUrl } }
+            : { type: 'image_url', image_url: { url: fullDataUrl, ...(viaOpencode ? {} : { detail: 'high' }) } }
         );
       } else if (provider === 'opencode-go' && role === 'user' && mimeType === 'application/pdf' && opencodeModelReadsPdf(modelInfo)) {
         // A PDF, to the OpenCode models the probe found to read one (opencode-models.js): as a file, the way OpenAI's chat takes it.
@@ -460,7 +462,7 @@ const FILE_EXTENSIONS = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx'
 };
-const buildOpenRouterResponsesInput = (messages) => messages.map((message) => {
+const buildOpenRouterResponsesInput = (messages, modelInfo = null) => messages.map((message) => {
   const role = message.role === 'model' ? 'assistant' : message.role;
   const content = [];
   for (const part of message.parts || []) {
@@ -472,7 +474,11 @@ const buildOpenRouterResponsesInput = (messages) => messages.map((message) => {
       if (mimeType.startsWith('image/')) {
         content.push({ type: 'input_image', image_url: dataUrl });
       } else if (mimeType.startsWith('video/')) {
-        content.push({ type: 'input_text', text: `[Attachment omitted: ${part.inlineData.name || mimeType}]` });
+        const form = opencodeVideoForm(modelInfo);
+        const videoUrl = `data:${opencodeVideoMimeType(mimeType)};base64,${part.inlineData.data}`;
+        if (form === 'input_video') content.push({ type: 'input_video', video_url: videoUrl });
+        else if (form === 'input_file') content.push({ type: 'input_file', filename: part.inlineData.name || 'video.mp4', file_data: videoUrl });
+        else content.push({ type: 'input_text', text: `[Attachment omitted: ${part.inlineData.name || mimeType}]` });
       } else {
         content.push({ type: 'input_file', filename: part.inlineData.name || `document.${FILE_EXTENSIONS[mimeType] || 'pdf'}`, file_data: dataUrl });
       }
@@ -901,6 +907,8 @@ export function createStreamApiCall({
     if (collected.sources?.length) requestOptions.onSources?.(collected.sources);
     // Where Gemini's answer cites those pages.
     if (collected.supports?.length) requestOptions.onSupports?.(collected.supports);
+    // Why the answer ended, when it is not whole ('length', 'blocked', else ''): of a reply of several rounds, the last one's holds.
+    requestOptions.onFinishKind?.(finishKindOf(collected.finishReason));
     requestOptions.onResponseComplete?.(collected);
     return fullText;
   };

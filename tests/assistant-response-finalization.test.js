@@ -299,11 +299,9 @@ test('error finalization persists non-abort errors and skips aborted requests', 
     conversation,
     targetElement,
     errorPrefix: 'Sorry: ',
-    fallbackModelName: 'Fallback Model',
-    getLatestProgress: () => ({ modelName: 'Latest Model', elapsedMs: 5 }),
     stopSingleModelLifecycle: () => calls.push('stop'),
-    renderError: (progress, message) => {
-      calls.push(['render', progress.modelName, message]);
+    renderError: (message) => {
+      calls.push(['render', message]);
       return `error:${message}`;
     },
     persistAppData: async () => calls.push('persist'),
@@ -311,11 +309,11 @@ test('error finalization persists non-abort errors and skips aborted requests', 
   });
 
   assert.equal(result.persisted, true);
-  assert.equal(targetElement.innerHTML, 'error:Sorry: broken');
+  assert.equal(targetElement.innerHTML, 'error:broken');
   assert.deepEqual(conversation.messages, [
-    { role: 'model', parts: [{ text: 'Sorry: broken' }], createdAt: 'error-time' }
+    { role: 'model', parts: [{ text: 'Sorry: broken' }], metadata: { replyNotice: { kind: 'failed', detail: 'broken' } }, createdAt: 'error-time' }
   ]);
-  assert.deepEqual(calls, ['stop', ['render', 'Latest Model', 'Sorry: broken'], 'persist']);
+  assert.deepEqual(calls, ['stop', ['render', 'broken'], 'persist']);
 
   const abortController = new AbortController();
   abortController.abort();
@@ -325,8 +323,6 @@ test('error finalization persists non-abort errors and skips aborted requests', 
     conversation,
     targetElement,
     errorPrefix: 'Sorry: ',
-    fallbackModelName: 'Fallback Model',
-    getLatestProgress: () => null,
     stopSingleModelLifecycle: () => calls.push('abort-stop'),
     renderError: () => 'should-not-render',
     persistAppData: async () => calls.push('abort-persist')
@@ -357,11 +353,9 @@ test('error finalization preserves the legacy missing-prefix fallback text', asy
     signal: new AbortController().signal,
     conversation,
     targetElement,
-    fallbackModelName: 'Fallback Model',
-    getLatestProgress: () => null,
     stopSingleModelLifecycle: () => calls.push('stop'),
-    renderError: (progress, message) => {
-      calls.push(['render', progress.modelName, message]);
+    renderError: (message) => {
+      calls.push(['render', message]);
       return `error:${message}`;
     },
     persistAppData: async () => calls.push('persist'),
@@ -369,11 +363,11 @@ test('error finalization preserves the legacy missing-prefix fallback text', asy
   });
 
   assert.equal(result.errorMessage, '抱歉，發生錯誤：broken');
-  assert.equal(targetElement.innerHTML, 'error:抱歉，發生錯誤：broken');
+  assert.equal(targetElement.innerHTML, 'error:broken');
   assert.deepEqual(conversation.messages, [
-    { role: 'model', parts: [{ text: '抱歉，發生錯誤：broken' }], createdAt: 'error-time' }
+    { role: 'model', parts: [{ text: '抱歉，發生錯誤：broken' }], metadata: { replyNotice: { kind: 'failed', detail: 'broken' } }, createdAt: 'error-time' }
   ]);
-  assert.deepEqual(calls, ['stop', ['render', 'Fallback Model', '抱歉，發生錯誤：broken'], 'persist']);
+  assert.deepEqual(calls, ['stop', ['render', 'broken'], 'persist']);
   assert.doesNotMatch(result.errorMessage, /\?/);
 });
 
@@ -406,13 +400,11 @@ test('an error the server reported is saved under the id of the message the serv
     conversation,
     targetElement: { innerHTML: '' },
     errorPrefix: 'Sorry: ',
-    fallbackModelName: 'M',
-    getLatestProgress: () => null,
     stopSingleModelLifecycle: () => {},
-    renderError: (progress, message) => message,
+    renderError: (message) => message,
     persistAppData: async () => {},
     messageId: 'server-message-id',
     nowIso: () => 't'
   });
-  assert.deepEqual(conversation.messages, [{ id: 'server-message-id', role: 'model', parts: [{ text: 'Sorry: The provider said no' }], createdAt: 't' }]);
+  assert.deepEqual(conversation.messages, [{ id: 'server-message-id', role: 'model', parts: [{ text: 'Sorry: The provider said no' }], metadata: { replyNotice: { kind: 'failed', detail: 'The provider said no' } }, createdAt: 't' }]);
 });

@@ -61,9 +61,17 @@ export function createRunStore({ db, limits, now = () => new Date() }) {
         ...(clearSpec ? { spec: null } : {})
       });
     },
-    /** The reply went on in a new message (it was cut where the person's message was taken): the run is now found by that message. */
-    async setMessage(id, messageId) {
-      await db.update('server_runs', { id: `eq.${id}` }, { message_id: messageId });
+    /**
+     * The reply went on in a new message (it was cut where the person's message was taken): the run is now found by that message, and `spec` is what it takes to go on from
+     * there after a restart (the conversation with what was written and what the person added). The note of where it had got to is of the reply before the cut, so it goes.
+     */
+    async goOnIn(id, messageId, spec) {
+      await db.update('server_runs', { id: `eq.${id}` }, { message_id: messageId, spec, checkpoint: null });
+    },
+    /** Says that this process has these runs in its hands, whatever else it is doing: a run of ours is never taken for one that lost its process. */
+    async touch(ids) {
+      if (!ids.length) return;
+      await db.update('server_runs', { id: `in.(${ids.join(',')})`, status: 'in.(queued,running)' }, { heartbeat_at: now().toISOString() });
     },
     /** A person's request to stop their own run. Returns whether there was a live run of theirs. */
     async requestStop({ userId, runId }) {

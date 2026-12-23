@@ -220,6 +220,7 @@ export function createServerCouncil({
       ...(handed ? { synthesis: handed } : {}),
       text: handed ? handed.text : outcome.text,
       ...(outcome.extraParts?.length ? { extraParts: outcome.extraParts } : {}),
+      ...(outcome.notice ? { notice: outcome.notice } : {}),
       // The pages the members met (the head of the server's message, as a reply's sources are): the council gives them apart from its text.
       sources: outcome.run?.sources || [],
       // What the page keeps of a council it did not hold itself: the page only needs to know that this was one (the answer holds the rest).

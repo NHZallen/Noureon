@@ -452,7 +452,7 @@ test('a stop, from the person or found at a heartbeat, ends the reply and keeps 
   await settle();
 });
 
-test('a reply that runs too long ends as an error, keeping its text', async () => {
+test('a reply that runs too long keeps its text, with the reason under it, and the run is closed as failed', async () => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   const { manager, db, timers } = managerHarness({ execute: async ({ signal }) => { await gate; return { parts: [{ text: 'so far' }], status: signal.aborted ? 'stopped' : 'done', run: {}, toolCalls: 0 }; } });
@@ -463,9 +463,9 @@ test('a reply that runs too long ends as an error, keeping its text', async () =
   release();
   await settle();
   const last = messageWrites(db).at(-1);
-  assert.equal(last.status, 'error');
+  assert.equal(last.status, 'complete');
   assert.deepEqual(last.parts, [{ text: 'so far' }]);
-  assert.equal(last.metadata.serverError.code, 'time_limit');
+  assert.deepEqual(last.metadata.replyNotice, { kind: 'time_limit' });
   assert.equal(db.log.updates.find((update) => update.values.status === 'failed').values.error_code, 'time_limit');
 });
 

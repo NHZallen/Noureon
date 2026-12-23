@@ -2,6 +2,7 @@
 // what the browser packed in the RunSpec instead of what the page knows. Returns the message as it should be saved, and calls
 // `onUpdate` with the message so far (the caller writes it out, a few times a second at most).
 
+import { noticeText } from '../src/shared/run-record/reply-notice.js';
 import { normalizePageReads, normalizeTinyfishSearch } from '../src/app/runtime/reply/model-request-formatting.js';
 import { runSkillsReply } from '../src/app/runtime/reply/skills-reply.js';
 import { runWebResearchReply } from '../src/app/runtime/features/web-research-reply.js';
@@ -115,6 +116,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let sources = Array.isArray(resume?.sources) ? resume.sources : Array.isArray(knownSources) ? knownSources : [];
   const thought = { text: typeof resume?.thought?.text === 'string' ? resume.thought.text : '', kind: resume?.thought?.kind === 'summary' ? 'summary' : 'model', first: null, last: null };
   let supports = [];
+  let finishKind = '';
 
   // The connectors the reply really used (each once, in the order they were first used): the saved reply shows a row for each, as the live step list did.
   const usedConnectors = new Map();
@@ -285,7 +287,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER,
     onReasoning,
     onSources: addSources,
-    onSupports: (found) => { supports = found; }
+    onSupports: (found) => { supports = found; },
+    onFinishKind: (kind) => { finishKind = kind; }
   };
   // The message's parts; with `spec.documents` they are made ready (files read, documents written down, addresses read) at the start of the reply.
   let parts = spec.request.currentMessage.parts;
@@ -520,6 +523,13 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let toolCalls = 0;
   // A reply with Python: the run and what it made, set when the loop is over.
   let advanced = null;
+  // Why the reply is not whole: what broke it off in the middle, or how the service ended the last answer ('length', 'blocked'): shared/run-record/reply-notice.js.
+  let broken = null;
+  const whole = (result) => {
+    const notice = signal?.aborted ? null : broken || (finishKind ? { kind: finishKind } : null);
+    return notice ? { ...result, notice } : result;
+  };
+  const noAnswer = () => new ReplyError(finishKind ? noticeText(language, finishKind) : 'The model gave no answer.', 'provider_error');
   try {
     // The page's own steps for the files, documents and addresses of the message, made here (document-prep.js): the pages watching are told which step it is.
     if (spec.documents) {
@@ -821,7 +831,14 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   } catch (error) {
     // A stop keeps what was written; anything else is the reply's failure.
     if (error instanceof ReplyError && error.code === ERROR_CODES.sandboxUnavailable) throw error;
-    if (!signal?.aborted) throw new ReplyError(scrubMessage(error?.message, secrets), 'provider_error');
+    if (!signal?.aborted) {
+      const said = scrubMessage(error?.message, secrets);
+      advanced ||= error?.partial || null;
+      // What was written, run or drawn before it broke off is kept, and the reply says that it is not finished. With nothing made, it is a failure.
+      if (!answer.trim() && !drawnParts.length && !advanced?.run?.steps?.length) throw new ReplyError(said, 'provider_error');
+      broken = { kind: 'interrupted', detail: said };
+      onProblem('reply_interrupted', error);
+    }
   } finally {
     // A stopped reply does not wait for these (a connector that is slow to close, a browser that was still starting): they are let go in the background, and the person's stop is done at once.
     const letGo = Promise.all([closeConnectors(), browserLoader?.releaseUnused?.().catch(() => {})]);
@@ -837,9 +854,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     if (!run || (!advanced.text.trim() && !run.steps.length && !run.thought)) {
       if (!advanced.text.trim() && !sources.length && !drawnParts.length && !(stopped && (browserTrace.length || thought.text))) {
         if (stopped) return { parts: [{ text: '' }], status: 'stopped', run: record('stopped'), toolCalls, rounds: advanced.rounds };
-        throw new ReplyError('The model gave no answer.', 'provider_error');
+        throw noAnswer();
       }
-      if (!run) return { parts: withPictures(advanced.text), status: stopped ? 'stopped' : 'done', run: record(stopped ? 'stopped' : 'done'), toolCalls, rounds: advanced.rounds };
+      if (!run) return whole({ parts: withPictures(advanced.text), status: stopped ? 'stopped' : 'done', run: record(stopped ? 'stopped' : 'done'), toolCalls, rounds: advanced.rounds });
     }
     // The pages the reply searched and the time it took are kept with the steps, as the browser keeps them.
     if (sources.length) run.sources = sources;
@@ -869,10 +886,10 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         const output = run.steps.flatMap((step) => step.outputs || []).filter((entry) => entry.name === file.name).at(-1);
         if (output?.bytes) decks.set(file.id, output.bytes);
       }
-      return { parts: withPictures(finished.text, [...finished.parts, ...downloadParts()]), status: stopped ? 'stopped' : 'done', run, toolCalls, rounds: advanced.rounds, artifacts: { decks } };
+      return whole({ parts: withPictures(finished.text, [...finished.parts, ...downloadParts()]), status: stopped ? 'stopped' : 'done', run, toolCalls, rounds: advanced.rounds, artifacts: { decks } });
     } catch (error) {
       onProblem('finish_failed', error);
-      return { parts: withPictures(advanced.text), status: stopped ? 'stopped' : 'done', run, toolCalls, rounds: advanced.rounds, artifacts: { decks: new Map() } };
+      return whole({ parts: withPictures(advanced.text), status: stopped ? 'stopped' : 'done', run, toolCalls, rounds: advanced.rounds, artifacts: { decks: new Map() } });
     }
   }
 
@@ -883,8 +900,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   }
   if (!answer.trim() && !sources.length && !thought.text && !usedConnectors.size && !usedTools.length && !browserTrace.length && !drawnParts.length && !pictureSteps().length && !downloaded().length) {
     if (signal?.aborted) return { parts: [{ text: '' }], status: 'stopped', run: record('stopped'), toolCalls };
-    throw new ReplyError('The model gave no answer.', 'provider_error');
+    throw noAnswer();
   }
   const status = signal?.aborted ? 'stopped' : 'done';
-  return { parts: withPictures(messageText(status), downloadParts()), status, run: record(status), toolCalls };
+  return whole({ parts: withPictures(messageText(status), downloadParts()), status, run: record(status), toolCalls });
 }

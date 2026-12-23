@@ -438,6 +438,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
       let generatedImageParts = null;
       let extraParts = [];
       let pictureOffsets = [];
+      let notice = null;
       let svg;
       // When the pictures were drawn into the page as made: the text of the first bubble, and that they are there.
       let viewResponse = null;
@@ -472,6 +473,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
         });
         fullResponse = councilResult.fullResponse;
         extraParts = councilResult.extraParts || [];
+        notice = councilResult.notice || null;
         responseRenderedInRealtime = councilResult.responseRenderedInRealtime;
         councilMetadata = councilResult.metadata;
       } else {
@@ -503,6 +505,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
           responseRenderedInRealtime = singleResult.responseRenderedInRealtime;
           extraParts = singleResult.extraParts || [];
           pictureOffsets = singleResult.pictureOffsets || [];
+          notice = singleResult.notice || null;
           viewResponse = singleResult.viewResponse ?? null;
           picturesShown = Boolean(singleResult.picturesShown);
           cut = singleResult.cut;
@@ -517,6 +520,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
         pictureOffsets,
         viewResponse,
         picturesShown,
+        notice,
         finalAiMessage,
         councilMetadata,
         includeCouncilMetadata: responseUsesCouncil,
@@ -565,8 +569,6 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
         conversation: conv,
         targetElement: contentDiv,
         errorPrefix: i18n[getLiveConfig().uiLanguage].errorPrefix,
-        fallbackModelName: normalizeConversationModel(conv)?.name || conv.model,
-        getLatestProgress: () => (!responseUsesCouncil && singleModelResponseLifecycle.getLatestProgress()),
         stopSingleModelLifecycle: () => singleModelResponseLifecycle.stop(),
         renderError: renderSingleModelError,
         persistAppData: saveAppData,

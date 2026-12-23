@@ -4,6 +4,7 @@ import { isStaleChunkError, offerReloadForNewVersion, staleChunkMessage } from '
 import { placePictures } from '../../../data/picture-interleave.js';
 import { revealArrival } from '../../ui/motion/arrival-reveal.js';
 import { takeTrace, traceMetadata } from '../memory-store/memory-trace.js';
+import { showReplyNotice } from '../../ui/reply-notice/reply-notice.js';
 import { announceMemoryUpdated } from '../../ui/memory-notes/memory-events.js';
 
 const getEmptyResponseMessage = (uiLanguage) => getRuntimeText(uiLanguage, 'emptyResponse');
@@ -59,6 +60,8 @@ export async function finalizeAssistantResponse({
   viewResponse = null,
   picturesShown = false,
   finalAiMessage,
+  // Why the reply is not whole ({ kind, detail }, shared/run-record/reply-notice.js), or null: kept with the message and shown under it.
+  notice = null,
   councilMetadata,
   includeCouncilMetadata = false,
   conversation,
@@ -117,6 +120,7 @@ export async function finalizeAssistantResponse({
   const kept = traceMetadata(takeTrace(conversation?.id));
   const memoryLineAfterDraw = Object.keys(kept).length > 0;
   if (memoryLineAfterDraw) finalAiMessage.metadata = { ...(finalAiMessage.metadata || {}), ...kept };
+  if (notice) finalAiMessage.metadata = { ...(finalAiMessage.metadata || {}), replyNotice: notice };
   if (includeCouncilMetadata) {
     finalAiMessage.council = councilMetadata;
   }
@@ -140,6 +144,7 @@ export async function finalizeAssistantResponse({
   } else {
     await playbackCouncilResponse({ targetElement, fullResponse, signal });
   }
+  if (notice) showReplyNotice(targetElement, notice, uiLanguage);
   rememberRenderedMessage(targetElement, finalAiMessage);
   // The line under the reply about what the memory did (it was not there when the message was drawn).
   if (memoryLineAfterDraw) announceMemoryUpdated(globalThis.document, { conversationId: conversation?.id });
@@ -151,7 +156,7 @@ export async function finalizeAssistantResponse({
   }
 
   // A council's reply too: its synthesizer may have written a presentation (the check is made with the synthesizer).
-  if (!hasFinalParts && !signal.aborted) {
+  if (!hasFinalParts && !signal.aborted && notice?.kind !== 'interrupted') {
     scheduleVisionCheck({ conversation, message: finalAiMessage, targetElement });
   }
 
@@ -172,8 +177,6 @@ export async function persistAssistantResponseError({
   conversation,
   targetElement,
   errorPrefix,
-  fallbackModelName,
-  getLatestProgress,
   stopSingleModelLifecycle,
   renderError,
   persistAppData,
@@ -188,19 +191,16 @@ export async function persistAssistantResponseError({
   stopSingleModelLifecycle();
   // A page left open across a deployment cannot load the new build's files: say so, and offer a reload.
   const stale = isStaleChunkError(error);
-  const errorMessage = stale
-    ? staleChunkMessage()
-    : `${errorPrefix || '抱歉，發生錯誤：'}${error.message || error.name || 'Unknown error'}`;
+  const said = stale ? staleChunkMessage() : String(error.message || error.name || 'Unknown error');
+  // The text of the message keeps the whole sentence (what is copied, shared and read by an older version of the page); the notice is what is drawn.
+  const errorMessage = stale ? said : `${errorPrefix || '抱歉，發生錯誤：'}${said}`;
   if (stale) void offerReloadForNewVersion();
-  const currentProgress = getLatestProgress() || {
-    modelName: fallbackModelName,
-    elapsedMs: 0
-  };
-  targetElement.innerHTML = renderError(currentProgress, errorMessage);
+  targetElement.innerHTML = renderError(said);
   const finalAiMessage = {
     ...(messageId ? { id: messageId } : {}),
     role: 'model',
     parts: [{ text: errorMessage }],
+    metadata: { replyNotice: { kind: 'failed', detail: said } },
     createdAt: nowIso()
   };
   conversation.messages.push(finalAiMessage);

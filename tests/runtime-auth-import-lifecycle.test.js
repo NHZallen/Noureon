@@ -31,15 +31,6 @@ function createElement(id = '') {
   };
 }
 
-function createTrackedArray(calls, label) {
-  const items = [];
-  items.push = (...nextItems) => {
-    calls.push([`${label}Push`, nextItems[0]?.id]);
-    return Array.prototype.push.apply(items, nextItems);
-  };
-  return items;
-}
-
 function createHarness({
   rawData,
   file,
@@ -112,6 +103,7 @@ function createHarness({
           return 'MESSAGE_BASE64';
         }
       };
+      zip.files['images/drawn.png'] = { async: async (format) => (format === 'blob' ? 'DRAWN_BLOB' : null) };
       return zip;
     }
   }
@@ -147,24 +139,15 @@ function createHarness({
     setItem: async (key, value) => calls.push(['setItem', key, value]),
     replaceAllAppData: (nextData) => {
       calls.push(['replaceAllAppData']);
-      conversations = createTrackedArray(calls, 'conversations');
+      conversations = nextData.conversations;
       folders = nextData.folders;
-      astras = createTrackedArray(calls, 'astras');
+      astras = nextData.astras;
       personalMemories = nextData.personalMemories;
       return { conversations, folders, astras, personalMemories };
     },
-    replaceFolders: (nextFolders) => {
-      calls.push(['replaceFolders']);
-      folders = nextFolders;
-      return folders;
-    },
-    replacePersonalMemories: (nextPersonalMemories) => {
-      calls.push(['replacePersonalMemories']);
-      personalMemories = nextPersonalMemories;
-      return personalMemories;
-    },
     saveAppData: async () => calls.push(['saveAppData']),
     saveConfig: async () => calls.push(['saveConfig']),
+    saveGeneratedImageBlob: async (descriptor, blob) => calls.push(['saveGeneratedImageBlob', descriptor.id, blob]),
     saveSensitiveConfig: async () => calls.push(['saveSensitiveConfig']),
     processInChunks: async (items, processFn, chunkSize, onProgress) => {
       for (let index = 0; index < items.length; index += 1) {
@@ -260,7 +243,10 @@ test('processAuthImport preserves auth persistence, app-data import, config save
     conversations: [{
       id: 'conv-1',
       messages: [{
-        parts: [{ inlineData: { _zipRef: 'files/message.bin', mimeType: 'application/octet-stream' } }]
+        parts: [
+          { inlineData: { _zipRef: 'files/message.bin', mimeType: 'application/octet-stream' } },
+          { generatedImage: { id: 'drawn', _zipRef: 'images/drawn.png' } }
+        ]
       }]
     }],
     settings: { theme: 'light' },
@@ -275,6 +261,8 @@ test('processAuthImport preserves auth persistence, app-data import, config save
   assert.equal(harness.currentUser.username, 'alice');
   assert.equal(harness.astras[0].avatarUrl, 'data:image/png;base64,ASTRA_BASE64');
   assert.equal(harness.conversations[0].messages[0].parts[0].inlineData.data, 'MESSAGE_BASE64');
+  assert.deepEqual(harness.calls.filter((call) => call[0] === 'saveGeneratedImageBlob'), [['saveGeneratedImageBlob', 'drawn', 'DRAWN_BLOB']], 'the pictures the app drew come back too');
+  assert.equal('theme' in harness.config, false, 'the old field of the theme is left out, as in the import of the settings');
   assert.deepEqual(harness.config.apiKeys, { keep: 'yes' });
   assert.deepEqual(harness.sensitiveApiKeys, { keep: 'yes', imported: 'key' });
 
@@ -290,10 +278,6 @@ test('processAuthImport preserves auth persistence, app-data import, config save
       'setItem:chatUser_alice',
       'setItem:chat_lastUser',
       'replaceAllAppData',
-      'astrasPush',
-      'replaceFolders',
-      'replacePersonalMemories',
-      'conversationsPush',
       'saveAppData',
       'mutateConfig',
       'mergeSensitiveApiKeys',
@@ -310,21 +294,17 @@ test('processAuthImport preserves auth persistence, app-data import, config save
     'zipLoad',
     'hashString',
     'constantTimeEqual',
-    'getUserKey',
     'createPasswordRecord',
     'setCurrentUser',
-    'setItem:chatUser_alice',
-    'setItem:chat_lastUser',
     'replaceAllAppData',
-    'astrasPush',
-    'replaceFolders',
-    'replacePersonalMemories',
-    'conversationsPush',
     'saveAppData',
     'mutateConfig',
     'mergeSensitiveApiKeys',
     'saveSensitiveConfig',
     'saveConfig',
+    'getUserKey',
+    'setItem:chatUser_alice',
+    'setItem:chat_lastUser',
     'toggleModal',
     'requestAnimationFrame',
     'scheduleTimeout',
@@ -336,7 +316,7 @@ test('processAuthImport preserves auth persistence, app-data import, config save
   assert.equal(userWrite[2], JSON.stringify({ username: 'alice', passwordKdf: 'PBKDF2-SHA-256' }));
 });
 
-test('processAuthImport pushes conversations into the active replaceAll array without mutating stale pointers', async () => {
+test('processAuthImport replaces the conversations with those of the backup, without changing the old list', async () => {
   const rawData = {
     backup_identity: { username: 'alice' },
     user_credentials: { passwordHash: 'hash:secret' },
@@ -352,10 +332,6 @@ test('processAuthImport pushes conversations into the active replaceAll array wi
   assert.deepEqual(harness.conversations.map((conversation) => conversation.id), ['conv-1', 'conv-2']);
   assert.deepEqual(staleConversations, []);
   assert.ok(harness.calls.some((call) => call[0] === 'replaceAllAppData'));
-  assert.deepEqual(
-    harness.calls.filter((call) => call[0] === 'conversationsPush').map((call) => call[1]),
-    ['conv-1', 'conv-2']
-  );
 });
 
 test('processAuthImport validates missing files and backup credential mismatch without mutating state', async () => {

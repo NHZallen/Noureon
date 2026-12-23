@@ -130,6 +130,7 @@ export async function followServerReply({ serverReply, now, setRunStartedAt, get
       if (outcome.run.sources?.length) reply.searchSources = outcome.run.sources;
     }
     reply.steersLeft = outcome.steersLeft || [];
+    reply.notice = outcome.notice || null;
     // What the server's memory did for this reply goes where the page's own would (the message takes it from there when it is saved).
     if (outcome.memory) {
       recordUsed(conversationId, outcome.memory.used);

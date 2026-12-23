@@ -3,6 +3,7 @@
 // documents handed to the design system put after it.
 
 import { insertGroundingMarkers } from '../../../shared/run-record/citation-model.js';
+import { noticeText } from '../../../shared/run-record/reply-notice.js';
 import { getRuntimeText } from '../i18n/runtime-texts.js';
 import { formatSandboxRunBlock, normalizeTools, normalizeWebSteps } from '../../../shared/run-record/sandbox-run-block.js';
 
@@ -41,7 +42,7 @@ export function composeReplyText({ reply, fullResponse, targetElement, aborted, 
   // Stopped while thinking, with nothing else to show: the reply is the interrupted thinking.
   if (!String(text || '').trim() && !reply.sandboxRun?.steps?.length && !reply.sandboxRun?.thought && !reply.sandboxRun?.segment) {
     if (aborted) throw new DOMException('Aborted', 'AbortError');
-    throw new Error(getRuntimeText(uiLanguage, 'emptyResponse'));
+    throw new Error(reply.finishKind ? noticeText(uiLanguage, reply.finishKind) : getRuntimeText(uiLanguage, 'emptyResponse'));
   }
   if (reply.sandboxRun) {
     text = `${formatSandboxRunBlock(reply.sandboxRun)}${text || ''}${reply.sandboxDocuments ? `\n\n${reply.sandboxDocuments}` : ''}`;

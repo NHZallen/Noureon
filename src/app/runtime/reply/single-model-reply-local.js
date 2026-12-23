@@ -21,6 +21,14 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
   const { modelInfo, conversation, userParts, signal, uiLanguage, webSearchEnabled } = request;
   const { researchByModel, invokedSkills, makeSkillLoader } = prep;
 
+  // The service or the connection broke off in the middle: what was written (and run) is kept, and the reply says that it is not finished.
+  const interrupted = (error) => { reply.notice = { kind: 'interrupted', detail: String(error?.message || '') }; };
+  const keepWhatWasDone = (running) => running.catch((error) => {
+    if (signal?.aborted || !error?.partial) throw error;
+    interrupted(error);
+    return error.partial;
+  });
+
   const runAdvanced = async (onChunk) => {
     const [{ runSandboxReply }, { getPythonSandbox }] = await loadSandboxReply();
     const { requestParts } = reply;
@@ -50,7 +58,7 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
     // Skills with scripts get their folder in the browser's Python too (/skills/<name>/, as on the server).
     const skillFolders = (await import('../skill/local-skill-folders.js')).createLocalSkillFolders({ lookup: lookupSkill, openFiles: openSkillFiles });
     await skillFolders.include(invokedSkills);
-    const result = await runSandboxReply({
+    const result = await keepWhatWasDone(runSandboxReply({
       streamApiCall,
       requestParts: advancedParts,
       onChunk,
@@ -65,7 +73,7 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
       skills: makeSkillLoader(skillFolders.lookup),
       onStatus: () => {},
       onEvent: (event) => { view.noteOwnSearch(event); view.event(event); }
-    });
+    }));
     reply.sandboxRun = result.run;
     // The search before the run is part of the time the reply took.
     if (reply.sandboxRun && searchMs) reply.sandboxRun.elapsedMs = (reply.sandboxRun.elapsedMs || 0) + searchMs;
@@ -109,7 +117,7 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
     noteWebStep((reply.webSteps ||= []), event);
   };
 
-  const runStandard = async (onChunk) => {
+  const answerStandard = async (onChunk) => {
     const onAnswer = (chunk) => {
       view.answering();
       onChunk(chunk);
@@ -153,6 +161,17 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
       if (text !== null) return text;
     }
     return streamApiCall(reply.requestParts, onAnswer, signal, false, { ...streamOptions, onReasoning: view.showThinking });
+  };
+
+  const runStandard = async (onChunk) => {
+    let written = '';
+    try {
+      return await answerStandard((chunk) => { written += chunk; onChunk(chunk); });
+    } catch (error) {
+      if (signal?.aborted || !written.trim()) throw error;
+      interrupted(error);
+      return written;
+    }
   };
 
   return { runAdvanced, runStandard };
