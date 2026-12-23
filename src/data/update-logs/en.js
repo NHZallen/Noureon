@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.2": [
+    "<strong>Noureon 20.2.2 Release Notes</strong>",
+    "In this version you decide how long the browser agent keeps your logins.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Logins are kept: </strong>they are no longer cleared after 14 days. To be logged out automatically, choose 1 month, 3 months, 6 months or 1 year in Settings → Browser agent.</li><li><strong>Turning off “Stay logged in”: </strong>you are asked first, and the login information kept is deleted only after you confirm. The passwords in your vault stay.</li><li><strong>Deleting the login state: </strong>fixed a problem where it was saved again when a browser was still open.</li><li><strong>Privacy policy: </strong>updated for how long logins are kept. The browser agent now connects to websites directly from our server and no longer through Cloudflare’s network.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing needs to be done. Because the address of the connection changed, some sites may ask you to log in again in the browser agent.</li></ul>"
+  ],
   "20.2.1": [
     "<strong>Noureon 20.2.1 Release Notes</strong>",
     "This version adjusts the invite codes of the browser agent and corrects the privacy policy.",

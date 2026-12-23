@@ -1,6 +1,14 @@
 // The update notes in Spanish (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.2": [
+    "<strong>Notas de la versión Noureon 20.2.2</strong>",
+    "En esta versión decides cuánto tiempo guarda tus sesiones el agente de navegador.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Las sesiones se conservan: </strong>ya no se borran a los 14 días. Para que se cierren automáticamente, elige 1 mes, 3 meses, 6 meses o 1 año en Ajustes → Agente de navegador.</li><li><strong>Desactivar «Mantener la sesión»: </strong>primero se te pregunta, y la información de inicio de sesión guardada solo se borra cuando confirmas. Las contraseñas de tu caja se conservan.</li><li><strong>Borrar el estado de sesión: </strong>corregido un problema por el que se volvía a guardar si había un navegador abierto.</li><li><strong>Política de privacidad: </strong>actualizada con el tiempo que se guardan las sesiones. El agente de navegador se conecta ahora a los sitios directamente desde nuestro servidor y ya no por la red de Cloudflare.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hay que hacer nada. Como cambió la dirección de la conexión, algunos sitios pueden pedirte que inicies sesión de nuevo en el agente de navegador.</li></ul>"
+  ],
   "20.2.1": [
     "<strong>Notas de la versión Noureon 20.2.1</strong>",
     "Esta versión ajusta los códigos de invitación del agente de navegador y corrige la política de privacidad.",

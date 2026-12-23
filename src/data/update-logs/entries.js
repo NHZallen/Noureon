@@ -2,6 +2,18 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.2.2",
+    date: "2026-12-23",
+    content: [
+      "<strong>Noureon 20.2.2 發布說明</strong>",
+      "本版本讓瀏覽器代理的登入狀態由你決定保留多久。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>登入狀態一直保留：</strong>不再於 14 天後自動清除。想自動登出的話，到「設定 → 瀏覽器代理」選 1 個月、3 個月、6 個月或 1 年。</li><li><strong>關閉「保持登入」：</strong>會先跳出確認視窗，按確定才刪除已保存的登入資訊；密碼庫裡的密碼會保留。</li><li><strong>刪除登入狀態：</strong>修正瀏覽器還開著時，刪掉的登入狀態又被存回去的問題。</li><li><strong>隱私權政策：</strong>更新登入狀態的保留方式。瀏覽器代理改為直接從我們的伺服器連上網站，不再經過 Cloudflare 的網路。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>不需要任何操作。因為連線位址改變，有些網站可能會要求你在瀏覽器代理裡重新登入。</li></ul>"
+    ]
+  },
+  {
     version: "20.2.1",
     date: "2026-12-23",
     content: [

@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.2": [
+    "<strong>Notes de version de Noureon 20.2.2</strong>",
+    "Dans cette version, vous décidez combien de temps l’agent navigateur garde vos connexions.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Connexions conservées : </strong>elles ne sont plus effacées après 14 jours. Pour être déconnecté automatiquement, choisissez 1 mois, 3 mois, 6 mois ou 1 an dans Paramètres → Agent navigateur.</li><li><strong>Désactiver « Rester connecté » : </strong>une confirmation est demandée, et les informations de connexion conservées ne sont supprimées qu’ensuite. Les mots de passe de votre coffre restent.</li><li><strong>Suppression de l’état de connexion : </strong>correction d’un problème qui le faisait enregistrer à nouveau quand un navigateur était encore ouvert.</li><li><strong>Politique de confidentialité : </strong>mise à jour de la durée de conservation des connexions. L’agent navigateur se connecte désormais aux sites directement depuis notre serveur, sans passer par le réseau de Cloudflare.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Rien à faire. L’adresse de connexion ayant changé, certains sites peuvent vous demander de vous reconnecter dans l’agent navigateur.</li></ul>"
+  ],
   "20.2.1": [
     "<strong>Notes de version de Noureon 20.2.1</strong>",
     "Cette version ajuste les codes d’invitation de l’agent navigateur et corrige la politique de confidentialité.",

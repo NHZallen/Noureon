@@ -1,6 +1,6 @@
 # Privacy
 
-_Last updated: December 23, 2026 (applies from Noureon 20.2.1)_
+_Last updated: December 23, 2026 (applies from Noureon 20.2.2)_
 
 > This file is made from `src/data/legal/en.js` (`node scripts/generate-privacy-md.mjs`). The same text, in five languages, is published at https://noureon.com/privacy.
 

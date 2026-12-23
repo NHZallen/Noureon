@@ -3,7 +3,7 @@
 export default {
   help: {
     title: 'Centre d’aide',
-    updated: 'Dernière mise à jour : 23 décembre 2026 (à partir de Noureon 20.2.0)',
+    updated: 'Dernière mise à jour : 23 décembre 2026 (à partir de Noureon 20.2.2)',
     intro: [
       'Noureon est une application web qui réunit les modèles d’IA de nombreux fournisseurs dans un seul espace de travail : discussion multi-modèles, Conseil des modèles, recherche approfondie, fichiers et présentations, génération d’images, extensions (compétences, outils en ligne de commande et connecteurs), mémoire et synchronisation cloud, le tout dans le navigateur, avec une installation possible comme application. Cette page explique comment fonctionne chaque fonction, où vont vos données et que faire en cas de problème.',
       'Si vous ne trouvez pas de réponse, écrivez à support@noureon.com (ce qu’il faut joindre est indiqué dans « Nous contacter et signaler un problème », à la fin). Les Conditions d’utilisation et la Politique de confidentialité sont des documents séparés ; lisez-les avant d’utiliser les fonctions cloud.'
@@ -466,7 +466,7 @@ export default {
 
   privacy: {
     title: 'Politique de confidentialité',
-    updated: 'Dernière mise à jour : 23 décembre 2026 (à partir de Noureon 20.2.1)',
+    updated: 'Dernière mise à jour : 23 décembre 2026 (à partir de Noureon 20.2.2)',
     intro: [
       'Cette politique explique quelles données Noureon traite, où elles sont conservées, qui les reçoit, combien de temps, et quels choix vous avez. Elle couvre les flux de données par défaut et ceux qui s’ajoutent quand vous activez la synchronisation cloud, l’exécution sur le serveur, la mémoire et d’autres fonctions.',
       'En une phrase : Noureon est « local d’abord » par défaut, donc discussions, réglages et clés sont conservés dans votre navigateur ; ce que vous envoyez va aux fournisseurs d’IA et de recherche que vous choisissez ; ce n’est que si vous vous connectez à un compte cloud, activez la synchronisation ou faites produire les réponses par le serveur que les données nécessaires sont stockées sur les serveurs de Noureon ou y transitent. Nous ne vendons pas de données personnelles et n’avons ni publicité intégrée ni suivi inter-sites.',
