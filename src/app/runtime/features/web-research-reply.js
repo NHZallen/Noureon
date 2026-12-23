@@ -396,6 +396,7 @@ export async function runWebResearchReply({
 
     // Everything the round asks for is fetched at once; the answers are taken in order, one after the other.
     research.prefetch(calls);
+    skills?.startRound?.(calls);
     const results = [];
     for (const call of calls) {
       let content;

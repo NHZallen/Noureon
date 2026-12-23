@@ -1090,3 +1090,99 @@ test('a wait that was already running when the person took the browser over does
   assert.ok(waitAt >= 0 && lookAt > waitAt, 'the look came after the wait');
   assert.equal(typeof answer === 'string' || Boolean(answer?.content), true);
 });
+
+// ---- Several actions in one turn (server/browser-turn.js) ----
+const CART = { ok: true, tabId: 'T1', url: 'https://shop.example/cart', title: 'Cart', scroll: { y: 0, height: 900, view: 700 }, elements: [{ ref: 3, role: 'textbox', name: 'Name' }, { ref: 4, role: 'textbox', name: 'City' }, { ref: 5, role: 'button', name: 'Next' }], text: 'Your cart', truncated: false };
+async function turnSetup({ page = () => CART, ...options } = {}) {
+  const t = setup({ ...options, actions: { snapshot: () => page(), text: () => ({ ok: true, url: page().url, text: page().text }), click: () => ({ ok: true, url: page().url }), type: () => ({ ok: true, url: page().url }), press: () => ({ ok: true, url: page().url }), scroll: () => ({ ok: true, scroll: { y: 700, height: 900 } }), ...(options.actions || {}) } });
+  t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
+  await t.loader.run(call('browser_snapshot'));
+  t.calls.length = 0;
+  const types = () => t.calls.filter((entry) => entry[0] === 'action').map((entry) => entry[1].type);
+  const round = async (...calls) => {
+    t.loader.startRound(calls);
+    const answers = [];
+    for (const each of calls) { t.loader.stepEvent(each); answers.push(await t.loader.run(each)); }
+    return answers;
+  };
+  return { ...t, types, round };
+}
+
+test('a turn that fills a form and clicks its button: the fields are typed at once, the page is read again before the click, and it is shown once, at the end', async () => {
+  const t = await turnSetup();
+  const [name, city, next] = await t.round(call('browser_type', { ref: 3, text: 'Ann' }), call('browser_type', { ref: 4, text: 'Taipei' }), call('browser_click', { ref: 5 }));
+  assert.equal(name, 'Done. The page stayed; the next action of this turn follows.');
+  assert.equal(city, name);
+  assert.match(next.content, /^Done\. Here is the page now\./);
+  assert.equal(next.images.length, 1);
+  assert.deepEqual(t.types(), ['type', 'type', 'snapshot', 'click', 'snapshot', 'screenshot']);
+});
+
+test('several pages opened in one turn: each answer holds its page', async () => {
+  let url = '';
+  const t = await turnSetup({ page: () => ({ ...CART, url: url || CART.url, text: `The words of ${url}` }), actions: { navigate: (action) => { url = action.url; return { ok: true, url, title: 'x' }; } } });
+  const answers = await t.round(call('browser_open', { url: 'https://a.example/' }), call('browser_open', { url: 'https://b.example/' }), call('browser_open', { url: 'https://c.example/' }));
+  assert.deepEqual(answers.map((answer) => /The words of (\S+)/.exec(answer.content)[1]), ['https://a.example/', 'https://b.example/', 'https://c.example/']);
+  assert.match(t.loader.instruction, /call several browser tools in one turn/);
+});
+
+test('when one action does not go through the rest of the turn is not done, and the page is shown with the failure', async () => {
+  const t = await turnSetup({ actions: { press: () => { throw new BrowserHostError('no such key', { status: 400, code: 'action_failed' }); } } });
+  const [first, failed, rest, plan] = await t.round(call('browser_scroll', { direction: 'down' }), call('browser_press', { key: 'Nope' }), call('browser_click', { ref: 5 }), call('browser_open', { url: 'https://a.example/' }));
+  assert.match(first, /^Done\./);
+  assert.match(failed.content, /could not do that: no such key Here is the page now\.[\s\S]*Your cart/);
+  assert.match(rest, /^Not done: an earlier browser action/);
+  assert.equal(plan, rest);
+  assert.equal(t.types().includes('click') || t.types().includes('navigate'), false);
+  // The next turn is a new one.
+  assert.match((await t.round(call('browser_click', { ref: 5 })))[0].content, /^Done\./);
+});
+
+test('a number is not used on another page: what follows a click that led away is not done, and the page it led to is in the answer', async () => {
+  let page = CART;
+  const t = await turnSetup({ page: () => page, actions: { click: () => { page = { ...CART, url: 'https://shop.example/address', text: 'Where to?' }; return { ok: true, url: page.url }; } } });
+  const [led, typed] = await t.round(call('browser_click', { ref: 5 }), call('browser_type', { ref: 3, text: 'Ann' }));
+  assert.match(led.content, /Where to\?/);
+  assert.match(typed, /led to another page/);
+  assert.equal(t.types().includes('type'), false);
+});
+
+test('a button that became another one under the same number is not clicked in the turn, and what pays is asked about by the page as it is now', async () => {
+  let page = CART;
+  const asked = [];
+  const pay = { ...CART, elements: [{ ref: 5, role: 'button', name: 'Pay now' }], text: 'Pay' };
+  const t = await turnSetup({ page: () => page, ask: async (kind, info) => { asked.push(info); return { decision: 'cancel' }; }, actions: { click: () => { page = pay; return { ok: true, url: page.url }; } } });
+  const [first, second] = await t.round(call('browser_click', { ref: 5 }), call('browser_click', { ref: 5 }));
+  assert.match(first, /^Done\./);
+  assert.match(second.content, /is not what it was before[\s\S]*\[5\] button "Pay now"/);
+  assert.equal(t.types().filter((type) => type === 'click').length, 1);
+  assert.deepEqual(asked, []);
+  // Known to pay before the turn: the person is asked in the middle of it, and a "no" ends it.
+  const known = await turnSetup({ page: () => pay, ask: async (kind, info) => { asked.push(info); return { decision: 'cancel' }; } });
+  const [, refused, rest] = await known.round(call('browser_scroll', { direction: 'down' }), call('browser_click', { ref: 5 }), call('browser_press', { key: 'Enter' }));
+  assert.equal(asked.length, 1);
+  assert.match(refused, /did not confirm/);
+  assert.match(rest, /^Not done/);
+  assert.equal(known.types().includes('click') || known.types().includes('press'), false);
+});
+
+test('the page is shown before it is left: a click with another page to open after it answers with the page', async () => {
+  const t = await turnSetup();
+  const [clicked] = await t.round(call('browser_click', { ref: 5 }), call('browser_open', { url: 'https://a.example/' }));
+  assert.match(clicked.content, /Your cart/);
+  const [last] = await (await turnSetup()).round(call('browser_click', { ref: 5 }), call('browser_plan', { tasks: [{ text: 'x', status: 'done' }] }));
+  assert.match(last.content, /Your cart/, 'the work list is not an action on the page');
+});
+
+test('a turn has a limit, calls that are not done get no row in the steps, and one action alone is as before', async () => {
+  const t = await turnSetup();
+  const many = Array.from({ length: 12 }, () => call('browser_scroll', { direction: 'down' }));
+  const answers = await t.round(...many);
+  assert.equal(t.types().filter((type) => type === 'scroll').length, 10);
+  assert.match(answers[10], /at most 10 browser actions/);
+  assert.match(answers[9].content, /Your cart/, 'the last one that is done shows the page');
+  assert.equal(t.loader.stepEvent(call('browser_scroll', { direction: 'down' })), null);
+  const one = await turnSetup();
+  await one.round(call('browser_click', { ref: 5 }));
+  assert.deepEqual(one.types(), ['click', 'snapshot', 'screenshot'], 'no reading before it');
+});

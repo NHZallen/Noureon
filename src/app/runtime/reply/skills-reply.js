@@ -47,6 +47,7 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
     const calls = roundCalls.take(response?.toolCalls, { knows: (name) => loader.handles(name), wrote: roundStarted });
     if (signal?.aborted || !canCall || calls.length === 0) break;
 
+    loader.startRound?.(calls);
     const results = [];
     for (const call of calls) {
       if (!loader.handles(call.name)) {
