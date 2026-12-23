@@ -51,6 +51,7 @@ export function showStartupFailure(error, documentTarget = globalThis.document) 
   // A failure is always said, also on the page that is otherwise quiet for a visitor with no workspace.
   skeleton.classList.remove('startup-skeleton--quiet');
   skeleton.querySelector('.startup-skeleton__spinner')?.remove();
+  skeleton.querySelector('.startup-skeleton__bar')?.remove();
   status?.setAttribute('role', 'alert');
   status?.setAttribute('aria-busy', 'false');
   if (message) {

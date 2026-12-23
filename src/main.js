@@ -6,6 +6,7 @@ import {
   mountAppShell,
   showStartupFailure
 } from './app/bootstrap/mount-shell.js';
+import { STARTUP_STEPS, setStartupProgress } from './app/bootstrap/startup-progress.js';
 import { rememberWorkspaceHint } from './app/bootstrap/startup-hint.js';
 import { retryAsync } from './app/bootstrap/retry-async.js';
 import {
@@ -19,7 +20,7 @@ import {
   initializeLocalAuthBridgeInBackground,
   initializeStartupAuthBridge
 } from './app/auth/startup-auth-bridge.js';
-import { resolveStartupIdentity } from './app/auth/startup-identity.js';
+import { resolveStartupIdentity, settleStartupSession } from './app/auth/startup-identity.js';
 import { ensureLanguage, setStartupLanguage } from './app/i18n/language-packs.js';
 import { detectSystemLanguage, readLastUiLanguage, readLoginLanguage } from './app/runtime/features/login-language.js';
 import { isPasswordRecoveryRoute } from './app/auth/password-recovery-route.js';
@@ -92,6 +93,7 @@ async function bootstrap() {
   rememberInviteCode(window); // a link to an invite code of the browser agent (#browser-invite=...)
 
   mountAppShell(appShell);
+  setStartupProgress(STARTUP_STEPS.script);
   recordBootstrapMilestone(
     STARTUP_MARKS.SHELL_MOUNTED,
     STARTUP_MEASURES.TO_SHELL
@@ -110,6 +112,7 @@ async function bootstrap() {
       STARTUP_MARKS.STARTUP_DATA_READY,
       STARTUP_MEASURES.TO_STARTUP_DATA
     );
+    setStartupProgress(STARTUP_STEPS.data);
   });
   const identityAndRequiredAuthReady = resolveStartupIdentity().then(async (resolvedIdentity) => {
     let startupIdentity = resolvedIdentity;
@@ -117,6 +120,7 @@ async function bootstrap() {
       STARTUP_MARKS.IDENTITY_RESOLVED,
       STARTUP_MEASURES.TO_IDENTITY
     );
+    setStartupProgress(STARTUP_STEPS.identity);
     // The page that shows while the app loads is for the ones who come back to a workspace (public/startup-language.js).
     rememberWorkspaceHint(startupIdentity.mode);
     const auth = startupIdentity.mode === 'local'
@@ -142,7 +146,9 @@ async function bootstrap() {
       })
     : null;
   const chatApp = await import('./app/chat-app.js');
+  setStartupProgress(STARTUP_STEPS.app);
   await chatApp.chatAppReady;
+  setStartupProgress(STARTUP_STEPS.workspace);
   await waitForRail(document);
   dismissStartupSkeleton(document);
   keepChatOffItsEdges(document.getElementById('chat-container'));
@@ -173,12 +179,17 @@ async function bootstrap() {
   }
 
   markStartup(STARTUP_MARKS.CLOUD_SYNC_START);
+  // (The token of someone who comes back after an hour is renewed while the page opens; an account that was signed out in the meantime goes to the sign-in page, as at any start.)
+  const settledSession = settleStartupSession(startupIdentity).then(({ session, signedOut }) => {
+    if (signedOut) { window.location.reload(); return new Promise(() => {}); }
+    return startupIdentity.renewal ? session : auth?.session;
+  });
   const cloudSyncReady = startupIdentity.mode !== 'local' && auth?.session?.user
     ? retryAsync(async () => {
         const { initializeCloudWorkspaceSync } = await import('./app/sync/cloud-workspace-sync.js');
         return initializeCloudWorkspaceSync({
           window,
-          session: auth.session,
+          session: await settledSession,
           bootstrapQueue: cloudSyncBootstrapQueue
         });
       }, {

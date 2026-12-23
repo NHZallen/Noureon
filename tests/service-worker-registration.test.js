@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { registerServiceWorker } from '../src/pwa/register-service-worker.js';
+import { lookForNewVersions, registerServiceWorker } from '../src/pwa/register-service-worker.js';
 
 const flushMicrotasks = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -80,4 +80,24 @@ test('the page tells the worker which files of the build it has loaded, so they 
   registerServiceWorker(harness);
   await flushMicrotasks();
   assert.deepEqual(sent, [{ type: 'KEEP_ASSETS', urls: ['https://noureon.test/assets/a-Ab12_cd3.js', 'https://noureon.test/assets/a-Ab12_cd3.css'] }]);
+});
+
+test('a new version is looked for when the person comes back to the page, at most every quarter of an hour, and a failed look is no error', async () => {
+  let clock = 0;
+  let looks = 0;
+  let onVisible;
+  const page = { visibilityState: 'visible', addEventListener: (type, listener) => { if (type === 'visibilitychange') onVisible = listener; } };
+  lookForNewVersions({ update: async () => { looks += 1; throw new Error('offline'); } }, { windowTarget: { document: page, setInterval() {} }, now: () => clock });
+  onVisible();
+  assert.equal(looks, 0, 'the page has just opened');
+  clock = 16 * 60_000;
+  page.visibilityState = 'hidden';
+  onVisible();
+  assert.equal(looks, 0);
+  page.visibilityState = 'visible';
+  onVisible();
+  onVisible();
+  assert.equal(looks, 1);
+  await flushMicrotasks();
+  assert.doesNotThrow(() => lookForNewVersions({ scope: '/' }, { windowTarget: { document: page } }));
 });

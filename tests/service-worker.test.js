@@ -17,13 +17,14 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function createResponse(label, { ok = true, contentType = 'text/html', jsonValue = {} } = {}) {
+function createResponse(label, { ok = true, contentType = 'text/html', jsonValue = {}, textValue = '' } = {}) {
   return {
     label,
     ok,
     headers: { get: name => name.toLowerCase() === 'content-type' ? contentType : null },
-    clone() { return createResponse(`${label}:clone`, { ok, contentType, jsonValue }); },
-    async json() { return jsonValue; }
+    clone() { return createResponse(`${label}:clone`, { ok, contentType, jsonValue, textValue }); },
+    async json() { return jsonValue; },
+    async text() { return textValue; }
   };
 }
 
@@ -255,7 +256,7 @@ test('install fetches only what the application starts with; the parts that are 
   const harness = await createHarness({
     fetchImpl: async request => String(request).includes('/build-manifest.json')
       ? createResponse('manifest', { contentType: 'application/json', jsonValue: manifest })
-      : createResponse('shell')
+      : createResponse('shell', { textValue: '<main data-startup-skeleton data-app-files="/assets/chat-app-Ty12_ui3.js /assets/chat-app-Ty12_ui3.css https://evil.example/x.js" aria-label="">' })
   });
   const completion = [];
 
@@ -263,6 +264,8 @@ test('install fetches only what the application starts with; the parts that are 
   await Promise.all(completion);
 
   assert.equal(harness.self.skipWaitingCalls, 1);
+  assert.ok(harness.cacheAddAll[0].includes('/assets/chat-app-Ty12_ui3.js') && harness.cacheAddAll[0].includes('/assets/chat-app-Ty12_ui3.css'), 'the files the page names: the first visit after a new version finds them here');
+  assert.equal(harness.cacheAddAll[0].some((path) => path.includes('evil')), false);
   assert.ok(harness.cacheAddAll[0].includes('/assets/index-Ab12_cd3.js'));
   assert.ok(harness.cacheAddAll[0].includes('/assets/index-Zx98_yw7.css'));
   assert.ok(harness.cacheAddAll[0].includes('/assets/vendor-Mn34_op5.js'));

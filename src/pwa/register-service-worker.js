@@ -1,6 +1,22 @@
 // The service worker (public/service-worker.js): the application opens without a connection. A new version says nothing (Allen, 2026-12-23): the next visit has it; only when an old page cannot load one of its
 // pieces any more is the person asked to reload (stale-chunk-recovery.js).
 
+const LOOK_EVERY_MS = 15 * 60_000;
+
+/** Looks for a new version when the person comes back to the page (at most every quarter of an hour): the worker then fetches its files behind the page, and the next visit has them. Nothing is said or changed here. */
+export function lookForNewVersions(registration, { windowTarget = globalThis.window, now = Date.now } = {}) {
+  const page = windowTarget?.document;
+  if (typeof registration?.update !== 'function' || typeof page?.addEventListener !== 'function') return;
+  let looked = now();
+  const look = () => {
+    if (page.visibilityState === 'hidden' || now() - looked < LOOK_EVERY_MS) return;
+    looked = now();
+    Promise.resolve(registration.update()).catch(() => {});
+  };
+  page.addEventListener('visibilitychange', look);
+  windowTarget.setInterval?.(look, LOOK_EVERY_MS);
+}
+
 export function registerServiceWorker({
   windowTarget = globalThis.window,
   navigatorTarget = globalThis.navigator,
@@ -14,6 +30,7 @@ export function registerServiceWorker({
   const install = () => navigatorTarget.serviceWorker.register('/service-worker.js')
       .then((registration) => {
         logger.log('Service Worker registered:', registration);
+        lookForNewVersions(registration, { windowTarget });
         return registration;
       })
       .catch((error) => {

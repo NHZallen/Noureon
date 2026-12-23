@@ -79,6 +79,13 @@ function collectStartAssets(manifest) {
   return [...assets];
 }
 
+// The files the application goes on with after that (the chat page and what it starts by itself): the build lists them in the page (scripts/list-app-files.mjs). They are fetched ahead too, so that the first visit
+// after a new version finds them here and does not wait for them (Allen, 2026-12-24). The page has loaded most of them already: those come out of the browser's own cache.
+function appFilesOfShell(html) {
+  const listed = /\sdata-app-files="([^"]*)"/.exec(html);
+  return listed ? listed[1].split(' ').filter(path => /^\/assets\/[\w.-]+$/.test(path)) : [];
+}
+
 async function precacheCurrentShell() {
   const cache = await caches.open(CACHE_NAME);
   const shellResponse = await fetch('/');
@@ -86,7 +93,7 @@ async function precacheCurrentShell() {
 
   const manifestResponse = await fetch(BUILD_MANIFEST_PATH);
   if (!manifestResponse?.ok) throw new Error('The current build manifest is unavailable.');
-  const buildAssets = collectStartAssets(await manifestResponse.json());
+  const buildAssets = new Set([...collectStartAssets(await manifestResponse.json()), ...appFilesOfShell(await shellResponse.clone().text())]);
   await cache.addAll([
     ...STATIC_ASSETS.filter(path => path !== '/'),
     ...buildAssets

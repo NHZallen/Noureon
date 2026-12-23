@@ -168,6 +168,27 @@
         display: inline-block;
       }
 
+      /* How far the start is (src/app/bootstrap/startup-progress.js). It takes its colour from the words. */
+      .startup-skeleton__bar {
+        width: 11rem;
+        height: 3px;
+        margin-top: 0.75rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: color-mix(in srgb, currentColor 14%, transparent);
+      }
+
+      .startup-skeleton__bar span {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: inherit;
+        background: currentColor;
+        transform: scaleX(var(--startup-progress, 0.04));
+        transform-origin: left;
+        transition: transform 420ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+
       .startup-skeleton__dots {
         position: absolute;
         top: 0;
@@ -215,6 +236,7 @@
           <div class="startup-skeleton__copy">
             <h1 id="startup-skeleton-title" class="startup-skeleton__title">正在準備工作空間</h1>
             <p class="startup-skeleton__message"><span class="startup-skeleton__message-label">請稍候<span class="startup-skeleton__dots"><span>．</span><span>．</span><span>．</span></span></span></p>
+            <div class="startup-skeleton__bar" aria-hidden="true"><span></span></div>
           </div>
         </div>
       </main>

@@ -11,6 +11,26 @@
     for (var at = 0; !returning && at < localStorage.length; at += 1) returning = /^sb-.+-auth-token$/.test(localStorage.key(at) || '');
     var cover = document.querySelector('[data-startup-skeleton]');
     if (!returning && cover) cover.className += ' startup-skeleton--quiet';
+    // A workspace is opened: the files of the app (the build lists them in the page, scripts/list-app-files.mjs) are fetched now, all at once, instead of one step after the other. They are only fetched
+    // here: the app runs them when it is their turn. The bar counts them (src/app/bootstrap/startup-progress.js goes on from there).
+    var files = returning && cover ? (cover.getAttribute('data-app-files') || '').split(' ').filter(Boolean) : [];
+    var there = 0;
+    var count = function () {
+      there += 1;
+      var value = 0.04 + 0.5 * (there / files.length);
+      if (value > (parseFloat(cover.style.getPropertyValue('--startup-progress')) || 0)) cover.style.setProperty('--startup-progress', String(value));
+    };
+    files.forEach(function (file) {
+      var link = document.createElement('link');
+      var style = /\.css$/.test(file);
+      link.rel = style ? 'preload' : 'modulepreload';
+      if (style) link.as = 'style';
+      link.crossOrigin = '';
+      link.href = file;
+      link.onload = count;
+      link.onerror = count;
+      document.head.appendChild(link);
+    });
   } catch (error) {
     // The lines are shown.
   }
