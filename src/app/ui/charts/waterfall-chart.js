@@ -1,7 +1,8 @@
 import {
-  appendSvgElement, createChartSvg, createGrid, createXAxisLabels, formatChartNumber,
+  appendSvgElement, createChartSvg, createGrid, formatChartNumber,
   getNumberRange, getPlotBox, niceTicks, scaleLinear
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 export function calculateWaterfall(chart) {
   let cumulative = 0;

@@ -1,8 +1,9 @@
 import {
   DEFAULT_DONUT_PALETTE, appendSvgElement, createAxisTitles, createChartSvg, createGrid,
-  createInteractionOverlay, createXAxisLabels, formatChartNumber, getNumberRange, getPlotBox,
+  createInteractionOverlay, formatChartNumber, getNumberRange, getPlotBox,
   niceTicks, scaleLinear
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 const getPalette = (chart) => chart.colors?.palette?.length ? chart.colors.palette : DEFAULT_DONUT_PALETTE;
 
@@ -21,7 +22,7 @@ export function renderStackedBarChart(document, chart, options = {}) {
   container.className = 'ac-chart-stacked-layout';
   legend.className = 'ac-chart-legend ac-chart-stacked-legend';
   createGrid(svg, { yTicks: niceTicks(0, yMax, 4), yScale, plotBox });
-  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 8 });
+  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 8, title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-stacked-bar-hit-area' });
   const layer = appendSvgElement(svg, 'g', { class: 'ac-chart-series ac-chart-stacked-bar-series' });

@@ -4,7 +4,6 @@ import {
   createGrid,
   createInteractionOverlay,
   createTopRoundedRectPath,
-  createXAxisLabels,
   formatChartNumber,
   getNumberRange,
   getPlotBox,
@@ -12,6 +11,7 @@ import {
   scaleLinear,
   appendSvgElement
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 export function renderBarChart(document, chart, options = {}) {
   const svg = createChartSvg(document, {
@@ -32,7 +32,7 @@ export function renderBarChart(document, chart, options = {}) {
   const barWidth = Math.min(112, slotWidth * 0.62);
 
   createGrid(svg, { yTicks, yScale, plotBox });
-  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 8 });
+  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 8, title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-bar-hit-area' });
 

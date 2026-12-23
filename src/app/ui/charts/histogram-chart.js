@@ -1,8 +1,9 @@
 import {
   appendSvgElement, createAxisTitles, createChartSvg, createGrid, createInteractionOverlay,
-  createTopRoundedRectPath, createXAxisLabels, formatChartNumber, getNumberRange, getPlotBox,
+  createTopRoundedRectPath, formatChartNumber, getNumberRange, getPlotBox,
   niceTicks, scaleLinear
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 export function renderHistogramChart(document, chart, options = {}) {
   const svg = createChartSvg(document, { className: 'ac-chart-svg-histogram', labelledBy: options.labelledBy });
@@ -14,7 +15,7 @@ export function renderHistogramChart(document, chart, options = {}) {
   const slotWidth = plotBox.width / chart.data.length;
   const barWidth = Math.max(2, slotWidth - Math.min(8, slotWidth * 0.14));
   createGrid(svg, { yTicks: niceTicks(0, yMax, 4), yScale, plotBox });
-  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 7 });
+  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 7, title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-histogram-hit-area' });
   const layer = appendSvgElement(svg, 'g', { class: 'ac-chart-series ac-chart-histogram-series' });

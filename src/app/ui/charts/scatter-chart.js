@@ -3,7 +3,6 @@ import {
   createChartSvg,
   createGrid,
   createInteractionOverlay,
-  createXAxisLabels,
   formatChartNumber,
   getNumberRange,
   getPlotBox,
@@ -11,6 +10,7 @@ import {
   scaleLinear,
   appendSvgElement
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 export function renderScatterChart(document, chart, options = {}) {
   const svg = createChartSvg(document, {
@@ -26,7 +26,7 @@ export function renderScatterChart(document, chart, options = {}) {
   const xTicks = niceTicks(xRange.min, xRange.max, Math.min(5, chart.data.length || 5));
 
   createGrid(svg, { yTicks, yScale, plotBox });
-  createXAxisLabels(svg, xTicks.map(formatChartNumber), { plotBox, maxLabels: 5 });
+  createXAxisLabels(svg, xTicks.map(formatChartNumber), { plotBox, maxLabels: 5, positions: xTicks.map(xScale), title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-scatter-hit-area' });
 

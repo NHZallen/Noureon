@@ -202,21 +202,6 @@ export function createGrid(svg, { yTicks, yScale, plotBox = getPlotBox() }) {
   });
 }
 
-export function createXAxisLabels(svg, labels, { plotBox = getPlotBox(), maxLabels = 6 } = {}) {
-  if (!labels.length) return;
-  const step = labels.length > 1 ? plotBox.width / (labels.length - 1) : 0;
-  const stride = Math.max(1, Math.ceil(labels.length / maxLabels));
-  labels.forEach((label, index) => {
-    if (index % stride !== 0 && index !== labels.length - 1) return;
-    appendSvgElement(svg, 'text', {
-      class: 'ac-chart-axis-label ac-chart-x-tick',
-      x: labels.length > 1 ? plotBox.x + step * index : plotBox.x + plotBox.width / 2,
-      y: plotBox.bottom + 25,
-      'text-anchor': 'middle'
-    }, label);
-  });
-}
-
 export function createAxisTitles(svg, chart, { plotBox = getPlotBox() } = {}) {
   if (chart.xLabel) {
     appendSvgElement(svg, 'text', {

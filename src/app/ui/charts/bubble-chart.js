@@ -1,7 +1,8 @@
 import {
   appendSvgElement, createAxisTitles, createChartSvg, createGrid, createInteractionOverlay,
-  createXAxisLabels, formatChartNumber, getNumberRange, getPlotBox, niceTicks, scaleLinear
+  formatChartNumber, getNumberRange, getPlotBox, niceTicks, scaleLinear
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 export function renderBubbleChart(document, chart, options = {}) {
   const svg = createChartSvg(document, { className: 'ac-chart-svg-bubble', labelledBy: options.labelledBy });
@@ -15,7 +16,7 @@ export function renderBubbleChart(document, chart, options = {}) {
   const yTicks = niceTicks(yRange.min, yRange.max, 4);
   const xTicks = niceTicks(xRange.min, xRange.max, Math.min(5, chart.data.length || 5));
   createGrid(svg, { yTicks, yScale, plotBox });
-  createXAxisLabels(svg, xTicks.map(formatChartNumber), { plotBox, maxLabels: 5 });
+  createXAxisLabels(svg, xTicks.map(formatChartNumber), { plotBox, maxLabels: 5, positions: xTicks.map(xScale), title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-bubble-hit-area' });
   const layer = appendSvgElement(svg, 'g', { class: 'ac-chart-series ac-chart-bubble-series' });

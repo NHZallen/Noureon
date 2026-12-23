@@ -1,7 +1,8 @@
 import {
-  appendSvgElement, createAxisTitles, createChartSvg, createGrid, createXAxisLabels,
+  appendSvgElement, createAxisTitles, createChartSvg, createGrid,
   formatChartNumber, getNumberRange, getPlotBox, niceTicks, scaleLinear
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 export function getBoxplotRange(chart) {
   return getNumberRange(chart.data.flatMap((row) => [
@@ -22,7 +23,7 @@ export function renderBoxplotChart(document, chart, options = {}) {
   const boxWidth = Math.min(62, Math.max(28, slotWidth * 0.42));
 
   createGrid(svg, { yTicks: niceTicks(domain[0], domain[1], 5), yScale, plotBox });
-  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 7 });
+  createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 7, title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
 
   const layer = appendSvgElement(svg, 'g', { class: 'ac-chart-series ac-chart-boxplot-series' });

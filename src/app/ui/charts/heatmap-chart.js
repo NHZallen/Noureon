@@ -2,6 +2,7 @@ import {
   appendSvgElement, createAxisTitles, createChartSvg, formatChartNumber, getPlotBox,
   scaleLinear
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 export function renderHeatmapChart(document, chart, options = {}) {
   const svg = createChartSvg(document, { className: 'ac-chart-svg-heatmap', labelledBy: options.labelledBy });
@@ -38,12 +39,7 @@ export function renderHeatmapChart(document, chart, options = {}) {
     });
   });
 
-  xValues.forEach((label, index) => appendSvgElement(svg, 'text', {
-    class: 'ac-chart-axis-label ac-chart-heatmap-x-label',
-    x: plotBox.x + (index + 0.5) * cellWidth,
-    y: plotBox.bottom + 24,
-    'text-anchor': 'middle'
-  }, label));
+  createXAxisLabels(svg, xValues, { plotBox, maxLabels: 8, title: Boolean(chart.xLabel), className: 'ac-chart-heatmap-x-label' });
   yValues.forEach((label, index) => appendSvgElement(svg, 'text', {
     class: 'ac-chart-axis-label ac-chart-heatmap-y-label',
     x: plotBox.x - 12,

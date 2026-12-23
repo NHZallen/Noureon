@@ -3,7 +3,6 @@ import {
   createChartSvg,
   createGrid,
   createInteractionOverlay,
-  createXAxisLabels,
   createSmoothPathData,
   formatChartNumber,
   getLineValue,
@@ -13,6 +12,7 @@ import {
   scaleLinear,
   appendSvgElement
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 let lineChartId = 0;
 
@@ -38,7 +38,7 @@ export function renderLineChart(document, chart, options = {}) {
   }));
 
   createGrid(svg, { yTicks: niceTicks(yRange.min, yRange.max, 4), yScale, plotBox });
-  createXAxisLabels(svg, rows.map((row) => row.label), { plotBox, maxLabels: 6 });
+  createXAxisLabels(svg, rows.map((row) => row.label), { plotBox, maxLabels: 6, positions: points.map((point) => point.x), title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-line-hit-area' });
 

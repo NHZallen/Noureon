@@ -5,7 +5,6 @@ import {
   createGrid,
   createInteractionOverlay,
   createSmoothPathData,
-  createXAxisLabels,
   formatChartNumber,
   getLineValue,
   getNumberRange,
@@ -13,6 +12,7 @@ import {
   niceTicks,
   scaleLinear
 } from './chart-utils.js';
+import { createXAxisLabels } from './chart-x-labels.js';
 
 let areaChartId = 0;
 
@@ -33,7 +33,7 @@ export function renderAreaChart(document, chart, options = {}) {
     : '';
 
   createGrid(svg, { yTicks: niceTicks(yRange.min, yRange.max, 4), yScale, plotBox });
-  createXAxisLabels(svg, rows.map((row) => row.label), { plotBox, maxLabels: 6 });
+  createXAxisLabels(svg, rows.map((row) => row.label), { plotBox, maxLabels: 6, positions: points.map((point) => point.x), title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-area-hit-area' });
 
