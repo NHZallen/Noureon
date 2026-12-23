@@ -444,6 +444,15 @@ test('Crouton Alpha, the anonymous test model of OpenRouter, was taken out on 20
   assert.equal(counts.vendors, HOME_FACTS.vendors);
 });
 
+test('no Claude through OpenRouter is sent a video (the list of OpenRouter gives none of them a video input); pictures still go', () => {
+  const claude = MODELS.filter((model) => model.provider === 'openrouter' && model.id.startsWith('anthropic/'));
+  assert.equal(claude.length, 4);
+  for (const model of claude) {
+    assert.equal(modelSupportsUploadedFile(model, { type: 'video/mp4' }), false, model.id);
+    assert.equal(modelSupportsUploadedFile(model, { type: 'image/png' }), true, model.id);
+  }
+});
+
 test('the models replaced on 2026-12-22: a choice or a chat that names an old one goes to the new one', () => {
   const moved = {
     'gemini-4-hydrogen': 'gemini-helium', 'google/gemini-4-hydrogen': 'google/gemini-helium', 'google/gemini-nano-banana-2.1': 'google/gemini-nano-banana-3',
