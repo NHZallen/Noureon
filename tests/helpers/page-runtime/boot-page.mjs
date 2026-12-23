@@ -1,5 +1,6 @@
 // Starts the chat page in Node, the way the browser does: the page's markup, a browser's globals, a device storage, then `startPage()`.
 // A scenario comes in as JSON in BOOT_SCENARIO: { seed: { key: value }, steps: [{ click: id } | { type: [id, text] } | { wait: ms }], read: [id…] }.
+// A click may say what it waits for, `until: [id, className]` (at most 10 s): a fixed time is too short when a busy machine loads the modules slowly.
 // What happened is printed as one line of JSON: the errors and warnings the page logged, the services it provided, the classes of the elements asked for.
 import { installBrowserGlobals } from './browser-globals.js';
 
@@ -36,6 +37,10 @@ for (const step of scenario.steps || []) {
     if (!element) { steps.push(`no element ${id}`); continue; }
     element.value = text;
     element.dispatchEvent(new win.Event('input', { bubbles: true }));
+  }
+  if (step.until) {
+    const [id, className] = step.until;
+    for (const end = Date.now() + 10_000; Date.now() < end && !doc.getElementById(id)?.classList.contains(className);) await wait(20);
   }
   await wait(step.wait ?? 150);
 }
