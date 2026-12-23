@@ -41,8 +41,6 @@ test('the list works by account id and by email (any case); the number of action
   assert.equal(config.autoLook, true, 'the look after an action is on unless BROWSER_AUTO_LOOK is off');
   assert.equal(readBrowserConfig({ ...base, BROWSER_AUTO_LOOK: 'off' }).autoLook, false);
   assert.equal(readBrowserConfig({ ...base, BROWSER_AUTO_LOOK: 'on' }).autoLook, true);
-  assert.equal(config.alwaysPicture, false, 'a picture only when it is needed, unless BROWSER_PICTURES is always');
-  assert.equal(readBrowserConfig({ ...base, BROWSER_PICTURES: 'Always' }).alwaysPicture, true);
 });
 
 test('the replies know only the account id: the email is looked up only when the list has an email, kept for a while, and a failure is "no"', async () => {

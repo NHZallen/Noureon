@@ -8,7 +8,7 @@ import { BROWSER_ENDED_BY_USER, BROWSER_INSTRUCTION, BROWSER_TOOLS, createBrowse
 
 const PAGE = { ok: true, tabId: 'T1', url: 'https://shop.example/items?q=secret-search', title: 'Shop', scroll: { y: 0, height: 2000, view: 700 }, elements: [{ ref: 3, role: 'searchbox', name: 'Search' }, { ref: 4, role: 'password field', name: 'Password' }, { ref: 5, role: 'button', name: 'Go', disabled: true }], text: 'Welcome to the shop', truncated: false };
 
-function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined, current = null, actions = {}, language = 'en', maxActions = 0, autoLook = undefined, alwaysPicture = false, logins = null, ask = null, files = null, keepLogin, inputFiles = null, sleep = undefined } = {}) {
+function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined, current = null, actions = {}, language = 'en', maxActions = 0, autoLook = undefined, logins = null, ask = null, files = null, keepLogin, inputFiles = null, sleep = undefined } = {}) {
   const calls = [];
   const events = [];
   let open = current;
@@ -19,7 +19,7 @@ function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined,
     action: async (id, userId, action) => { calls.push(['action', action]); const handler = actions[action.type]; if (handler) return handler(action); return action.type === 'screenshot' ? { ok: true, mime: 'image/jpeg', base64: 'AAAA' } : action.type === 'snapshot' ? PAGE : { ok: true, url: 'https://shop.example/', title: 'Shop' }; },
     close: async (id) => { calls.push(['close', id]); open = null; return true; }
   };
-  const loader = createBrowserLoader({ sessions, logins, ask, files, userId: 'u1', conversationId: 'c1', language, emit: (event) => events.push(event), maxActions, ...(autoLook === undefined ? {} : { autoLook }), alwaysPicture, inputFiles, signal, ...(sleep ? { sleep } : {}), ...(frameWaitMs === undefined ? {} : { frameWaitMs }), ...(readFileMs === undefined ? {} : { readFileMs }), ...(keepLogin === undefined ? {} : { keepLogin }), sleep: async () => {} });
+  const loader = createBrowserLoader({ sessions, logins, ask, files, userId: 'u1', conversationId: 'c1', language, emit: (event) => events.push(event), maxActions, ...(autoLook === undefined ? {} : { autoLook }), inputFiles, signal, ...(sleep ? { sleep } : {}), ...(frameWaitMs === undefined ? {} : { frameWaitMs }), ...(readFileMs === undefined ? {} : { readFileMs }), ...(keepLogin === undefined ? {} : { keepLogin }), sleep: async () => {} });
   return { loader, calls, events, sessions, setOpen: (value) => { open = value; } };
 }
 const call = (name, args = {}) => ({ id: 'x', name, args });
@@ -43,10 +43,10 @@ test('the first open starts the browser for this conversation, waits for a place
   assert.match(asText(answer), /Done\./);
 });
 
-test('a snapshot gives the elements, the text and, when it is asked for, one picture, inside a block a page cannot close; a password field has no value', async () => {
+test('a snapshot gives the elements, the text and one picture, inside a block a page cannot close; a password field has no value', async () => {
   const t = setup();
   t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
-  const answer = await t.loader.run(call('browser_snapshot', { picture: true }));
+  const answer = await t.loader.run(call('browser_snapshot'));
   assert.equal(answer.images.length, 1);
   assert.equal(answer.images[0].mimeType, 'image/jpeg');
   assert.match(answer.content, /<browser-page>/);
@@ -66,7 +66,7 @@ test('a look takes the picture while the page is read: the picture is asked for 
     screenshot: () => { pictureAskedWhileReading = !readingDone; return { ok: true, mime: 'image/jpeg', base64: 'AAAA' }; }
   } });
   t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
-  const answer = await t.loader.run(call('browser_snapshot', { picture: true }));
+  const answer = await t.loader.run(call('browser_snapshot'));
   assert.equal(pictureAskedWhileReading, true);
   assert.equal(answer.images.length, 1);
 });
@@ -98,7 +98,7 @@ test('each action reaches the browser as the one action it is; closing says the 
   assert.match(await t.loader.run(call('browser_close')), /logins are kept/);
 });
 
-test('an action that changes the page answers with the look at the page after it (new numbers, the text; no picture); the others do not; the tripwire reads what that look listed; a look that fails is not told', async () => {
+test('an action that changes the page answers with the look at the page after it (new numbers, the text, a picture); the others do not; the tripwire reads what that look listed; a look that fails is not told', async () => {
   const shop = { ...PAGE, elements: [{ ref: 21, role: 'button', name: 'Pay now' }, { ref: 22, role: 'button', name: 'Add to cart' }] };
   const asked = [];
   let failLook = false;
@@ -110,8 +110,8 @@ test('an action that changes the page answers with the look at the page after it
     const answer = await t.loader.run(call(name, args));
     assert.match(answer.content, lead, name);
     assert.match(answer.content, /\[21\] button "Pay now"/, `${name} lists what can be acted on`);
-    assert.equal(answer.images.length, 0, `${name} gives no picture: the words are enough`);
-    assert.deepEqual([...new Set(types().slice(before))].sort(), [...(name === 'browser_open' ? ['navigate', 'text'] : [name.replace('browser_', '')]), 'snapshot'].sort(), `${name} (the text of a page that is being opened is read: is it out, is it still growing?)`);
+    assert.equal(answer.images.length, 1, `${name} gives a picture`);
+    assert.deepEqual([...new Set(types().slice(before))].sort(), [...(name === 'browser_open' ? ['navigate', 'text'] : [name.replace('browser_', '')]), 'screenshot', 'snapshot'].sort(), `${name} (the text of a page that is being opened is read: is it out, is it still growing?)`);
   }
   const quiet = await t.loader.run(call('browser_type', { ref: 3, text: 'x' }));
   assert.equal(typeof quiet, 'string', 'typing without submit is told as before');
@@ -136,7 +136,7 @@ test('a page that draws its content after it has loaded is given to the model wi
   const opened = await t.loader.run(call('browser_open', { url }));
   assert.match(opened.content, /news text news text/);
   assert.match(opened.content, /\[3\] searchbox "Search"/, 'the numbers are those of the look with the content');
-  assert.equal(opened.images.length, 0);
+  assert.equal(opened.images.length, 1, 'one picture, of the page with its content');
   assert.doesNotMatch(opened.content, /still changing/);
   const before = reads;
   await t.loader.run(call('browser_scroll', { direction: 'down' }));
@@ -1114,7 +1114,8 @@ test('a turn that fills a form and clicks its button: the fields are typed at on
   assert.equal(name, 'Done. The page stayed; the next action of this turn follows.');
   assert.equal(city, name);
   assert.match(next.content, /^Done\. Here is the page now\./);
-  assert.deepEqual(t.types(), ['type', 'type', 'snapshot', 'click', 'snapshot']);
+  assert.equal(next.images.length, 1);
+  assert.deepEqual(t.types(), ['type', 'type', 'snapshot', 'click', 'snapshot', 'screenshot']);
 });
 
 test('several pages opened in one turn: each answer holds its page', async () => {
@@ -1183,42 +1184,5 @@ test('a turn has a limit, calls that are not done get no row in the steps, and o
   assert.equal(t.loader.stepEvent(call('browser_scroll', { direction: 'down' })), null);
   const one = await turnSetup();
   await one.round(call('browser_click', { ref: 5 }));
-  assert.deepEqual(one.types(), ['click', 'snapshot'], 'no reading before it');
-});
-
-// ---- A picture only when it is needed ----
-test('the model gets a picture when it asks for one, when the page has nearly no words, and always when the server is set so', async () => {
-  const shots = (t) => t.calls.filter((entry) => entry[0] === 'action' && entry[1].type === 'screenshot').length;
-  const plain = await turnSetup();
-  assert.equal((await plain.loader.run(call('browser_snapshot'))).images.length, 0);
-  assert.equal(shots(plain), 0);
-  assert.equal((await plain.loader.run(call('browser_snapshot', { picture: true }))).images.length, 1);
-  assert.match(plain.loader.instruction, /call browser_snapshot with picture true/);
-  assert.doesNotMatch(plain.loader.instruction, /the text of the page and a picture/);
-  const map = await turnSetup({ sleep: async () => {}, page: () => ({ ...CART, elements: [], text: '' }) });
-  assert.equal((await map.loader.run(call('browser_open', { url: 'https://map.example/' }))).images.length, 1, 'a map, a canvas: there is nothing else to go by');
-  assert.equal((await map.loader.run(call('browser_snapshot'))).images.length, 1);
-  const always = await turnSetup({ alwaysPicture: true });
-  assert.equal((await always.loader.run(call('browser_click', { ref: 5 }))).images.length, 1);
-  assert.equal((await always.loader.run(call('browser_snapshot'))).images.length, 1);
-});
-
-test('a picture that was asked for and does not come is said, not left out silently', async () => {
-  const t = await turnSetup({ frameWaitMs: 20, actions: { screenshot: () => new Promise(() => {}) } });
-  const answer = await t.loader.run(call('browser_snapshot', { picture: true }));
-  assert.equal(answer.images.length, 0);
-  assert.match(answer.content, /The picture could not be taken now/);
-  assert.doesNotMatch((await t.loader.run(call('browser_snapshot'))).content, /could not be taken/);
-});
-
-test('the picture kept with the message is of the last page, not of the one the model once asked to see', async () => {
-  let shots = 0;
-  const base64 = await realJpeg();
-  const t = await turnSetup({ actions: { screenshot: () => { shots += 1; return { ok: true, mime: 'image/jpeg', base64 }; } } });
-  await t.loader.run(call('browser_snapshot', { picture: true }));
-  assert.match(await t.loader.frame(), /^data:image\/jpeg/);
-  assert.equal(shots, 1, 'nothing was done since: that one is kept');
-  await t.loader.run(call('browser_click', { ref: 5 }));
-  await t.loader.frame();
-  assert.equal(shots, 2, 'the page went on: a new one');
+  assert.deepEqual(one.types(), ['click', 'snapshot', 'screenshot'], 'no reading before it');
 });
