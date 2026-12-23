@@ -5,7 +5,7 @@
   "server/browser-host-client.js": 9,
   "server/browser-live-routes.js": 1,
   "server/browser-logins.js": 1,
-  "server/browser-tools.js": 2,
+  "server/browser-tools.js": 1,
   "server/config.js": 1,
   "server/conversation-naming.js": 6,
   "server/council-run.js": 11,

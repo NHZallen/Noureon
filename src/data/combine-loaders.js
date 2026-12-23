@@ -19,6 +19,8 @@ export function combineLoaders(...loaders) {
     stepEvent: (call, language) => owner(call.name)?.stepEvent?.(call, language) ?? null,
     // The calls of a round of the model, before the first of them is run (a loader whose calls belong together looks at them: the browser).
     startRound: (calls) => { for (const part of parts) part.startRound?.(calls); },
+    // Calls of the round that one of the loaders does not want done now, whoever's they are: call -> what the model is told (the browser, when the person asked for it and it was not used yet).
+    heldBack: (calls) => new Map(parts.flatMap((part) => [...(part.heldBack?.(calls) || [])])),
     outcome: (call) => owner(call.name)?.outcome?.(call) ?? null,
     run: (call) => owner(call.name).run(call)
   };

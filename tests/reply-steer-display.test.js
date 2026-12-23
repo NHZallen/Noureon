@@ -182,3 +182,19 @@ test('a message the reply took without being cut stays under it as an ordinary b
     window.happyDOM.abort();
   }
 });
+
+test('a message the reply took while its browser worked stays under it, and goes when the reply is cut for it (it is a message of the conversation then, before the answer)', () => {
+  const { window, document, list, reply } = setup();
+  try {
+    const pending = createPendingSteers({ document, place: () => reply });
+    pending.add({ id: 'a', text: 'use the browser' });
+    pending.add({ id: 'b', text: 'in English' });
+    pending.settle(['a', 'b']);
+    assert.equal(list.children.length, 3);
+    assert.deepEqual(pending.remove(['a', 'b']), ['use the browser', 'in English']);
+    assert.equal(list.children.length, 1);
+    assert.deepEqual(pending.takeSettled(), [], 'they are not made into messages a second time');
+  } finally {
+    window.happyDOM.abort();
+  }
+});

@@ -390,13 +390,18 @@ export async function runSandboxReply({
     }
 
     // The searches and pages of the round are fetched at once, while the code of the round runs; the answers are taken in order.
-    research?.prefetch(calls);
+    const heldBack = skillLoader?.heldBack?.(calls) || new Map();
+    research?.prefetch(calls.filter((call) => !heldBack.has(call)));
     skillLoader?.startRound?.(calls);
     const results = [];
     for (const call of calls) {
       const reply = (content) => results.push({ id: call.id, geminiId: call.geminiId, name: call.name, content });
       if (!knows(call.name)) {
         results.push(roundCalls.answer(call, offered));
+        continue;
+      }
+      if (heldBack.has(call)) {
+        reply(heldBack.get(call));
         continue;
       }
       if (isCredentialRequest(call.name)) {
@@ -539,8 +544,8 @@ export async function runSandboxReply({
   if (signal?.aborted || run.steps.some((step) => step.stopped)) run.status = RUN_STATUS.stopped;
   else {
     run.status = RUN_STATUS.done;
-    // The files are still being embedded and saved after this returns.
-    if (run.steps.length) {
+    // The files are still being embedded and saved after this returns (a run that made none has nothing to wait for, and says nothing).
+    if (run.steps.some((step) => step.files?.length)) {
       const label = sandboxText(language, 'sandboxFinishing', { model });
       onStatus(label);
       onEvent({ type: 'finishing', label });

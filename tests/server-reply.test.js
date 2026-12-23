@@ -835,3 +835,11 @@ test('a reply stopped from another device ends here within a few seconds even wh
   assert.notEqual(result, 'still waiting');
   assert.equal(result.text, 'Half');
 });
+
+test('a task for the browser goes without Gemini\'s own search, which cannot stand beside a tool; other models keep the search at hand', () => {
+  const conversation = { id: 'c1', messages: [], __astraPendingResponse: { browserFirst: true } };
+  assert.deepEqual(planServerReply({ conversation, webSearchEnabled: true, provider: 'gemini' }), { ok: true, webSearch: 'off' });
+  assert.deepEqual(planServerReply({ conversation, webSearchEnabled: true, provider: 'gemini', advanced: true }), { ok: true, webSearch: 'off', advanced: true });
+  assert.deepEqual(planServerReply({ conversation, webSearchEnabled: true, researchByModel: true, provider: 'openrouter' }), { ok: true, webSearch: 'research' });
+  assert.deepEqual(planServerReply({ conversation: { id: 'c1', messages: [] }, webSearchEnabled: true, provider: 'gemini' }), { ok: true, webSearch: 'grounding' });
+});

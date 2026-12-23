@@ -395,13 +395,18 @@ export async function runWebResearchReply({
     }
 
     // Everything the round asks for is fetched at once; the answers are taken in order, one after the other.
-    research.prefetch(calls);
+    const heldBack = skills?.heldBack?.(calls) || new Map();
+    research.prefetch(calls.filter((call) => !heldBack.has(call)));
     skills?.startRound?.(calls);
     const results = [];
     for (const call of calls) {
       let content;
       if (!research.handles(call.name) && !takesSkills(call.name)) {
         results.push(roundCalls.answer(call, tools));
+        continue;
+      }
+      if (heldBack.has(call)) {
+        results.push(keepToolResult(call, heldBack.get(call)));
         continue;
       }
       if (takesSkills(call.name)) {

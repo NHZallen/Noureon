@@ -205,6 +205,9 @@ test('the browser switch of a conversation is a plain true or false, kept for a 
   const off = good();
   assert.equal(validateRunSpec(off).spec.tools.browser, undefined, 'nothing is added when it is off');
   const bad = good();
+  const firstOf = structuredClone(on); firstOf.tools.browserFirst = true;
+  assert.equal(validateRunSpec(firstOf).spec.tools.browserFirst, true, 'the message is a task for the browser');
+  assert.equal(validateRunSpec(on).spec.tools.browserFirst, undefined);
   const noKeep = structuredClone(on); noKeep.tools.browserKeepLogin = false;
   assert.equal(validateRunSpec(noKeep).spec.tools.browserKeepLogin, false, 'a person who does not want the login kept says so');
   const keeps = structuredClone(on); keeps.tools.browserKeepLogin = true;

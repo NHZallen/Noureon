@@ -276,8 +276,9 @@ test('the work list the model wrote is kept in the record of the reply, with eac
   assert.deepEqual(lifted.run.browser.plan, [{ text: 'Open the shop', status: 'done' }, { text: 'Read the price', status: 'doing' }]);
 });
 
-test('a message the person adds while the browser works does not cut the reply: the card stays in its message, the model gets the message, and the record keeps it as a line of the work', async () => {
+test('a message the person adds while the browser works comes before the answer: the reply is cut when the answer begins, not in the middle of the work, and the card stays with the work', async () => {
   let round = 0;
+  const order = [];
   const requests = [];
   const live = [];
   const segments = [];
@@ -301,8 +302,8 @@ test('a message the person adds while the browser works does not cut the reply: 
     files: fakeFiles(),
     browser,
     steer,
-    onSegment: (segment) => segments.push(segment),
-    onLive: (event) => live.push(event),
+    onSegment: (segment) => { segments.push(segment); order.push('cut'); },
+    onLive: (event) => { live.push(event); if (typeof event.a === 'string') order.push('words'); if (event.ev?.event === 'call') order.push(event.ev.action); },
     fetchImpl: async (url, options) => {
       requests.push(JSON.parse(options.body));
       round += 1;
@@ -310,16 +311,44 @@ test('a message the person adds while the browser works does not cut the reply: 
         steer.push('not that airline', 'steer-1');
         return streamResponse(sse(toolCall('call_1', 'browser_open', { url: 'https://shop.example/' })));
       }
+      if (round === 2) {
+        steer.push('and a window seat', 'steer-2');
+        return streamResponse(sse(toolCall('call_2', 'browser_open', { url: 'https://shop.example/two' })));
+      }
       return streamResponse(sse(content('Done without it.')));
     }
   });
-  assert.equal(segments.length, 0, 'the reply is not cut while the browser is in use');
+  assert.deepEqual(order, ['open', 'open', 'cut', 'words'], 'not while the browser is in use');
+  assert.deepEqual(segments[0].items.map((item) => [item.id, item.text]), [['steer-1', 'not that airline'], ['steer-2', 'and a window seat']]);
   assert.match(JSON.stringify(requests[1].messages), /not that airline/, 'the model is given it after the answers of its tools');
   const told = live.map((event) => event.ev).filter((event) => event?.type === 'browser' && event.event === 'steer');
-  assert.deepEqual(told.map((event) => [event.id, event.text]), [['steer-1', 'not that airline']]);
-  const lifted = liftSandboxRunBlock(result.parts[0].text);
-  assert.deepEqual(lifted.run.browser.steers.map((entry) => entry.text), ['not that airline']);
-  assert.match(lifted.text, /Done without it\./);
+  assert.deepEqual(told.map((event) => event.id), ['steer-1', 'steer-2']);
+  const work = liftSandboxRunBlock((await segments[0].finishing)[0].text);
+  assert.equal(work.run.segment, true);
+  assert.deepEqual(work.run.browser.steers.map((entry) => entry.text), ['not that airline', 'and a window seat']);
+  assert.equal(work.run.browser.steps.length, 2);
+  assert.equal(work.text.trim(), '', 'the message before what was added holds the work only');
+  const answer = liftSandboxRunBlock(result.parts[0].text);
+  assert.equal(answer.text.trim(), 'Done without it.');
+  assert.equal(answer.run?.browser, undefined, 'the tag of the browser is not shown twice');
+});
+
+test('words written before the person\'s message was taken stay in the message before it, and are not said again in the one after', async () => {
+  let round = 0;
+  const steer = createSteerQueue({});
+  const segments = [];
+  const result = await executeReply({
+    spec: specFor(), secrets, userId: USER, sandboxHost: fakeHost([{ stdout: 'one\n' }]), files: fakeFiles(), steer,
+    onSegment: (segment) => segments.push(segment),
+    fetchImpl: async () => {
+      round += 1;
+      if (round > 1) return streamResponse(sse(content('The answer.')));
+      steer.push('make it blue', 'steer-1');
+      return streamResponse(sse(content('I will look first.'), toolCall('call_1', 'run_python', { title: 'Step one', note: 'One.', code: 'print("one")' })));
+    }
+  });
+  assert.match((await segments[0].finishing)[0].text, /I will look first\.$/);
+  assert.equal(liftSandboxRunBlock(result.parts[0].text).text.trim(), 'The answer.');
 });
 
 test('stopped while it thinks, with no answer yet: what it thought and what the browser did stay with the message, and the browser says it was stopped (a reply with Python or not)', async () => {

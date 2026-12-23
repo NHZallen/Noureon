@@ -5,6 +5,9 @@
 // A probability of this much or more is a yes.
 export const DECISION_THRESHOLD = 0.6;
 
+// With the browser agent already switched on, less is enough to take a message for one of its tasks: the person has said they want it.
+export const BROWSER_ON_THRESHOLD = 0.35;
+
 const KEEP_MS = 10 * 60 * 1000;
 
 let current = null;

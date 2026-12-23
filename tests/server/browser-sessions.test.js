@@ -397,3 +397,36 @@ test('the browser of a conversation goes over to another one only when nobody us
   await w.sessions.close(sessionId, A);
   assert.equal(w.sessions.inUse(A), false);
 });
+
+test('a browser may be closed without being waited for: a new one of the same person starts only after it is gone and its login state is kept', async () => {
+  const w = world();
+  const { sessionId } = await w.sessions.open(A, {});
+  let letGo;
+  const stop = w.host.stop;
+  w.host.stop = async (...args) => { await new Promise((resolve) => { letGo = resolve; }); return stop(...args); };
+  assert.equal(w.sessions.closeSoon(sessionId, A), true, 'answered at once: its login state will be kept');
+  assert.equal(w.sessions.current(A), null);
+  const opening = w.sessions.open(A, {});
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(w.calls.filter((call) => call[0] === 'create').length, 1, 'waits');
+  letGo();
+  assert.equal((await opening).sessionId, 'browser00000002');
+  assert.equal(w.saved.length, 1);
+  assert.equal(w.saved[0][1], 'final');
+});
+
+test('the server does not stop while a browser is on its way out', async () => {
+  const w = world();
+  const { sessionId } = await w.sessions.open(A, {});
+  let letGo;
+  const stop = w.host.stop;
+  w.host.stop = async (...args) => { await new Promise((resolve) => { letGo = resolve; }); return stop(...args); };
+  w.sessions.closeSoon(sessionId, A);
+  let over = false;
+  const all = w.sessions.closeAll().then(() => { over = true; });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(over, false);
+  letGo();
+  await all;
+  assert.equal(w.saved.length, 1);
+});

@@ -59,6 +59,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
   // When a person deleted their login state: a browser that was open then keeps nothing any more, or its next save would bring back what was deleted.
   const droppedAt = new Map();
   const saving = new Map(); // the save of a person that is on its way
+  const closing = new Map(); // the browser of a person that is on its way out (stopping, its login state being kept)
   const workers = new Map(); // the replies that are at work with a browser: their key -> the browser
   const mayKeep = (session) => session.keepLogin && !(session.openedAt <= (droppedAt.get(session.userId) ?? -1));
   // Seals and keeps an archive of the host; a failure is told in the log (the login state of before stays) and returned as false.
@@ -89,6 +90,9 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       if (!(await mayOpen(userId))) throw new BrowserSessionError('This person may not use the browser agent.', 'not_allowed');
       const existing = byUser.get(userId);
       if (existing) return { sessionId: existing, state: 'open', reused: true };
+      // The one before must be gone, and its login state kept, before a new one starts from it.
+      await closing.get(userId)?.catch(() => {});
+      if (byUser.get(userId)) return { sessionId: byUser.get(userId), state: 'open', reused: true };
       let loaded = null;
       if (keepLogin) {
         try {
@@ -205,14 +209,24 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
     async close(id, userId) {
       const session = own(id, userId);
       forget(session);
-      let archive = null;
-      try {
-        archive = await host.stop(session.id, { save: session.keepLogin });
-      } catch (error) {
-        if (error?.code !== 'not_found') throw error;
-      }
-      if (!archive && session.keepLogin) log('browser_close_no_login_state', {});
-      return archive ? keep(session, async () => archive, 'close') : false;
+      const going = (async () => {
+        let archive = null;
+        try {
+          archive = await host.stop(session.id, { save: session.keepLogin });
+        } catch (error) {
+          if (error?.code !== 'not_found') throw error;
+        }
+        if (!archive && session.keepLogin) log('browser_close_no_login_state', {});
+        return archive ? keep(session, async () => archive, 'close') : false;
+      })();
+      closing.set(userId, going);
+      try { return await going; } finally { if (closing.get(userId) === going) closing.delete(userId); }
+    },
+    /** Closes a browser without being waited for (a failure is told in the log); returns whether its login state is to be kept. A new browser of the same person waits for it (`open`). */
+    closeSoon(id, userId) {
+      const session = own(id, userId);
+      this.close(id, userId).catch((error) => log('browser_close_failed', { code: error?.code || '', status: error?.status || 0 }));
+      return session.keepLogin;
     },
     /** Lets a browser go that was started before it was asked for and never used: nothing was done in it, so nothing is kept (unless sites were logged out in it, then it is closed the ordinary way). */
     async discard(id, userId) {
@@ -284,6 +298,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
     /** Closes every browser this server opened (when it stops), keeping the login states. */
     async closeAll() {
       for (const session of [...byId.values()]) await this.close(session.id, session.userId).catch(() => {});
+      await Promise.allSettled([...closing.values()]);
     },
     /** Closes the browser a person has open, whichever conversation it is in (their access was taken back); the login state is kept. Resolves whether there was one. */
     async closeOf(userId) {

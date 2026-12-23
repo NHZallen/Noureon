@@ -6,7 +6,7 @@ import { extractLinkedUrls } from '../reply/linked-pages.js';
 import { clearCliSelection, getCliSelection } from '../cli/cli-bridge.js';
 import { clearSkillSelection, getSkillSelection } from '../skill/skill-bridge.js';
 import { cliIdsOfParts, withCliSegments } from '../cli/cli-state.js';
-import { rememberDecisions, verdictOf } from '../decisions/decision-store.js';
+import { BROWSER_ON_THRESHOLD, rememberDecisions, verdictOf } from '../decisions/decision-store.js';
 import { sendAnchor } from './send-anchor.js';
 import { videoRefusal } from '../messages/video-gate.js';
 
@@ -213,7 +213,9 @@ export function createSubmitInputPreparationLifecycle({
     // An address the page does not have to be read from (an example, code being discussed) does not turn the search on: the Decisions model's judgement,
     // when there is one; without one, an address always does, as before.
     // A person who says not to search the web is not given a search, and a message for the browser agent (it opens the addresses and does the looking) turns no search on either.
-    const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser'));
+    const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser', BROWSER_ON_THRESHOLD));
+    // (The request of the reply says so to the server: server-reply.js.)
+    pendingResponse.browserFirst = held.browserDoesIt;
     const addressNeedsReading = hasAddress && !addressIsForTool && !held.browserDoesIt && (verdictOf(decisions, 'url') ?? true);
     const autoWebSearchEnabled = !conversation.isWebSearchEnabled
       && canAutoEnableWebSearch(conversation)

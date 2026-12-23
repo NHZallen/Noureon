@@ -3,7 +3,7 @@
 // the web; "no problem, search the web" and "don't hesitate to search the web" are not refusals. Pure. The messages that ask for a browser are handled apart (a browser does the looking).
 
 import { isBrowserOn } from '../server-reply/browser-switch.js';
-import { asksForBrowser } from '../browser-agent/browser-intent.js';
+import { asksForBrowser, opensASite, refusesBrowser } from '../browser-agent/browser-intent.js';
 
 const NOT_ZH = '(?:不要|不用|別|别|請勿|勿|不需要|不必|無需|无需|禁止)';
 const REFUSALS = [
@@ -29,8 +29,9 @@ export const forbidsWebSearch = (text) => {
 
 /**
  * What keeps the search from being turned on for a message: { refused } the person said not to search the web; { browserDoesIt } the browser agent is on for this conversation and the message is
- * a task for it (the Decisions model's `browser` answer, or the short list of phrases that name a browser outright: the model sometimes takes an address in the message for a page to read and says no): it opens the addresses and does the looking itself.
+ * a task for it (the Decisions model's `browser` answer, a phrase that names a browser outright, or a site to open: the model sometimes takes an address for a page to read, or "open Twitter and see the news" for a
+ * question a search answers, and says no): it opens the addresses and does the looking itself, and the reply begins with it (`browserFirst` of the request).
  */
-export function searchHeldBack(text, conversationId, browserVerdict, { isOn = isBrowserOn, asks = asksForBrowser } = {}) {
-  return { refused: forbidsWebSearch(text), browserDoesIt: Boolean(isOn(conversationId)) && (browserVerdict === true || asks(text)) };
+export function searchHeldBack(text, conversationId, browserVerdict, { isOn = isBrowserOn, asks = (value) => asksForBrowser(value) || opensASite(value) } = {}) {
+  return { refused: forbidsWebSearch(text), browserDoesIt: Boolean(isOn(conversationId)) && !refusesBrowser(text) && (browserVerdict === true || asks(text)) };
 }

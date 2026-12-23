@@ -35,6 +35,13 @@ export function createPendingSteers({ document, place = () => null }) {
         pending[index].element.remove();
         pending.splice(index, 1);
       }
+      // (Those the reply took while its browser worked: it is cut for them when its answer begins.)
+      for (let index = settled.length - 1; ids && index >= 0; index -= 1) {
+        if (!ids.includes(settled[index].id)) continue;
+        gone.unshift(settled[index].text);
+        settled[index].element.remove();
+        settled.splice(index, 1);
+      }
       return gone;
     },
     /** The reply took these messages and went on in the same message: the bubbles stay, no longer faded. */

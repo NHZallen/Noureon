@@ -190,17 +190,28 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // (server/runs.js does the writing, `onSegment`). What a message holds is only what happened in it, except the pages found, which the answer's [n] cite.
   let stepBase = 0;
   let sourceBase = 0;
+  // The words of the messages before a cut (the loop gives back all its words at the end; each message has its own).
+  const saidBefore = [];
+  const ownWords = (text) => saidBefore.reduce((rest, said) => (rest.trimStart().startsWith(said) ? rest.trimStart().slice(said.length) : rest), String(text || '')).trimStart();
+  // What the person added while the browser worked: the reply is cut for it when the answer begins, so that the order is question, what was added, answer (Allen, 2026-12-24).
+  let held = null;
+  let cutHere = null;
   const cloneStep = (step) => ({ ...step, files: (step.files || []).map((file) => ({ ...file })) });
   if (steer && onSegment) {
     steer.setBatchHandler((items, context) => {
-      // While the browser is at work the reply is not cut: the card, the browser and the work list stay where they are, and what the person added is a line of the work (kept in the record).
+      // While the browser is at work the reply is not cut yet: the card, the browser and the work list stay where they are, and what the person added is a line of the work (kept in the record).
       if (browserLoader?.active) {
         for (const item of items) {
           if (browserSteers.length < 20) browserSteers.push({ text: String(item.text || '').slice(0, 300), at: browserTrace.length });
           emitEvent({ type: 'browser', event: 'steer', id: item.id || '', text: String(item.text || '').slice(0, 300) });
         }
+        held = { items: [...(held?.items || []), ...items], context };
         return;
       }
+      cutHere([...(held?.items || []), ...items], context);
+    });
+    cutHere = (items, context) => {
+      held = null;
       const steps = Array.isArray(context.steps) ? context.steps.slice(stepBase).map(cloneStep) : null;
       const snapshot = { rec: { ...record('done', { downloads: false }), segment: true }, answer, pictures: [...drawnParts], at: [...drawnAt] };
       if (steps) snapshot.rec.steps = steps;
@@ -221,6 +232,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         return withPicturesOf(snapshot, `${formatSandboxRunBlock(snapshot.rec)}${snapshot.answer}`, []);
       })();
       if (steps) stepBase = context.steps.length;
+      if (answer.trim()) saidBefore.push(answer.trim());
       sourceBase = sources.length;
       answer = '';
       thought.text = '';
@@ -231,13 +243,17 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       usedConnectors.clear();
       usedTools.length = 0;
       usedWeb.length = 0;
+      browserTrace.length = 0;
+      browserSteers.length = 0;
+      browserPlan = [];
+      browserEnded = '';
       drawnParts.length = 0;
       drawnAt.length = 0;
       pictureBase = imageLoader?.record?.length || 0;
       startedAt = now();
       onLive({ r: { answer, thought: { text: '', kind: thought.kind, ms: 0, ended: false }, sources, elapsedMs: 0 } });
       onSegment({ items, finishing });
-    });
+    };
   }
 
   const addSources = (found) => {
@@ -253,6 +269,11 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       if (chunk) trimStart = false;
     }
     if (!chunk) return;
+    if (held && String(chunk).trim()) {
+      cutHere(held.items, held.context);
+      chunk = String(chunk).replace(/^\s+/, '');
+      trimStart = false;
+    }
     if (!answer) onMark('first_words', now() - startedAt);
     // The first words of the answer end the thinking: that is the moment the time it thought is taken.
     if (!thoughtClosed && thought.text && thought.first) {
@@ -479,7 +500,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         const browserAsker = createBrowserAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (browserControl) browserControl.answer = browserAsker.answer;
         browserLoader = createBrowserLoader({
-          sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: parts, sent: spec.tools.inputs || [], userId, files }),
+          sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: spec.tools.browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: parts, sent: spec.tools.inputs || [], userId, files }),
           emit: (event) => { noteBrowser(event); emitEvent(event); }
         });
         // The person pressed the cross of the browser card: the browser ends, the reply goes on (the model is told by what its next browser call answers).
@@ -781,7 +802,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
           onEvent: stepEvents.event
         });
         stepEvents.flush();
-        advanced = result;
+        advanced = saidBefore.length ? { ...result, text: ownWords(result.text) } : result;
       } finally {
         signal?.removeEventListener?.('abort', passStop);
         // The container goes with the reply, however it ended.

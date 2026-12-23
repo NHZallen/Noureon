@@ -74,3 +74,12 @@ test('sending: a task for the browser agent that holds an address turns no searc
     assert.equal((await harness({ message: 'Summarise https://news.ycombinator.com', conversation: fresh('c-on'), decisions: { ...decisions, browser: 0.1 } }).prepareSubmitResponse()).webSearchEnabled, true, 'not a task for the browser: the address is read');
   } finally { delete globalThis.localStorage; }
 });
+
+test('with the agent on, a site to open is for the browser whatever the judging model says; not when the browser is refused, or off', () => {
+  const on = () => true;
+  assert.equal(searchHeldBack('打開推特看看有啥新聞', 'c1', false, { isOn: on }).browserDoesIt, true);
+  assert.equal(searchHeldBack('我要你用瀏覽器', 'c1', null, { isOn: on }).browserDoesIt, true);
+  assert.equal(searchHeldBack('不要用瀏覽器，今天有什麼新聞', 'c1', true, { isOn: on }).browserDoesIt, false);
+  assert.equal(searchHeldBack('今天有什麼新聞', 'c1', false, { isOn: on }).browserDoesIt, false);
+  assert.equal(searchHeldBack('打開推特', 'c1', true, { isOn: () => false }).browserDoesIt, false);
+});

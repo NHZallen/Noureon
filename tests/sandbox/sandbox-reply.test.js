@@ -744,3 +744,23 @@ test('when Python crashed after it made a file, the model is not sent to a file 
   await runSandboxReply({ streamApiCall: model.streamApiCall, requestParts: [], getSandbox: () => sandbox });
   assert.doesNotMatch(toolNote(model, 3, 2).note || '', /file block/);
 });
+
+test('a reply whose code made no file does not say that files are being prepared', async () => {
+  const model = scriptedModel([{ calls: [call('c1', 'print(1)', 'One')] }, { text: 'Done.' }]);
+  const { sandbox } = fakeSandbox([{ stdout: '1\n', stderr: '', error: null, files: [], elapsedMs: 12 }]);
+  const events = [];
+  const statuses = [];
+  await runSandboxReply({ streamApiCall: model.streamApiCall, requestParts: [], getSandbox: () => sandbox, language: 'en', onEvent: (event) => events.push(event.type), onStatus: (status) => statuses.push(status) });
+  assert.equal(events.includes('finishing'), false);
+  assert.equal(statuses.includes('Preparing the files…'), false);
+});
+
+test('a call the browser holds back is answered with its words and not done; the rest of the round is', async () => {
+  const model = scriptedModel([{ calls: [call('c1', 'import requests', 'Fetch'), call('c2', 'print(2)', 'Two')] }, { text: 'Done.' }]);
+  const { sandbox, runs } = fakeSandbox([{ stdout: '2\n', stderr: '', error: null, files: [], elapsedMs: 1 }]);
+  const skills = { list: [], tools: [], handles: () => false, noteFor: () => null, heldBack: (calls) => new Map([[calls[0], 'use the browser']]) };
+  await runSandboxReply({ streamApiCall: model.streamApiCall, requestParts: [], getSandbox: () => sandbox, language: 'en', skills });
+  assert.equal(runs.length, 1);
+  assert.deepEqual(model.requests[1].toolTurns[0].results.map((result) => result.id), ['c1', 'c2']);
+  assert.equal(model.requests[1].toolTurns[0].results[0].content, 'use the browser');
+});

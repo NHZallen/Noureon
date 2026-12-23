@@ -58,9 +58,14 @@ export function planServerReply({ documentsToPrepare = false, hasTranslator = fa
   return plan.ok && documentsToPrepare && (hasTranslator || officeViaPdf || transcribes) ? { ...plan, documents: true } : plan;
 }
 
+// What the message was taken for while it was sent (submit-input-preparation-lifecycle.js): a task for the browser agent, which is on.
+const browserFirst = (conversation) => conversation?.__astraPendingResponse?.browserFirst === true;
+
 function planServerReplyKind({ config = {}, conversation = null, advanced = false, webSearchEnabled = false, researchByModel = false, provider = '', hasAccount = true } = {}) {
   if (config.replyRunLocation === 'local') return { ok: false, reason: LOCAL_REASONS.setting };
   if (!hasAccount) return { ok: false, reason: LOCAL_REASONS.noAccount };
+  // A task for the browser: Gemini's own search cannot stand beside a tool, so the reply goes without it (the browser does the looking).
+  if (browserFirst(conversation) && provider === 'gemini' && !researchByModel) webSearchEnabled = false;
   // A temporary chat is never in the cloud, so the server has nowhere to write the reply.
   if (conversation?.isTemporary || conversation?.retentionMode === 'ephemeral') return { ok: false, reason: LOCAL_REASONS.notSynced };
   // A reply with Python: the server runs it in its sandbox, with the model's own web search next to it (or Gemini's briefing). A search
@@ -331,7 +336,7 @@ export function createServerReply({
         // The connectors the person logged in to may be used (the server reads which ones from the person's own connections).
         ...(connectors ? { connectors: true } : {}),
         // The browser (a temporary switch for the test site; the server decides who may use it).
-        ...(browserAsked(modelInfo, conversation.id) ? { browser: true, ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
+        ...(browserAsked(modelInfo, conversation.id) ? { browser: true, ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
         // The memory of notes: the server gives the model search_memory and memory_write (it reads the notes from the table, checks a write and saves it there).
         ...(memory ? { memory: memoryTools } : {}),
         // The files of the project the model may look into (data/project-files-tool.js): their names, and the text or where the server reads them from the cloud.
