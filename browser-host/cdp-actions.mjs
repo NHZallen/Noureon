@@ -31,8 +31,16 @@ export function checkNavigableUrl(text, { allowBlank = false } = {}) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The browser is called ready when its screen answers, which can be a moment before DevTools does (0.2 to 0.3 seconds, seen on the real host): the first action waits for it.
+const DEVTOOLS_WAIT_MS = 10_000;
+async function versionOf(devtools) {
+  for (const until = Date.now() + DEVTOOLS_WAIT_MS; ;) {
+    try { return await (await fetch(`${devtools}/json/version`)).json(); } catch (error) { if (Date.now() >= until) throw error; }
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+  }
+}
 async function connect(devtools) {
-  const version = await (await fetch(`${devtools}/json/version`)).json();
+  const version = await versionOf(devtools);
   const socket = new WebSocket(version.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', () => reject(new Error('could not open the DevTools socket')), { once: true }); });
   let nextId = 1; const waiting = new Map(); const events = [];

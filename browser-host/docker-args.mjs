@@ -13,8 +13,12 @@ export const PROFILE_MOUNT = '/home/neko/.config/chromium';          // --user-d
 // later browser answer that the profile is used by another computer, and the person's browser cannot be started any more (found 2026-11-19: a save taken while the browser ran, and a
 // close whose save failed, left such a copy). They are left out when the profile is packed and, to heal a copy that was kept with them before, when it is unpacked (busybox tar
 // compares the whole name of a member when it unpacks, which is `./SingletonLock`, so both spellings are given; checked on the real host 2026-11-20).
-export const PROFILE_EXCLUDES = ['Cache', 'Code Cache', 'GPUCache', 'Service Worker/CacheStorage', 'ShaderCache', 'GrShaderCache', 'DawnCache', 'SingletonLock', 'SingletonSocket', 'SingletonCookie'];
+export const PROFILE_EXCLUDES = ['Cache', 'BrowserMetrics', 'Code Cache', 'GPUCache', 'Service Worker/CacheStorage', 'ShaderCache', 'GrShaderCache', 'DawnCache', 'SingletonLock', 'SingletonSocket', 'SingletonCookie'];
 export const PROFILE_LOCKS = ['SingletonLock', 'SingletonSocket', 'SingletonCookie'];
+
+// How often the virtual screen is drawn, per second. The browser paints at this pace, whatever the stream sends (LIVE_PIPELINES): at 20 a click was seen up to 50 ms later than it had to be, and often one
+// more picture waited inside the browser (measured 2026-12-24: from the paint to the picture leaving this machine 94 ms on average at 20, 57 ms at 60). It costs CPU only while a page moves.
+export const SCREEN_HZ = 60;
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
 // Must not start with '-': the image is a free argument at the end of the line, and a value like '--privileged' there would be read as a flag.
@@ -33,9 +37,12 @@ export function checkScreen(screen = {}) {
 // others): `hq` for the focus mode (the size of the screen, 20 fps, 4 Mbps) and `lq` for the preview card (about 640 wide, 15 fps, 1.2 Mbps). `lq` gives only its
 // width and square pixels, so the height follows the ratio (640x480, 640x360, 640x853; checked on the real host 2026-11-17). Without pixel-aspect-ratio=1/1 videoscale keeps
 // the height and squeezes the pixels instead (640x768). It is only right when the source has square pixels too: see screenMmArgs.
+// A whole picture (key frame) comes every two seconds, and no picture may be larger than `vbv-buf-capacity` milliseconds of the bitrate: a still page sent a whole picture of about 200 KB every
+// second, and whoever looks had to hold everything back until the largest one could be there (measured 2026-12-24 on a line like the one from Taiwan: 40% less traffic on a still page, and the
+// answer to a click steady instead of now and then a quarter later). neko does not answer a page that asks for a whole picture after a loss, so two seconds is also the longest a broken picture stays.
 export const LIVE_PIPELINES = Object.freeze({
-  hq: { fps: '20', gst_prefix: '! video/x-raw,format=I420', gst_encoder: 'x264enc', gst_params: { threads: '2', bitrate: '4000', 'key-int-max': '20', 'byte-stream': 'true', tune: 'zerolatency', 'speed-preset': 'veryfast' }, gst_suffix: '! video/x-h264,stream-format=byte-stream' },
-  lq: { fps: '15', gst_prefix: '! videoscale ! video/x-raw,width=640,pixel-aspect-ratio=1/1,format=I420', gst_encoder: 'x264enc', gst_params: { threads: '2', bitrate: '1200', 'key-int-max': '15', 'byte-stream': 'true', tune: 'zerolatency', 'speed-preset': 'ultrafast' }, gst_suffix: '! video/x-h264,stream-format=byte-stream' }
+  hq: { fps: '20', gst_prefix: '! video/x-raw,format=I420', gst_encoder: 'x264enc', gst_params: { threads: '2', bitrate: '4000', 'vbv-buf-capacity': '200', 'key-int-max': '40', 'byte-stream': 'true', tune: 'zerolatency', 'speed-preset': 'veryfast' }, gst_suffix: '! video/x-h264,stream-format=byte-stream' },
+  lq: { fps: '15', gst_prefix: '! videoscale ! video/x-raw,width=640,pixel-aspect-ratio=1/1,format=I420', gst_encoder: 'x264enc', gst_params: { threads: '2', bitrate: '1200', 'vbv-buf-capacity': '300', 'key-int-max': '30', 'byte-stream': 'true', tune: 'zerolatency', 'speed-preset': 'ultrafast' }, gst_suffix: '! video/x-h264,stream-format=byte-stream' }
 });
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
 /** What the live screen needs of one browser: `apiToken` (random, kept on this machine only), `udpPort` (one port for UDP and TCP, one per browser), `publicIp`, `bindIp` (where the port is published). */
@@ -56,8 +63,9 @@ export const containerName = (sessionId) => `noureon-browser-${checkSessionId(se
 export const volumeName = (sessionId) => `noureon-profile-${checkSessionId(sessionId)}`;
 
 /** The profile lives in memory (tmpfs): nothing of it reaches the disk of this machine, and removing the volume removes it. */
+const volumeSize = (sizeMb) => Math.max(16, Math.min(1024, Math.floor(Number(sizeMb)) || 512));
 export function volumeCreateArgs({ sessionId, sizeMb = 512 }) {
-  const size = Math.max(16, Math.min(1024, Math.floor(Number(sizeMb)) || 512));
+  const size = volumeSize(sizeMb);
   return ['volume', 'create', '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', `o=size=${size}m,uid=${BROWSER_UID},gid=${BROWSER_UID},mode=0700`,
     '--label', 'noureon.browser=1', '--label', `noureon.session=${checkSessionId(sessionId)}`, volumeName(sessionId)];
 }
@@ -66,26 +74,27 @@ export const holderName = (sessionId) => `noureon-hold-${checkSessionId(sessionI
 
 /**
  * A volume of type tmpfs exists only while some container has it mounted: when the last one stops, its contents are gone (seen on the real machine: the login state
- * unpacked by the helper vanished before the browser started, and the pack after the browser stopped was empty). This small container does nothing but keep the volume mounted
- * from before the login state is unpacked until the volume is removed. No network, no capabilities, nothing but that volume.
+ * unpacked by the helper vanished before the browser started, and the pack after the browser stopped was empty). This small container keeps the volume mounted from before the
+ * login state is unpacked until the volume is removed, and the login state is unpacked and packed in it (profileLoadArgs, profileSaveArgs): a container of its own for each of the two cost
+ * about 2.4 seconds on the real host. No network, no capabilities, nothing but that volume. What it unpacks into the volume (memory) counts as its own memory, so it may have as much as the volume.
  */
-export function holderRunArgs({ sessionId }) {
+export function holderRunArgs({ sessionId, sizeMb = 512 }) {
   return ['run', '-d', '--name', holderName(sessionId), '--network', 'none', '--cap-drop=ALL', '--security-opt', 'no-new-privileges', '--read-only', '--user', `${BROWSER_UID}:${BROWSER_UID}`,
-    '--memory', '16m', '--pids-limit', '8', '--label', 'noureon.browser=1', '--label', `noureon.session=${checkSessionId(sessionId)}`, '--label', 'noureon.role=holder',
-    '-v', `${volumeName(sessionId)}:/data:ro`, HELPER_IMAGE, 'sleep', '2147483647'];
+    '--memory', `${volumeSize(sizeMb) + 64}m`, '--pids-limit', '16', '--label', 'noureon.browser=1', '--label', `noureon.session=${checkSessionId(sessionId)}`, '--label', 'noureon.role=holder',
+    '-v', `${volumeName(sessionId)}:/data`, HELPER_IMAGE, 'sleep', '2147483647'];
 }
 export const holderRemoveArgs = (sessionId) => ['rm', '-f', holderName(sessionId)];
 
-const helperBase = (mount) => ['run', '--rm', '-i', '--network', 'none', '--cap-drop=ALL', '--security-opt', 'no-new-privileges', '--read-only', '--user', `${BROWSER_UID}:${BROWSER_UID}`,
-  '--memory', '256m', '--pids-limit', '64', '-v', mount, HELPER_IMAGE];
+// Runs in the holder: with its limits, as its user, and with nothing to see but the volume.
+const inHolder = (sessionId, ...flags) => ['exec', ...flags, holderName(sessionId)];
 
-/** Unpacks a profile archive (tar.gz on stdin) into the volume. No network, no capabilities, only that volume visible. */
+/** Unpacks a profile archive (tar.gz on stdin) into the volume. */
 export function profileLoadArgs({ sessionId }) {
-  return [...helperBase(`${volumeName(sessionId)}:/data`), 'tar', 'xzf', '-', ...PROFILE_LOCKS.flatMap((name) => ['--exclude', name, '--exclude', `./${name}`]), '-C', '/data'];
+  return [...inHolder(sessionId, '-i'), 'tar', 'xzf', '-', ...PROFILE_LOCKS.flatMap((name) => ['--exclude', name, '--exclude', `./${name}`]), '-C', '/data'];
 }
-/** Packs the volume (tar.gz on stdout), without the caches. The volume is mounted read-only. */
+/** Packs the volume (tar.gz on stdout), without the caches. */
 export function profileSaveArgs({ sessionId }) {
-  return [...helperBase(`${volumeName(sessionId)}:/data:ro`), 'tar', 'czf', '-', ...PROFILE_EXCLUDES.flatMap((name) => ['--exclude', name]), '-C', '/data', '.'];
+  return [...inHolder(sessionId), 'tar', 'czf', '-', ...PROFILE_EXCLUDES.flatMap((name) => ['--exclude', name]), '-C', '/data', '.'];
 }
 
 /**
@@ -116,12 +125,12 @@ export function browserRunArgs(options) {
     '--cap-drop=ALL', ...BROWSER_CAPS.flatMap((cap) => [`--cap-add=${cap}`]),
     '--security-opt', 'no-new-privileges', '--security-opt', `seccomp=${seccompPath}`,
     '--memory', memory, '--memory-swap', memory, '--shm-size', shm, '--pids-limit', String(pids),
-    // The image's own health check runs every 10 seconds, so a browser that is up after 5 seconds was called ready after 12 (measured by Hark, P7): checked every second instead.
-    '--health-interval=1s', '--health-timeout=3s'];
+    // No health check of Docker: it starts a program in the container each time, for as long as the browser lives. The host asks neko itself while it starts (docker-adapter.mjs, waitReady).
+    '--no-healthcheck'];
   if (options.cgroupParent) args.push('--cgroup-parent', checkText(options.cgroupParent, 'cgroup parent'));
   args.push('--mount', `type=volume,src=${volumeName(sessionId)},dst=${PROFILE_MOUNT}`,
     '-v', `${confPath}:/etc/neko/supervisord/chromium.conf:ro`, '-v', `${policiesPath}:/etc/chromium/policies/managed/policies.json:ro`,
-    '-e', `NEKO_DESKTOP_SCREEN=${screen.w}x${screen.h}@20`);
+    '-e', `NEKO_DESKTOP_SCREEN=${screen.w}x${screen.h}@${SCREEN_HZ}`);
   if (live) {
     // Members are made and removed from this machine with the api token (one for each person who looks, gone when they leave); nobody can control until they are given it.
     // One port (UDP and TCP) for all of this browser's WebRTC, shown to the viewer as the public address; no third-party STUN (the browser cannot reach one, and the
@@ -130,6 +139,9 @@ export function browserRunArgs(options) {
     for (const [name, value] of [
       ['NEKO_MEMBER_PROVIDER', 'file'], ['NEKO_MEMBER_FILE_PATH', '/tmp/neko-members.json'], ['NEKO_SESSION_API_TOKEN', live.apiToken], ['NEKO_SESSION_LOCKED_CONTROLS', 'true'],
       ['NEKO_WEBRTC_UDPMUX', String(live.udpPort)], ['NEKO_WEBRTC_TCPMUX', String(live.udpPort)], ['NEKO_WEBRTC_NAT1TO1', live.publicIp],
+      // This machine has a public address, so it only answers and the page chooses the way (ICE lite). Otherwise the connection waited a full second for a better way that never comes: whoever
+      // looks is behind a router, and neko then holds back (measured 2026-12-24: from asking to the first picture 2.35 s, with this and the picture asked for at once 0.79 s).
+      ['NEKO_WEBRTC_ICELITE', 'true'],
       ['NEKO_WEBRTC_ICESERVERS_BACKEND', '[]'], ['NEKO_WEBRTC_ICESERVERS_FRONTEND', '[]'],
       ['NEKO_CAPTURE_VIDEO_CODEC', 'h264'], ['NEKO_CAPTURE_VIDEO_IDS', 'hq lq'], ['NEKO_CAPTURE_VIDEO_PIPELINES', JSON.stringify(LIVE_PIPELINES)]
     ]) args.push('-e', `${name}=${value}`);
@@ -211,6 +223,7 @@ export const ipArgs = (sessionId) => ['inspect', '-f', '{{range .NetworkSettings
 export const stopArgs = (sessionId) => ['stop', '-t', '10', containerName(sessionId)];
 export const removeArgs = (sessionId) => ['rm', '-f', containerName(sessionId)];
 export const volumeRemoveArgs = (sessionId) => ['volume', 'rm', '-f', volumeName(sessionId)];
-export const healthArgs = (sessionId) => ['inspect', '-f', '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}nohealth{{end}}', containerName(sessionId)];
+/** Whether the browser container still runs, and its address ("running 172.29.0.5"). */
+export const stateArgs = (sessionId) => ['inspect', '-f', '{{.State.Status}} {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', containerName(sessionId)];
 export const orphanContainersArgs = () => ['ps', '-a', '--filter', 'label=noureon.browser=1', '--format', '{{.Label "noureon.session"}} {{.State}}'];
 export const orphanVolumesArgs = () => ['volume', 'ls', '--filter', 'label=noureon.browser=1', '--format', '{{.Label "noureon.session"}}'];

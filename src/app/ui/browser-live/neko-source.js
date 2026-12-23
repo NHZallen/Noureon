@@ -13,14 +13,22 @@ const KEYSYMS = {
   F1: 0xffbe, F2: 0xffbf, F3: 0xffc0, F4: 0xffc1, F5: 0xffc2, F6: 0xffc3, F7: 0xffc4, F8: 0xffc5, F9: 0xffc6, F10: 0xffc7, F11: 0xffc8, F12: 0xffc9
 };
 const MODIFIERS = new Set(['Control', 'Alt', 'Meta']);
+// The characters of a US keyboard (what the X screen of the browser has): each is a real key there, the ones in SHIFTED with Shift held. Everything else (other scripts, accents) is pasted.
+const PLAIN = /^[a-z0-9 `\-=[\]\\;',./]$/;
+const SHIFTED = /^[A-Z~!@#$%^&*()_+{}|:"<>?]$/;
 const WHEEL_UNIT = 120; // one notch of a wheel, as a DOM wheel event counts it
+// The browser over there only knows whole notches. How much of one it takes to send it: a third when a scroll begins (a wheel of a mouse says 100 for a notch, a trackpad a few pixels at a time: waiting
+// for all of 120 the first turn did nothing), half while it goes on the same way (so the page is never more than half a notch behind or ahead), a whole one to turn back (a finger that trembles does not).
+const WHEEL_FIRST = 1 / 3;
+const WHEEL_ON = 1 / 2;
+const WHEEL_REST_MS = 250; // a scroll that stops for this long is over
 const clamp01 = (value) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 
 /**
  * `viewer`: { token, host, wsPath } from the main server. `size`: the screen of the browser in pixels, { w, h } (neko says it again when it changes).
  * `quality`: 'lq' for the card, 'hq' for the focus mode.
  */
-export function createNekoSource({ viewer, size = { w: 1024, h: 768 }, quality = 'lq', document, WebSocketImpl = globalThis.WebSocket, RTCImpl = globalThis.RTCPeerConnection, MediaStreamImpl = globalThis.MediaStream, onState = () => {} }) {
+export function createNekoSource({ viewer, size = { w: 1024, h: 768 }, quality = 'lq', document, WebSocketImpl = globalThis.WebSocket, RTCImpl = globalThis.RTCPeerConnection, MediaStreamImpl = globalThis.MediaStream, onState = () => {}, now = Date.now }) {
   if (!/^[a-z0-9.-]+$/i.test(String(viewer?.host || '')) || !/^\/s\/[0-9a-f]{32}\/api\/ws$/.test(String(viewer?.wsPath || ''))) throw new Error('That live screen address is not valid.');
   const url = `wss://${viewer.host}${viewer.wsPath}?token=${encodeURIComponent(viewer.token)}`;
   const videos = new Set();
@@ -32,7 +40,20 @@ export function createNekoSource({ viewer, size = { w: 1024, h: 768 }, quality =
   let destroyed = false;
   let state = 'connecting';
   const held = new Set();
-  let wheelRemainder = { x: 0, y: 0 };
+  let shiftHeld = false;
+  const wheels = { x: { left: 0, way: 0 }, y: { left: 0, way: 0 } };
+  let wheeledAt = -Infinity;
+  // Adds to one direction of the wheel (in notches) and says how many whole notches to send.
+  const notches = (wheel, amount) => {
+    wheel.left += amount;
+    const way = Math.sign(wheel.left);
+    const enough = !wheel.way ? WHEEL_FIRST : way === wheel.way ? WHEEL_ON : 1;
+    if (Math.abs(wheel.left) + 1e-9 < enough) return 0;
+    const count = way * Math.max(1, Math.round(Math.abs(wheel.left)));
+    wheel.left -= count;
+    wheel.way = way;
+    return count;
+  };
   const pending = []; // candidates that arrived before the offer
 
   const setState = (next, reason = '') => { if (state === next || destroyed) return; state = next; onState(next, reason); };
@@ -52,8 +73,10 @@ export function createNekoSource({ viewer, size = { w: 1024, h: 768 }, quality =
     };
     pc.onicecandidate = (event) => { if (event.candidate) send('signal/candidate', event.candidate.toJSON ? event.candidate.toJSON() : event.candidate); };
     let dropTimer = null;
+    let asked = false;
     pc.onconnectionstatechange = () => {
       clearTimeout(dropTimer);
+      if (pc?.connectionState === 'connected' && !asked) { asked = true; send('signal/video', { ...select(wanted), disabled: false }); }
       if (pc?.connectionState === 'failed' || pc?.connectionState === 'closed') setState('closed', `rtc-${pc.connectionState}`);
       // A connection that was cut (the phone changed network, or came back from sleep) may not say that it failed: when it has not come back in a few seconds it is let go.
       else if (pc?.connectionState === 'disconnected') dropTimer = setTimeout(() => { if (pc?.connectionState === 'disconnected') setState('closed', 'rtc-disconnected'); }, 4000);
@@ -72,7 +95,8 @@ export function createNekoSource({ viewer, size = { w: 1024, h: 768 }, quality =
     'system/init': (payload) => {
       const next = payload?.screen_size;
       if (next?.width > 0 && next?.height > 0) screen = { w: next.width, h: next.height };
-      send('signal/request', { video: select(wanted), audio: { disabled: true } });
+      // The picture is asked for when the connection stands (below), not now: what is sent before that is lost, and the next whole picture came only up to a second later.
+      send('signal/request', { video: { ...select(wanted), disabled: true }, audio: { disabled: true } });
     },
     'signal/provide': (payload) => { void onProvide(payload || {}).catch(() => setState('closed', 'rtc-setup')); },
     'signal/candidate': (payload) => { if (pc?.remoteDescription) void pc.addIceCandidate(payload).catch(() => {}); else pending.push(payload); },
@@ -96,6 +120,21 @@ export function createNekoSource({ viewer, size = { w: 1024, h: 768 }, quality =
     return null;
   };
 
+  const press = (keysym) => { send('control/keydown', { keysym }); send('control/keyup', { keysym }); };
+  function type(character) {
+    const keysym = character.codePointAt(0);
+    // (Shift is held there for as long as the person holds it, and let go of around a letter that is not to have it: Caps Lock and Shift together make a small letter.)
+    if (PLAIN.test(character)) {
+      if (shiftHeld) send('control/keyup', { keysym: KEYSYMS.Shift });
+      press(keysym);
+      if (shiftHeld) send('control/keydown', { keysym: KEYSYMS.Shift });
+    } else if (SHIFTED.test(character)) {
+      if (!shiftHeld) send('control/keydown', { keysym: KEYSYMS.Shift });
+      press(keysym);
+      if (!shiftHeld) send('control/keyup', { keysym: KEYSYMS.Shift });
+    } else send('control/paste', { text: character });
+  }
+
   const input = {
     pointer(x, y, kind) {
       const at = pixel(x, y);
@@ -103,21 +142,28 @@ export function createNekoSource({ viewer, size = { w: 1024, h: 768 }, quality =
       if (kind === 'down') send('control/buttondown', { code: 1, ...at });
       else if (kind === 'up') send('control/buttonup', { code: 1, ...at });
     },
-    /** DOM-style deltas in pixels (positive = down / right); neko counts notches the other way round (negative = down). Small amounts are kept until they make a notch. */
+    /** DOM-style deltas in pixels (positive = down / right); neko counts notches the other way round (negative = down). Small amounts add up (see WHEEL_FIRST). */
     wheel(dx, dy, x, y) {
       if (x !== undefined) send('control/move', pixel(x, y));
-      wheelRemainder.x += dx / WHEEL_UNIT; wheelRemainder.y += dy / WHEEL_UNIT;
-      const notchesX = Math.trunc(wheelRemainder.x); const notchesY = Math.trunc(wheelRemainder.y);
+      const at = now();
+      if (at - wheeledAt > WHEEL_REST_MS) for (const wheel of [wheels.x, wheels.y]) { wheel.left = 0; wheel.way = 0; }
+      wheeledAt = at;
+      const notchesX = notches(wheels.x, dx / WHEEL_UNIT); const notchesY = notches(wheels.y, dy / WHEEL_UNIT);
       if (!notchesX && !notchesY) return;
-      wheelRemainder = { x: wheelRemainder.x - notchesX, y: wheelRemainder.y - notchesY };
       send('control/scroll', { delta_x: 0 - notchesX, delta_y: 0 - notchesY, control_key: false });
     },
-    /** A key of the person. Letters, digits and symbols are pasted (the only way capitals and other scripts come out right); named keys and shortcuts (with Ctrl, Alt or Meta held) are keysyms. */
+    /**
+     * A key of the person. What a US keyboard has is pressed as a key (Shift around the ones that need it: a capital sent alone comes out small); other scripts are pasted; named keys and
+     * shortcuts (with Ctrl, Alt or Meta held) are keysyms. Pasting every letter lost some when they came fast (each paste takes the clipboard from the one before it), and it was slower.
+     */
     key(key, down) {
       if (MODIFIERS.has(key)) { if (down) held.add(key); else held.delete(key); }
+      // What Caps Lock does is in the letter already; the browser over there must not have it too.
+      if (key === 'CapsLock') return;
+      if (key === 'Shift') shiftHeld = down;
       const shortcut = held.size > 0;
       if (typeof key === 'string' && key.length >= 1 && [...key].length === 1 && !shortcut) {
-        if (down) send('control/paste', { text: key });
+        if (down) type(key);
         return;
       }
       const keysym = keysymOf(key);

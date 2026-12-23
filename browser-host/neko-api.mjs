@@ -1,6 +1,8 @@
 // The part of neko's REST interface that browser-host uses (neko 3.2.0, found on the real host: design doc 12.2). It is called from this machine, to the container's own address
 // on the isolated network, with the api token of that browser (the token never leaves this machine). `fetchImpl` is replaceable, so the tests use a fake.
 
+import { SCREEN_HZ } from './docker-args.mjs';
+
 export class NekoError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -52,7 +54,7 @@ export function createNekoApi({ baseUrl, apiToken, fetchImpl = fetch, timeoutMs 
     /** The member who points and types now (neko sends their input to the browser); nobody else's input counts while the controls are locked. */
     give: async (id) => call('POST', `/room/control/give/${checkId(id)}`),
     reset: () => call('POST', '/room/control/reset'),
-    setScreen: ({ width, height, rate = 20 }) => call('POST', '/room/screen', { body: { width, height, rate } }),
+    setScreen: ({ width, height, rate = SCREEN_HZ }) => call('POST', '/room/screen', { body: { width, height, rate } }),
     getScreen: () => call('GET', '/room/screen')
   };
 }

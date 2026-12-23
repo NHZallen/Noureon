@@ -16,6 +16,7 @@
 | `firewall.sh` | 防火牆規則：瀏覽器容器**不能主動連任何地方**，只能連 egress proxy；不能連這台機器的其他埠、metadata、別的容器。由 `noureon-browser-firewall.service` 在 Docker 啟動後套用 |
 | `egress-proxy.mjs` | 瀏覽器唯一的出口（HTTP／CONNECT 代理）：自己解析名稱，答案裡**任何一個**是內網、保留位址、metadata、這台機器的公開 IP 就拒絕；只放行 80、443；出口可接 WARP（SOCKS5）；日誌只記網域與埠。測試：`tests/browser-egress-proxy.test.js` |
 | `warp-proxy.sh` | 把 Cloudflare WARP 設成 **proxy 模式**（不能全隧道，會弄壞 WebRTC 與 ssh）。先看說明，加 `--yes` 才動 |
+| `update-service.sh` | 把新版的服務程式（`*.mjs`）放到主機並重啟（NOU-253）。不加參數只檢查，並量開關一個瀏覽器各要多久；`--yes` 更新並試開一個，失敗自動還原；`--undo` 退回 |
 | `egress-direct.sh` | 讓瀏覽器直接從這台機器的位址上網，不經 WARP（NOU-242）。不加參數只看不改；`--yes` 切換並驗證，失敗自動還原；`--undo` 還原 |
 | `smoke-test.sh` | 裝好後一次檢查：容器出不去、代理擋得住內網與埠、WARP 沒有包住整台機器、IMDSv2 與 IAM 角色 |
 | `measure-latency.sh` | **在你自己的電腦上跑**：到主機的來回時間（TCP 連線時間，AWS 預設不回 ping） |

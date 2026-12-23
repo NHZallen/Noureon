@@ -23,10 +23,13 @@ test('the browser container: no capabilities except the six, no new privileges, 
   assert.equal(args.at(-1), 'ghcr.io/m1k1o/neko/chromium:latest');
 });
 
-test('the browser container is checked for health every second (the image\'s ten seconds made a browser that was up after five seconds be called ready after twelve)', () => {
-  const args = browserRunArgs(GOOD);
-  assert.ok(args.includes('--health-interval=1s'));
-  assert.ok(args.includes('--health-timeout=3s'));
+test('Docker runs no health check in the browser container (a program started in it again and again for as long as it lives): the host asks neko itself', () => {
+  assert.ok(browserRunArgs(GOOD).includes('--no-healthcheck'));
+  assert.ok(!browserRunArgs(GOOD).some((a) => a.startsWith('--health-')));
+});
+
+test('the virtual screen is drawn 60 times a second whatever the stream sends (at 20 the browser itself was a picture or two late)', () => {
+  assert.ok(browserRunArgs(GOOD).includes('NEKO_DESKTOP_SCREEN=1024x768@60'));
 });
 
 test('the browser container never gets what would break out: no privileged mode, no host network or pid, no published port, no docker socket, no host paths except two read-only files', () => {
@@ -57,13 +60,12 @@ test('the profile is a volume in memory (tmpfs) of its own and the container is 
   assert.ok(pairs(args).includes('--label noureon.browser=1'));
 });
 
-test('the helpers that unpack and pack the profile have no network, no capabilities, a read-only root, and see only their own volume', () => {
-  for (const args of [profileLoadArgs(GOOD), profileSaveArgs(GOOD)]) {
-    assert.ok(pairs(args).includes('--network none') && args.includes('--cap-drop=ALL') && args.includes('--read-only'));
-    assert.ok(pairs(args).includes('--user 1000:1000'));
-    assert.equal(args.filter((a) => a === '-v').length, 1);
-  }
-  assert.ok(profileSaveArgs(GOOD).some((a) => a.endsWith(':/data:ro')), 'packing reads the volume read-only');
+test('the profile is unpacked and packed in the container that holds its volume (no network, no capabilities, see below), never with more rights than that container has', () => {
+  const holder = `noureon-hold-${GOOD.sessionId}`;
+  assert.deepEqual(profileLoadArgs(GOOD).slice(0, 5), ['exec', '-i', holder, 'tar', 'xzf']);
+  assert.deepEqual(profileSaveArgs(GOOD).slice(0, 4), ['exec', holder, 'tar', 'czf']);
+  for (const args of [profileLoadArgs(GOOD), profileSaveArgs(GOOD)]) for (const bad of ['--privileged', '-u', '--user', '-e']) assert.ok(!args.includes(bad), bad);
+  for (const make of [profileLoadArgs, profileSaveArgs]) assert.throws(() => make({ sessionId: '--privileged' }));
   for (const name of PROFILE_EXCLUDES) assert.ok(pairs(profileSaveArgs(GOOD)).includes(`--exclude ${name}`), `${name} is left out`);
 });
 
@@ -111,11 +113,13 @@ test('an optional cgroup parent is added only when given, and checked', () => {
   assert.throws(() => browserRunArgs({ ...GOOD, cgroupParent: '--privileged' }), /cgroup/);
 });
 
-test('the container that keeps the profile volume mounted has no network, no capabilities and nothing but that volume (read-only)', () => {
+test('the container that keeps the profile volume mounted has no network, no capabilities and nothing but that volume, and memory for what is unpacked into it', () => {
   const args = holderRunArgs({ sessionId: GOOD.sessionId });
   const text = args.join(' ');
   assert.ok(text.includes('--network none') && args.includes('--cap-drop=ALL') && args.includes('--read-only') && text.includes('no-new-privileges'));
-  assert.ok(text.includes(`-v ${volumeName(GOOD.sessionId)}:/data:ro`));
+  assert.ok(text.includes(`-v ${volumeName(GOOD.sessionId)}:/data `)); assert.equal(args.filter((a) => a === '-v').length, 1);
+  assert.ok(text.includes('--user 1000:1000') && text.includes('--memory 576m'), 'the volume (512 MB) is in memory and counts as its own');
+  assert.ok(holderRunArgs({ sessionId: GOOD.sessionId, sizeMb: 100 }).join(' ').includes('--memory 164m'));
   assert.ok(text.includes('noureon.browser=1') && text.includes(`noureon.session=${GOOD.sessionId}`));
   for (const bad of ['--privileged', '--pid', '--net=host']) assert.ok(!args.includes(bad), bad);
   assert.ok(!text.includes('docker.sock'));
@@ -133,6 +137,7 @@ test('with the live screen: the members are made through an api token (no passwo
   assert.equal(env.NEKO_WEBRTC_UDPMUX, '52000');
   assert.equal(env.NEKO_WEBRTC_TCPMUX, '52000');
   assert.equal(env.NEKO_WEBRTC_NAT1TO1, '84.247.153.81');
+  assert.equal(env.NEKO_WEBRTC_ICELITE, 'true', 'the connection does not wait a second for a better way');
   assert.equal(env.NEKO_WEBRTC_ICESERVERS_BACKEND, '[]');
   assert.equal(env.NEKO_WEBRTC_ICESERVERS_FRONTEND, '[]');
   assert.equal(env.NEKO_CAPTURE_VIDEO_CODEC, 'h264');

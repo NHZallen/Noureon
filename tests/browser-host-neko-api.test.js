@@ -42,7 +42,7 @@ test('control is given to a member, taken back, the screen is set and the contro
   assert.deepEqual(calls.map((c) => `${c.method} ${c.url.replace('http://172.29.0.2:8080/api', '')}`), [
     'POST /room/control/give/v-aaaa1111', 'POST /room/control/reset', 'POST /room/screen', 'POST /room/settings', 'DELETE /members/v-aaaa1111'
   ]);
-  assert.deepEqual(calls[2].body, { width: 1280, height: 720, rate: 20 });
+  assert.deepEqual(calls[2].body, { width: 1280, height: 720, rate: 60 }, 'the virtual screen keeps its pace when the ratio changes');
   assert.ok(calls.every((c) => c.headers.authorization === `Bearer ${'T'.repeat(32)}`));
 });
 

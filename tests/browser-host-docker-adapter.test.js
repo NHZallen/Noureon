@@ -33,14 +33,17 @@ test('the calls become the exact command lines, in the right place', async () =>
   assert.equal(start.args[0], 'run'); assert.ok(start.args.includes('--cap-drop=ALL')); assert.ok(start.args.includes(`seccomp=${PATHS.seccomp}`));
 });
 
-test('waiting for the browser: ready when healthy, an error when the container stops, an error at the deadline', async () => {
-  let n = 0;
-  const t = setup(() => reply(['running starting', 'running starting', 'running healthy'][n++]));
+test('waiting for the browser: ready when neko answers at the address of the container, an error when the container stops, an error at the deadline', async () => {
+  const asked = [];
+  const t = setup(() => reply('running 172.29.0.5'), { answers: async (ip) => { asked.push(ip); return asked.length === 30; } });
   await t.adapter.waitReady(S, 60_000);
-  assert.equal(t.calls.length, 3);
-  await assert.rejects(setup(() => reply('exited unhealthy')).adapter.waitReady(S, 60_000), /stopped while starting/);
-  await assert.rejects(setup(() => reply('running starting')).adapter.waitReady(S, 5000), /did not become ready/);
-  await setup(() => reply('running nohealth')).adapter.waitReady(S, 5000);
+  assert.deepEqual([...new Set(asked)], ['172.29.0.5']); assert.equal(asked.length, 30);
+  assert.equal(t.calls.length, 2, 'Docker is asked at the start and every two seconds, not every time');
+  await assert.rejects(setup(() => reply('exited ')).adapter.waitReady(S, 60_000), /stopped while starting/);
+  let state = 'running 172.29.0.5';
+  await assert.rejects(setup(() => reply(state), { answers: async () => { state = 'dead '; return false; } }).adapter.waitReady(S, 60_000), /stopped while starting/, 'one that dies later is noticed too');
+  await assert.rejects(setup(() => reply('running 172.29.0.5'), { answers: async () => false }).adapter.waitReady(S, 5000), /did not become ready/);
+  await assert.rejects(setup(() => reply('created '), { answers: async () => { throw new Error('asked without an address'); } }).adapter.waitReady(S, 5000), /did not become ready/);
 });
 
 test('packing: the bytes come back; a result that was too large is a 413; a failure keeps only the first line of docker\'s message', async () => {

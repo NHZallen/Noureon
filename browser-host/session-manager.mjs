@@ -20,6 +20,7 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
   };
   const sessions = new Map();
   const queue = []; // session ids, oldest first
+  const removing = new Set(); // volumes on their way out
 
   const running = () => [...sessions.values()].filter((s) => LIVE.has(s.state));
   const need = (id) => { const s = sessions.get(id); if (!s) throw new HostError(404, 'not_found', 'no such session'); return s; };
@@ -144,7 +145,8 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
     let profile = null;
     if (wasReady && wantSave) profile = await adapter.exportProfile(s).catch((error) => { log({ ev: 'save_failed', sessionId, why: String(error?.message || error).slice(0, 120) }); return null; });
     const kept = wasReady && keepVolume && !wantSave;
-    if (!kept) await quietly(adapter.removeVolume(s), 'volume', s);
+    // The login state goes back to the main server now; that the memory it was in is given back is not waited for (shutdown does).
+    if (!kept) { const removal = quietly(adapter.removeVolume(s), 'volume', s).finally(() => removing.delete(removal)); removing.add(removal); }
     s.volumeKept = kept; s.state = 'stopped'; s.endedAt = now();
     log({ ev: 'stopped', sessionId, reason, kept });
     promote();
@@ -191,7 +193,7 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
     return containers.length + volumes.length;
   }
 
-  async function shutdown() { for (const s of running()) await stop(s.sessionId, { reason: 'shutdown' }).catch(() => {}); }
+  async function shutdown() { for (const s of running()) await stop(s.sessionId, { reason: 'shutdown' }).catch(() => {}); await Promise.allSettled([...removing]); }
 
   const summary = () => ({ sessions: running().length, queued: queue.length, maxSessions: cfg.maxSessions });
   /** The session itself (for the live screen); only when it is ready. */

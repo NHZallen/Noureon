@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { HostError } from './session-manager.mjs';
 import {
-  browserRunArgs, sidecarArgs, sidecarServiceArgs, sidecarRemoveArgs, checkActionSize, STDIN_ACTIONS, profileLoadArgs, profileSaveArgs, volumeCreateArgs, holderRunArgs, holderRemoveArgs, ipArgs, screenMmArgs, squareMm, stopArgs, removeArgs, volumeRemoveArgs, healthArgs, orphanContainersArgs, orphanVolumesArgs
+  browserRunArgs, sidecarArgs, sidecarServiceArgs, sidecarRemoveArgs, checkActionSize, STDIN_ACTIONS, profileLoadArgs, profileSaveArgs, volumeCreateArgs, holderRunArgs, holderRemoveArgs, ipArgs, screenMmArgs, squareMm, stopArgs, removeArgs, volumeRemoveArgs, stateArgs, orphanContainersArgs, orphanVolumesArgs
 } from './docker-args.mjs';
 
 /** Runs `docker <args>`. Resolves { code, stdout: Buffer, stderr: string, truncated }; never rejects. code -1: output too large, -2: timed out, -3: could not run docker. */
@@ -65,7 +65,12 @@ const firstLine = (text) => String(text || '').split('\n').map((l) => l.trim()).
  * paths: { conf, policies, seccomp, cdpScript } (absolute). options: { network, image, memory, shmSize, pidsLimit, cgroupParent, volumeMb, maxProfileBytes }
  * injected for tests: run, sleep, now
  */
-export function createDockerAdapter({ run = dockerRun, paths, options = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, startService = dockerService }) {
+/** True when neko answers at this address (its health route needs no login). */
+const askNeko = async (ip) => { try { const r = await fetch(`http://${ip}:8080/health`, { signal: AbortSignal.timeout(1000) }); await r.body?.cancel(); return r.ok; } catch { return false; } };
+// Docker is asked for the state of the container this often while it starts (each time is a program of its own); neko is asked in between.
+const STATE_EVERY_MS = 2000;
+
+export function createDockerAdapter({ run = dockerRun, paths, options = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, startService = dockerService, answers = askNeko }) {
   const must = (result, what) => { if (result.code !== 0) throw new Error(`${what} failed: ${firstLine(result.stderr)}`); return result; };
   const tolerant = async (args) => { const r = await run(args, { timeoutMs: 30_000 }); return r.code === 0 || /No such (container|volume)/i.test(r.stderr); };
 
@@ -114,7 +119,7 @@ export function createDockerAdapter({ run = dockerRun, paths, options = {}, slee
     async createVolume(s) {
       must(await run(volumeCreateArgs({ sessionId: s.sessionId, sizeMb: options.volumeMb }), { timeoutMs: 20_000 }), 'creating the profile volume');
       // The volume is in memory and lives only while a container has it: the holder keeps it until removeVolume.
-      must(await run(holderRunArgs({ sessionId: s.sessionId }), { timeoutMs: 60_000 }), 'keeping the profile volume');
+      must(await run(holderRunArgs({ sessionId: s.sessionId, sizeMb: options.volumeMb }), { timeoutMs: 60_000 }), 'keeping the profile volume');
     },
     async loadProfile(s, buffer) { must(await run(profileLoadArgs({ sessionId: s.sessionId }), { input: buffer, timeoutMs: 120_000 }), 'unpacking the login state'); },
     async startContainer(s) {
@@ -127,13 +132,17 @@ export function createDockerAdapter({ run = dockerRun, paths, options = {}, slee
     },
     async waitReady(s, timeoutMs) {
       const deadline = now() + timeoutMs;
-      for (;;) {
-        const r = await run(healthArgs(s.sessionId), { timeoutMs: 10_000 });
-        const text = r.stdout.toString('utf8').trim();
-        if (/^running (healthy|nohealth)$/.test(text)) return;
-        if (/^(exited|dead|removing)/.test(text)) throw new Error('the browser stopped while starting');
+      let ip = '';
+      for (let askedAt = -Infinity; ;) {
+        if (now() - askedAt >= STATE_EVERY_MS) {
+          askedAt = now();
+          const [state = '', address = ''] = (await run(stateArgs(s.sessionId), { timeoutMs: 10_000 })).stdout.toString('utf8').trim().split(/\s+/);
+          if (/^(exited|dead|removing)$/.test(state)) throw new Error('the browser stopped while starting');
+          ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(address) ? address : '';
+        }
+        if (ip && await answers(ip)) return;
         if (now() >= deadline) throw new Error('the browser did not become ready in time');
-        await sleep(250);
+        await sleep(100);
       }
     },
     /** Starts the long-lived sidecar of a browser that is ready, so that the first action does not wait for it (an error is not a failure: the first action starts it again). */
@@ -164,7 +173,8 @@ export function createDockerAdapter({ run = dockerRun, paths, options = {}, slee
       if (r.stdout.length < 2048) throw new HostError(500, 'empty_profile', 'the login state is empty');
       return r.stdout;
     },
-    async stopContainer(s) { await closeService(s); if (!(await tolerant(stopArgs(s.sessionId)))) throw new Error('stopping the browser failed'); },
+    // (The sidecar ends while the browser stops, not before it: each of the two is a wait of its own.)
+    async stopContainer(s) { const [, stopped] = await Promise.all([closeService(s), tolerant(stopArgs(s.sessionId))]); if (!stopped) throw new Error('stopping the browser failed'); },
     async removeContainer(s) { await closeService(s); if (!(await tolerant(removeArgs(s.sessionId)))) throw new Error('removing the browser failed'); },
     async removeVolume(s) {
       if (!(await tolerant(holderRemoveArgs(s.sessionId)))) throw new Error('removing the profile volume failed');
