@@ -66,7 +66,7 @@ test('when the browser is closed the card folds into the tag "Done"; the tag ope
     assert.equal(q('.bcard-card').hidden, true);
     q('.bcard-pill').click();
     assert.equal(card.view, 'front');
-    assert.equal(q('.bcard-buttons .bcard-round[aria-label="Cancel the task"]').hidden, true, 'nothing to cancel any more');
+    assert.equal(q('.bcard-buttons .bcard-round[aria-label="End the browser"]').hidden, true, 'nothing to cancel any more');
     assert.equal(q('.bcard-buttons .bcard-round').hidden, false, 'the shrink button stays');
   } finally {
     window.happyDOM.abort();
@@ -85,19 +85,19 @@ test('the end of the reply ends the work even when the model did not close the b
   }
 });
 
-test('cancelling asks first; "Keep going" leaves the work alone; "Cancel task" stops it once and the card is the tag "Cancelled"', () => {
+test('cancelling asks first; "Keep going" leaves the work alone; "End it" stops it once and the card is the tag "Cancelled"', () => {
   let cancelled = 0;
   const { window, document, card, q } = make({ onCancel: () => { cancelled += 1; } });
   try {
     card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
-    q('.bcard-buttons .bcard-round[aria-label="Cancel the task"]').click();
-    assert.equal(document.body.querySelector('.bcard-dialog-text').textContent, 'Cancel the task?');
+    q('.bcard-buttons .bcard-round[aria-label="End the browser"]').click();
+    assert.equal(document.body.querySelector('.bcard-dialog-text').textContent, 'End the browser?');
     assert.match(document.body.querySelector('.bcard-dialog-body').textContent, /closes the browser, and the model goes on/);
     document.body.querySelector('.bcard-dialog-button:not(.is-primary)').click();
     assert.equal(document.body.querySelector('.bcard-dialog'), null);
     assert.equal(cancelled, 0);
     assert.equal(card.phase, 'run');
-    q('.bcard-buttons .bcard-round[aria-label="Cancel the task"]').click();
+    q('.bcard-buttons .bcard-round[aria-label="End the browser"]').click();
     document.body.querySelector('.bcard-dialog-button.is-danger').click();
     assert.equal(cancelled, 1);
     assert.equal(card.phase, 'cancelled');
@@ -143,7 +143,7 @@ test('the process list draws the card under its line and gives it the cancel of 
     await new Promise((resolve) => setTimeout(resolve, 30));
     assert.ok(document.body.querySelector('.ask-host .bcard'), 'the card is in the conversation, outside the list of steps');
     assert.equal(document.body.querySelectorAll('.ledger-row[data-kind="browser"]').length, 0, 'not a row of the list');
-    document.body.querySelector('.bcard-buttons .bcard-round[aria-label="Cancel the task"]').click();
+    document.body.querySelector('.bcard-buttons .bcard-round[aria-label="End the browser"]').click();
     document.body.querySelector('.bcard-dialog-button.is-danger').click();
     assert.equal(cancelled, 1);
     ledger.event({ type: 'answering' });
@@ -213,38 +213,83 @@ test('with a live picture the screen of the card is the picture and the circle; 
   }
 });
 
-test('the focus mode goes back to where it was opened from, and its round button follows: Shrink from the card (it becomes the pill), Expand from the pill (the pill becomes the card)', () => {
+test('one step at a time: the pill opens the card, the picture of the card opens the big screen, and the arrows put it back to the card; the pill never opens the big screen', () => {
   const { window, card, q, document } = make();
   try {
     card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
     card.setLive(fakeLive().live);
-    // The card: a press on the picture, only the cross or the empty room: back to the card.
+    assert.deepEqual([...q('.bcard-buttons').querySelectorAll('button')].filter((node) => !node.hidden).map((node) => node.getAttribute('aria-label')), ['Shrink to a pill', 'End the browser'], 'two buttons on the card');
     q('.bl-view').click();
     assert.ok(document.querySelector('.bf'), 'a press on the picture');
-    assert.equal(document.querySelector('.bf-round[data-act="shrink"]').getAttribute('aria-label'), 'Shrink to a pill', 'from the card the button is Shrink');
-    assert.equal(document.querySelector('.bf-round[data-act="expand"]'), null);
+    assert.equal(q('.bcard').dataset.away, '1', 'the place of the card waits');
     document.querySelector('.bf-top .bf-icon:first-child').click();
-    assert.equal(document.querySelector('.bf'), null);
-    assert.equal(card.view, 'front', 'only the cross: the card is not shrunk');
-    // The card: Shrink in the focus mode leaves it and the card becomes the pill.
-    q('.bl-view').click();
-    document.querySelector('.bf-round[data-act="shrink"]').click();
-    assert.equal(document.querySelector('.bf'), null);
-    assert.equal(card.view, 'pill');
-    assert.equal(q('.bcard').dataset.morph, 'fold');
-    // The pill: a press opens the focus mode, whose button is Expand; the cross gives the pill back.
-    q('.bcard-pill').click();
-    assert.ok(document.querySelector('.bf'), 'a press on the pill');
-    assert.ok(document.querySelector('.bf-round[data-act="expand"]'), 'from the pill the button is Expand');
-    assert.equal(document.querySelector('.bf-round[data-act="shrink"]'), null);
-    document.querySelector('.bf-top .bf-icon:first-child').click();
-    assert.equal(card.view, 'pill', 'no Expand pressed: still the pill');
-    // Expand: the pill grows into the card.
-    q('.bcard-pill').click();
-    document.querySelector('.bf-round[data-act="expand"]').click();
     assert.equal(document.querySelector('.bf'), null);
     assert.equal(card.view, 'front');
+    assert.equal(q('.bcard').dataset.away, undefined);
+    q('.bcard-round[aria-label="Shrink to a pill"]').click();
+    assert.equal(card.view, 'pill');
+    assert.equal(q('.bcard').dataset.morph, 'fold');
+    q('.bcard-pill').click();
+    assert.equal(document.querySelector('.bf'), null, 'not two steps at once');
+    assert.equal(card.view, 'front');
     assert.equal(q('.bcard').dataset.morph, 'open', 'the pill changes into the card');
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('going back to the conversation with the browser in hand does not give it back: the card says so and has the button that does; the big screen opens again with the browser still theirs', () => {
+  const { window, card, q, document } = make();
+  try {
+    const { live, calls } = fakeLive();
+    card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    card.setLive(live);
+    card.openFocus();
+    document.querySelector('.bf-act.is-primary').click();
+    document.querySelector('.bf-top .bf-icon:first-child').click();
+    assert.equal(card.control, 'user');
+    assert.ok(!calls.some((entry) => entry[0] === 'onGiveBack'), 'the model goes on waiting');
+    assert.equal(q('.bcard-capsule .bcard-text').textContent, 'You are in control');
+    assert.ok(q('.bcard-capsule .bcard-icon').classList.contains('is-hold'));
+    const give = q('.bcard-give');
+    assert.equal(give.hidden, false);
+    assert.equal(give.textContent, 'Give back');
+    assert.equal(q('.bcard-round[aria-label="Shrink to a pill"]').hidden, true);
+    q('.bl-view').click();
+    assert.equal(document.querySelector('.bf').dataset.control, 'user');
+    document.querySelector('.bf-top .bf-icon:first-child').click();
+    give.click();
+    assert.deepEqual(calls.at(-1), ['onGiveBack']);
+    assert.equal(card.control, 'model');
+    assert.equal(give.hidden, true);
+    assert.equal(q('.bcard-capsule .bcard-text').textContent, 'Browsing: acme.com');
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('"back" on a phone puts the big screen back to the card and stays in the conversation; closed another way the entry of the history goes too', async () => {
+  const { window, card, document } = make();
+  try {
+    card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    card.setLive(fakeLive().live);
+    const log = [];
+    const { history } = window;
+    history.pushState = (state) => { log.push('push'); Object.defineProperty(history, 'state', { configurable: true, value: state }); };
+    history.back = () => { log.push('back'); Object.defineProperty(history, 'state', { configurable: true, value: null }); window.dispatchEvent(new window.Event('popstate')); };
+    card.openFocus();
+    assert.deepEqual(log, ['push']);
+    history.back();
+    assert.equal(document.querySelector('.bf'), null);
+    assert.equal(card.view, 'front');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(log, ['push', 'back'], 'the entry went with the person');
+    card.openFocus();
+    card.leaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(log, ['push', 'back', 'push', 'back']);
+    card.openFocus();
+    assert.ok(document.querySelector('.bf'), 'our own "back" closed nothing');
   } finally {
     window.happyDOM.abort();
   }
@@ -259,7 +304,7 @@ test('in the focus mode: Stop asks the same question as the cross of the card; t
     card.setLive(live);
     card.openFocus();
     document.querySelector('.bf-round[data-act="stop"]').click();
-    assert.equal(document.querySelector('.bcard-dialog-text').textContent, 'Cancel the task?');
+    assert.equal(document.querySelector('.bcard-dialog-text').textContent, 'End the browser?');
     document.querySelector('.bcard-dialog-button:not(.is-danger)').click();
     document.querySelector('.bf-top .bf-icon:last-child').click();
     [...document.querySelectorAll('.bf-menu-ratio')].find((node) => node.getAttribute('aria-label') === 'Upright').click();
@@ -284,40 +329,167 @@ test('in the focus mode: Stop asks the same question as the cross of the card; t
   }
 });
 
-test('on a computer the pill opens the side panel that takes its room from the chat; Enlarge makes it big, the edge sets the width, and the cross gives the room back', () => {
+const pointer = (window, type, x) => { const event = new window.MouseEvent(type, { clientX: x, clientY: 200, bubbles: true }); Object.defineProperty(event, 'pointerId', { value: 1 }); return event; };
+
+test('on a computer the big screen takes its room from the chat, which keeps the pill in the place of the card; there is one size, and the pill or the arrows put it back', () => {
+  const { window, document, card, q } = make({ isWide: () => true });
+  try {
+    card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    card.setLive({ ...fakeLive().live, url: 'https://acme.com/bill' });
+    q('.bl-view').click();
+    const root = document.documentElement;
+    assert.ok(root.hasAttribute('data-browser-panel'));
+    assert.match(root.style.getPropertyValue('--browser-panel-w'), /^clamp\(352px, 9999px, calc\(100vw/, 'as wide as it can be');
+    assert.equal(card.view, 'pill', 'the conversation keeps the pill');
+    assert.ok(document.querySelector('.bf.is-panel'));
+    assert.equal(document.querySelector('.bf-pad'), null, 'no trackpad on a computer: the person points at the screen');
+    assert.deepEqual([...document.querySelectorAll('.bf-head .bf-icon')].map((node) => node.getAttribute('aria-label')), ['Back to the card', 'More']);
+    assert.equal(document.querySelectorAll('.bf-round').length, 1, 'the cross is the only button on the picture');
+    q('.bcard-pill').click();
+    assert.equal(root.hasAttribute('data-browser-panel'), false, 'the room is given back');
+    assert.equal(root.style.getPropertyValue('--browser-panel-w'), '');
+    assert.equal(document.querySelector('.bf'), null);
+    assert.equal(card.view, 'front');
+    q('.bl-view').click();
+    document.querySelector('.bf-head .bf-icon').click();
+    assert.equal(card.view, 'front');
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('the edge of the big screen sets its width and it is kept; two presses go back to the widest; dragged too narrow it says so and goes back to the card, with the width of before for the next time', () => {
+  const kept = new Map();
+  const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) };
+  const { window, document, card } = make({ isWide: () => true, storage });
+  try {
+    window.innerWidth = 1600;
+    card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    card.setLive(fakeLive().live);
+    card.openFocus();
+    const width = () => document.documentElement.style.getPropertyValue('--browser-panel-w');
+    const edge = () => document.querySelector('.bf-resize');
+    const drag = (...xs) => { edge().dispatchEvent(pointer(window, 'pointerdown', xs[0])); xs.slice(1).forEach((x) => edge().dispatchEvent(pointer(window, 'pointermove', x))); };
+    drag(400, 700, 900);
+    assert.equal(width(), '700px', 'it follows the pointer');
+    edge().dispatchEvent(pointer(window, 'pointerup', 900));
+    assert.match(width(), /^clamp\(352px, 700px/);
+    assert.deepEqual([...kept.values()], ['700']);
+    drag(900, 1300);
+    assert.equal(document.querySelector('.bf-snap').hidden, false);
+    assert.equal(document.querySelector('.bf-snap').textContent, 'Let go to put it back to the card');
+    edge().dispatchEvent(pointer(window, 'pointerup', 1300));
+    assert.equal(document.querySelector('.bf'), null);
+    assert.equal(card.view, 'front');
+    card.openFocus();
+    assert.match(width(), /^clamp\(352px, 700px/, 'as wide as it was');
+    drag(900, 0);
+    assert.equal(width(), '1216px', 'the chat keeps its column');
+    edge().dispatchEvent(pointer(window, 'pointerup', 0));
+    assert.equal(kept.size, 0, 'as wide as it can be, whatever the window is later');
+    const key = (name) => { const event = new window.KeyboardEvent('keydown', { key: name, bubbles: true }); edge().dispatchEvent(event); };
+    key('ArrowRight');
+    assert.match(width(), /1176px/);
+    edge().dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+    assert.match(width(), /9999px/);
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('the width is kept in this browser without anybody handing the card a storage, and the next card has it', () => {
   const { window, document, card } = make({ isWide: () => true });
   try {
-    const { live, calls } = fakeLive();
+    window.innerWidth = 1600;
     card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
-    card.setLive({ ...live, url: 'https://acme.com/bill' });
+    card.setLive(fakeLive().live);
     card.openFocus();
+    const edge = document.querySelector('.bf-resize');
+    for (const [type, x] of [['pointerdown', 400], ['pointermove', 800], ['pointerup', 800]]) edge.dispatchEvent(pointer(window, type, x));
+    card.remove();
+    const next = createBrowserCard({ document, host: document.body, language: 'en', isWide: () => true });
+    next.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    next.setLive(fakeLive().live);
+    next.openFocus();
+    assert.match(document.documentElement.style.getPropertyValue('--browser-panel-w'), /^clamp\(352px, 800px/);
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('the panel of the timeline and the sources has the place while it is open, and the big screen is back with its width when it closes; when the work ends in between the conversation is left as it is', () => {
+  const { window, document, card } = make({ isWide: () => true });
+  try {
+    card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    card.setLive(fakeLive().live);
+    card.openFocus();
+    const side = (open) => document.dispatchEvent(new window.CustomEvent('noureon:side-panel', { detail: { open } }));
     const root = document.documentElement;
-    // It opens big (a small side panel is as good as none).
-    assert.equal(root.getAttribute('data-browser-panel'), 'zoom');
-    assert.match(root.style.getPropertyValue('--browser-panel-w'), /^calc\(100vw/);
-    assert.equal(card.zoomed, true);
-    assert.ok(document.querySelector('.bf.is-panel'));
-    assert.ok(document.querySelector('.bf-resize'));
-    assert.equal(document.querySelector('.bf-pad'), null, 'no trackpad on a computer: the person points at the screen');
-    // The person can make it smaller; the owner of the picture is told too.
-    document.querySelector('.bf-head .bf-icon').click();
-    assert.equal(root.getAttribute('data-browser-panel'), 'panel');
-    assert.equal(root.style.getPropertyValue('--browser-panel-w'), '416px');
-    assert.equal(card.zoomed, false);
-    assert.deepEqual(calls.at(-1), ['onZoom', false]);
-    document.querySelector('.bf-head .bf-icon').click();
-    assert.equal(root.getAttribute('data-browser-panel'), 'zoom');
-    assert.deepEqual(calls.at(-1), ['onZoom', true]);
-    document.querySelector('.bf-round[data-act="expand"]').click();
-    assert.equal(card.zoomed, false);
-    assert.equal(root.getAttribute('data-browser-panel'), 'panel');
-    document.querySelector('.bf-head > .bf-icon:last-child').click();
-    assert.equal(root.getAttribute('data-browser-panel'), null);
+    const was = root.style.getPropertyValue('--browser-panel-w');
+    side(true);
+    assert.ok(root.hasAttribute('data-browser-covered'));
+    assert.equal(root.style.getPropertyValue('--browser-panel-w'), '25rem', 'the room of that panel');
+    assert.ok(document.querySelector('.bf'), 'the screen is only behind: the stream goes on');
+    side(false);
+    assert.equal(root.hasAttribute('data-browser-covered'), false);
+    assert.equal(root.style.getPropertyValue('--browser-panel-w'), was);
+    side(true);
+    card.complete();
     assert.equal(document.querySelector('.bf'), null);
-    assert.equal(card.view, 'front', 'opened from the card, the room is given back and the card stays');
-    // Opened again, it is big again, whatever the person did last time.
+    assert.equal(root.hasAttribute('data-browser-panel'), false);
+    assert.equal(card.view, 'pill');
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('the big screen opened over the panel of the timeline asks it to go, and to come back when the screen is put back, unless the person opened or closed it since', () => {
+  const { window, document, card } = make({ isWide: () => true });
+  try {
+    const main = document.createElement('main');
+    main.className = 'flex-1 history-docked';
+    document.body.append(main);
+    const asked = [];
+    document.addEventListener('noureon:side-panel-ask', (event) => asked.push(event.detail.open));
+    card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    card.setLive(fakeLive().live);
     card.openFocus();
-    assert.equal(document.documentElement.getAttribute('data-browser-panel'), 'zoom');
+    card.leaveFocus();
+    assert.deepEqual(asked, [false, true]);
+    card.openFocus();
+    for (const open of [true, false]) document.dispatchEvent(new window.CustomEvent('noureon:side-panel', { detail: { open } }));
+    card.leaveFocus();
+    assert.deepEqual(asked, [false, true, false]);
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('Escape puts the big screen back to the card; not while the person holds the browser, a text is written or something is open over the page', () => {
+  const { window, document, card } = make({ isWide: () => true });
+  try {
+    card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    card.setLive(fakeLive().live);
+    const escape = (target = document.body) => target.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const isOpen = () => Boolean(document.querySelector('.bf'));
+    card.openFocus();
+    const field = document.createElement('input');
+    document.body.append(field);
+    escape(field);
+    assert.ok(isOpen(), 'a text');
+    card.liveState({ control: 'user' });
+    escape();
+    assert.ok(isOpen(), 'the key is for the page in the browser');
+    card.liveState({ control: 'model' });
+    document.querySelector('.bf-head .bf-icon:last-child').click();
+    escape();
+    assert.equal(document.querySelector('.bf-menu'), null, 'its own menu first');
+    assert.ok(isOpen());
+    escape();
+    assert.equal(isOpen(), false);
+    assert.equal(card.view, 'front');
+    escape();
+    assert.equal(card.view, 'front', 'nothing listens any more');
   } finally {
     window.happyDOM.abort();
   }
@@ -933,7 +1105,7 @@ test('the cross of the card lets go of the screen at once and asks the server to
     ledger.event(call('open', 'acme.com', 'Browsing: acme.com'));
     ledger.event({ type: 'browser', event: 'live', sessionId: 'b1' });
     await new Promise((resolve) => setTimeout(resolve, 30));
-    document.body.querySelector('.bcard-buttons .bcard-round[aria-label="Cancel the task"]').click();
+    document.body.querySelector('.bcard-buttons .bcard-round[aria-label="End the browser"]').click();
     document.body.querySelector('.bcard-dialog-button.is-danger').click();
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(cancelled, 1);

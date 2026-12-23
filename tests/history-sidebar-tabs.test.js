@@ -215,3 +215,30 @@ test('the Sources tab, opened with the button of the top bar, shows the memory a
     window.happyDOM.abort();
   }
 });
+
+test('beside the chat the panel tells when it comes and goes, and goes and comes back as it was when it is asked (the big screen of the browser agent has the same place)', () => {
+  const { window, document, elements, settle, selected, main } = createHarness({ messages: [reply('Answer [1].')] });
+  const told = [];
+  document.addEventListener('noureon:side-panel', (event) => told.push(event.detail.open));
+  const ask = (open) => { document.dispatchEvent(new window.CustomEvent('noureon:side-panel-ask', { detail: { open } })); settle(); };
+  ask(false);
+  assert.deepEqual(told, [], 'closed already');
+  document.dispatchEvent(new window.CustomEvent('noureon:open-sources', { detail: { sources: pages } }));
+  settle();
+  assert.deepEqual(told, [true]);
+  ask(false);
+  assert.equal(elements.historySidebar.classList.contains('visible'), false);
+  assert.equal(main.classList.contains('history-docked'), false);
+  ask(true);
+  assert.ok(main.classList.contains('history-docked'));
+  assert.equal(selected(), 'sources', 'the tab it was on');
+  assert.equal(document.querySelectorAll('#history-sources-list .source-item').length, 2, 'the sources that were asked for');
+  assert.deepEqual(told, [true, false, true]);
+
+  const narrow = createHarness({ messages: [reply('Answer.')], width: 800 });
+  const heard = [];
+  narrow.document.addEventListener('noureon:side-panel', () => heard.push(1));
+  narrow.helpers.toggleHistorySidebar?.(true);
+  narrow.elements.historyPanelToggleBtn.click();
+  assert.deepEqual(heard, [], 'over the chat it is nobody else\'s place');
+});

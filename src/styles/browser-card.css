@@ -150,6 +150,7 @@
 .bl-glass::before { content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: 2; background: radial-gradient(circle, transparent 62%, color-mix(in srgb, var(--media-black) 14%, transparent) 100%); }
 .bl-glass::after { content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: 3; background: radial-gradient(ellipse 30% 16% at 30% 16%, color-mix(in srgb, var(--on-color) 55%, transparent), transparent 100%); }
 /* The last picture, kept on the screen while the stream comes back (the person holds the browser: nothing flashes, nothing is lost, and the screen is theirs at once). */
+.bl-hold { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; pointer-events: none; }
 .bl-frozen { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .bl-frozen[hidden] { display: none; }
 .bl-frozen img { display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0.85; }
@@ -167,3 +168,10 @@
 
 /* The place of a saved tag, before its card is made (the card comes a moment later, from a file loaded on demand): its height is kept, so that what is under it does not move when it comes. */
 .bcard-saved:empty { min-height: 2.5rem; }
+
+/* The picture is big (a page of its own on a phone, at the right on a computer) or on its way back: the place of the card waits, empty, and the pill that was there fades over it (sandbox/focus-moves.js). */
+.bcard[data-away] > .bcard-card { visibility: hidden; }
+.bcard-pill.is-leaving { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* The person holds the browser and is back in the conversation: the button that gives it back. */
+.bcard-give { height: 2.5rem; padding: 0 1rem; border: 1px solid color-mix(in srgb, var(--gpt-primary-action-text) 18%, transparent); border-radius: 999px; background: var(--gpt-primary-action-bg); color: var(--gpt-primary-action-text); font: inherit; font-size: 0.9375rem; font-weight: 400; line-height: 1; white-space: nowrap; cursor: pointer; }
+.bcard-give:active { transform: scale(0.97); }

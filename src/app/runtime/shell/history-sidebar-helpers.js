@@ -145,6 +145,13 @@ export function createHistorySidebarHelpers({
     if (list) trackPointedRow(list, row);
   }
 
+  // The big screen of the browser agent has the same place at the right of a computer (ui/browser-live/panel-dock.js): it is told when this panel comes and goes, and asks it to go or to come back as it was.
+  const tellSide = (open) => { if (win?.CustomEvent && isDocked()) document.dispatchEvent(new win.CustomEvent('noureon:side-panel', { detail: { open } })); };
+  document.addEventListener('noureon:side-panel-ask', (event) => {
+    const open = event.detail?.open === true;
+    if (open !== elements.historySidebar.classList.contains('visible')) toggleHistorySidebar(open, open ? { tab: activeTab, keep: true } : {});
+  });
+
   function toggleHistorySidebar(show, options = {}) {
     const { historySidebar, historySidebarOverlay } = elements;
     const main = historySidebar.closest('main');
@@ -177,6 +184,7 @@ export function createHistorySidebarHelpers({
         if (!historySidebarOverlay.classList.contains('visible')) historySidebarOverlay.classList.add('hidden');
       }, 320);
     }
+    tellSide(Boolean(show));
   }
 
   function renderHistorySidebarContent() {

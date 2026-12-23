@@ -50,6 +50,9 @@ export function createLiveView({ document, host, ratio = DEFAULT_RATIO, source =
   frozenNote.setAttribute('role', 'status');
   frozen.append(frozenPicture, frozenNote);
   root.append(picture, frozen, lens);
+  // A frame that was seen a moment ago, on the picture until the stream has drawn one of its own here (a new <video> is black until then), or for good when the stream is over.
+  let held = null;
+  const letHeldGo = (canvas) => { if (held !== canvas) return; held?.remove(); held = null; };
   host.append(root);
 
   let current = null;
@@ -184,6 +187,19 @@ export function createLiveView({ document, host, ratio = DEFAULT_RATIO, source =
       frozenPicture.removeAttribute('src');
     },
     get frozen() { return !frozen.hidden; },
+    /** Lays a frame (a canvas, screen-flight.js) over the picture until the stream draws here; `keep`: for good (the work is over and nothing comes any more). */
+    hold(canvas, { keep = false } = {}) {
+      letHeldGo(held);
+      if (!canvas) return;
+      canvas.className = 'bl-hold';
+      root.insertBefore(canvas, frozen);
+      held = canvas;
+      if (keep) return;
+      const view = document.defaultView;
+      const drawn = () => { if (view?.requestAnimationFrame) view.requestAnimationFrame(() => letHeldGo(canvas)); else letHeldGo(canvas); };
+      picture.querySelector('video')?.requestVideoFrameCallback?.(drawn);
+      setTimeout(() => letHeldGo(canvas), 1500);
+    },
     /** A point of the screen (0 to 1 each way) for a point of the window (client pixels): where the person pointed at the picture, bars at its sides left out. */
     pointFromClient(clientX, clientY) {
       const rect = root.getBoundingClientRect();

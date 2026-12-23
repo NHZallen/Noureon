@@ -1,19 +1,19 @@
-// The focus mode of the browser agent on a phone (design section 16): the page is the browser. At the top: a cross (back to the pill), the site, a menu. Under it
-// (no tab strip: the screen has the browser's own). Then the
-// screen, then, while the model works, empty room and two buttons (Stop, Take over). When the person has taken over the room becomes a trackpad, a row of
-// tools (keyboard, paste, refresh) is over it, and one button gives the browser back to the model. The menu holds back, a screenshot for the model, copying the
-// address, the downloaded files and the ratio of the screen. What it asks of the browser it asks of a `controller`; it draws from the `state` it is told.
-//   state: { domain, url, control: 'model' | 'user', reveal (the eye: what is typed into a field that holds a secret is shown as typed, while the person holds the browser), ratio, over, zoomed, label, status: 'run' | 'done' | 'help' | 'fail', steps: [{ label, state }], origin: 'front' | 'pill' }
-// `origin` is where the focus mode was opened from: from the card the round button is Shrink (arrows inward: the card becomes the pill), from the pill it is Expand (arrows outward: the pill becomes the card).
-// Over the lower edge of the screen is the same row as the card has (the capsule that says what is done, the button that gives the card back, the cross that cancels the task); a press on the capsule
-// shows the steps over the screen. A press on the empty room (not while the browser is in the person's hands: there it is the trackpad) leaves the focus mode.
-// On a computer (`layout: 'panel'`) it is the side panel (and, with `zoomed`, the big one): the tabs are the top row with Enlarge, the menu and the cross beside them; there is no
-// trackpad: the person points and types on the screen itself (the mouse, the wheel, the keys); with the browser in their hands there is a row for the address, and under
-// the screen Paste and Screenshot are on the left and Give back on the right.
-//   controller: { onClose, onExpand, onStop, onTakeOver, onGiveBack, onReveal(bool), onBack, onScreenshot, onCopyUrl, onRefresh, onRatio(key), onZoom(bool), onNavigate(url) }
+// The big screen of the browser agent (design section 16; the sizes and the ways between them: Linear NOU-245). There are three sizes, one step at a time: pill, card, this. The arrows that point inward put it
+// back to the card; the cross on the picture ends the browser and nothing else.
+// On a phone it is a page of its own: the arrows, the site and a menu at the top, then the screen from edge to edge (there is no tab strip: the screen has the browser's own), then, while the model works, empty
+// room and Take over; a pull down on the picture or a press on the room puts it back too, and two fingers or two taps zoom (screen-gestures.js). When the person has taken over the room is a trackpad, a row of
+// tools (keyboard, paste, refresh) is under it, and one button gives the browser back to the model. The menu holds back, a screenshot for the model, copying the address and the ratio of the screen. What it asks
+// of the browser it asks of a `controller`; it draws from the `state` it is told.
+//   state: { domain, url, control: 'model' | 'user', reveal (the eye: what is typed into a field that holds a secret is shown as typed, while the person holds the browser), ratio, over, label, status: 'run' | 'done' | 'help' | 'fail', steps: [{ label, state }] }
+// Over the lower edge of the screen are the capsule that says what is done (a press shows the steps over the screen) and the cross.
+// On a computer (`layout: 'panel'`) it is the panel at the right (browser-live/panel-dock.js says how wide): the arrows and the menu are at its top right; there is no trackpad: the person points and types on the
+// screen itself (the mouse, the wheel, the keys); with the browser in their hands there is a row for the address, and under the screen Paste and Screenshot are on the left and Give back on the right.
+//   controller: { onClose, onStop, onTakeOver, onGiveBack, onReveal(bool), onBack, onScreenshot, onCopyUrl, onRefresh, onRatio(key), onNavigate(url) }
 
 import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
 import { createLiveView } from './live-view.js';
+import { attachScreenGestures } from './screen-gestures.js';
+import { boxOf, canMove, FLIGHT_EASE, FLIGHT_MS } from './screen-flight.js';
 import { createTrackpad } from './trackpad.js';
 import { DEFAULT_RATIO, ratioOf, RATIO_KEYS } from './ratios.js';
 
@@ -22,7 +22,6 @@ const PATHS = {
   x: 'M6 6l12 12M18 6L6 18',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   plus: 'M12 5v14M5 12h14',
-  expand: 'M4 10V4h6M20 14v6h-6',
   shrink: 'M4 14h6v6M20 10h-6V4',
   hand: 'M8 13V6.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6.5a1.5 1.5 0 013 0V14a6 6 0 01-6 6h-.5a5 5 0 01-4.2-2.3L4 14.5a1.6 1.6 0 012.5-2L8 14',
   keyboard: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10',
@@ -37,9 +36,7 @@ const PATHS = {
   file: 'M7 3h7l4 4v14H7zM14 3v4h4',
   stop: 'M7 7h10v10H7z',
   check: 'M5 12.5l4.5 4.5L19 7.5',
-  warn: 'M12 4l9 16H3zM12 10v4.5M12 17.2h.01',
-  zoom: 'M4 10V4h6M20 14v6h-6',
-  zoomOut: 'M10 4v6H4M14 20v-6h6'
+  warn: 'M12 4l9 16H3zM12 10v4.5M12 17.2h.01'
 };
 const icon = (document, name, size = 18) => {
   const svg = document.createElementNS(SVG, 'svg');
@@ -64,7 +61,7 @@ const KEYS = [['Escape', 'Esc'], ['Tab', 'Tab'], ['ArrowLeft', '←'], ['ArrowUp
 export function createFocusMode({ document, host = document.body, language = 'zh-TW', layout = 'phone', source = null, state: initial = {}, controller = {}, readClipboard = null }) {
   const panel = layout === 'panel';
   const t = (key) => sandboxText(language, key);
-  let state = { domain: '', url: '', control: 'model', ratio: DEFAULT_RATIO, over: false, zoomed: false, label: '', status: 'run', steps: [], origin: 'pill', ...initial };
+  let state = { domain: '', url: '', control: 'model', ratio: DEFAULT_RATIO, over: false, label: '', status: 'run', steps: [], ...initial };
   const ask = (name, ...args) => controller[name]?.(...args);
 
   const make = (tag, className, attrs = {}) => {
@@ -82,33 +79,34 @@ export function createFocusMode({ document, host = document.body, language = 'zh
   };
 
   const root = make('div', `bf${panel ? ' is-panel' : ''}`, { role: 'dialog', 'aria-label': t('browserCardLabel') });
+  // What the page or the panel stands on: a thing of its own, so that it can come in and go while the picture moves over it (screen-flight.js).
+  const ground = make('div', 'bf-ground');
   // The top.
   const top = make('div', 'bf-top');
   const dot = make('i', 'bf-dot');
   const site = make('span', 'bf-site');
   const menuButton = button('bf-icon', t('browserMore'), () => toggleMenu(), icon(document, 'more'));
-  top.append(button('bf-icon', t('browserFocusClose'), () => ask('onClose'), icon(document, 'x')), Object.assign(make('div', 'bf-domain'), {}), menuButton);
+  const smaller = button('bf-icon', t('browserToCard'), () => ask('onClose'), icon(document, 'shrink'));
+  smaller.dataset.act = 'smaller';
+  top.append(smaller, make('div', 'bf-domain'), menuButton);
   top.querySelector('.bf-domain').append(dot, site);
   // No tab strip of our own: the screen shows the browser's own. The empty row only keeps the layout (it pushes the screen down while the model works; on a computer it fills the head).
   const tabs = make('div', 'bf-tabs');
-  // The screen.
-  const screen = make('div', 'bf-screen');
+  // The screen: its place, and in it the picture with what lies over it (the picture alone moves between the card and here).
+  const slot = make('div', 'bf-screen');
+  const screen = make('div', 'bf-pic');
+  slot.append(screen);
   const view = createLiveView({ document, host: screen, ratio: state.ratio, source });
-  // The row over the lower edge of the screen (the same as the card's): the capsule opens the steps, the first round button gives the card back (on a computer in the big view it makes the view small), the cross cancels the task.
+  // The row over the lower edge of the screen: the capsule opens the steps, the cross ends the browser.
   const row = make('div', 'bf-row');
   const capsule = make('button', 'bf-cap', { type: 'button', 'aria-label': t('browserProgress') });
   const capLead = make('span', 'bcard-lead');
   const capText = make('span', 'bcard-text', { 'aria-live': 'polite' });
   capsule.append(capLead, capText);
   capsule.addEventListener('click', () => setSteps(!stepsOpen));
-  const shrinks = () => !panel && !state.zoomed && state.origin === 'front';
-  const expand = button('bf-round', t('browserExpand'), () => { if (state.zoomed) ask('onZoom', false); else ask(shrinks() ? 'onShrink' : 'onExpand'); }, icon(document, 'expand', 20));
-  expand.dataset.act = 'expand';
   const cancel = button('bf-round', t('browserCancel'), () => ask('onStop'), icon(document, 'x', 18));
   cancel.dataset.act = 'stop';
-  const round = make('span', 'bf-round-box');
-  round.append(expand, cancel);
-  row.append(capsule, round);
+  row.append(capsule, cancel);
   // The steps, over the screen.
   const stepsBox = make('div', 'bf-steps');
   stepsBox.hidden = true;
@@ -125,6 +123,9 @@ export function createFocusMode({ document, host = document.body, language = 'zh
     stepsBox.hidden = !open;
     stepsBox.inert = !open;
   };
+  // What a finger can do on the picture, said under it while the model works.
+  const hint = make('div', 'bf-hint');
+  hint.textContent = t('browserScreenHint');
   const pad = make('div', 'bf-pad', { 'aria-label': t('browserPadHint') });
   pad.append(Object.assign(make('div', 'bf-pad-hint'), { textContent: t('browserPadHint') }));
   const tools = make('div', 'bf-tools');
@@ -149,9 +150,7 @@ export function createFocusMode({ document, host = document.body, language = 'zh
   const takeButton = button('bf-act is-primary', t('browserTakeOver'), () => ask('onTakeOver'), icon(document, 'hand', 17), t('browserTakeOver'));
   const giveButton = button('bf-act is-primary', t('browserGiveBack'), () => ask('onGiveBack'), icon(document, 'check', 17), t('browserGiveBack'));
   actions.append(takeButton, giveButton);
-  // The side panel of a computer: the tabs are the top row, with Enlarge, the menu and the cross; the address row is there when the browser is in the person's hands.
-  const zoomButton = button('bf-icon', t('browserZoom'), () => ask('onZoom', !state.zoomed), icon(document, 'zoom'));
-  const closeButton = top.firstChild;
+  // The panel of a computer: the arrows and the menu are at its top right; the address row is there when the browser is in the person's hands.
   const head = make('div', 'bf-head');
   const urlRow = make('div', 'bf-url');
   const urlField = make('input', 'bf-url-field', { type: 'text', spellcheck: 'false', autocapitalize: 'none', autocomplete: 'off', 'aria-label': t('browserUrl'), placeholder: t('browserUrl') });
@@ -166,13 +165,40 @@ export function createFocusMode({ document, host = document.body, language = 'zh
   );
   barTools.append(revealButtons[1]);
   if (panel) {
-    head.append(tabs, zoomButton, menuButton, closeButton);
+    head.append(tabs, smaller, menuButton);
     bar.append(barTools, actions);
-    root.append(head, urlRow, screen, bar);
+    root.append(ground, head, urlRow, slot, bar);
   } else {
-    root.append(top, tabs, screen, pad, tools, keyboard, actions);
+    root.append(ground, top, tabs, slot, hint, pad, tools, keyboard, actions);
   }
+  // Everything beside the picture: it fades while the picture moves.
+  const around = panel ? [head, urlRow, bar] : [top, hint, pad, tools, keyboard, actions];
   host.append(root);
+
+  // The fingers on the picture of a phone. A pull takes the picture with it and lets the conversation show behind; let go far enough down it goes back to the card from there.
+  const gestures = panel ? null : attachScreenGestures({
+    surface: view.element,
+    frame: screen,
+    canPull: () => state.control !== 'user',
+    onPull: (dx, dy) => {
+      const gone = Math.min(1, Math.max(0, dy) / 280);
+      root.classList.add('is-pulled');
+      screen.style.transform = `translate(${dx * 0.6}px, ${dy}px) scale(${1 - Math.min(0.35, Math.max(0, dy) / 900)})`;
+      ground.style.opacity = String(1 - gone);
+      around.forEach((part) => { part.style.opacity = String(1 - Math.min(1, gone * 3)); });
+    },
+    onPullEnd: (closes) => {
+      if (closes) { ask('onClose'); return; }
+      const from = { transform: screen.style.transform };
+      const faded = ground.style.opacity;
+      const rest = () => { root.classList.remove('is-pulled'); };
+      [screen, ground, ...around].forEach((part) => { part.style.transform = ''; part.style.opacity = ''; });
+      if (!from.transform || !canMove(screen)) { rest(); return; }
+      ground.animate([{ opacity: faded }, { opacity: 1 }], { duration: 300, easing: FLIGHT_EASE });
+      screen.animate([from, { transform: 'none' }], { duration: 300, easing: FLIGHT_EASE }).finished.then(rest, rest);
+    },
+    onZoom: (zoom) => { root.classList.toggle('is-near', zoom > 1.02); }
+  });
 
   // The cursor of the person.
   let cursor = { x: 0.5, y: 0.5 };
@@ -184,6 +210,7 @@ export function createFocusMode({ document, host = document.body, language = 'zh
   const input = () => view.source?.input;
   const place = (down) => {
     view.moveCursor(cursor.x, cursor.y, 'user');
+    gestures?.follow(cursor.x, cursor.y);
     input()?.pointer?.(cursor.x, cursor.y, down ? 'drag' : 'move');
   };
   const trackpad = createTrackpad({
@@ -287,11 +314,11 @@ export function createFocusMode({ document, host = document.body, language = 'zh
     root.append(menu);
   };
   root.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMenu(); });
-  // A press on the empty room leaves the focus mode, as the cross does; when the browser is in the person's hands that room is the trackpad.
+  // A press on the empty room puts the screen back to the card, as the arrows do; when the browser is in the person's hands that room is the trackpad.
   if (!panel) {
     root.addEventListener('click', (event) => {
       if (state.control === 'user' || menu) return;
-      if (event.target === root || event.target === actions || event.target === top || event.target === tabs) ask('onClose');
+      if ([root, ground, actions, top, tabs, hint].includes(event.target)) ask('onClose');
     });
   }
 
@@ -307,11 +334,7 @@ export function createFocusMode({ document, host = document.body, language = 'zh
     takeButton.hidden = user || state.over;
     giveButton.hidden = !user;
     view.setRatio(state.ratio);
-    screen.style.setProperty('--bl-ratio', view.element.style.getPropertyValue('--bl-ratio'));
-    root.classList.toggle('is-zoomed', Boolean(state.zoomed));
-    zoomButton.setAttribute('aria-label', state.zoomed ? t('browserZoomOut') : t('browserZoom'));
-    zoomButton.title = zoomButton.getAttribute('aria-label');
-    zoomButton.replaceChildren(icon(document, state.zoomed ? 'zoomOut' : 'zoom'));
+    slot.style.setProperty('--bl-ratio', view.element.style.getPropertyValue('--bl-ratio'));
     urlRow.hidden = !(panel && user);
     if (panel && document.activeElement !== urlField) urlField.value = state.url || '';
     barTools.hidden = !user;
@@ -325,15 +348,12 @@ export function createFocusMode({ document, host = document.body, language = 'zh
       if (word) word.textContent = label;
       eye.querySelector('svg')?.replaceWith(icon(document, state.reveal && user ? 'eyeOff' : 'eye', 17));
     }
-    expand.setAttribute('aria-label', state.zoomed ? t('browserZoomOut') : shrinks() ? t('browserShrink') : t('browserExpand'));
-    expand.title = expand.getAttribute('aria-label');
-    expand.dataset.act = shrinks() ? 'shrink' : 'expand';
-    expand.replaceChildren(icon(document, state.zoomed ? 'zoomOut' : shrinks() ? 'shrink' : 'expand', 20));
+    hint.hidden = user;
     cancel.hidden = Boolean(state.over);
     capText.textContent = state.label || t('browserCardLabel');
     const lead = make('span', `bcard-icon is-${state.status || 'run'}`);
     if ((state.status || 'run') === 'run') lead.append(make('i', 'bcard-spin'));
-    else lead.append(icon(document, state.status === 'done' ? 'check' : state.status === 'help' ? 'warn' : 'x', 14));
+    else lead.append(icon(document, state.status === 'done' ? 'check' : state.status === 'help' ? 'warn' : state.status === 'hold' ? 'hand' : 'x', 14));
     capLead.replaceChildren(lead);
     stepsList.replaceChildren(...(state.steps || []).map((step) => {
       const item = make('li', `bf-step is-${step.state}`);
@@ -351,16 +371,31 @@ export function createFocusMode({ document, host = document.body, language = 'zh
   return {
     get element() { return root; },
     get view() { return view; },
+    /** Closes the menu; whether it was open. */
+    closeMenu() { const was = Boolean(menu); closeMenu(); return was; },
+    /** The parts that move when the screen comes and goes (sandbox/focus-moves.js). */
+    parts: { ground, slot, picture: screen, around },
     get state() { return { ...state }; },
     /** Draws again from a new state (the parts of it that are given). */
     update(next) {
+      const held = state.control;
       state = { ...state, ...next };
+      const changesHands = state.control !== held;
+      // On a phone the picture goes up to the top when the person takes over, and the trackpad comes up under it (and back down when it is given back).
+      const from = changesHands && !panel && canMove(screen) ? boxOf(slot) : null;
+      if (changesHands) gestures?.reset({ soft: false });
       if (state.control !== 'user') { setKeyboard(false); state.reveal = false; }
       render();
+      const to = from && boxOf(slot);
+      if (!to) return;
+      const how = { duration: FLIGHT_MS, easing: FLIGHT_EASE };
+      screen.animate([{ transform: `translateY(${from.top - to.top}px)` }, { transform: 'none' }], how);
+      [pad, tools].filter((part) => !part.hidden).forEach((part) => part.animate([{ opacity: 0, transform: 'translateY(3rem)' }, { opacity: 1, transform: 'none' }], how));
     },
     destroy() {
       closeMenu();
       trackpad.cancel();
+      gestures?.detach();
       view.destroy();
       root.remove();
     }

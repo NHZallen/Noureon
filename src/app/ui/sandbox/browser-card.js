@@ -7,6 +7,9 @@ import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
 import { createFocusMode } from '../browser-live/focus-mode.js';
 import { createLiveView } from '../browser-live/live-view.js';
 import { createPanelDock } from '../browser-live/panel-dock.js';
+import { holdBack, releaseBack } from '../browser-live/phone-back.js';
+import { boxOf, grabFrame } from '../browser-live/screen-flight.js';
+import { fadeAway, measure, playClose, playOpen } from './focus-moves.js';
 import { keepInPlace } from './keep-in-place.js';
 import { measureCard, playMorph } from './card-morph.js';
 import { cssRatio, DEFAULT_RATIO } from '../browser-live/ratios.js';
@@ -18,6 +21,7 @@ const ICONS = {
   cross: 'M6 6l12 12M18 6L6 18',
   warn: 'M12 4l9 16H3zM12 10v4.5M12 17.2h.01',
   shrink: 'M4 14h6v6M20 10h-6V4',
+  hand: 'M8 13V6.5a1.5 1.5 0 013 0V12M11 11V4.5a1.5 1.5 0 013 0V12M14 11.5V6.5a1.5 1.5 0 013 0V14a6 6 0 01-6 6h-.5a5 5 0 01-4.2-2.3L4 14.5a1.6 1.6 0 012.5-2L8 14',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.4 2.6 3.6 5.6 3.6 9S14.4 18.4 12 21c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z'
 };
 
@@ -45,7 +49,10 @@ const icon = (document, name, size = 16, width = 2) => {
 // How long the capsule keeps each of its two sentences once the time of the task is nearly up (half of about fifteen seconds).
 const NOTICE_TURN_MS = 7500;
 
-export function createBrowserCard({ document, host, language = 'zh-TW', onCancel = null, onAnswer = null, isWide = null, storage = null, fetchImpl = null, enter = false, restoring = false }) {
+// The storage of this browser (the width the person chose for the big screen is kept there), or null in a window that has none.
+const storageOf = (document) => { try { return document.defaultView?.localStorage || null; } catch { return null; } };
+
+export function createBrowserCard({ document, host, language = 'zh-TW', onCancel = null, onAnswer = null, isWide = null, storage = storageOf(document), fetchImpl = null, enter = false, restoring = false }) {
   const t = (key, values) => sandboxText(language, key, values);
   // The steps: the same kind of step on the same site is one step that goes on, so thirty clicks are not thirty lines.
   const steps = [];
@@ -92,13 +99,14 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   // The focus mode was open with the browser in the person's hands when the picture was lost: it opens again with the new picture (and whether the eye was open).
   let reopenFocus = false;
   let eyeWas = false;
-  let zoomed = false;
+  // How the big screen comes and goes: the move that plays now, whether the last frame is kept on it after the work was over, and whether the panel of the timeline and the sources was open before it.
+  let moving = null;
+  let keptOver = false;
+  let sideWas = false;
   // The card has no picture yet (the browser is starting, or the first frame has not come): it is drawn with the loading look.
   let waitingFrame = false;
   // The picture was there once: when it is not there any more, the card is looking for it again (it is not starting the browser).
   let everLive = false;
-  // Where the focus mode was opened from ('front': the card, 'pill': the pill): the round button of the focus mode is Shrink from the card and Expand from the pill.
-  let focusFrom = 'front';
   // The question the person is asked now (a confirmation, a login…): its panel takes the place of the card.
   let asking = null;
   const watchers = [];
@@ -134,8 +142,11 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   capsule.append(capsuleLead, capsuleText);
   const shrinkButton = button('bcard-round', t('browserShrink'), () => setView('pill'), icon(document, 'shrink', 20));
   const cancelButton = button('bcard-round', t('browserCancel'), () => askCancel(), icon(document, 'cross', 18));
+  // The person holds the browser and went back to the conversation for a moment: the model goes on waiting, and the card has the button that gives the browser back.
+  const giveButton = button('bcard-give', t('browserGiveBack'), () => focusController().onGiveBack(), null);
+  giveButton.textContent = t('browserGiveBackShort');
   const buttons = make('span', 'bcard-buttons');
-  buttons.append(shrinkButton, cancelButton);
+  buttons.append(giveButton, shrinkButton, cancelButton);
   // The last picture of the browser, kept with a saved message: it takes the place of the screen when the tag is opened.
   let stillRatio = '';
   const still = make('img', 'bcard-still', { alt: '' });
@@ -160,8 +171,8 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   pill.append(pillLead, pillText, pillCross);
   pill.addEventListener('click', () => {
     if (phase === 'queued') return;
-    // With a live picture the pill takes to the focus mode; without one (nothing to look at yet) it opens the card.
-    if (live) openFocus();
+    // One step at a time: the pill opens the card, also when the picture is big at the right (then it comes back from there).
+    if (focus) leaveFocus();
     else setView('front');
   });
   const pillCrossAction = (event) => {
@@ -176,11 +187,12 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   root.append(card, pill, panelBox);
   host.append(root);
 
-  const statusOf = () => (asking && phase === 'run' ? 'help' : phase === 'queued' ? 'run' : phase === 'cancelled' || phase === 'failed' ? 'fail' : phase);
+  const holds = () => control === 'user' && phase === 'run';
+  const statusOf = () => (holds() ? 'hold' : asking && phase === 'run' ? 'help' : phase === 'queued' ? 'run' : phase === 'cancelled' || phase === 'failed' ? 'fail' : phase);
   const leadFor = (state) => {
     const wrap = make('span', `bcard-icon is-${state}`);
     if (state === 'run') wrap.append(make('i', 'bcard-spin'));
-    else wrap.append(icon(document, state === 'done' ? 'check' : state === 'help' ? 'warn' : 'cross', 14, 2.4));
+    else wrap.append(icon(document, state === 'done' ? 'check' : state === 'help' ? 'warn' : state === 'hold' ? 'hand' : 'cross', state === 'hold' ? 16 : 14, state === 'hold' ? 1.8 : 2.4));
     return wrap;
   };
   // The notice that the time of the task is nearly up: on the capsule for a while, and kept in the list.
@@ -193,6 +205,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   let failedLabel = '';
   const labelNow = () => {
     if (phase === 'queued') return queuedLabel;
+    if (holds()) return t('browserYouHold');
     if (asking && phase === 'run') return askWords(language, asking.kind).need;
     if (phase === 'done') return t('browserDone');
     if (phase === 'cancelled') return t(endReason === 'time' ? 'browserTimeUp' : 'browserCancelled');
@@ -201,6 +214,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     return steps.at(-1)?.label || t('browserCardLabel');
   };
 
+  const isOver = () => phase === 'done' || phase === 'failed' || phase === 'cancelled';
   // What the row over the screen of the focus mode says: the same words, state and steps as the capsule of the card.
   const focusWords = () => ({ label: labelNow(), status: statusOf(), steps: steps.map((step) => ({ label: step.label, state: step.state })) });
   let shownView = null;
@@ -244,6 +258,8 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     // What the card is waiting for: the browser itself to start (nothing is connected yet), then the picture to come (the screen is being connected).
     screenSite.textContent = waitingFrame ? t('browserLoading') : (!live && phase === 'run') ? t(everLive ? 'browserLoading' : 'browserStarting') : domain;
     // Once it is over there is no task to cancel: only the shrink button stays (and a queue can be left, but not shrunk).
+    giveButton.hidden = !holds();
+    shrinkButton.hidden = holds();
     cancelButton.hidden = phase === 'done' || phase === 'failed' || phase === 'cancelled';
     list.replaceChildren(...[...(plan || steps), ...notes].map((step) => {
       const row = make('li', `bcard-step is-${step.state}`);
@@ -257,7 +273,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     }));
     // The last step is in view as the list grows.
     list.scrollTop = list.scrollHeight;
-    focus?.update({ domain, ratio, control, zoomed, over: phase === 'done' || phase === 'failed' || phase === 'cancelled', ...focusWords(), origin: focusFrom });
+    focus?.update({ domain, ratio, control, over: isOver(), ...focusWords() });
   };
 
   // The pill and the card turn into each other as one thing (card-morph.js): `data-morph` says which way while it goes.
@@ -266,6 +282,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     void playMorph({ direction, before, root, card, pill }).then(() => { if (root.dataset.morph === direction) delete root.dataset.morph; });
   };
   const setView = (next) => {
+    moving?.stop();
     if (view === next) return;
     const direction = (view === 'pill' && next === 'front') ? 'open' : (view === 'front' && next === 'pill') ? 'fold' : '';
     const before = direction && placed() ? measureCard({ root, card, pill }) : null;
@@ -275,7 +292,9 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   };
   // The card finishes into its pill (done, stopped): the same fold as when the person folds it.
   const foldInto = (apply) => {
-    const before = (view === 'front' || view === 'back') && placed() ? measureCard({ root, card, pill }) : null;
+    moving?.stop();
+    // (behind the big screen of a phone nobody sees the card fold)
+    const before = !focus && (view === 'front' || view === 'back') && placed() ? measureCard({ root, card, pill }) : null;
     apply();
     render({ morphs: Boolean(before) });
     if (before) morph('fold', before);
@@ -328,7 +347,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       closeAsk();
       phase = 'cancelled';
       view = 'pill';
-      closeFocus();
+      closeFocus({ to: 'pill' });
     });
     if (silent) return;
     try {
@@ -351,6 +370,11 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
 
   const over = (next) => {
     closeAsk();
+    // The work is over while the picture is big: its last frame stays there until the person goes back (the stream ends now). While the panel of the timeline has its place, or when it failed, it just goes.
+    if (focus) {
+      const last = next === 'done' && !dock.covered ? grabFrame(focus.view.element) : null;
+      if (last) { focus.view.hold(last, { keep: true }); keptOver = true; } else if (dock.covered || next !== 'done') closeFocus({ to: 'pill' });
+    }
     if (next === 'done') foldInto(() => { phase = next; view = 'pill'; });
     else { phase = next; render(); }
   };
@@ -516,30 +540,91 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     over('done');
   };
 
-  // What the person's buttons in the focus mode ask: the card answers what is its own, the rest goes to the owner of the live picture.
-  const closeFocus = () => {
-    // The screen is put away: what was shown as typed is dots again (the eye is the focus mode's).
+  // The screen is put away: what was shown as typed is dots again (the eye is the big screen's).
+  const letGo = () => {
+    const was = focus;
     if (eyeOpen) { eyeOpen = false; live?.controller?.onReveal?.(false); }
-    focus?.destroy();
     focus = null;
-    zoomed = false;
+    keptOver = false;
+    listen(false);
+    releaseBack(document.defaultView);
     dock.close();
+    // The panel of the timeline and the sources had the place before: it has it again.
+    if (sideWas) { sideWas = false; askSide(true); }
+    return was;
+  };
+  // The panel of the timeline and the sources (runtime/shell/history-sidebar-helpers.js) has the same place on a computer: it is asked to go or to come back, and says when it opens and closes.
+  const askSide = (open) => { const Event = document.defaultView?.CustomEvent; if (Event) document.dispatchEvent(new Event('noureon:side-panel-ask', { detail: { open } })); };
+  const onSide = (event) => {
+    if (!focus || !dock.isOpen) return;
+    dock.cover(event.detail?.open === true);
+    focus.element.inert = dock.covered;
+    sideWas = false; // the person opened or closed it since: there is nothing to bring back
+  };
+  // Escape puts the picture back to the card, unless the person holds the browser (then the key is for the page), something else is open over the page, or a text is being written.
+  const onEscape = (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !focus || dock.covered || control === 'user' || dialog) return;
+    if (focus.closeMenu()) return;
+    const target = event.target;
+    if (target?.closest?.('input, textarea, [contenteditable="true"]') && target.id !== 'message-input') return;
+    const inTheWay = [...document.querySelectorAll('.modal.visible, [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')].some((node) => node !== focus.element && (node.checkVisibility ? node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : node.getClientRects().length > 0));
+    if (inTheWay) return;
+    event.preventDefault();
+    event.stopPropagation();
+    leaveFocus();
+  };
+  // The window became a computer's or a phone's: the screen is made again the way that one has it.
+  const onWide = () => {
+    if (!focus || wide() === dock.isOpen) return;
+    if (live) { closeFocus(); openFocus(); } else leaveFocus();
+  };
+  const listen = (on) => {
+    const change = on ? 'addEventListener' : 'removeEventListener';
+    document[change]('noureon:side-panel', onSide);
+    document[change]('keydown', onEscape, true);
+    document.defaultView?.[change]?.('resize', onWide);
+  };
+
+  // The big screen goes at once, with no card to go back to (the browser was ended, the picture was lost, the reply is over). `to`: what the conversation shows then.
+  const closeFocus = ({ to = 'front' } = {}) => {
+    moving?.stop();
+    if (!focus) return;
+    if (view === 'pill' && to === 'front' && !isOver()) view = 'front';
+    delete root.dataset.away;
+    fadeAway(letGo());
+    render();
+  };
+  // The person puts the big screen back: the picture goes to the card. With the browser in their hands it stays there (the model waits); the card says so and has the button that gives it back.
+  const leaveFocus = () => {
+    moving?.stop();
+    if (!focus) return;
+    const panel = dock.isOpen;
+    const from = dock.covered ? null : boxOf(focus.parts.picture);
+    const last = grabFrame(focus.view.element);
+    const before = measure({ document, root });
+    delete root.dataset.away;
+    let was = null;
+    const change = () => {
+      was = letGo();
+      view = 'front';
+      // The stream is over: what was seen last is the picture of the card.
+      if (!live && last && still.hidden) showStill(last.toDataURL('image/jpeg', 0.85), `${last.width} / ${last.height}`);
+      renderNow();
+    };
+    if (placed()) keepInPlace(root, change, { release: true }); else change();
+    shownView = view;
+    if (live) liveView?.hold(last);
+    const move = playClose({ document, focus: was, from, panel, before, root, card, pill, finish: () => { was.destroy(); liveView?.refresh(); } });
+    moving = move && { stop: () => { moving = null; move.stop(); } };
     notify();
   };
   const focusController = () => {
     const own = {
-      // Back to where it was opened from: a card stays a card, a pill stays a pill (the view is not touched while the focus mode is open).
-      onClose: () => { closeFocus(); },
-      onExpand: () => { closeFocus(); setView('front'); },
-      // Opened from the card: Shrink leaves the focus mode and the card becomes the pill.
-      onShrink: () => { closeFocus(); setView('pill'); },
-      onZoom: (value) => { zoomed = Boolean(value); dock.setZoom(zoomed); focus?.update({ zoomed }); live?.controller?.onZoom?.(zoomed); },
-      // The picture goes to the box of the message; the focus mode is left for the preview, so that the person can write something (or pick a tool) and send it.
+      onClose: () => leaveFocus(),
+      // The picture goes to the box of the message; the big screen is left for the card, so that the person can write something (or pick a tool) and send it.
       onScreenshot: async () => {
         const done = await live?.controller?.onScreenshot?.();
-        if (done === false) return;
-        closeFocus();
-        if (view !== 'front') setView('front');
+        if (done !== false) leaveFocus();
       },
       onStop: () => askCancel(),
       onTakeOver: () => { control = 'user'; hideModelCircle(); render(); live?.controller?.onTakeOver?.(); },
@@ -549,15 +634,33 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     // Whatever the card does not answer itself goes to the owner of the live picture (looked up when it is asked, so a later owner is the one).
     return new Proxy(own, { get: (target, name) => (name in target ? target[name] : live?.controller?.[name]) });
   };
+  // The card (or what is asked under it) opens the big screen: the picture grows from the card to its place. On a computer the conversation keeps the pill in the card's place; on a phone the card's place waits, empty.
   const openFocus = () => {
+    if (focus && dock.covered) askSide(false); // it is there already, behind the panel of the timeline
     if (!live || focus) return;
-    focusFrom = view === 'pill' ? 'pill' : 'front';
+    moving?.stop();
     const panel = wide();
-    // On a computer the screen opens big every time (a small side panel is as good as none); the person can make it smaller, and it is big again the next time.
-    if (panel) zoomed = true;
-    if (panel) dock.open({ zoomed });
-    focus = createFocusMode({ document, language, layout: panel ? 'panel' : 'phone', source: live.source, state: { domain, url: live.url || '', ratio, control, zoomed, over: phase === 'done' || phase === 'failed' || phase === 'cancelled', ...focusWords(), origin: focusFrom }, controller: focusController(), readClipboard: live.readClipboard || null });
-    if (panel) dock.mountHandle(focus.element, sandboxText(language, 'browserResize'));
+    const from = view === 'pill' ? null : boxOf(card);
+    const last = grabFrame(liveView?.element);
+    const before = measure({ document, root });
+    const change = () => {
+      if (panel) {
+        view = 'pill';
+        sideWas = Boolean(document.querySelector('main.history-docked'));
+        if (sideWas) askSide(false);
+        dock.open();
+      } else root.dataset.away = '1';
+      focus = createFocusMode({ document, language, layout: panel ? 'panel' : 'phone', source: live.source, state: { domain, url: live.url || '', ratio, control, over: isOver(), ...focusWords() }, controller: focusController(), readClipboard: live.readClipboard || null });
+      if (panel) dock.mountHandle(focus.element, { label: t('browserResize'), snapWords: t('browserResizeSnap'), onSnap: () => leaveFocus() });
+      renderNow();
+    };
+    if (placed()) keepInPlace(root, change); else change();
+    shownView = view;
+    focus.view.hold(last);
+    listen(true);
+    if (!panel) holdBack(document.defaultView, () => leaveFocus());
+    const move = playOpen({ document, focus, from, panel, before, root, pill });
+    moving = move && { stop: () => { moving = null; move.stop(); } };
     notify();
   };
   const setRatio = (key) => {
@@ -565,6 +668,12 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     card.style.aspectRatio = live ? cssRatio(ratio) : '';
     liveView?.setRatio(ratio);
     render();
+  };
+  const showStill = (url, shape = '') => {
+    if (shape) stillRatio = shape;
+    still.src = url;
+    still.hidden = false;
+    screen.hidden = true;
   };
   const mountLive = () => {
     liveView?.destroy();
@@ -620,6 +729,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     dispose() {
       stopNotice();
       closeFocus();
+      moving?.stop();
       watchers.forEach((fn) => fn({ phase: 'disposed', view: 'pill', focus: false }));
       watchers.length = 0;
     },
@@ -631,9 +741,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     setStill(url) {
       if (typeof url !== 'string' || !url) return;
       still.addEventListener('load', () => { if (still.naturalWidth > 0 && still.naturalHeight > 0) { stillRatio = `${still.naturalWidth} / ${still.naturalHeight}`; if (!live) card.style.aspectRatio = stillRatio; } }, { once: true });
-      still.src = url;
-      still.hidden = false;
-      screen.hidden = true;
+      showStill(url);
     },
     /** How far the live picture has played (seconds), or -1: a picture that does not move any more while the page is in front has lost its stream. */
     playhead() {
@@ -664,7 +772,8 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       if (!live) {
         // The picture was lost while the person held the browser (a stream that dropped): the focus mode goes with it, and comes back with the picture, so that they do not have to take over again.
         if (focus && control === 'user') { reopenFocus = true; eyeWas = eyeOpen; }
-        closeFocus();
+        // The work is over and its last frame is on the big screen: that stays until the person goes back.
+        if (!keptOver) closeFocus();
       }
       mountLive();
       // A new stream while the last picture is kept: the focus mode that stayed open gets it, and the kept picture goes when the first frame of the new one is drawn.
@@ -685,7 +794,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     },
     /** The tabs or who has the browser changed (the parts that are given). */
     liveState(next = {}) {
-            if (live && typeof next.url === 'string') live.url = next.url;
+      if (live && typeof next.url === 'string') live.url = next.url;
       if (next.control && next.control !== control) {
         // Who holds the browser changed: the circle of the one who let go is hidden.
         if (next.control === 'user') hideModelCircle(); else circleViews().forEach((entry) => entry.hideCursor('user'));
@@ -704,10 +813,10 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     },
     openFocus,
     closeFocus,
+    leaveFocus,
     get element() { return root; },
     get focus() { return focus; },
     get ratio() { return ratio; },
-    get zoomed() { return zoomed; },
     get phase() { return phase; },
     /** Who holds the browser: 'model' or 'user'. */
     get control() { return control; },

@@ -26,7 +26,7 @@ const make = (options = {}) => {
   return { window, document, calls, input, mode, q, click, pointer };
 };
 
-test('while the model works: the site, the tabs, Take over below and the row over the screen (the capsule, Expand, the cross that cancels); no pad, no tools', () => {
+test('while the model works: the site, the tabs, Take over below and the row over the screen (the capsule, the cross that ends the browser); no pad, no tools', () => {
   const { window, mode, q, calls, click } = make();
   try {
     assert.equal(q('.bf-site').textContent, 'acme.com');
@@ -150,12 +150,16 @@ test('the menu: back, screenshot for the model, copy address, and the ratios wit
   }
 });
 
-test('the cross and "Expand" are told to the owner; when the work is over the buttons go (the cross of the row too)', () => {
-  const { window, q, click, calls, mode } = make();
+test('there is one way back, the arrows that point inward, and one cross, which ends the browser; when the work is over the cross goes', () => {
+  const { window, document, q, click, calls, mode } = make();
   try {
-    click('.bf-top .bf-icon:first-child');
-    click('.bf-round[data-act="expand"]');
-    assert.deepEqual(calls.map((c) => c[0]), ['onClose', 'onExpand']);
+    const back = q('.bf-top .bf-icon:first-child');
+    assert.equal(back.getAttribute('aria-label'), 'Back to the card');
+    back.click();
+    assert.equal(document.querySelectorAll('.bf-round').length, 1, 'only the cross is on the picture');
+    assert.equal(q('.bf-round').getAttribute('aria-label'), 'End the browser');
+    click('.bf-round');
+    assert.deepEqual(calls.map((c) => c[0]), ['onClose', 'onStop']);
     mode.update({ over: true });
     assert.ok([...q('.bf-actions').querySelectorAll('button')].every((node) => node.hidden));
     assert.equal(q('.bf-round[data-act="stop"]').hidden, true, 'nothing to cancel any more');
@@ -201,20 +205,97 @@ test('a press on the empty room leaves the focus mode, as the cross does; not wh
   }
 });
 
-test('the round button is Shrink (arrows inward) when the focus mode was opened from the card and Expand (arrows outward) when it was opened from the pill; each asks the owner for its own', () => {
-  const { window, q, click, calls, mode } = make();
+// The fingers on the picture of a phone. The frame of the test is 400 x 300.
+const fingers = (setup) => {
+  const { window, mode, document } = setup;
+  const frame = document.querySelector('.bf-pic');
+  Object.defineProperty(frame, 'clientWidth', { configurable: true, value: 400 });
+  Object.defineProperty(frame, 'clientHeight', { configurable: true, value: 300 });
+  frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300 });
+  const surface = mode.view.element;
+  const touch = (type, id, x, y, at) => {
+    const event = new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true });
+    Object.defineProperty(event, 'pointerId', { value: id });
+    Object.defineProperty(event, 'timeStamp', { value: at });
+    surface.dispatchEvent(event);
+  };
+  return { frame, surface, touch };
+};
+
+test('a pull down on the picture takes it along and puts it back to the card when it went far enough or fast enough; let go early it returns; not while the person holds the browser', () => {
+  const setup = make();
+  const { window, calls, mode, document } = setup;
   try {
-    assert.equal(q('.bf-round[data-act="expand"]').getAttribute('aria-label'), 'Expand', 'the pill is the default origin');
-    click('.bf-round[data-act="expand"]');
-    assert.deepEqual(calls.at(-1), ['onExpand']);
-    mode.update({ origin: 'front' });
-    assert.equal(q('.bf-round[data-act="expand"]'), null);
-    assert.equal(q('.bf-round[data-act="shrink"]').getAttribute('aria-label'), 'Shrink to a pill');
-    click('.bf-round[data-act="shrink"]');
-    assert.deepEqual(calls.at(-1), ['onShrink']);
-    const inward = q('.bf-round[data-act="shrink"] svg path').getAttribute('d');
-    mode.update({ origin: 'pill' });
-    assert.notEqual(q('.bf-round[data-act="expand"] svg path').getAttribute('d'), inward, 'another picture');
+    const { frame, touch } = fingers(setup);
+    touch('pointerdown', 1, 100, 100, 0);
+    touch('pointermove', 1, 104, 160, 400);
+    assert.match(frame.style.transform, /translate\(2\.4\d*px, 60px\) scale\(0\.9/);
+    assert.ok(Number(document.querySelector('.bf-ground').style.opacity) < 1, 'the conversation shows behind');
+    touch('pointerup', 1, 104, 160, 420);
+    assert.equal(calls.length, 0, 'not far, not fast: it returns');
+    assert.equal(frame.style.transform, '');
+    assert.equal(document.querySelector('.bf-ground').style.opacity, '');
+    touch('pointerdown', 1, 100, 100, 1000);
+    touch('pointermove', 1, 100, 160, 1400);
+    touch('pointermove', 1, 100, 230, 1900);
+    touch('pointerup', 1, 100, 230, 1920);
+    assert.deepEqual(calls.map((c) => c[0]), ['onClose'], 'far enough');
+    touch('pointerdown', 1, 100, 100, 3000);
+    touch('pointermove', 1, 100, 140, 3030);
+    touch('pointerup', 1, 100, 140, 3032);
+    assert.equal(calls.length, 2, 'a flick');
+    touch('pointerdown', 1, 100, 200, 4000);
+    touch('pointermove', 1, 100, 60, 4030);
+    touch('pointerup', 1, 100, 60, 4032);
+    assert.equal(calls.length, 2, 'up is not the way');
+    mode.update({ control: 'user' });
+    touch('pointerdown', 1, 100, 100, 5000);
+    touch('pointermove', 1, 100, 260, 5030);
+    touch('pointerup', 1, 100, 260, 5032);
+    assert.equal(calls.length, 2, 'the person holds the browser: only the arrows');
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('two taps zoom where they were and two more undo it; two fingers zoom; zoomed, one finger moves about and the circle of the trackpad is kept in view', () => {
+  const setup = make();
+  const { window, calls, mode, document, pointer } = setup;
+  try {
+    const { surface, touch } = fingers(setup);
+    const tap = (x, y, at) => { touch('pointerdown', 1, x, y, at); touch('pointerup', 1, x, y, at + 40); };
+    tap(300, 100, 1000);
+    assert.equal(surface.style.transform, '', 'one tap is nothing');
+    tap(300, 100, 1200);
+    // The point (300, 100) of the picture is in the middle of the frame: 300 * 2.4 - 200 and 100 * 2.4 - 150.
+    assert.match(surface.style.transform, /translate\(-520px, -90(\.0+\d*)?px\) scale\(2\.4\)/);
+    assert.ok(document.querySelector('.bf').classList.contains('is-near'), 'the row does not lie over what is read');
+    touch('pointerdown', 1, 200, 100, 3000);
+    touch('pointermove', 1, 260, 150, 3050);
+    touch('pointerup', 1, 260, 150, 3060);
+    assert.match(surface.style.transform, /translate\(-460px, -40(\.0+\d*)?px\)/);
+    assert.equal(calls.length, 0, 'moving about is not a pull');
+    tap(200, 100, 5000);
+    tap(200, 100, 5200);
+    assert.equal(surface.style.transform, '');
+    touch('pointerdown', 1, 150, 150, 7000);
+    touch('pointerdown', 2, 250, 150, 7010);
+    touch('pointermove', 1, 100, 150, 7050);
+    touch('pointermove', 2, 300, 150, 7060);
+    assert.match(surface.style.transform, /scale\(2\)/);
+    touch('pointerup', 1, 100, 150, 7070);
+    touch('pointerup', 2, 300, 150, 7080);
+    assert.match(surface.style.transform, /translate\(-200px, -150px\) scale\(2\)/, 'the point between the fingers stayed');
+    mode.update({ control: 'user' });
+    assert.equal(surface.style.transform, '', 'another hand on the browser: the whole screen again');
+    tap(200, 150, 9000);
+    tap(200, 150, 9200);
+    const before = surface.style.transform;
+    Object.defineProperty(document.querySelector('.bf-pad'), 'clientWidth', { configurable: true, value: 300 });
+    pointer('pointerdown', 5, 10, 10, 9500);
+    pointer('pointermove', 5, 90, 10, 9550);
+    pointer('pointerup', 5, 90, 10, 9560);
+    assert.notEqual(surface.style.transform, before, 'the circle went out of sight: the picture follows it');
   } finally {
     window.happyDOM.abort();
   }

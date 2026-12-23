@@ -55,7 +55,7 @@ test('the focus mode asks for the high quality, and closing it goes back', async
   assert.deepEqual(w.sources[0].log, ['hq', 'lq']);
 });
 
-test('the card is a pill: the stream and the viewer stay while the task runs, so that a press on the pill opens the focus mode at once, with nothing loaded again', async () => {
+test('the card is a pill: the stream and the viewer stay while the task runs, so that a press on the pill opens the card at once, with nothing loaded again', async () => {
   const w = world();
   await settle();
   const shrink = [...w.card.element.querySelectorAll('button')].find((b) => /縮|shrink/i.test(b.getAttribute('aria-label') || ''));
@@ -68,7 +68,7 @@ test('the card is a pill: the stream and the viewer stay while the task runs, so
   w.card.element.querySelector('.bcard-pill').click();
   await settle();
   assert.equal(w.sources.length, 1, 'no new stream: nothing to load');
-  assert.ok(w.card.element.ownerDocument.querySelector('.bf'), 'the press on the pill opens the focus mode');
+  assert.equal(w.card.view, 'front', 'the press on the pill opens the card');
 });
 
 test('taking over and giving back, and the size of the screen, reach the server; a refused take-over is undone', async () => {
