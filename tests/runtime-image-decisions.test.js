@@ -7,7 +7,7 @@ import { readSpokenRequest } from '../src/app/runtime/images/image-spoken-reques
 
 test('the request about a picture message holds its limits and the yes-or-no questions', () => {
   const request = buildImageDecisionRequest({ message: '給我兩張9:16草原的圖片', limits: { maxCount: 6, minReferences: 0, maxReferences: 4 }, attached: 1 });
-  assert.equal(request.model, 'typesafe/jev-1.14');
+  assert.equal(request.model, 'typesafe/jev-1.16');
   assert.match(request.state[0], /給我兩張9:16草原的圖片/);
   assert.match(request.state[1], /1 to 6 pictures per request and takes 0 to 4 reference pictures/);
   assert.match(request.state[2], /attached to the latest message: 1/);

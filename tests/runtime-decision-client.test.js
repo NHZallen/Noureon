@@ -13,7 +13,7 @@ const answers = { search: { type: 'noul', noul: 0.9 }, file: { type: 'noul', nou
 test('the request puts four questions in one call, the tool question only when the model has tools of its own', () => {
   const tools = [{ name: 'OfficeCLI', description: 'Reads and edits Word, Excel and PowerPoint files.' }];
   const request = buildDecisionRequest({ message: '幫我把這份報告做成簡報', tools, hasAttachment: true });
-  assert.equal(request.model, 'typesafe/jev-1.14');
+  assert.equal(request.model, 'typesafe/jev-1.16');
   assert.deepEqual(Object.keys(request.questions), ['search', 'file', 'chart', 'svg', 'tool']);
   for (const question of Object.values(request.questions)) {
     assert.equal(question.type, 'noul');
@@ -187,7 +187,9 @@ test('the decision model chosen in the settings is the one asked, with the key o
   const { DEFAULT_DECISION_MODEL, DECISION_MODEL_IDS, normalizeDecisionModel } = await import('../src/app/runtime/decisions/decision-models.js');
   const { DECISION_MODELS, decisionModelOf } = await import('../src/app/runtime/decisions/decision-model-list.js');
   assert.deepEqual(DECISION_MODEL_IDS, DECISION_MODELS.map((model) => model.id), 'the ids and the table are the same list');
-  assert.deepEqual(DECISION_MODELS.map((model) => model.id), ['typesafe/jev-1.14', 'google/gemini-decision-2', 'gemini-decision-2']);
+  assert.deepEqual(DECISION_MODELS.map((model) => model.id), ['typesafe/jev-1.16', 'google/gemini-decision-2', 'gemini-decision-2']);
+  // A choice saved with a model that was replaced goes to the new one, not back to the default.
+  for (const [old, now] of [['typesafe/jev-1.14', 'typesafe/jev-1.16'], ['google/gemini-decision-1', 'google/gemini-decision-2'], ['gemini-decision-1', 'gemini-decision-2']]) assert.equal(normalizeDecisionModel(old), now, old);
   assert.equal(normalizeDecisionModel('gemini-decision-2'), 'gemini-decision-2');
   assert.equal(normalizeDecisionModel('google/gemini-decision-2'), 'google/gemini-decision-2');
   assert.equal(normalizeDecisionModel('something/else'), DEFAULT_DECISION_MODEL);
@@ -206,16 +208,16 @@ test('the decision model chosen in the settings is the one asked, with the key o
   });
   assert.equal((await service.decide({ message: 'What is the news today?' })).search, 0.9);
   assert.equal(sent[0].model, 'google/gemini-decision-2');
-  chosen = 'typesafe/jev-1.14';
+  chosen = 'typesafe/jev-1.16';
   await service.decide({ message: 'What is the news today?' });
-  assert.equal(sent[1].model, 'typesafe/jev-1.14');
+  assert.equal(sent[1].model, 'typesafe/jev-1.16');
   chosen = 'nothing/offered';
   await service.decide({ message: 'What is the news today?' });
-  assert.equal(sent[2].model, 'typesafe/jev-1.14', 'the default one');
+  assert.equal(sent[2].model, 'typesafe/jev-1.16', 'the default one');
   assert.deepEqual([...new Set(keysAsked)], ['openrouter']);
   const image = await service.decideImage({ message: 'two pictures of grass', limits: { maxImages: 4 } });
   assert.ok(image === null || typeof image === 'object');
-  assert.equal(sent[3].model, 'typesafe/jev-1.14');
+  assert.equal(sent[3].model, 'typesafe/jev-1.16');
 });
 
 test('a Gemini decision model goes straight to Google: its own address, its own key header, `input` made of text objects instead of `state`', async () => {

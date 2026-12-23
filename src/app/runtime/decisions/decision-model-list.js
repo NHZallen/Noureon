@@ -16,7 +16,7 @@ export const DECISION_PROVIDERS = Object.freeze({
 });
 
 export const DECISION_MODELS = Object.freeze([
-  Object.freeze({ id: 'typesafe/jev-1.14', provider: 'openrouter', name: 'Jev 1.14', textKey: 'decideJevDesc' }),
+  Object.freeze({ id: 'typesafe/jev-1.16', provider: 'openrouter', name: 'Jev 1.16', textKey: 'decideJevDesc' }),
   Object.freeze({ id: 'google/gemini-decision-2', provider: 'openrouter', name: 'Gemini Decision 2', textKey: 'decideGeminiDesc' }),
   Object.freeze({ id: 'gemini-decision-2', provider: 'gemini', name: 'Gemini Decision 2', textKey: 'decideGeminiDirectDesc' })
 ]);

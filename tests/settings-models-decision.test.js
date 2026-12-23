@@ -37,15 +37,15 @@ test('choosing a provider offers its models and takes the first one; choosing a 
   const provider = section.querySelector('#decision-provider');
   const model = section.querySelector('#decision-model');
   change(document, provider, 'openrouter');
-  assert.deepEqual(chosen, ['typesafe/jev-1.14']);
-  assert.deepEqual(options(model), [['typesafe/jev-1.14', 'Jev 1.14'], ['google/gemini-decision-2', 'Gemini Decision 2']]);
-  assert.equal(model.value, 'typesafe/jev-1.14');
+  assert.deepEqual(chosen, ['typesafe/jev-1.16']);
+  assert.deepEqual(options(model), [['typesafe/jev-1.16', 'Jev 1.16'], ['google/gemini-decision-2', 'Gemini Decision 2']]);
+  assert.equal(model.value, 'typesafe/jev-1.16');
   change(document, model, 'google/gemini-decision-2');
-  assert.deepEqual(chosen, ['typesafe/jev-1.14', 'google/gemini-decision-2']);
+  assert.deepEqual(chosen, ['typesafe/jev-1.16', 'google/gemini-decision-2']);
   assert.equal(provider.value, 'openrouter');
   assert.match(section.querySelector('#decision-model-card .pz-row:last-child .pz-sub').textContent, /through OpenRouter/);
   change(document, provider, 'gemini');
-  assert.deepEqual(chosen, ['typesafe/jev-1.14', 'google/gemini-decision-2', 'gemini-decision-2']);
+  assert.deepEqual(chosen, ['typesafe/jev-1.16', 'google/gemini-decision-2', 'gemini-decision-2']);
 });
 
 test('the card is drawn again, not twice, when the language changes; a choice that is not offered shows the default one', () => {
@@ -55,7 +55,7 @@ test('the card is drawn again, not twice, when the language changes; a choice th
   assert.equal(section.querySelectorAll('#decision-model-card').length, 1);
   assert.match(section.querySelector('#decision-model-card h3').textContent, /Modèle de jugement/);
   assert.equal(section.querySelector('#decision-provider').value, 'openrouter');
-  assert.equal(section.querySelector('#decision-model').value, 'typesafe/jev-1.14');
+  assert.equal(section.querySelector('#decision-model').value, 'typesafe/jev-1.16');
 });
 
 test('with no card of speech the card goes last, and with no section there is nothing to draw in', () => {
@@ -83,6 +83,6 @@ test('the settings draw it into the section of the models when they open, again 
   provider.value = 'openrouter';
   provider.dispatchEvent(new document.defaultView.Event('change'));
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(config.decisionModel, 'typesafe/jev-1.14');
+  assert.equal(config.decisionModel, 'typesafe/jev-1.16');
   assert.equal(saved, 1);
 });

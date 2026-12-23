@@ -87,3 +87,9 @@
 - **速度的取捨**：Gemini Decision 1 平均約 400–540 ms，比 jev 慢約 3 倍，但都在 1 秒內；它在營收圖表與「上次那份食譜」兩題比 jev 準。預設維持 jev。
 - **位置改到「模型管理」（Allen，2026-11-13）**：判斷模型那張卡片不放在「隱私」，改放「設定 → 模型管理」（API 金鑰、網路搜尋、文件轉譯那一頁），在語音轉文字卡片之前。模組 `settings-models-decision.js` 的 `createDecisionSettings` 在設定開啟時（`settings-dialog-parts.js` 的 `build`）畫上去，語言切換時重畫；卡片本身（`addDecisionCard`，兩個下拉）不變。隱私政策五語與 `PRIVACY.md`、19.8.0 更新紀錄的位置說明一併改成「設定 → 模型管理」。
 
+
+## 9. 換成 Jev 1.16 與 Gemini Decision 2（2026-12-23）
+
+- Allen 決定：預設判斷模型 `typesafe/jev-1.14` 換成 `typesafe/jev-1.16`，`gemini-decision-1`（兩個提供商）換成 `gemini-decision-2`。舊的選擇在 `decision-models.js` 轉到新模型。§1 到 §8 寫的是舊模型當時的實測。
+- TypeSafe 文件：1.16 在數字核對、指令層級、長清單細節、語意判讀、圖片上較好，沒有公布分數；`jev-latest` 仍指向 1.14；換版本後機率可能偏移。
+- **還沒實測**：1.16 與 Decision 2 都沒用真實金鑰跑過（Allen 沒有額度）。`DECISION_THRESHOLD` 是照 1.14 定的；有額度時跑 `scripts/decisions-probe.mjs --model typesafe/jev-1.16 --compare typesafe/jev-1.14`。

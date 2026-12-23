@@ -22,7 +22,7 @@ const expectedConfig = (defaultModelId) => ({
   keyboardShortcuts: {},
   browserKeepLogin: true,
   localKeyProtection: null,
-  decisionModel: 'typesafe/jev-1.14',
+  decisionModel: 'typesafe/jev-1.16',
     reduceMotion: 'system',
   searchProvider: 'tavily',
   tavilySearchDepth: 'basic',

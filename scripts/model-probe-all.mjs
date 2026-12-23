@@ -113,7 +113,7 @@ if (parts.includes('opencode')) {
 
 if (parts.includes('decisions')) {
   if (!keys.openrouter) skip('Decision models (OpenRouter)', 'OPENROUTER_API_KEY');
-  else await run('Decision models (OpenRouter)', 'decisions-probe.mjs', ['--model', option('--decision-model') || 'google/gemini-decision-2', '--compare', 'typesafe/jev-1.14']);
+  else await run('Decision models (OpenRouter)', 'decisions-probe.mjs', ['--model', option('--decision-model') || 'google/gemini-decision-2', '--compare', 'typesafe/jev-1.16']);
   if (!keys.gemini) skip('Decision model (Gemini)', 'GEMINI_API_KEY');
   else await run('Decision model (Gemini)', 'gemini-decision-probe.mjs', ['--out', 'gemini-decision-probe-result.json']);
 }

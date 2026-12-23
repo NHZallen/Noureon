@@ -22,7 +22,7 @@ import { DECISION_PROVIDERS, decisionModelOf } from './decision-model-list.js';
 export { DECISION_THRESHOLD, verdictOf };
 
 export const DECISION_URL = DECISION_PROVIDERS.openrouter.url;
-export const DECISION_MODEL = 'typesafe/jev-1.14';
+export const DECISION_MODEL = 'typesafe/jev-1.16';
 /** A call that takes longer is given up (the message goes on with the word lists). */
 export const DECISION_TIMEOUT_MS = 1000;
 /** After this many failures in a row no call is made for DECISION_PAUSE_MS. */
