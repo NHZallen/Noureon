@@ -2,6 +2,18 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.2.1",
+    date: "2026-12-23",
+    content: [
+      "<strong>Noureon 20.2.1 發布說明</strong>",
+      "本版本調整瀏覽器代理的邀請碼，並更正隱私權政策。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>邀請碼：</strong>「我的邀請碼」會顯示已使用的碼被誰用了，信箱會部分遮住。兌換失敗的說明改為跟著介面語言。</li><li><strong>使用權限：</strong>被濫用的瀏覽器代理權限可以由管理者收回。權限被收回後，仍可在設定頁查看和刪除自己存過的密碼與登入狀態。</li><li><strong>隱私權政策更正：</strong>瀏覽器代理連上網站的流量會經過 Cloudflare 的網路，所以網站看到的是 Cloudflare 的位址；原本寫成我們伺服器的位址，已改正。程式行為沒有改變。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>不需要任何操作，本版本不含資料庫更新。</li></ul>"
+    ]
+  },
+  {
     version: "20.2.0",
     date: "2026-12-23",
     content: [

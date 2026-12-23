@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.1": [
+    "<strong>Noureon 20.2.1 Release Notes</strong>",
+    "This version adjusts the invite codes of the browser agent and corrects the privacy policy.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Invite codes: </strong>“My invite codes” shows who used a code, with the email partly hidden. When a code cannot be redeemed, the reason is now given in the language of the interface.</li><li><strong>Access: </strong>access to the browser agent that is abused can be taken back by the people who run Noureon. After that you can still see and delete the passwords and the login state you kept, in the settings.</li><li><strong>Privacy policy corrected: </strong>the traffic of the browser agent to websites goes through Cloudflare’s network, so websites see an address of Cloudflare; the policy said an address of our server. What the app does has not changed.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing needs to be done, and this version has no database update.</li></ul>"
+  ],
   "20.2.0": [
     "<strong>Noureon 20.2.0 Release Notes</strong>",
     "This version lets more models work with videos, and improves interrupted replies, offline use, backups and syncing between devices.",

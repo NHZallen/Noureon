@@ -466,7 +466,7 @@ export default {
 
   privacy: {
     title: 'Privacy Policy',
-    updated: 'Last updated: December 23, 2026 (applies from Noureon 20.2.0)',
+    updated: 'Last updated: December 23, 2026 (applies from Noureon 20.2.1)',
     intro: [
       'This policy explains what data Noureon handles, where it is kept, who receives it, for how long, and what choices you have. It covers the default data flows and the extra ones that appear when you turn on cloud sync, server-side running, memory and other features.',
       'In one sentence: Noureon is "local first" by default, so conversations, settings and keys are kept in your browser; what you send goes to the AI and search providers you choose; only when you sign in to a cloud account, turn on sync or have the server run replies does the data needed get stored on or pass through Noureon\'s servers. We do not sell personal data and have no built-in advertising or cross-site tracking.',

@@ -1,6 +1,14 @@
 // The update notes in Spanish (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.1": [
+    "<strong>Notas de la versión Noureon 20.2.1</strong>",
+    "Esta versión ajusta los códigos de invitación del agente de navegador y corrige la política de privacidad.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Códigos de invitación: </strong>«Mis códigos de invitación» muestra quién usó un código, con el correo en parte oculto. Cuando un código no se puede canjear, el motivo aparece ahora en el idioma de la interfaz.</li><li><strong>Acceso: </strong>si se abusa del agente de navegador, quienes gestionan Noureon pueden retirar el acceso. Después todavía puedes ver y eliminar en los ajustes las contraseñas y el estado de sesión que guardaste.</li><li><strong>Política de privacidad corregida: </strong>el tráfico del agente de navegador hacia los sitios pasa por la red de Cloudflare, así que los sitios ven una dirección de Cloudflare; la política decía una dirección de nuestro servidor. El funcionamiento de la aplicación no ha cambiado.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hay que hacer nada, y esta versión no trae cambios en la base de datos.</li></ul>"
+  ],
   "20.2.0": [
     "<strong>Notas de la versión Noureon 20.2.0</strong>",
     "Esta versión permite que más modelos trabajen con vídeos y mejora las respuestas interrumpidas, el uso sin conexión, las copias de seguridad y la sincronización entre dispositivos.",

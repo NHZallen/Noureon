@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.2.1": [
+    "<strong>Notes de version de Noureon 20.2.1</strong>",
+    "Cette version ajuste les codes d’invitation de l’agent navigateur et corrige la politique de confidentialité.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Codes d’invitation : </strong>« Mes codes d’invitation » indique qui a utilisé un code, avec l’e-mail en partie masqué. Quand un code ne peut pas être utilisé, la raison s’affiche désormais dans la langue de l’interface.</li><li><strong>Accès : </strong>en cas d’abus, l’accès à l’agent navigateur peut être retiré par les personnes qui gèrent Noureon. Vous pouvez ensuite toujours voir et supprimer, dans les réglages, les mots de passe et l’état de connexion conservés.</li><li><strong>Politique de confidentialité corrigée : </strong>le trafic de l’agent navigateur vers les sites passe par le réseau de Cloudflare, les sites voient donc une adresse de Cloudflare ; la politique parlait d’une adresse de notre serveur. Le fonctionnement de l’application n’a pas changé.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Rien à faire, et cette version ne comporte aucune mise à jour de la base de données.</li></ul>"
+  ],
   "20.2.0": [
     "<strong>Notes de version de Noureon 20.2.0</strong>",
     "Cette version permet à davantage de modèles de travailler avec des vidéos et améliore les réponses interrompues, l’utilisation hors ligne, les sauvegardes et la synchronisation entre appareils.",

@@ -466,7 +466,7 @@ export default {
 
   privacy: {
     title: 'Política de privacidad',
-    updated: 'Última actualización: 23 de diciembre de 2026 (desde Noureon 20.2.0)',
+    updated: 'Última actualización: 23 de diciembre de 2026 (desde Noureon 20.2.1)',
     intro: [
       'Esta política explica qué datos trata Noureon, dónde se guardan, quién los recibe, durante cuánto tiempo y qué opciones tienes. Abarca los flujos de datos por defecto y los adicionales que aparecen cuando activas la sincronización en la nube, la ejecución en el servidor, la memoria y otras funciones.',
       'En una frase: Noureon es «primero en local» por defecto, así que las conversaciones, los ajustes y las claves se guardan en tu navegador; lo que envías va a los proveedores de IA y de búsqueda que elijas; solo cuando inicias sesión en una cuenta en la nube, activas la sincronización o haces que el servidor ejecute respuestas, los datos necesarios se guardan en los servidores de Noureon o pasan por ellos. No vendemos datos personales ni tenemos publicidad integrada ni seguimiento entre sitios.',
