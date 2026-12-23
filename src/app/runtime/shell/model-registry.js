@@ -42,7 +42,6 @@ const MODEL_RELEASE_METADATA = Object.freeze({
     // The free version is gone (the owner, 2026-10-24: OpenRouter lists only the paid one, 524288 tokens of output): $0.10 in and $0.55 out per million (the owner).
     'minimax/minimax-m3.1-flash': { releasedAt: 20261020, outputPricePerMillion: 0.55 },
     'moonshotai/kimi-k3.1-pro': { releasedAt: 20261024, outputPricePerMillion: 10 },
-    'poolside/laguna-s-2.1:free': { releasedAt: 20260721, outputPricePerMillion: 0 },
     'nvidia/nemotron-3-ultra-550b-a55b:free': { releasedAt: 20260604, outputPricePerMillion: 0 },
     'nvidia/nemotron-3.5-lightning:free': { releasedAt: 20260807, outputPricePerMillion: 0 },
     'nvidia/nemotron-3.5-super-vl:free': { releasedAt: 20261014, outputPricePerMillion: 0 },
@@ -155,11 +154,9 @@ export const MODEL_CATALOG = [
     // OpenRouter Free Models (Minimax)
     { id: 'minimax/minimax-m3.1-flash', legacyIds: ['minimax/minimax-m3.1-flash:free'], name: 'Minimax M3.1 Flash', provider: 'openrouter', descriptionKey: 'model_minimax_m3_1_flash_desc', category: 'general' },
 
-    // OpenRouter Free Models (Poolside)
-    { id: 'poolside/laguna-s-2.1:free', name: 'Laguna S 2.1', provider: 'openrouter', descriptionKey: 'model_laguna_s_2_1_desc', category: 'coding' },
-
     // OpenRouter Free Models (NVIDIA)
-    { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', name: 'NVIDIA Nemotron 3 Ultra', provider: 'openrouter', descriptionKey: 'model_nemotron_3_ultra_550b_a55b_desc', category: 'general' },
+    // Laguna S 2.1 (free) is gone from OpenRouter (404, checked 2026-12-23); a chat that names it goes to this one, also free and text only.
+    { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', legacyIds: ['poolside/laguna-s-2.1:free'], name: 'NVIDIA Nemotron 3 Ultra', provider: 'openrouter', descriptionKey: 'model_nemotron_3_ultra_550b_a55b_desc', category: 'general' },
     { id: 'nvidia/nemotron-3.5-lightning:free', name: 'NVIDIA Nemotron 3.5 Lightning', provider: 'openrouter', descriptionKey: 'model_nemotron_3_5_lightning_desc', category: 'general' },
     // NVIDIA Nemotron 3 Super (free) is gone: its function at the provider was not found (404, probe of 2026-10-24); a chat that names it goes to this one.
     { id: 'nvidia/nemotron-3.5-super-vl:free', legacyIds: ['nvidia/nemotron-3-super-120b-a12b:free'], name: 'NVIDIA Nemotron 3.5 Super VL', provider: 'openrouter', descriptionKey: 'model_nemotron_3_5_super_vl_desc', category: 'general' },
@@ -267,7 +264,6 @@ export const TOOL_CALLING_MODEL_IDS = Object.freeze([
     // Tried with a real key on 2026-10-20: a call, and the answer after the result of the tool.
     'minimax/minimax-m3.1-flash',
     'moonshotai/kimi-k3.1-pro',
-    'poolside/laguna-s-2.1:free',
     'nvidia/nemotron-3-ultra-550b-a55b:free',
     'nvidia/nemotron-3.5-lightning:free',
     'nvidia/nemotron-3.5-super-vl:free',

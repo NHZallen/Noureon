@@ -484,7 +484,7 @@ test('a synthesis with the visual check gives the run manager what the check nee
 test('the members look into the files of the project the chat is in, read-only; only a member that can see pictures can look at them; the synthesizer is not given them', async () => {
   const HASH = 'a'.repeat(64);
   const projectFiles = { vector: { provider: 'gemini' }, entries: [{ id: 's1', name: 'plan.md', size: 60, text: 'The Hsinchu office opens in March with ten people.' }], media: [{ id: 'p1', name: 'office.png', kind: 'image', size: 90, fileHash: HASH, mimeType: 'image/png', attached: false }] };
-  const raw = rawSpec({ participants: [MEMBER_A, 'poolside/laguna-s-2.1:free'] });
+  const raw = rawSpec({ participants: [MEMBER_A, 'nvidia/nemotron-3-ultra-550b-a55b:free'] });
   raw.tools.projectFiles = projectFiles;
   raw.secrets.embeddingKey = 'g-key';
   const checked = validateRunSpec(raw);
@@ -516,7 +516,7 @@ test('the members look into the files of the project the chat is in, read-only; 
   const member = (fragment) => [...seen.entries()].find(([model]) => model.includes(fragment))[1];
   const projectTools = (list) => list.filter((name) => /project_file/.test(name));
   assert.deepEqual(projectTools(member('haiku')[0]), ['search_project_files', 'read_project_file', 'view_project_file'], 'a member that sees pictures can look at them');
-  assert.deepEqual(projectTools(member('laguna')[0]), ['search_project_files', 'read_project_file'], 'one that cannot sees none');
+  assert.deepEqual(projectTools(member('nemotron-3-ultra')[0]), ['search_project_files', 'read_project_file'], 'one that cannot sees none');
   assert.deepEqual(member('sonnet').flat().filter((name) => /project_file/.test(name)), [], 'the synthesizer has no tools of the project');
   assert.equal(searches.length, 2, 'each member searched once');
   assert.deepEqual(searches[0].slice(0, 2), ['user-1', 'Hsinchu opening']);

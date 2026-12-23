@@ -61,7 +61,7 @@ test('text models are all marked with or without tool calling', () => {
   assert.ok(TOOL_CALLING_MODEL_IDS.every((id) => catalogTextModels.includes(id)), 'no stale ids');
   assert.equal(modelSupportsToolCalling(MODELS.find((model) => model.id === 'gemini-helium')), true);
   assert.equal(modelSupportsToolCalling(MODELS.find((model) => model.id === 'nvidia/z-ai/glm-5.3-flash')), true, 'tried with a real key on 2026-10-16');
-  assert.equal(modelSupportsToolCalling(MODELS.find((model) => model.id === 'poolside/laguna-s-2.1:free')), true);
+  assert.equal(modelSupportsToolCalling(MODELS.find((model) => model.id === 'nvidia/nemotron-3-ultra-550b-a55b:free')), true);
   assert.equal(modelSupportsToolCalling(MODELS.find((model) => model.outputModality === 'image')), false);
 });
 

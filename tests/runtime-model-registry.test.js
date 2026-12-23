@@ -44,7 +44,8 @@ test('model registry exports the canonical model inventory', () => {
   assert.equal(MODELS.some((model) => model.id === 'gemini-4-argon' && model.provider !== 'opencode-go'), false, 'Neon took its place');
   assert.equal(MODELS.some((model) => model.provider === 'openai'), false, 'OpenAI\'s own API is gone (2026-11-23)');
   assert.ok(MODELS.some((model) => model.id === 'moonshotai/kimi-k3.1-pro' && model.provider === 'openrouter'));
-  assert.ok(MODELS.some((model) => model.id === 'poolside/laguna-s-2.1:free' && model.provider === 'openrouter'));
+  assert.equal(MODELS.some((model) => model.id === 'poolside/laguna-s-2.1:free'), false, 'OpenRouter took it down (2026-12-23)');
+  assert.ok(MODELS.find((model) => model.id === 'nvidia/nemotron-3-ultra-550b-a55b:free').legacyIds.includes('poolside/laguna-s-2.1:free'), 'a chat that names it goes to a free model');
   assert.ok(MODELS.some((model) => model.id === 'anthropic/claude-opus-5.6' && model.provider === 'openrouter'));
   assert.equal(MODELS.some((model) => model.id === 'anthropic/claude-opus-4.8'), false);
   assert.ok(MODELS.some((model) => model.id === 'nvidia/nemotron-3.5-lightning:free' && model.provider === 'openrouter'));
@@ -142,7 +143,7 @@ test('model registry preserves provider labels and API id aliases', () => {
 test('model registry preserves vision and document capability behavior', () => {
   const geminiModel = MODELS.find((model) => model.id === 'gemini-helium');
   const kimiK3Model = MODELS.find((model) => model.id === 'moonshotai/kimi-k3.1-pro');
-  const lagunaModel = MODELS.find((model) => model.id === 'poolside/laguna-s-2.1:free');
+  const textOnlyModel = MODELS.find((model) => model.id === 'nvidia/nemotron-3-ultra-550b-a55b:free');
   const opus5Model = MODELS.find((model) => model.id === 'anthropic/claude-opus-5.6');
   const openRouterVisionModel = MODELS.find((model) => model.id === 'openai/gpt-6.3-astra');
   const openRouterGpt56Models = ['openai/gpt-6-luna', 'openai/gpt-6.1-terra', 'openai/gpt-6.2-sol']
@@ -156,7 +157,7 @@ test('model registry preserves vision and document capability behavior', () => {
 
   assert.equal(modelSupportsVision(geminiModel), true);
   assert.equal(modelSupportsVision(kimiK3Model), true);
-  assert.equal(modelSupportsVision(lagunaModel), false);
+  assert.equal(modelSupportsVision(textOnlyModel), false);
   assert.equal(modelSupportsVision(opus5Model), true);
   assert.equal(modelSupportsVision(openRouterVisionModel), true);
   assert.ok(openRouterGpt56Models.every(modelSupportsVision));
@@ -295,7 +296,6 @@ test('model registry leaves excluded models on default reasoning', () => {
     'black-forest-labs/flux-3-image-klein',
     'krea/k3-edit',
     'minimax/minimax-m3',
-    'poolside/laguna-s-2.1:free',
     'nvidia/nemotron-3.5-lightning:free',
     'qwen/qwen3.7-flash',
     'qwen/qwen3.7-plus',
