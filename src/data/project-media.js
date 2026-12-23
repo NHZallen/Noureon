@@ -14,9 +14,7 @@ export const AUDIO_WINDOW = Object.freeze({ length: 60, step: 50 });
 export const WINDOWS_MAX = 120;
 /** The most pages of a scanned PDF that are made into vectors. */
 export const SCAN_PAGES_MAX = 200;
-/** How many frames the model is shown for one look at a video, and over how many seconds when it says where. */
-export const VIEW_FRAMES = 4;
-export const VIEW_SPAN = 30;
+/** The longest side of a frame of a video when no other is asked for. */
 export const FRAME_WIDTH = 768;
 
 const SUFFIX = /^([va])(\d+)$|^p(\d+)$/;
@@ -89,15 +87,6 @@ export function placeOfPiece(pieceId, kind, duration = 0) {
   return { at: info.start, end, time: `${formatTime(info.start)}–${formatTime(end)}` };
 }
 
-/** The seconds at which the model is shown frames of a video: spread over the whole video, or over the VIEW_SPAN seconds from `at`. */
-export function frameTimes(duration, at = null) {
-  const total = Math.max(0, Number(duration) || 0);
-  const from = at === null || at === undefined || !Number.isFinite(Number(at)) ? 0 : Math.min(Math.max(0, Number(at)), Math.max(0, total - 1));
-  const span = at === null || at === undefined ? total : Math.min(VIEW_SPAN, Math.max(0, total - from));
-  if (span <= 0) return [from];
-  return Array.from({ length: VIEW_FRAMES }, (_, index) => Math.round((from + (span * (index + 0.5)) / VIEW_FRAMES) * 10) / 10);
-}
-
 // ---- ffmpeg
 
 /** Which demuxers a file may be opened with, by its extension: never the ones that read other files or addresses (playlists), whatever the content says. '' when the kind is not allowed. */
@@ -130,7 +119,11 @@ export const ffmpegArgs = Object.freeze({
   probeFull: (demuxers) => [...quiet, '-f', demuxers, '-i', IN, '-f', 'null', '-'],
   videoWindow: (demuxers, start, length) => [...quiet, '-loglevel', 'error', '-ss', String(start), '-t', String(length), '-f', demuxers, '-i', IN, '-an', '-vf', 'fps=2,scale=-2:min(480\\,ih)', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '32', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', OUT],
   audioWindow: (demuxers, start, length) => [...quiet, '-loglevel', 'error', '-ss', String(start), '-t', String(length), '-f', demuxers, '-i', IN, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', '-y', OUT],
-  frame: (demuxers, at) => [...quiet, '-loglevel', 'error', '-ss', String(at), '-f', demuxers, '-i', IN, '-frames:v', '1', '-vf', `scale=min(${FRAME_WIDTH}\\,iw):-2`, '-q:v', '4', '-f', 'image2', '-y', OUT]
+  // One frame, at most `side` on its longest side; with `area` ({ x, y, w, h }, fractions) only that part of it, cut from the original before it is made smaller (a small part is drawn up to twice as large).
+  frame: (demuxers, at, { side = FRAME_WIDTH, area = null } = {}) => [...quiet, '-loglevel', 'error', '-ss', String(at), '-f', demuxers, '-i', IN, '-frames:v', '1', '-vf', [
+    ...(area ? [`crop=max(2\\,iw*${area.w.toFixed(4)}):max(2\\,ih*${area.h.toFixed(4)}):iw*${area.x.toFixed(4)}:ih*${area.y.toFixed(4)}`] : []),
+    `scale=w=iw*min(${area ? 2 : 1}\\,${side}/max(iw\\,ih)):h=-2`
+  ].join(','), '-q:v', '3', '-f', 'image2', '-y', OUT]
 });
 
 /** What the answer of `ffmpeg -i file` says: { duration (seconds), hasVideo, hasAudio, width, height }. A cover picture of a recording is not a video. */
@@ -185,7 +178,7 @@ export function createMediaToolbox({ open }) {
         },
         videoWindow: (start) => cut(ffmpegArgs.videoWindow(kind.demuxers, start, VIDEO_WINDOW.length), 'video/mp4', 'out.mp4'),
         audioWindow: (start) => cut(ffmpegArgs.audioWindow(kind.demuxers, start, AUDIO_WINDOW.length), 'audio/wav', 'out.wav'),
-        frame: (at) => cut(ffmpegArgs.frame(kind.demuxers, at), 'image/jpeg', 'out.jpg'),
+        frame: (at, options) => cut(ffmpegArgs.frame(kind.demuxers, at, options), 'image/jpeg', 'out.jpg'),
         close: () => session.close?.()
       };
     }

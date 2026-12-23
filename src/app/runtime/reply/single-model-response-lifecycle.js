@@ -7,7 +7,7 @@
 // This file joins them, and draws the wait row before the first words.
 
 import { sendMarks } from './send-marks.js';
-import { lookableVideoParts } from '../messages/lookable-videos.js';
+import { hasLookable, lookableVideoParts } from '../messages/lookable-videos.js';
 import { getPageTranscription } from '../memory-store/memory-ref.js';
 import { addNumberedSources } from '../../../shared/citations/source-numbering.js';
 import { watchCitations } from '../../ui/citations/citation-pills.js';
@@ -174,17 +174,22 @@ export function createSingleModelResponseLifecycle({
       // The note for a video that is looked at with the tool has the words said in it.
       if (chatVideos) request.requestUserParts = chatVideos.withNotes(userParts);
     };
-    // A video attached to this message, for a model that sees pictures and calls tools but cannot take a video whole: the model is told what the video is and looks at it with view_project_file
-    // (messages/chat-video.js). The message keeps the video; the request has a note in its place, and for the server the copy kept in the person's cloud is what the tool reads.
+    // What was sent in the conversation and the model may look at with view_project_file (messages/chat-video.js), for a model that sees pictures and calls tools, whoever serves it: a video it cannot take
+    // whole (it is told what the video is; the message keeps the video and the request has a note in its place), and the pictures, to enlarge a part of one. For a reply the server makes, the copies kept in
+    // the person's cloud are what the tool reads.
     const filesToolsAllowed = Boolean(supportsToolCalling?.(modelInfo)) && !(webSearchEnabled && !webResearch?.canUse(modelInfo));
     let chatVideos = null;
-    if (!synthesis && !resumeRun && filesToolsAllowed && supportsVision?.(modelInfo) && lookableVideoParts(userParts, modelInfo, true).length) {
-      stop();
-      progress('preparing', getRuntimeText(uiLanguage, 'readingVideo'));
-      startTicker(targetElement, startedAt);
-      const prepared = await (await import('../messages/chat-video.js')).prepareChatVideos(userParts, modelInfo, true);
+    let chatPictures = [];
+    if (!synthesis && !resumeRun && hasLookable(conversation, userParts, modelInfo, filesToolsAllowed && supportsVision?.(modelInfo))) {
+      if (lookableVideoParts(userParts, modelInfo, true).length) {
+        stop();
+        progress('preparing', getRuntimeText(uiLanguage, 'readingVideo'));
+        startTicker(targetElement, startedAt);
+      }
+      const prepared = await (await import('../messages/chat-video.js')).prepareChatMedia({ conversation, userParts, modelInfo });
+      if (prepared.parts.length) chatVideos = prepared;
       if (prepared.entries.length) {
-        chatVideos = prepared;
+        chatPictures = prepared.pictures;
         projectFiles = await (await import('../projects/project-files-access.js')).createProjectFilesAccess({ conversation, toolsAllowed: filesToolsAllowed, canViewPictures: true, attachments: prepared.entries });
         request.projectFiles = projectFiles;
       }
@@ -192,6 +197,7 @@ export function createSingleModelResponseLifecycle({
     // What the request is made from: the message with a note in place of each video that is looked at with the tool.
     request.requestUserParts = chatVideos ? chatVideos.withNotes(userParts) : userParts;
     request.chatVideoParts = chatVideos?.parts || [];
+    request.chatPictureParts = chatPictures;
     // The wait row while the files, the search packet and the addresses of the message are prepared on this page.
     const prepareHere = (options) => {
       stop();

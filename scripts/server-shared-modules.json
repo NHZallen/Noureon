@@ -689,6 +689,10 @@
       "note": "Reviewed 2026-11-01: pure (a page of a PDF drawn with the pdf.js and the canvas that are given); no browser globals."
     },
     {
+      "path": "src/data/media-look.js",
+      "note": "Reviewed 2026-12-23: no browser globals (how the model looks at a video, a picture or a page of a scan: the seconds, the sheets of frames, the enlarged parts; the ffmpeg, the canvas and the PDF reader are given)."
+    },
+    {
       "path": "src/data/project-media.js",
       "note": "Reviewed 2026-11-01: pure functions (the windows of a video or a recording, the names and hashes of their pieces, the ffmpeg commands; the ffmpeg itself is given); no browser globals."
     },

@@ -1,4 +1,5 @@
 import { forEachConversationMessages } from '../kernel/on-demand-loading.js';
+import { videoRefusal } from '../messages/video-gate.js';
 import { highlightText } from '../reply/search-text-formatting.js';
 import { normalizeKeywords, countOccurrences } from '../reply/search-keywords.js';
 import { html, raw, escapeText } from '../../ui/dom/safe-html.js';
@@ -60,6 +61,8 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
         toggleModal,
         callApiWithSchema,
         resolveUploadUpdateInputState,
+        getActiveConversation = () => null,
+        showNotification = () => {},
         i18n,
         logger = console
     } = dependencies;
@@ -355,9 +358,13 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
     });
 
     const handleFileSelection = (event) => {
-        const files = event.target.files;
-        if (!files || typeof FileReaderCtor !== 'function') return;
-        Array.from(files).forEach(file => {
+        const chosen = event.target.files;
+        if (!chosen || typeof FileReaderCtor !== 'function') return;
+        // A video for a model that can see neither a video nor a picture is not taken, and the person is told why; the other files are.
+        const refusal = videoRefusal(getActiveConversation(), chosen, getConfig().uiLanguage);
+        if (refusal) showNotification(refusal, 'warning');
+        const files = Array.from(chosen).filter((file) => !refusal || !/^video\//i.test(file.type || ''));
+        files.forEach(file => {
             const reader = new FileReaderCtor();
             reader.onload = async (e) => {
                 const normalized = await normalizeImageForChatUpload(e.target.result, file.type, file.name);

@@ -60,6 +60,8 @@ export function createWorkspaceFeatures({
         toggleModal,
         callApiWithSchema,
         resolveUploadUpdateInputState,
+        getActiveConversation,
+        showNotification,
         i18n,
         randomUUID: () => crypto.randomUUID(),
         scheduleTimeout: (...args) => setTimeout(...args),

@@ -198,19 +198,19 @@ test('view_project_file gives pictures back as small copies (up to 4 in a call);
 
 test('the pictures of a reply are limited by how many there are and how big the small copies are together (every round sends the earlier ones again), never by the size of the originals', async () => {
   const { PROJECT_VIEW_CHARS_MAX, PROJECT_VIEW_PICTURES_MAX, PROJECT_VIEW_PICTURES_PER_CALL } = await import('../src/data/project-files-tool.js');
-  // Twelve pictures of 9 MB each: the originals together are far above any limit, the copies are small.
-  const big = Array.from({ length: 12 }, (_, n) => ({ id: `b${n}`, name: `IMG_${n}.jpeg`, kind: 'image', size: 9 * MB, fileHash: String(n).padStart(64, '0'), attached: false }));
+  // Sixteen pictures of 9 MB each: the originals together are far above any limit, the copies are small.
+  const big = Array.from({ length: 16 }, (_, n) => ({ id: `b${n}`, name: `IMG_${n}.jpeg`, kind: 'image', size: 9 * MB, fileHash: String(n).padStart(64, '0'), attached: false }));
   const loader = createProjectFilesLoader({ entries: [], mediaEntries: big, canView: true, readText: async () => '', viewMedia: async () => ({ mimeType: 'image/jpeg', data: 'A'.repeat(200_000) }) });
   let looked = 0;
-  for (let n = 0; n < 12; n += 1) {
+  for (let n = 0; n < 16; n += 1) {
     const result = await loader.run({ name: 'view_project_file', args: { file: `IMG_${n}.jpeg` } });
     if (typeof result === 'string') break;
     looked += result.images.length;
   }
-  assert.equal(looked, 12, 'twelve pictures of 9 MB are looked at one after the other: the originals do not count');
+  assert.equal(looked, 16, 'sixteen pictures of 9 MB are looked at one after the other: the originals do not count');
   const { MAX_PROJECT_VIEW_CALLS } = await import('../src/data/project-files-tool.js');
-  assert.equal(MAX_PROJECT_VIEW_CALLS, 12);
-  assert.match(await loader.run({ name: 'view_project_file', args: { file: 'IMG_0.jpeg' } }), /The limit of 12 calls to look at files/);
+  assert.equal(MAX_PROJECT_VIEW_CALLS, 16);
+  assert.match(await loader.run({ name: 'view_project_file', args: { file: 'IMG_0.jpeg' } }), /The limit of 16 calls to look at files/);
   assert.equal(loader.tools.some((tool) => tool.name === 'view_project_file'), false, 'no more calls: the tool is not offered');
   // The copies are what is counted: 6 MB of them in a reply, 24 pictures at most, 4 in a call.
   assert.equal(PROJECT_VIEW_PICTURES_PER_CALL, 4);

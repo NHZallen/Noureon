@@ -30,7 +30,8 @@ export function projectInstructionTextFor(conversation, { filesCatalog = '' } = 
   const name = oneLine(folder?.name, 80);
   const instructions = text ? `Project instructions${name ? ` (this chat is in the project "${name}")` : ''}. Follow them in every reply of this chat; where they conflict with the general instructions above, these win:\n\n${text}` : '';
   // The sources of the project come after the instructions, in the same place of the system instruction: their text, or (when the model has the tools to look into them) the list of their names.
-  return [instructions, folder ? (filesCatalog || projectSourcesFor(folder).text) : ''].filter(Boolean).join('\n\n');
+  // (A chat outside every project has a list too when pictures or videos were sent in it: messages/chat-video.js.)
+  return [instructions, folder ? (filesCatalog || projectSourcesFor(folder).text) : filesCatalog].filter(Boolean).join('\n\n');
 }
 
 /** The scope of the notes of a conversation: the id of its project when that keeps its notes for itself, '' for every other chat (memory-notes/scope.js). */

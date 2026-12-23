@@ -38,6 +38,7 @@ import { createServerTidy } from './memory-tidy.js';
 import { scopedMemory } from './memory-scope.js';
 import { sharedProjectMemory } from './shared-project-memory.js';
 import { createServerMediaViewer } from './project-media-view.js';
+import { CHAT_VIDEO_PREFIX } from '../src/data/project-piece-id.js';
 import { createProjectFilesLoader } from '../src/data/project-files-tool.js';
 import { createProjectFileTextReader } from './project-file-text.js';
 import { createMemoryModelRunner } from '../src/app/runtime/shell/memory-model-runner.js';
@@ -420,7 +421,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     projectFilesLoader = createProjectFilesLoader({
       entries, linkEntries, readLink: createLinkReader({ getFetchPages: () => pageReader?.fetchPageContents, signal }), mediaEntries: (spec.tools.projectFiles.media || []).map((entry) => ({ ...entry, kind: entry.kind || 'image' })), canView,
       // A small copy of a picture, frames of a video or a page of a scan, made from the file read from the person's cloud storage like the text of a file (nothing is kept).
-      viewMedia: canView ? createServerMediaViewer({ files, userId: filesUser, signal }) : null,
+      // (What was sent in the conversation itself is in the person's own folder, also in a chat of someone else's project.)
+      viewMedia: canView ? (entry, look) => createServerMediaViewer({ files, userId: String(entry.id).startsWith(CHAT_VIDEO_PREFIX) ? userId : filesUser, signal })(entry, look) : null,
       // The files the model looked into stay with the reply (their names), for its sources.
       onUsed: ({ files: names }) => { if (memoryOut) { const seen = memoryOut.files || (memoryOut.files = []); for (const name of names) if (seen.length < 20 && !seen.includes(name)) seen.push(String(name).slice(0, 200)); } },
       language, vectorSearch, readText: (entry) => readText(byId.get(entry.id)) });

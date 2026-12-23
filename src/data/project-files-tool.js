@@ -7,8 +7,9 @@
 import { createBm25Index } from '../app/runtime/memory-notes/bm25.js';
 import { terms } from '../app/runtime/memory-notes/tokenize.js';
 import { fuseRanks, textHash } from '../app/runtime/memory-notes/vector-math.js';
-import { formatTime, mediaPieceHash, placeOfPiece, suffixInfo, suffixOfPieceId } from './project-media.js';
-import { pieceIdOf, sourceOfPieceId } from './project-piece-id.js';
+import { mediaPieceHash, placeOfPiece, suffixInfo, suffixOfPieceId } from './project-media.js';
+import { LOOK_FRAMES_MAX, clockOf, lookKey, lookOf } from './media-look.js';
+import { CHAT_VIDEO_PREFIX, pieceIdOf, sourceOfPieceId } from './project-piece-id.js';
 
 export { PIECE_PREFIX, pieceIdOf, sourceOfPieceId } from './project-piece-id.js';
 export { mediaPieceHash } from './project-media.js';
@@ -44,14 +45,24 @@ export const READ_PROJECT_FILE_TOOL = Object.freeze({
 
 export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
   name: 'view_project_file',
-  description: 'Look at the pictures, the videos and the scanned documents of this project: what you ask for is shown to you with the answer. Use it for a file that search_project_files named, or when the question is about what such a file shows. A picture: give its name. A video: give its name and, when the search said where, "at" (the second to look from; you are shown 4 frames over the next 30 seconds; without "at", 4 frames over the whole video). A scanned document: give its name and the "page". Give one name in "file", or up to 4 pictures in "files" to compare or to find the right one; look only at what the question needs. A recording cannot be looked at. Do not say that you looked unless the user asked.',
+  description: [
+    'Look at pictures, videos and scanned documents (of this project or of this conversation): what you ask for is shown to you with the answer. Use it when the question is about what such a file shows.',
+    `A video: you decide where and how closely. With only its name you see 9 frames over the whole of it. "start" and "end" (seconds) choose a part, "frames" how many (up to ${LOOK_FRAMES_MAX}), or "times" the very seconds. The frames come together on one sheet, each with its second written on it, so many frames cost little.`,
+    'For a long video, or to find when something appears, look coarsely first (the whole video, 16 to 32 frames), then closely where it matters (a short part with many frames). When the user asks for more detail or names a time, take more frames there.',
+    '"area" shows only a part of the picture, cut from the original and much clearer: use it for small print, faces, numbers or anything you cannot make out. It works for a video (with "times"), a picture (also one that is already in front of you) and a page of a scan.',
+    'A scanned document: give the "page". Give one name in "file", or up to 4 pictures in "files". What you were shown stays in front of you: do not ask for the same twice, and do not say that you looked unless the user asked.'
+  ].join(' '),
   parameters: Object.freeze({
     type: 'object',
     properties: {
-      file: { type: 'string', maxLength: 200, description: 'The name of the file, as in the list of project files or in the result of the search.' },
+      file: { type: 'string', maxLength: 200, description: 'The name of the file, as in the list of files or in the result of the search.' },
       files: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 }, description: 'The names of up to 4 pictures to look at together (instead of "file").' },
-      at: { type: 'number', minimum: 0, description: 'A video: the second to look from.' },
-      page: { type: 'integer', minimum: 1, description: 'A scanned document: the page to look at.' }
+      start: { type: 'number', minimum: 0, description: 'A video: the second to look from (30 seconds are looked at when there is no "end").' },
+      end: { type: 'number', minimum: 0, description: 'A video: the second to look to.' },
+      frames: { type: 'integer', minimum: 1, maximum: LOOK_FRAMES_MAX, description: 'A video: how many frames, spread evenly over the part (9 when omitted).' },
+      times: { type: 'array', maxItems: LOOK_FRAMES_MAX, items: { type: 'number', minimum: 0 }, description: 'A video: the very seconds to look at, instead of "start", "end" and "frames". One second gives one large picture.' },
+      page: { type: 'integer', minimum: 1, description: 'A scanned document: the page to look at.' },
+      area: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number', minimum: 0, maximum: 100 }, description: 'Only this part of the picture, enlarged from the original: [left, top, right, bottom] in percent of its width and height, for example [50, 0, 100, 40] for the upper right.' }
     }
   })
 });
@@ -62,13 +73,15 @@ export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
  * PROJECT_VIEW_CHARS_MAX characters (base64) of copies together.
  */
 export const PROJECT_VIEW_PICTURES_PER_CALL = 4;
-/** The most pictures one call may bring back (a video is 4 frames). */
+/** The most pictures one call may bring back (a sheet of frames of a video is one). */
 export const PROJECT_VIEW_IMAGES_PER_CALL = 8;
 export const PROJECT_VIEW_PICTURES_MAX = 24;
 export const PROJECT_VIEW_CHARS_MAX = 6_000_000;
+/** The frames of videos one reply may be shown, on all its sheets: what keeps a reply that looks again and again from going on for ever. */
+export const PROJECT_VIEW_FRAMES_MAX = 240;
 export const MAX_PROJECT_FILE_CALLS = 14;
 /** The calls of view_project_file a reply may make (apart from the searches and reads above: the pictures have their own limits, PROJECT_VIEW_*). */
-export const MAX_PROJECT_VIEW_CALLS = 12;
+export const MAX_PROJECT_VIEW_CALLS = 16;
 export const PASSAGE_CHARS = 900;
 const OVERLAP = 120;
 /** How many places of one file a search tells (the windows of a video or a recording that match best). */
@@ -77,6 +90,9 @@ const NAMES = new Set([SEARCH_PROJECT_FILES_TOOL.name, READ_PROJECT_FILE_TOOL.na
 export const isProjectFilesToolName = (name) => NAMES.has(name);
 /** The most characters of one file the search looks at (the rest of a very long file is still read with read_project_file). */
 export const SEARCHED_CHARS_MAX = 2_000_000;
+
+/** A picture sent in the conversation itself (messages/chat-video.js): the model has it in front of it already. */
+export const isChatPicture = (entry) => entry?.kind === 'image' && String(entry.id || '').startsWith(CHAT_VIDEO_PREFIX);
 
 const clean = (value, limit) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
 
@@ -130,7 +146,7 @@ export function projectFilesListText(entries) {
  * `mediaEntries`: [{ id, name, kind: 'image' | 'video' | 'audio' | 'scan', size, fileHash, duration?, pages?, attached }], the files that have no text. A search finds them by their names and, with the
  * vectors, by what they show or say (the place is in the piece id: the second a window of a video or a recording starts, the page of a scan).
  * `linkEntries`: [{ id, name, url }], the web pages of the project: they are not searched (nothing of them is kept); read_project_file fetches the page when asked, with `readLink(entry)` (resolves its text; throws
- * an error with `code: 'noReader'` when no key of a reading service is there). `canView` (the model can see pictures) and `viewMedia(entry, { at, page })` (resolves { mimeType, data (base64) } of a small copy of a picture, an array of them for the frames of a video, or null: the
+ * an error with `code: 'noReader'` when no key of a reading service is there). `canView` (the model can see pictures) and `viewMedia(entry, look)` (`look`: see media-look.js; resolves the pictures to show, [{ mimeType, data (base64), times? }] or one, or null: the
  * page and the server each make it) give the model the tool view_project_file.
  */
 export function createProjectFilesLoader({ entries, linkEntries = [], readLink = null, readText, language = 'zh-TW', maxCalls = MAX_PROJECT_FILE_CALLS, onUsed = null, vectorSearch = null, mediaEntries = [], canView = false, viewMedia = null }) {
@@ -206,6 +222,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
   let viewCalls = 0;
   let viewedCount = 0;
   let viewedChars = 0;
+  let viewedFrames = 0;
   const viewed = new Set();
 
   async function buildIndex() {
@@ -314,7 +331,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
           ...(entry.attached === true ? { in_this_message: true } : {})
         })),
         media_note: [
-          anyLook ? (sees ? 'Files of the project that match, with where in them. Look at one with view_project_file (one at a time, only what the question needs: "at" for a video, "page" for a scan); one marked in_this_message is already in front of you.' : 'Files of the project that match, with where in them. You cannot look at pictures and videos in this reply: say which they are and where, and that you cannot see what they show.') : '',
+          anyLook ? (sees ? 'Files of the project that match, with where in them. Look at one with view_project_file (one at a time, only what the question needs: "start" for a video, "page" for a scan); one marked in_this_message is already in front of you.' : 'Files of the project that match, with where in them. You cannot look at pictures and videos in this reply: say which they are and where, and that you cannot see what they show.') : '',
           anyAudio ? 'A recording cannot be listened to: say which it is and where (the time) the match is, so that the person can listen there.' : ''
         ].filter(Boolean).join(' ')
       } : {}),
@@ -331,22 +348,25 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
     const notes = [];
     const images = [];
     const names = [];
-    const at = Number.isFinite(Number(call?.args?.at)) && call?.args?.at !== null && call?.args?.at !== '' ? Math.max(0, Number(call.args.at)) : null;
-    const page = Number.isInteger(Number(call?.args?.page)) && Number(call?.args?.page) >= 1 ? Number(call.args.page) : null;
+    let sheets = false;
+    const look = lookOf(call?.args);
+    const { page, area } = look;
+    const part = area ? ` (the part from ${Math.round(area.x * 100)}% to ${Math.round((area.x + area.w) * 100)}% of its width and ${Math.round(area.y * 100)}% to ${Math.round((area.y + area.h) * 100)}% of its height)` : '';
     for (const name of asked.slice(0, PROJECT_VIEW_PICTURES_PER_CALL)) {
       const entry = resolvePicture(name);
       if (!entry) { notes.push(`There is no such file as "${clean(name, 80)}" among the pictures, videos and scans.`); continue; }
       if (entry.kind === 'audio') { notes.push(`"${entry.name}" is a recording: you cannot listen to it. Say where in it the match is (the time), so that the person can listen there.`); continue; }
-      if (entry.attached === true) { notes.push(`"${entry.name}" came with the message: it is already in front of you.`); continue; }
+      if (entry.attached === true && !area) { notes.push(`"${entry.name}" came with the message: it is already in front of you. Give "area" to see a part of it enlarged.`); continue; }
       if (entry.kind === 'scan' && page === null) { notes.push(`"${entry.name}" is a scanned document${entry.pages ? ` of ${entry.pages} pages` : ''}: say which page in "page".`); continue; }
-      const place = entry.kind === 'video' ? at : entry.kind === 'scan' ? page : null;
-      const key = `${entry.id}|${place ?? ''}`;
-      if (viewed.has(key)) { notes.push(`"${entry.name}"${place !== null ? ` at ${entry.kind === 'scan' ? `page ${place}` : formatTime(place)}` : ''} was shown to you earlier in this reply.`); continue; }
+      const wanted = entry.kind === 'video' ? { ...look, page: null } : { ...look, times: null, from: null, to: null, frames: null, page: entry.kind === 'scan' ? page : null };
+      const key = `${entry.id}|${lookKey(wanted)}`;
+      if (viewed.has(key)) { notes.push(`"${entry.name}"${entry.kind === 'scan' ? ` page ${page}` : ''}${part} was shown to you earlier in this reply.`); continue; }
+      if (entry.kind === 'video' && viewedFrames >= PROJECT_VIEW_FRAMES_MAX) { notes.push(`You have seen ${viewedFrames} frames of videos in this reply, the most one reply can carry. Answer with what you have, and say what you did not look at so that the person can ask again.`); break; }
       if (viewedCount >= PROJECT_VIEW_PICTURES_MAX) { notes.push(`You have looked at ${viewedCount} pictures in this reply, the most one reply can carry: "${entry.name}" and the others still to look at are left. Answer with what you have, and say which are left so that the person can ask again.`); break; }
       if (images.length >= PROJECT_VIEW_IMAGES_PER_CALL) { notes.push(`One call brings back at most ${PROJECT_VIEW_IMAGES_PER_CALL} pictures: ask again for "${entry.name}".`); break; }
       let shown = null;
       try {
-        shown = await viewMedia(entry, { at: entry.kind === 'video' ? at : null, page: entry.kind === 'scan' ? page : null });
+        shown = await viewMedia(entry, wanted);
       } catch {
         shown = null;
       }
@@ -358,7 +378,11 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
         viewedCount += 1;
         viewedChars += item.data.length;
         took += 1;
-        const label = entry.kind === 'video' && Number.isFinite(item.at) ? `${entry.name} @${formatTime(item.at)}` : entry.kind === 'scan' ? `${entry.name} p.${page}` : entry.name;
+        const times = Array.isArray(item.times) ? item.times : [];
+        viewedFrames += times.length;
+        const where = times.length > 1 ? ` ${times.length} frames at ${times.map(clockOf).join(', ')}` : times.length ? ` @${clockOf(times[0])}` : entry.kind === 'scan' ? ` p.${page}` : '';
+        sheets ||= times.length > 1;
+        const label = `${entry.name}${where}${part}`;
         images.push({ label, mimeType: item.mimeType, data: item.data });
       }
       if (took) { viewed.add(key); names.push(entry.name); }
@@ -368,7 +392,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
     lastOutcome = { key: 'projectFilesViewing', count: images.length };
     if (!images.length) return notes.join(' ');
     onUsed?.({ files: [...new Set(names)] });
-    return { content: [`${images.length === 1 ? 'The picture follows' : 'The pictures follow, in this order'}: ${images.map((image) => `"${image.label}"`).join(', ')}.`, ...notes].join(' '), images };
+    return { content: [`${images.length === 1 ? 'The picture follows' : 'The pictures follow, in this order'}: ${images.map((image) => `"${image.label}"`).join(', ')}.`, ...(sheets ? ['The frames of a sheet are read from left to right, then down; the second of each is written at its lower left.'] : []), ...notes].join(' '), images };
   }
 
   async function read(call) {
@@ -413,7 +437,8 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
       const seeing = canView && Boolean(viewMedia) && media.some((entry) => entry.kind !== 'audio') && viewCalls < MAX_PROJECT_VIEW_CALLS;
       const open = calls < maxCalls;
       const list = [];
-      if ((files.length || media.length) && open) list.push(SEARCH_PROJECT_FILES_TOOL);
+      // (The pictures of the conversation alone need no search: they are in front of the model, and the tool only enlarges them.)
+      if ((files.length || media.some((entry) => !isChatPicture(entry))) && open) list.push(SEARCH_PROJECT_FILES_TOOL);
       if ((files.length || links.length) && open) list.push(READ_PROJECT_FILE_TOOL);
       if (seeing) list.push(VIEW_PROJECT_FILE_TOOL);
       return list;
@@ -421,7 +446,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
     /** Which pictures went with the message of this reply (their ids): the rest are named in the search as not in front of the model. */
     setAttached(ids) {
       const set = new Set(ids || []);
-      for (const entry of media) entry.attached = set.has(entry.id);
+      for (const entry of media) entry.attached = set.has(entry.id) || isChatPicture(entry);
     },
     handles: (name) => isProjectFilesToolName(name),
     noteFor: (call) => ({ name: call?.name }),

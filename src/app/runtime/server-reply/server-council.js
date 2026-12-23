@@ -9,6 +9,7 @@ import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
 import { getAvailableSkills, resolveInvokedSkills } from '../skill/skill-bridge.js';
 import { invokedSkillsInstruction, skillNamesOfParts } from '../../../data/skill-prompt.js';
 import { cliIdsForReply } from '../cli/cli-state.js';
+import { hasLookable } from '../messages/lookable-videos.js';
 import { netPolicyForRun } from '../cli/net-state.js';
 import { decisionsFor, verdictOf } from '../decisions/decision-store.js';
 import { modelSupportsToolCalling, modelSupportsVision } from '../shell/model-registry.js';
@@ -48,16 +49,20 @@ export function councilSynthesisTools({ conversation, config = {}, synthesizer, 
 
 // The files of the project the chat is in, as the page knows them (null when there are none): the catalog for the members and the snapshot the server reads from. Whether a member can look at
 // pictures is decided on the server from its model, so `canView` is not sent.
-async function projectFilesFor(conversation, loadAccess = () => import('../projects/project-files-access.js'), { userParts = [], keepFile = null, prepareVideos = async (parts) => (await import('../messages/chat-video.js')).prepareChatVideos(parts, null, true, { all: true }) } = {}) {
+async function projectFilesFor(conversation, loadAccess = () => import('../projects/project-files-access.js'), { userParts = [], keepFile = null, prepareMedia = async (request) => (await import('../messages/chat-video.js')).prepareChatMedia({ ...request, all: true }) } = {}) {
   try {
-    // The videos attached to the message are looked at with the same tools; the server reads each from the copy kept in the person's cloud, so the copy is made first (one that cannot be kept is left out).
+    // The pictures and videos of the conversation are looked at with the same tools; the server reads each from the copy kept in the person's cloud. The copy of a video of this message is made first (one
+    // that cannot be kept is left out); a picture's is made meanwhile.
     let attachments = [];
-    if (keepFile && userParts.some((part) => /^video\//i.test(String(part?.inlineData?.mimeType || '')))) {
-      const prepared = await prepareVideos(userParts).catch(() => null);
+    if (keepFile && hasLookable(conversation, userParts, null, true, { all: true })) {
+      const prepared = await prepareMedia({ conversation, userParts }).catch(() => null);
+      const lost = new Set();
       for (const part of prepared?.parts || []) {
         const path = await keepFile({ mimeType: part.inlineData.mimeType, data: part.inlineData.data });
-        if (path && path.endsWith(`/${part.mediaInfo?.hash}`)) attachments.push(prepared.byPart.get(part));
+        if (!path || !path.endsWith(`/${part.mediaInfo?.hash}`)) lost.add(prepared.byPart.get(part));
       }
+      for (const part of prepared?.pictures || []) if (typeof part.inlineData.data === 'string') void Promise.resolve(keepFile({ mimeType: part.inlineData.mimeType, data: part.inlineData.data })).catch(() => {});
+      attachments = (prepared?.entries || []).filter((entry) => !lost.has(entry));
     }
     if (!conversation?.folderId && !attachments.length) return null;
     const access = await (await loadAccess()).createProjectFilesAccess({ conversation, toolsAllowed: true, canViewPictures: true, attachments });
@@ -75,7 +80,7 @@ async function projectFilesFor(conversation, loadAccess = () => import('../proje
  * together here, once for each purpose), and the key of every provider the models use. `deps` is what server-reply.js has for it. Resolves like
  * a reply's hand-over: { ok: true, run } or { ok: false, reason, notify } (the council is then held here).
  */
-export async function startCouncilRun({ getApiKeyForProvider, describeRequest, searchKeyFor, withCloudFiles, keepFile = null, prepareVideos, request, flushSync, warn, clientVersion, createRun, reasons, protocol, maxChars, loadProjectAccess = () => import('../projects/project-files-access.js') }, { conversation, council, participants, synthesizer, translator = null, userParts, webSearch = 'off', config = {}, assistantMessageId, sequence = 0, uiLanguage = 'en', onMemoryContextResolved = () => {}, getHistorySourceIds = () => [] }) {
+export async function startCouncilRun({ getApiKeyForProvider, describeRequest, searchKeyFor, withCloudFiles, keepFile = null, prepareMedia, request, flushSync, warn, clientVersion, createRun, reasons, protocol, maxChars, loadProjectAccess = () => import('../projects/project-files-access.js') }, { conversation, council, participants, synthesizer, translator = null, userParts, webSearch = 'off', config = {}, assistantMessageId, sequence = 0, uiLanguage = 'en', onMemoryContextResolved = () => {}, getHistorySourceIds = () => [] }) {
   const entry = (model) => ({ provider: model.provider, id: model.id, info: model });
   const keys = {};
   for (const model of [...participants, synthesizer, ...(translator ? [translator] : [])]) {
@@ -95,7 +100,7 @@ export async function startCouncilRun({ getApiKeyForProvider, describeRequest, s
     const describe = async (extra) => (await describeRequest(userParts, { conversation, modelInfo: synthesizer, ...(skillText ? { additionalSystemInstruction: skillText } : {}), ...extra })).systemInstructionText || '';
     const memberBase = await describe({ requestPurpose: NOURAS_REQUEST_PURPOSE.COUNCIL_PARTICIPANT });
     // The files of the project the chat is in: the members are told their names and look into them with their own tools on the server (read-only; the synthesis is not given them).
-    projectFiles = await projectFilesFor(conversation, loadProjectAccess, { userParts, keepFile, ...(prepareVideos ? { prepareVideos } : {}) });
+    projectFiles = await projectFilesFor(conversation, loadProjectAccess, { userParts, keepFile, ...(prepareMedia ? { prepareMedia } : {}) });
     // The web addresses of the project are read by the members, when they ask, with the key of the search source.
     if (!search && projectFiles?.snapshot?.entries?.some((entry) => entry.url)) search = searchKeyFor(config);
     const member = [memberBase, projectFiles?.catalogText].filter(Boolean).join('\n\n');

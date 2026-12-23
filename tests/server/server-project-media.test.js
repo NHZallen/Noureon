@@ -88,20 +88,21 @@ test('the search names where in a video, a recording and a scan the match is (on
     ['scan.pdf', 'scan', JSON.stringify([{ page: 2 }])]
   ], 'the stale vector of the video is not believed');
   assert.match(found.media_note, /A recording cannot be listened to/);
-  assert.match(found.media_note, /"at" for a video/);
+  assert.match(found.media_note, /"start" for a video/);
   const names = requests[0].tools.map((tool) => tool.function?.name || tool.name).filter((name) => /project_file/.test(name));
   assert.deepEqual(names, ['search_project_files', 'view_project_file']);
 });
 
-test('the model looks at a video: four frames from the second it names, taken with ffmpeg from the file of the person', { skip: !has }, async () => {
+test('the model looks at a video as closely as it likes: the frames of a part come on one sheet with their seconds, taken with ffmpeg from the file of the person', { skip: !has }, async () => {
   const bytes = video();
   const loaded = [];
-  const { result, requests } = await run({ entries: [], media: MEDIA, canView: true }, [{ name: 'view_project_file', args: { file: 'talk.mp4', at: 25 } }], (hash) => { loaded.push(hash); return bytes; });
+  const { result, requests } = await run({ entries: [], media: MEDIA, canView: true }, [{ name: 'view_project_file', args: { file: 'talk.mp4', start: 20, end: 30, frames: 5 } }, { name: 'view_project_file', args: { file: 'talk.mp4', times: [25.5], area: [0, 0, 50, 50] } }], (hash) => { loaded.push(hash); return bytes; });
   assert.equal(result.status, 'done');
-  assert.deepEqual(loaded, [HASH_V]);
+  assert.deepEqual(loaded, [HASH_V, HASH_V]);
   const shown = JSON.stringify(requests[1].messages);
-  assert.equal((shown.match(/data:image\/jpeg;base64,/g) || []).length, 4);
-  assert.match(shown, /talk\.mp4 @0:29/);
+  assert.equal((shown.match(/data:image\/jpeg;base64,/g) || []).length, 1, 'five frames, one picture');
+  assert.match(shown, /talk\.mp4 5 frames at 0:21, 0:23, 0:25, 0:27, 0:29/);
+  assert.match(JSON.stringify(requests[2].messages), /talk\.mp4 @0:25\.5 \(the part from 0% to 50% of its width and 0% to 50% of its height\)/);
 });
 
 test('the model looks at a page of a scan, and is told to name the page; a recording gives no picture', async () => {

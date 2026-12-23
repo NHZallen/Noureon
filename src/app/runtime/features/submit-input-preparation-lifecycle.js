@@ -8,6 +8,7 @@ import { clearSkillSelection, getSkillSelection } from '../skill/skill-bridge.js
 import { cliIdsOfParts, withCliSegments } from '../cli/cli-state.js';
 import { rememberDecisions, verdictOf } from '../decisions/decision-store.js';
 import { sendAnchor } from './send-anchor.js';
+import { videoRefusal } from '../messages/video-gate.js';
 
 export function createSubmitInputPreparationLifecycle({
   elements,
@@ -92,6 +93,12 @@ export function createSubmitInputPreparationLifecycle({
 
     const conversation = getActiveConversation();
     if (conversation.archived) return { shouldContinue: false, reason: 'archived' };
+    // The model may have been changed after the video was attached: the message stays in the box.
+    const refusal = videoRefusal(conversation, uploadedFiles, globalThis.document?.documentElement?.lang);
+    if (refusal) {
+      showNotification(refusal, 'warning');
+      return { shouldContinue: false, reason: 'video-not-seen' };
+    }
     const abortController = createAbortController();
     setAbortController(abortController);
     updateSubmitButtonState(true);

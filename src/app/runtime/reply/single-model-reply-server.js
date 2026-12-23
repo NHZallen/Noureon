@@ -27,6 +27,8 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
     const path = await serverReply.keepFile?.({ mimeType: part.inlineData.mimeType, data: part.inlineData.data });
     if (!path || !path.endsWith(`/${part.mediaInfo?.hash}`)) return { serverRun: null, madeHere: false };
   }
+  // Its pictures go with the request; the copies the tool enlarges are made meanwhile (nothing waits for them: without one, the model is told that part cannot be shown now).
+  for (const part of request.chatPictureParts || []) if (typeof part.inlineData.data === 'string') void Promise.resolve(serverReply.keepFile?.({ mimeType: part.inlineData.mimeType, data: part.inlineData.data })).catch(() => {});
   const started = await serverReply.start({
     conversation,
     modelInfo,

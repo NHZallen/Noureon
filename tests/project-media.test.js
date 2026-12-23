@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  audioWindows, createMediaToolbox, ffmpegArgs, formatTime, frameTimes, IN, inputKindOf, mediaKindOfMime, mediaPieceHash, OUT, parseProbe, placeOfPiece, suffixInfo, suffixOfPieceId, videoWindows, windowsOf, WINDOWS_MAX
+  audioWindows, createMediaToolbox, ffmpegArgs, formatTime, IN, inputKindOf, mediaKindOfMime, mediaPieceHash, OUT, parseProbe, placeOfPiece, suffixInfo, suffixOfPieceId, videoWindows, windowsOf, WINDOWS_MAX
 } from '../src/data/project-media.js';
 import { textHash } from '../src/app/runtime/memory-notes/vector-math.js';
 
@@ -41,13 +41,6 @@ test('where a piece is, in words for the model', () => {
   assert.deepEqual(placeOfPiece('src:s:a50', 'audio'), { at: 50, end: 110, time: '0:50–1:50' });
   assert.deepEqual(placeOfPiece('src:s:p3', 'scan'), { page: 3 });
   assert.equal(placeOfPiece('src:s:v25', 'audio'), null);
-});
-
-test('the frames shown are spread over the video, or over 30 seconds from where the model says', () => {
-  assert.deepEqual(frameTimes(80), [10, 30, 50, 70]);
-  assert.deepEqual(frameTimes(80, 40), [43.8, 51.3, 58.8, 66.3]);
-  assert.deepEqual(frameTimes(80, 70), [71.3, 73.8, 76.3, 78.8]);
-  assert.deepEqual(frameTimes(0), [0]);
 });
 
 test('what ffmpeg says about a file is read: its length, and whether it has a picture and a sound (a cover is not a picture)', () => {
