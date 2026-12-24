@@ -207,6 +207,10 @@
       "note": "Reviewed 2026-10-09: a module-level variable and plain functions, no browser globals; nothing is registered on the server, so the council loop finds no skill to add there (the page put them in the instructions it sent)."
     },
     {
+      "path": "src/shared/charts/chart-series.js",
+      "note": "Reviewed 2026-12-24: no browser globals."
+    },
+    {
       "path": "src/shared/charts/chart-schema.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },

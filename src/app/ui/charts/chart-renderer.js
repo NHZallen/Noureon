@@ -100,7 +100,8 @@ function createChartArticle(document, chart, { chartLabel = 'Chart' } = {}) {
   const renderer = RENDERERS[chart.type];
 
   void loadChartStyles(document);
-  article.className = `ac-chart ac-chart-${chart.type}`;
+  // Two dashes: `ac-chart-bar` and `ac-chart-line` are the names of the parts, and their rules must not reach the whole figure.
+  article.className = `ac-chart ac-chart--${chart.type}`;
   article.dataset.chartType = chart.type;
   article.dataset.chartPayload = encodeChartPayload(chart);
   article.style.setProperty('--ac-chart-primary', getPrimaryColor(chart));

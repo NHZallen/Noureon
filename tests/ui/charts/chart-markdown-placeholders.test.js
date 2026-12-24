@@ -83,7 +83,7 @@ test('valid json chart fenced block becomes rendered chart', () => {
 { "type": "donut", "title": "Share", "data": [{ "label": "A", "value": 1 }] }
 \`\`\``);
 
-    assert.match(html, /class="ac-chart ac-chart-donut"/);
+    assert.match(html, /class="ac-chart ac-chart--donut"/);
     assert.match(html, /data-chart-type="donut"/);
     assert.match(html, /class="ac-chart-svg ac-chart-svg-donut"/);
     assert.match(html, />Share<\/div>/);
@@ -106,7 +106,7 @@ option = {
 };
 \`\`\``);
 
-    assert.match(html, /class="ac-chart ac-chart-bar"/);
+    assert.match(html, /class="ac-chart ac-chart--bar"/);
     assert.match(html, /data-chart-type="bar"/);
     assert.doesNotMatch(html, /language-javascript/);
     assert.match(html, /2024年各產品線銷售額對比/);
@@ -235,7 +235,7 @@ test('rendered chart escapes title, description, and labels safely', () => {
 }
 \`\`\``);
 
-    assert.match(html, /class="ac-chart ac-chart-bar"/);
+    assert.match(html, /class="ac-chart ac-chart--bar"/);
     assert.doesNotMatch(html, /<img src=x/);
     assert.doesNotMatch(html, /<script>/);
     assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);

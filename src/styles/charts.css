@@ -153,7 +153,6 @@
 }
 
 .model-message .ac-chart-bar {
-    opacity: 0.86;
     stroke: none;
     cursor: pointer;
 }
@@ -182,6 +181,23 @@
 
 .model-message .ac-chart-area-future {
     opacity: 0;
+}
+
+/* several areas in one chart: the colour of each is on the element */
+.model-message .ac-chart-series-area {
+    fill-opacity: 0.16;
+}
+
+/* one line picked by its name below the chart */
+.model-message .ac-chart .is-other-series {
+    opacity: 0.2;
+}
+
+.model-message .ac-chart-zero-line {
+    stroke: var(--ac-chart-muted);
+    stroke-width: 1;
+    pointer-events: none;
+    vector-effect: non-scaling-stroke;
 }
 
 .model-message .ac-chart.has-active .ac-chart-area-future.is-faded {
@@ -261,10 +277,6 @@
 .model-message .ac-chart-stacked-segment.is-active {
     opacity: 1;
     filter: saturate(1.08);
-}
-
-.model-message .ac-chart-histogram-bar {
-    opacity: 0.82;
 }
 
 .model-message .ac-chart-bar.is-active {

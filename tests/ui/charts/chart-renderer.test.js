@@ -46,7 +46,7 @@ test('mounts a valid placeholder into a static SVG chart', () => {
       messageRole: 'assistant'
     }), true);
     assert.equal(document.querySelector('.ac-chart-placeholder'), null);
-    assert.ok(document.querySelector('.ac-chart.ac-chart-bar'));
+    assert.ok(document.querySelector('.ac-chart.ac-chart--bar'));
     assert.ok(document.querySelector('svg.ac-chart-svg-bar'));
     assert.equal(document.querySelector('.ac-chart-title').textContent, 'Sales');
     assert.equal(document.querySelector('.ac-chart').dataset.chartInteractions, 'true');
@@ -77,8 +77,8 @@ test('message observer rehydrates interactions lost through HTML serialization',
     });
     document.body.appendChild(source);
     mountChartPlaceholder(source, { messageRole: 'assistant' });
-    const serialized = document.querySelector('figure.ac-chart-line').outerHTML;
-    document.querySelector('figure.ac-chart-line').remove();
+    const serialized = document.querySelector('figure.ac-chart--line').outerHTML;
+    document.querySelector('figure.ac-chart--line').remove();
 
     const message = document.createElement('div');
     message.className = 'model-message';
@@ -86,7 +86,7 @@ test('message observer rehydrates interactions lost through HTML serialization',
     messageList.appendChild(message);
     await new Promise((resolve) => window.setTimeout(resolve, 0));
 
-    const article = message.querySelector('figure.ac-chart-line');
+    const article = message.querySelector('figure.ac-chart--line');
     const svg = article.querySelector('svg');
     article.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 420 });
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 360 });
@@ -181,7 +181,7 @@ test('mountChartPlaceholders reports mounted and skipped placeholders', () => {
       mounted: 1,
       skipped: 1
     });
-    assert.ok(document.querySelector('.ac-chart-scatter'));
+    assert.ok(document.querySelector('.ac-chart--scatter'));
     assert.ok(document.querySelector('.ac-chart-placeholder'));
   } finally {
     window.close();

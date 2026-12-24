@@ -3,6 +3,8 @@
 // (heatmap, treemap, sankey, box plot, Gantt, gauge, KPI cards) return null
 // and are placed as an image of the chat's own rendering instead.
 
+import { seriesOf } from '../../charts/chart-series.js';
+
 const hex = (color) => String(color || '#000000').replace('#', '').toUpperCase();
 
 export const NATIVE_CHART_TYPES = Object.freeze(['bar', 'histogram', 'funnel', 'stackedBar', 'line', 'area', 'donut', 'scatter', 'bubble', 'radar', 'waterfall']);
@@ -10,7 +12,7 @@ export const NATIVE_CHART_TYPES = Object.freeze(['bar', 'histogram', 'funnel', '
 function numberFormat(chart, language) {
   // French writes a no-break space before the percent sign.
   if (chart.unit === '%') return language === 'fr' ? '0.0" %"' : '0.0"%"';
-  const values = (chart.data || []).map((row) => row.value).filter((value) => typeof value === 'number');
+  const values = (chart.data ? seriesOf(chart) : []).flatMap((series) => series.values).filter((value) => typeof value === 'number');
   const fractional = values.some((value) => !Number.isInteger(value));
   return fractional ? '#,##0.0' : '#,##0';
 }
@@ -35,6 +37,12 @@ function groupByCategory(rows) {
     groups.get(key).set(row.label, row.value ?? row.y);
   });
   return { labels, series: [...groups.entries()].map(([name, values]) => ({ name: name || ' ', labels, values: labels.map((label) => values.get(label) ?? null) })) };
+}
+
+// The sets of a chart with `series` (two lines, bars side by side).
+function namedSeries(chart) {
+  const labels = chart.data.map((row) => row.label);
+  return { labels, series: seriesOf(chart).map(({ label, values }) => ({ name: label, labels, values })) };
 }
 
 /**
@@ -79,8 +87,8 @@ export function nativeChart(element, { fontFace }) {
       const rows = chart.data;
       const values = rows.map((row) => row.value);
       const hasCategories = chart.type === 'bar' && rows.some((row) => row.category);
-      if (hasCategories) {
-        const grouped = groupByCategory(rows);
+      if (chart.series || hasCategories) {
+        const grouped = chart.series ? namedSeries(chart) : groupByCategory(rows);
         return { type: 'bar', data: grouped.series, options: { ...base, barDir: 'col', barGapWidthPct: 60, chartColors: seriesColors, showValue: false, showLegend: true, legendPos: 'b', valAxisLabelFormatCode: format } };
       }
       return {
@@ -108,7 +116,7 @@ export function nativeChart(element, { fontFace }) {
     case 'line':
     case 'area': {
       const rows = chart.data.map((row) => ({ ...row, label: row.label ?? String(row.x), value: row.value ?? row.y }));
-      const grouped = groupByCategory(rows);
+      const grouped = chart.series ? namedSeries(chart) : groupByCategory(rows);
       return {
         type: chart.type,
         data: grouped.series,

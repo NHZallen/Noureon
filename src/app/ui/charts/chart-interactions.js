@@ -22,7 +22,8 @@ const INTERACTIVE_SELECTORS = Object.freeze({
   waterfall: '.ac-chart-waterfall-bar',
   sankey: '.ac-chart-sankey-node, .ac-chart-sankey-link',
   boxplot: '.ac-chart-boxplot-group, .ac-chart-boxplot-outlier',
-  gantt: '.ac-chart-gantt-item'
+  gantt: '.ac-chart-gantt-item',
+  groupedBar: '.ac-chart-grouped-bar, .ac-chart-grouped-legend-item'
 });
 
 const INTERACTIVE_CLASSES = Object.freeze({
@@ -43,8 +44,13 @@ const INTERACTIVE_CLASSES = Object.freeze({
   waterfall: ['ac-chart-waterfall-bar'],
   sankey: ['ac-chart-sankey-node', 'ac-chart-sankey-link'],
   boxplot: ['ac-chart-boxplot-group', 'ac-chart-boxplot-outlier'],
-  gantt: ['ac-chart-gantt-item']
+  gantt: ['ac-chart-gantt-item'],
+  groupedBar: ['ac-chart-grouped-bar', 'ac-chart-grouped-legend-item']
 });
+
+// Bars side by side are pointed at like the parts of a stacked bar.
+const pointedType = (chart) => (chart.type === 'bar' && chart.series ? 'groupedBar' : chart.type);
+const isContinuous = (type) => type === 'line' || type === 'area';
 
 const BOUND_CHARTS = new WeakSet();
 
@@ -250,11 +256,14 @@ const getTooltipRows = (chart, datum, type) => {
       [chart.sizeLabel || 'size', `${formatChartNumber(datum.size)}${unit}`]
     ];
   }
-  if (type === 'stackedBar') {
+  if (isContinuous(type) && chart.series) {
+    return [['', label, true], ...chart.series.filter((series) => datum[series.key] !== undefined).map((series) => [series.label, `${formatChartNumber(datum[series.key])}${unit}`])];
+  }
+  if (type === 'stackedBar' || type === 'groupedBar') {
     return [
       ['', datum.categoryLabel || label, true],
       [datum.seriesLabel || 'series', `${formatChartNumber(datum.value)}${unit}`],
-      ['total', `${formatChartNumber(datum.total)}${unit}`]
+      ...(type === 'stackedBar' ? [['total', `${formatChartNumber(datum.total)}${unit}`]] : [])
     ];
   }
   if (type === 'histogram') {
@@ -398,7 +407,7 @@ const showTooltip = ({ article, tooltip, chart, datum, type, anchor }) => {
 
 const getChartDatum = (chart, index, type, sourceElement) => {
   if (type === 'gauge') return { label: chart.label, value: chart.value, min: chart.min, max: chart.max };
-  if (type === 'stackedBar') {
+  if (type === 'stackedBar' || type === 'groupedBar') {
     const seriesIndex = Number(sourceElement?.dataset?.chartSeriesIndex);
     const categoryIndex = Number(sourceElement?.dataset?.chartCategoryIndex);
     const series = chart.series[seriesIndex];
@@ -408,8 +417,8 @@ const getChartDatum = (chart, index, type, sourceElement) => {
         label: series.label,
         categoryLabel: series.label,
         seriesLabel: series.label,
-        value: chart.data.reduce((sum, row) => sum + row[series.key], 0),
-        total: chart.data.reduce((sum, row) => sum + row[series.key], 0)
+        value: chart.data.reduce((sum, row) => sum + (row[series.key] ?? 0), 0),
+        total: chart.data.reduce((sum, row) => sum + (row[series.key] ?? 0), 0)
       };
     }
     const row = chart.data[categoryIndex];
@@ -419,7 +428,7 @@ const getChartDatum = (chart, index, type, sourceElement) => {
       categoryLabel: row.label,
       seriesLabel: series.label,
       value: row[series.key],
-      total: chart.series.reduce((sum, item) => sum + row[item.key], 0)
+      total: chart.series.reduce((sum, item) => sum + (row[item.key] ?? 0), 0)
     };
   }
   if (type === 'radar') {
@@ -573,14 +582,10 @@ const updateGuides = (article, type, element) => {
 
 const updateContinuousSegments = (article, type, activeIndex) => {
   const prefix = type === 'area' ? 'area' : 'line';
-  const points = [...article.querySelectorAll(`.ac-chart-${prefix}-point`)].map((point) => ({
-    x: Number(point.getAttribute('cx')),
-    y: Number(point.getAttribute('cy'))
-  }));
   const pastClip = article.querySelector(`.ac-chart-${prefix}-past-clip`);
   const futureClip = article.querySelector(`.ac-chart-${prefix}-future-clip`);
   const plotBox = getPlotBox();
-  if (!pastClip || !futureClip || !points.length) return;
+  if (!pastClip || !futureClip) return;
   if (!Number.isFinite(activeIndex)) {
     pastClip.setAttribute('x', String(plotBox.x));
     pastClip.setAttribute('width', String(plotBox.width));
@@ -588,8 +593,9 @@ const updateContinuousSegments = (article, type, activeIndex) => {
     futureClip.setAttribute('width', '0');
     return;
   }
-  const boundedIndex = Math.min(Math.max(0, activeIndex), points.length - 1);
-  const activeX = points[boundedIndex].x;
+  // By its number: with several lines the points are not in the order of the axis, and a line may have gaps.
+  const activeX = Number(article.querySelector(`.ac-chart-${prefix}-point[data-chart-index="${activeIndex}"]`)?.getAttribute('cx'));
+  if (!Number.isFinite(activeX)) return;
   const overlap = 1;
   pastClip.setAttribute('x', String(plotBox.x));
   pastClip.setAttribute('width', String(Math.max(0, activeX - plotBox.x + overlap)));
@@ -602,7 +608,7 @@ const clearActiveState = (article, chart) => {
   const svg = article.querySelector('svg');
   if (svg) svg.dataset.chartActiveIndex = '';
   article.classList.remove('has-active');
-  getElementsForType(article, chart.type).forEach((element) => {
+  getElementsForType(article, pointedType(chart)).forEach((element) => {
     removeStateClasses(element);
   });
   clearGuides(article);
@@ -619,9 +625,10 @@ const setActiveIndex = ({ article, chart, tooltip, type, index, sourceElement, e
   const elements = getElementsForType(article, type);
   const sourceSeriesIndex = Number(sourceElement?.dataset?.chartSeriesIndex);
   const sourceIsLegend = sourceElement?.classList?.contains('ac-chart-stacked-legend-item') ||
+    sourceElement?.classList?.contains('ac-chart-grouped-legend-item') ||
     sourceElement?.classList?.contains('ac-chart-radar-legend-item');
   elements.forEach((element) => {
-    let isMatch = (type === 'stackedBar' || type === 'radar') && sourceIsLegend
+    let isMatch = sourceIsLegend
       ? Number(element.dataset.chartSeriesIndex) === sourceSeriesIndex
       : getElementIndex(element) === index;
     if (type === 'sankey') {
@@ -653,6 +660,14 @@ const setActiveIndex = ({ article, chart, tooltip, type, index, sourceElement, e
     datum,
     type,
     anchor: getElementAnchor(article, sourceElement, event)
+  });
+};
+
+const showOneSeries = (article, shown) => {
+  article.dataset.chartSeriesShown = shown;
+  article.querySelectorAll('[data-chart-series-index]').forEach((element) => {
+    setClassFlag(element, 'is-other-series', shown !== '' && element.dataset.chartSeriesIndex !== shown);
+    if (element.getAttribute('role') === 'button') element.setAttribute('aria-pressed', String(shown !== '' && element.dataset.chartSeriesIndex === shown));
   });
 };
 
@@ -709,17 +724,25 @@ export function attachChartInteractions(article, chart) {
   if (!article?.querySelector || !chart?.type || BOUND_CHARTS.has(article)) {
     return false;
   }
-  const type = chart.type;
+  const type = pointedType(chart);
   const tooltip = article.querySelector('.ac-chart-tooltip') || createTooltip(article);
   const svg = article.querySelector('svg');
   const nearestTypes = ['scatter', 'line', 'area', 'bubble'];
-  const pinnableTypes = ['donut', 'stackedBar', 'radar'];
+  const pinnableTypes = ['donut', 'stackedBar', 'groupedBar', 'radar'];
   const moveTarget = nearestTypes.includes(type) ? svg : article;
   BOUND_CHARTS.add(article);
   article.dataset.chartInteractions = 'true';
   let ignoreNextClick = false;
   let lastPointerType = '';
   let pinnedIndex = null;
+
+  // The name of a line below the chart: that line stays, the others step back; once more and all are back.
+  const pickSeries = (event) => {
+    const item = event.target?.closest?.('.ac-chart-series-legend-item');
+    if (!item || !article.contains(item)) return false;
+    showOneSeries(article, article.dataset.chartSeriesShown === item.dataset.chartSeriesIndex ? '' : item.dataset.chartSeriesIndex);
+    return true;
+  };
 
   const activateFromEvent = (event) => {
     if (nearestTypes.includes(type)) {
@@ -731,6 +754,7 @@ export function attachChartInteractions(article, chart) {
 
   moveTarget?.addEventListener('pointermove', activateFromEvent);
   article.addEventListener('pointerdown', (event) => {
+    if (event.target?.closest?.('.ac-chart-series-legend-item')) return;
     lastPointerType = event.pointerType || '';
     ignoreNextClick = activateFromEvent(event);
     if (pinnableTypes.includes(type)) {
@@ -743,6 +767,7 @@ export function attachChartInteractions(article, chart) {
     }
   });
   article.addEventListener('click', (event) => {
+    if (pickSeries(event)) return;
     if (pinnableTypes.includes(type)) {
       const target = getTargetElement(article, type, event.target);
       if (target) {
@@ -781,7 +806,12 @@ export function attachChartInteractions(article, chart) {
     clearTooltip(tooltip);
   });
   article.addEventListener('keydown', (event) => {
+    if ((event.key === 'Enter' || event.key === ' ') && pickSeries(event)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'Escape') {
+      showOneSeries(article, '');
       pinnedIndex = null;
       clearActiveState(article, chart);
       clearTooltip(tooltip);

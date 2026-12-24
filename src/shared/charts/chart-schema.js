@@ -1,3 +1,5 @@
+import { SERIES_TYPES, seriesFromDatasets, withSeries } from './chart-series.js';
+
 const CHART_TYPES = new Set([
   'scatter', 'bar', 'line', 'donut',
   'stackedBar', 'area', 'bubble', 'histogram', 'kpi', 'gauge',
@@ -140,21 +142,28 @@ const normalizeSeries = (series) => {
   return { ok: true, value: normalized };
 };
 
-const normalizeStackedRows = (rows, series) => {
+// `gaps`: a series may have no number for a row (a line that starts later).
+const normalizeSeriesRows = (rows, series, { gaps = false } = {}) => {
   const normalized = [];
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
     if (!isRecord(row)) return fail('invalid-row', { rowIndex: index });
-    const label = normalizeString(row.label, { required: true, maxLength: TEXT_LIMITS.label });
+    const label = normalizeString(row.label ?? row.x, { required: true, maxLength: TEXT_LIMITS.label });
     if (!label.ok) return fail('invalid-label', { rowIndex: index });
     const next = { label: label.value };
+    const x = gaps ? normalizeNumber(row.x) : { ok: true, value: undefined };
+    if (x.ok && x.value !== undefined) next.x = x.value;
     for (const item of series) {
-      const value = normalizeNumber(row[item.key], { required: true });
-      if (!value.ok || value.value < 0) return fail('invalid-value', { rowIndex: index, seriesKey: item.key });
-      next[item.key] = value.value;
+      const value = normalizeNumber(row[item.key], { required: !gaps });
+      if (!value.ok) return fail('invalid-value', { rowIndex: index, seriesKey: item.key });
+      if (value.value !== undefined) next[item.key] = value.value;
     }
+    if (row.forecast === true) next.forecast = true;
     normalized.push(next);
   }
+  if (series.some((item) => normalized.every((row) => row[item.key] === undefined))) return fail('invalid-series');
+  // A row's place on the axis counts only when every row has one.
+  if (!normalized.every((row) => row.x !== undefined)) normalized.forEach((row) => { delete row.x; });
   return { ok: true, value: normalized };
 };
 
@@ -355,8 +364,6 @@ const copyTextFields = (input, normalized, keys) => {
   return { ok: true };
 };
 
-const legacySeriesKey = (index) => `series${index + 1}`;
-
 const legacyLabelValueRows = (labels, values) => {
   if (!Array.isArray(labels) || !Array.isArray(values) || labels.length !== values.length) return null;
   return labels.map((label, index) => ({ label, value: values[index] }));
@@ -373,21 +380,11 @@ const adaptLegacyNestedSchema = (input) => {
   const labels = Array.isArray(payload.labels) ? payload.labels : null;
   const adapted = { ...input };
 
-  if (['bar', 'line', 'area', 'donut'].includes(input.type)) {
+  if (labels && datasets.length && (input.type === 'stackedBar' || (datasets.length > 1 && ['bar', 'line', 'area'].includes(input.type)))) {
+    Object.assign(adapted, seriesFromDatasets(labels, datasets));
+  } else if (['bar', 'line', 'area', 'donut'].includes(input.type)) {
     const rows = legacyLabelValueRows(labels, firstDataset?.data);
     if (rows) adapted.data = rows;
-  } else if (input.type === 'stackedBar' && labels && datasets.length) {
-    adapted.series = datasets.map((dataset, index) => ({
-      key: legacySeriesKey(index),
-      label: dataset.label ?? `Series ${index + 1}`
-    }));
-    adapted.data = labels.map((label, labelIndex) => {
-      const row = { label };
-      datasets.forEach((dataset, datasetIndex) => {
-        row[legacySeriesKey(datasetIndex)] = Array.isArray(dataset.data) ? dataset.data[labelIndex] : undefined;
-      });
-      return row;
-    });
   } else if (['scatter', 'bubble'].includes(input.type) && datasets.length) {
     adapted.data = datasets.flatMap((dataset, datasetIndex) => (
       Array.isArray(dataset.data)
@@ -427,17 +424,7 @@ const adaptLegacyNestedSchema = (input) => {
     if (datasets.length === 1) {
       adapted.data = legacyLabelValueRows(labels, firstDataset.data) ?? payload;
     } else {
-      adapted.series = datasets.map((dataset, index) => ({
-        key: legacySeriesKey(index),
-        label: dataset.label ?? `Series ${index + 1}`
-      }));
-      adapted.data = labels.map((label, labelIndex) => {
-        const row = { label };
-        datasets.forEach((dataset, datasetIndex) => {
-          row[legacySeriesKey(datasetIndex)] = Array.isArray(dataset.data) ? dataset.data[labelIndex] : undefined;
-        });
-        return row;
-      });
+      Object.assign(adapted, seriesFromDatasets(labels, datasets));
     }
   } else if (input.type === 'funnel' && Array.isArray(payload.stages)) {
     const rows = legacyLabelValueRows(payload.stages, firstDataset?.data);
@@ -469,7 +456,7 @@ const adaptLegacyNestedSchema = (input) => {
 };
 
 export function normalizeChartSchema(input, options = {}) {
-  input = adaptLegacyNestedSchema(input);
+  input = withSeries(adaptLegacyNestedSchema(input));
   if (!isRecord(input)) return fail('invalid-chart');
   const type = normalizeString(input.type, { required: true, maxLength: 20 });
   if (!type.ok || !CHART_TYPES.has(type.value)) return fail('invalid-type');
@@ -531,10 +518,10 @@ export function normalizeChartSchema(input, options = {}) {
       normalized.max = max.value;
       if (series) normalized.series = series.value;
       normalized.data = rows.value;
-      } else if (type.value === 'stackedBar') {
+      } else if (type.value === 'stackedBar' || (SERIES_TYPES.has(type.value) && input.series)) {
       const series = normalizeSeries(input.series);
       if (!series.ok) return series;
-      const rows = normalizeStackedRows(input.data, series.value);
+      const rows = normalizeSeriesRows(input.data, series.value, { gaps: type.value !== 'stackedBar' });
       if (!rows.ok) return rows;
       normalized.series = series.value;
       normalized.data = rows.value;

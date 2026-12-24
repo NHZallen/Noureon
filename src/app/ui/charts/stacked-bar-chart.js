@@ -1,27 +1,24 @@
 import {
-  DEFAULT_DONUT_PALETTE, appendSvgElement, createAxisTitles, createChartSvg, createGrid,
-  createInteractionOverlay, formatChartNumber, getNumberRange, getPlotBox,
+  appendSvgElement, createAxisTitles, createChartSvg, createGrid,
+  createInteractionOverlay, createZeroLine, formatChartNumber, getNumberRange, getPlotBox,
   niceTicks, scaleLinear
 } from './chart-utils.js';
 import { createXAxisLabels } from './chart-x-labels.js';
-
-const getPalette = (chart) => chart.colors?.palette?.length ? chart.colors.palette : DEFAULT_DONUT_PALETTE;
+import { seriesColor, withSeriesLegend } from './chart-legend.js';
 
 export function renderStackedBarChart(document, chart, options = {}) {
-  const container = document.createElement('div');
   const svg = createChartSvg(document, { className: 'ac-chart-svg-stacked-bar', labelledBy: options.labelledBy });
-  const legend = document.createElement('div');
   const plotBox = getPlotBox();
-  const totals = chart.data.map((row) => chart.series.reduce((sum, series) => sum + row[series.key], 0));
-  const range = getNumberRange(totals, { includeZero: true });
-  const yMax = range.max + (range.max - range.min || 1) * 0.12;
-  const yScale = (value) => scaleLinear(value, [0, yMax], [plotBox.bottom, plotBox.y]);
+  // What is above zero is stacked upwards, what is below downwards.
+  const sum = (row, below) => chart.series.reduce((total, series) => total + (row[series.key] < 0 === below ? row[series.key] : 0), 0);
+  const range = getNumberRange(chart.data.flatMap((row) => [sum(row, false), sum(row, true)]), { includeZero: true });
+  const headroom = (range.max - range.min || 1) * 0.12;
+  const yMin = range.min < 0 && chart.data.some((row) => sum(row, true) < 0) ? range.min - headroom : 0;
+  const yMax = range.max + headroom;
+  const yScale = (value) => scaleLinear(value, [yMin, yMax], [plotBox.bottom, plotBox.y]);
   const slotWidth = plotBox.width / chart.data.length;
   const barWidth = Math.min(108, slotWidth * 0.62);
-  const palette = getPalette(chart);
-  container.className = 'ac-chart-stacked-layout';
-  legend.className = 'ac-chart-legend ac-chart-stacked-legend';
-  createGrid(svg, { yTicks: niceTicks(0, yMax, 4), yScale, plotBox });
+  createGrid(svg, { yTicks: niceTicks(yMin, yMax, 4), yScale, plotBox });
   createXAxisLabels(svg, chart.data.map((row) => row.label), { plotBox, maxLabels: 8, title: Boolean(chart.xLabel) });
   createAxisTitles(svg, chart, { plotBox });
   createInteractionOverlay(svg, { plotBox, className: 'ac-chart-stacked-bar-hit-area' });
@@ -29,46 +26,26 @@ export function renderStackedBarChart(document, chart, options = {}) {
 
   chart.data.forEach((row, categoryIndex) => {
     const x = plotBox.x + slotWidth * categoryIndex + (slotWidth - barWidth) / 2;
-    let cumulative = 0;
+    const reached = { up: 0, down: 0 };
     chart.series.forEach((series, seriesIndex) => {
       const value = row[series.key];
-      const startY = yScale(cumulative);
-      cumulative += value;
-      const endY = yScale(cumulative);
-      const index = categoryIndex * chart.series.length + seriesIndex;
-      const color = palette[seriesIndex % palette.length];
+      const side = value < 0 ? 'down' : 'up';
+      const from = yScale(reached[side]);
+      reached[side] += value;
+      const to = yScale(reached[side]);
       const segment = appendSvgElement(layer, 'rect', {
-        class: 'ac-chart-bar ac-chart-stacked-segment', x, y: endY, width: barWidth,
-        height: Math.max(1.5, startY - endY), rx: seriesIndex === chart.series.length - 1 ? Math.min(8, barWidth / 2) : 0,
-        fill: color, tabindex: 0,
-        'data-chart-interactive': 'true', 'data-chart-index': index,
+        class: 'ac-chart-bar ac-chart-stacked-segment', x, y: Math.min(from, to), width: barWidth,
+        height: Math.max(1.5, Math.abs(from - to)), rx: seriesIndex === chart.series.length - 1 ? Math.min(8, barWidth / 2) : 0,
+        fill: seriesColor(chart, seriesIndex), tabindex: 0,
+        'data-chart-interactive': 'true', 'data-chart-index': categoryIndex * chart.series.length + seriesIndex,
         'data-chart-category-index': categoryIndex, 'data-chart-series-index': seriesIndex,
         'aria-label': `${row.label}, ${series.label}: ${formatChartNumber(value)}${chart.unit ? ` ${chart.unit}` : ''}`
       });
       // The shared .ac-chart-bar rule sets fill, which beats the fill attribute; inline style beats the rule.
-      segment.style.fill = color;
+      segment.style.fill = seriesColor(chart, seriesIndex);
     });
   });
+  if (yMin < 0) createZeroLine(svg, { y: yScale(0), plotBox });
 
-  chart.series.forEach((series, seriesIndex) => {
-    const item = document.createElement('div');
-    const swatch = document.createElement('span');
-    const label = document.createElement('span');
-    const total = chart.data.reduce((sum, row) => sum + row[series.key], 0);
-    item.className = 'ac-chart-legend-item ac-chart-stacked-legend-item';
-    item.dataset.chartIndex = String(seriesIndex);
-    item.dataset.chartSeriesIndex = String(seriesIndex);
-    item.dataset.chartInteractive = 'true';
-    item.tabIndex = 0;
-    item.setAttribute('role', 'button');
-    item.setAttribute('aria-label', `${series.label}: ${formatChartNumber(total)}${chart.unit ? ` ${chart.unit}` : ''}`);
-    swatch.className = 'ac-chart-legend-swatch';
-    swatch.style.backgroundColor = palette[seriesIndex % palette.length];
-    label.className = 'ac-chart-legend-label';
-    label.textContent = series.label;
-    item.append(swatch, label);
-    legend.appendChild(item);
-  });
-  container.append(svg, legend);
-  return container;
+  return withSeriesLegend(document, chart, svg, { itemClass: 'ac-chart-stacked-legend-item', totals: true });
 }

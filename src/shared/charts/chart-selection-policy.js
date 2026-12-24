@@ -29,6 +29,7 @@ Output charts only as fenced JSON:
 \`\`\`
 Do not use Mermaid, ASCII charts, raw HTML/SVG, or ordinary \`json\` fences for chart payloads. Use numeric JSON values for numeric fields.
 Use this app's native schema at the chart root. Never use Chart.js-style \`data.labels\`, \`data.datasets\`, \`data.tasks\`, or nested \`data.nodes/links\`. Most charts use root \`data: [{ "label": "...", "value": 0 }]\`; scatter/bubble use root x/y/size rows. Sankey uses root nodes+links, gauge uses root value/min/max, and histogram uses root bins.
+Two or more sets of values in one line, area or bar chart: add root \`series: [{ "key": "a", "label": "A" }]\` and put one number per key in each row: \`{ "label": "Jan", "a": 1, "b": 2 }\`. Values may be negative.
 
 Selection policy: line=time trend; area=trend with volume emphasis; bar=category comparison; stackedBar=category comparison split by series; donut=simple part-to-whole with few categories; treemap=part-to-whole with many categories; scatter=x/y relationship; bubble=x/y plus size; histogram=numeric distribution; boxplot=distribution comparison with quartiles/outliers; heatmap=two categorical dimensions; radar=multi-dimensional scores; funnel=stage conversion/drop-off; waterfall=start plus positive/negative contributions plus end; sankey=flow between nodes only; gantt=tasks with start/end dates or milestones only; kpi=few headline metrics; gauge=one bounded progress/score.
 
@@ -36,13 +37,13 @@ Special types require their structure: sankey needs nodes+links; gantt needs sta
 
 const MINIMAL_SCHEMA_HINTS = {
   bar: `Chart type: bar
-Use for category comparisons.
+Use for category comparisons. For two or more sets of values use "series": [{ "key": "a", "label": "A" }, { "key": "b", "label": "B" }] with "data": [{ "label": "...", "a": 0, "b": 0 }].
 Required minimal schema:
 \`\`\`chart
 { "type": "bar", "title": "...", "data": [{ "label": "...", "value": 0 }] }
 \`\`\``,
   line: `Chart type: line
-Use for time or ordered trends.
+Use for time or ordered trends. For two or more sets of values use "series": [{ "key": "a", "label": "A" }, { "key": "b", "label": "B" }] with "data": [{ "label": "...", "a": 0, "b": 0 }].
 Required minimal schema:
 \`\`\`chart
 { "type": "line", "title": "...", "data": [{ "label": "...", "value": 0 }] }
@@ -66,7 +67,7 @@ Required minimal schema:
 { "type": "stackedBar", "title": "...", "series": [{ "key": "a", "label": "A" }], "data": [{ "label": "...", "a": 0 }] }
 \`\`\``,
   area: `Chart type: area
-Use for trends where volume or accumulated magnitude matters.
+Use for trends where volume or accumulated magnitude matters. For two or more sets of values use "series": [{ "key": "a", "label": "A" }, { "key": "b", "label": "B" }] with "data": [{ "label": "...", "a": 0, "b": 0 }].
 Required minimal schema:
 \`\`\`chart
 { "type": "area", "title": "...", "data": [{ "label": "...", "value": 0 }] }

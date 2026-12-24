@@ -1,4 +1,5 @@
 import { normalizeChartSchema } from '../../../shared/charts/chart-schema.js';
+import { seriesFromDatasets } from '../../../shared/charts/chart-series.js';
 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const asArray = (value) => Array.isArray(value) ? value : (value == null ? [] : [value]);
@@ -185,6 +186,21 @@ const ganttEndDate = (startDate, durationMs) => {
   return dateFromTimestamp(start + duration - 24 * 60 * 60 * 1000);
 };
 
+// The sets of a line or bar option as rows with `series`; null when there is only one.
+const severalSeries = (labels, series) => {
+  const sets = series.filter((item) => asArray(item.data).length);
+  if (sets.length < 2 || !labels.length) return null;
+  return seriesFromDatasets(labels, sets.map((item) => ({ label: item.name, data: asArray(item.data).map((entry) => (isRecord(entry) ? entry.value : entry)) })));
+};
+
+// Start, changes, end: the last number is what the ones before add up to.
+const addsUp = (values) => {
+  const numbers = values.map(numberOf);
+  if (numbers.length < 3 || numbers.some((value) => value === undefined)) return false;
+  const sum = numbers.slice(0, -1).reduce((total, value) => total + value, 0);
+  return Math.abs(sum - numbers.at(-1)) <= Math.max(0.01, Math.abs(numbers.at(-1)) * 0.01);
+};
+
 const convertGraphicToKpi = (option) => {
   const groups = asArray(option.graphic).filter((item) => item?.type === 'group');
   if (!groups.length) return null;
@@ -309,8 +325,10 @@ export function convertEChartsOptionToChartSchema(option) {
   }
   if (type === 'bar' && labels.length) {
     const data = asArray(primarySeries.data);
-    const looksLikeWaterfall = data.some((item) => numberOf(isRecord(item) ? item.value : item) < 0);
     const rows = labels.map((label, index) => ({ label, value: isRecord(data[index]) ? data[index].value : data[index] }));
+    const several = severalSeries(labels, series.filter((item) => item.type === 'bar'));
+    if (several) return { ...base, type: 'bar', ...several };
+    const looksLikeWaterfall = rows.some((row) => numberOf(row.value) < 0) && addsUp(rows.map((row) => row.value));
     if (looksLikeWaterfall) {
       return { ...base, type: 'waterfall', data: rows.map((row, index) => ({ ...row, kind: index === 0 ? 'start' : index === rows.length - 1 ? 'end' : 'delta' })) };
     }
@@ -345,6 +363,8 @@ export function convertEChartsOptionToChartSchema(option) {
         }))
       };
     }
+    const several = severalSeries(labels, series.filter((item) => item.type === 'line'));
+    if (several) return { ...base, type: 'line', ...several };
     return { ...base, type: areaSeries.length ? 'area' : 'line', data: lineRows(labels, asArray(primarySeries.data)) };
   }
 

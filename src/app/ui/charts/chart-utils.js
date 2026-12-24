@@ -131,6 +131,23 @@ export function createTopRoundedRectPath({ x, y, width, height, radius }) {
   ].join(' ');
 }
 
+/** A bar with its free end rounded: the top, or the bottom of a bar that goes `down` from zero. */
+export function createBarPath({ x, y, width, height, radius, down = false }) {
+  if (!down) return createTopRoundedRectPath({ x, y, width, height, radius });
+  const safeRadius = Math.min(Math.max(0, radius), width / 2, height);
+  const right = x + width;
+  const bottom = y + height;
+  return [
+    `M ${x} ${y}`,
+    `L ${x} ${bottom - safeRadius}`,
+    `Q ${x} ${bottom} ${x + safeRadius} ${bottom}`,
+    `L ${right - safeRadius} ${bottom}`,
+    `Q ${right} ${bottom} ${right} ${bottom - safeRadius}`,
+    `L ${right} ${y}`,
+    'Z'
+  ].join(' ');
+}
+
 export function getNumberRange(values, { includeZero = false } = {}) {
   const finiteValues = values.filter(Number.isFinite);
   let min = finiteValues.length ? Math.min(...finiteValues) : 0;
@@ -200,6 +217,11 @@ export function createGrid(svg, { yTicks, yScale, plotBox = getPlotBox() }) {
       'text-anchor': 'end'
     }, formatChartNumber(tick));
   });
+}
+
+/** Where zero is, in a chart that has values on both sides of it. */
+export function createZeroLine(svg, { y, plotBox = getPlotBox() }) {
+  return appendSvgElement(svg, 'line', { class: 'ac-chart-zero-line', x1: plotBox.x, x2: plotBox.right, y1: y, y2: y });
 }
 
 export function createAxisTitles(svg, chart, { plotBox = getPlotBox() } = {}) {
