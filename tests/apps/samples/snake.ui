@@ -1,0 +1,66 @@
+const SIZE = 14;
+const dirs = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
+const [snake, setSnake] = useState([[6, 7], [5, 7], [4, 7]]);
+const [food, setFood] = useState([11, 5]);
+const [dir, setDir] = useState([1, 0]);
+const [running, setRunning] = useState(true);
+const [best, setBest] = useState(0);
+const [dead, setDead] = useState(false);
+const key = (p) => p[0] + ',' + p[1];
+const keyRef = useRef(dir);
+keyRef.current = dir;
+useTick(() => {
+  if (!running || dead) return;
+  const [dx, dy] = keyRef.current;
+  const head = [(snake[0][0] + dx + SIZE) % SIZE, (snake[0][1] + dy + SIZE) % SIZE];
+  const body = snake.slice(0, -1);
+  if (body.some((s) => s[0] === head[0] && s[1] === head[1])) {
+    setDead(true); setRunning(false); sound(140, 400);
+    setBest((b) => Math.max(b, snake.length - 3));
+    return;
+  }
+  if (head[0] === food[0] && head[1] === food[1]) {
+    setSnake([head, ...snake]);
+    sound(880, 90);
+    let f;
+    do { f = [Math.floor(Math.random() * SIZE), Math.floor(Math.random() * SIZE)]; }
+    while (snake.some((s) => s[0] === f[0] && s[1] === f[1]) || (head[0] === f[0] && head[1] === f[1]));
+    setFood(f);
+  } else {
+    setSnake([head, ...body]);
+  }
+}, running && !dead ? 150 : null);
+const turn = (way) => {
+  const [dx, dy] = way === 'left' ? [-1, 0] : way === 'right' ? [1, 0] : way === 'up' ? [0, -1] : [0, 1];
+  const [cx, cy] = keyRef.current;
+  if (dx + cx === 0 && dy + cy === 0) return;
+  const next = [dx, dy];
+  keyRef.current = next;
+  setDir(next);
+};
+const reset = () => {
+  setSnake([[6, 7], [5, 7], [4, 7]]); setFood([11, 5]); setDir([1, 0]); keyRef.current = [1, 0]; setDead(false); setRunning(true);
+};
+const cells = [];
+for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+  const i = snake.findIndex((s) => s[0] === x && s[1] === y);
+  const isFood = food[0] === x && food[1] === y;
+  cells.push(
+    <Cell key={x + ',' + y} round
+      fill={isFood ? 'red' : i === 0 ? 'accent' : i > 0 ? 'green' : undefined}
+      icon={i === 0 && !isFood ? 'circle-dot' : undefined} onClick={() => {}} />
+  );
+}
+<Card>
+  <Row spread><Title>{dead ? '撞到了' : '貪食蛇'}</Title><Badge tone={dead ? 'bad' : 'good'}>{snake.length - 3} 分 · 最高 {best}</Badge></Row>
+  <Grid columns={SIZE} gap={2} cell={20} onMove={turn}>{cells}</Grid>
+  <Row>
+    <Button icon="arrow-left" onClick={() => turn('left')} />
+    <Button icon="arrow-up" onClick={() => turn('up')} />
+    <Button icon="arrow-down" onClick={() => turn('down')} />
+    <Button icon="arrow-right" onClick={() => turn('right')} />
+    <Button icon={running ? 'pause' : 'play'} onClick={() => setRunning(!running)}>{running ? '暫停' : '繼續'}</Button>
+    <Button icon="rotate-ccw" onClick={reset}>重玩</Button>
+  </Row>
+  <Text size="small" tone="muted">吃完紅點會變長，撞到自己或牆壁就結束。</Text>
+</Card>

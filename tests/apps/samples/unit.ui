@@ -1,0 +1,56 @@
+const fmt = (n) => String(Math.round(n * 100) / 100);
+const val = (e) => (typeof e === 'string' ? e : (e && e.target ? e.target.value : ''));
+const [inch, setInch] = useState('1');
+const [cm, setCm] = useState('2.54');
+
+const fromInch = (v) => {
+  setInch(v);
+  const n = parseFloat(v);
+  setCm(v.trim() === '' || isNaN(n) ? '' : fmt(n * 2.54));
+};
+const fromCm = (v) => {
+  setCm(v);
+  const n = parseFloat(v);
+  setInch(v.trim() === '' || isNaN(n) ? '' : fmt(n / 2.54));
+};
+const slide = (v) => { setCm(String(v)); setInch(fmt(v / 2.54)); };
+
+const ki = parseFloat(inch);
+const kc = parseFloat(cm);
+
+const refs = [
+  ['手機螢幕 6.1 吋', '15.49 公分'],
+  ['A4 紙長 29.7 公分', '11.69 吋'],
+  ['32 吋電視（對角線）', '81.28 公分'],
+  ['身高 170 公分', '66.93 吋'],
+  ['1 公尺', '39.37 吋'],
+  ['1 英呎 = 12 吋', '30.48 公分'],
+];
+
+<Card>
+  <Title note="1 英吋 = 2.54 公分">英吋 ⇄ 公分</Title>
+
+  <Row gap>
+    <Field label="英吋 (in)" type="number" value={inch} onChange={(e) => fromInch(val(e))} grow />
+    <Field label="公分 (cm)" type="number" value={cm} onChange={(e) => fromCm(val(e))} grow />
+  </Row>
+
+  <Row spread>
+    <Text size="small" tone="muted">{!isNaN(ki) ? `${fmt(ki)} 吋 = ${fmt(ki * 2.54)} 公分` : '輸入數字即可換算'}</Text>
+    <Text size="small" tone="muted">{!isNaN(ki) ? `約 ${Math.floor(ki / 12)} 呎 ${fmt(ki % 12)} 吋` : ''}</Text>
+  </Row>
+
+  <Divider />
+
+  <Slider label="拉動換算（公分）" value={isNaN(kc) ? 0 : Math.min(kc, 200)} min={0} max={200} step={0.5}
+    format={(v) => `${v} 公分 ≈ ${fmt(v / 2.54)} 吋`} onChange={slide} />
+
+  <Divider />
+
+  <Table head={['常見長度', '換算結果']} rows={refs} />
+
+  <Row spread>
+    <Text size="small" tone="muted">公式：公分 ÷ 2.54 = 英吋</Text>
+    <Button copy={!isNaN(ki) ? `${fmt(ki)} 吋 = ${fmt(ki * 2.54)} 公分` : ''} icon="copy">複製</Button>
+  </Row>
+</Card>

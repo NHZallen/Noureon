@@ -48,7 +48,7 @@ test('the judge reads six earlier messages, so a short "use the browser" is unde
 });
 
 test('the answers are probabilities, anything else is no answer', () => {
-  assert.deepEqual(parseDecisionResponse({ answers }), { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, browser: null });
+  assert.deepEqual(parseDecisionResponse({ answers }), { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, app: null, browser: null });
   assert.equal(parseDecisionResponse({ answers: { search: { type: 'noul', noul: 7 }, file: { noul: 'x' } } }), null);
   assert.equal(parseDecisionResponse({}), null);
   assert.equal(parseDecisionResponse(null), null);
@@ -71,7 +71,7 @@ test('the service calls OpenRouter with the key and returns the decisions', asyn
     fetchImpl: async (url, init) => { calls.push({ url, init }); return ok(answers); }
   });
   const decisions = await service.decide({ message: '今天台北天氣' });
-  assert.deepEqual(decisions, { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, browser: null });
+  assert.deepEqual(decisions, { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, app: null, browser: null });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, DECISION_URL);
   assert.equal(calls[0].url, 'https://openrouter.ai/api/alpha/decisions');
@@ -180,7 +180,7 @@ test('the address question is asked only when the message has an address, the tw
   assert.deepEqual(names({ message: 'summarise https://example.com/post for me' }), ['search', 'file', 'chart', 'svg', 'url']);
   assert.deepEqual(names({ message: 'give me the recipe again', historyRecall: true }), ['search', 'file', 'chart', 'svg', 'exact', 'verbatim']);
   const all = parseDecisionResponse({ answers: { url: { noul: 0.9 }, exact: { noul: 0.2 }, verbatim: { noul: 0.1 } } });
-  assert.deepEqual(all, { search: null, file: null, chart: null, tool: null, url: 0.9, exact: 0.2, verbatim: 0.1, svg: null, browser: null });
+  assert.deepEqual(all, { search: null, file: null, chart: null, tool: null, url: 0.9, exact: 0.2, verbatim: 0.1, svg: null, app: null, browser: null });
 });
 
 test('the decision model chosen in the settings is the one asked, with the key of its provider; a choice that is not offered is the default one', async () => {
@@ -266,4 +266,11 @@ test('the question about a browser is put only where the browser agent could sti
   assert.match(request.questions.browser.instructions, /X or Twitter/, 'a feed of a social network is a browser task');
   assert.equal(parseDecisionResponse({ answers: { browser: { noul: 0.82 } } }).browser, 0.82);
   assert.equal(verdictOf(parseDecisionResponse({ answers: { browser: { noul: 0.82 } } }), 'browser'), true);
+});
+
+test('whether an app may be wanted is asked only for a person who has chosen text first', () => {
+  const asked = (appCandidate) => Object.keys(buildDecisionRequest({ message: 'help me split a bill', appCandidate }).questions).includes('app');
+  assert.equal(asked(true), true);
+  assert.equal(asked(false), false);
+  assert.equal(parseDecisionResponse({ answers: { app: { noul: 0.8 } } }).app, 0.8);
 });

@@ -1,6 +1,7 @@
 import { createStreamingMarkdownRenderState } from './streaming-markdown-render-state.js';
 import { createStreamingTextFrameQueue } from './streaming-text-frame-queue.js';
 import {
+  findTrailingStreamingApp,
   findTrailingStreamingChart,
   findTrailingStreamingTable
 } from './streaming-structured-blocks.js';
@@ -14,6 +15,8 @@ import { findTrailingStreamingFileBlock } from '../../ui/files/file-block-protoc
 import { createPendingFileCardElement } from '../../ui/files/file-card-renderer.js';
 import { sanitizeFileName } from '../../ui/files/file-name-policy.js';
 import { resolveFileType } from '../../ui/files/file-type-registry.js';
+import { createWaitingLine, loadApps } from '../../ui/apps/app-placeholder.js';
+import { getAppTexts } from '../../ui/apps/app-texts.js';
 
 export function createStreamingMarkdownFeature({
   document,
@@ -69,7 +72,7 @@ export function createStreamingMarkdownFeature({
       return status.outerHTML;
     };
 
-    const STABLE_BLOCK_SELECTOR = '.ac-chart[data-chart-payload], .table-scroll-container, .ac-file-card[data-file-id]';
+    const STABLE_BLOCK_SELECTOR = '.ac-chart[data-chart-payload], .table-scroll-container, .ac-file-card[data-file-id], .answer-app[data-code]';
 
     const getStableBlockSignature = (node) => {
       if (node.matches?.('.ac-chart[data-chart-payload]')) {
@@ -80,6 +83,9 @@ export function createStreamingMarkdownFeature({
       }
       if (node.matches?.('.ac-file-card[data-file-id]')) {
         return `file:${node.dataset.fileId}:${node.dataset.fileState || ''}`;
+      }
+      if (node.matches?.('.answer-app[data-code]')) {
+        return `app:${node.dataset.code}`;
       }
       return '';
     };
@@ -195,6 +201,15 @@ export function createStreamingMarkdownFeature({
         renderStablePrefix(fileBlock.prefix);
         const pending = getPendingFilePresentation(fileBlock);
         setCurrentHTML(pending.html, pending.key);
+        return true;
+      }
+
+      // A small app: its program is never shown while it is being written. What it needs is loaded meanwhile.
+      const appBlock = findTrailingStreamingApp(fullText);
+      if (appBlock) {
+        renderStablePrefix(appBlock.prefix);
+        void loadApps({ getLanguage: getUiLanguage });
+        setCurrentHTML(createWaitingLine(document, getAppTexts(getUiLanguage()).making).outerHTML, 'app:pending');
         return true;
       }
 

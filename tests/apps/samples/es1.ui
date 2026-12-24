@@ -1,0 +1,86 @@
+const data = [
+  { n: 1, kanji: '一', kana: 'いち', romaji: 'ichi' },
+  { n: 2, kanji: '二', kana: 'に', romaji: 'ni' },
+  { n: 3, kanji: '三', kana: 'さん', romaji: 'san' },
+  { n: 4, kanji: '四', kana: 'よん', romaji: 'yon' },
+  { n: 5, kanji: '五', kana: 'ご', romaji: 'go' },
+  { n: 6, kanji: '六', kana: 'ろく', romaji: 'roku' },
+  { n: 7, kanji: '七', kana: 'なな', romaji: 'nana' },
+  { n: 8, kanji: '八', kana: 'はち', romaji: 'hachi' },
+  { n: 9, kanji: '九', kana: 'きゅう', romaji: 'kyuu' },
+  { n: 10, kanji: '十', kana: 'じゅう', romaji: 'juu' }
+];
+const shuffle = (a) => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(p => p[1]);
+const makeQuestion = () => {
+  const target = data[Math.floor(Math.random() * data.length)];
+  const others = shuffle(data.filter(d => d.n !== target.n)).slice(0, 3);
+  return { target, options: shuffle([target, ...others]) };
+};
+const [mode, setMode] = useState('estudio');
+const [i, setI] = useState(0);
+const [shown, setShown] = useState(false);
+const [q, setQ] = useState(makeQuestion);
+const [pick, setPick] = useState(null);
+const [score, setScore] = useState(0);
+const [asked, setAsked] = useState(0);
+const item = data[i];
+const right = pick !== null && q.options[pick].n === q.target.n;
+const goStudy = (n) => { setI((n + data.length) % data.length); setShown(false); };
+const answer = (k) => {
+  if (pick !== null) return;
+  setPick(k);
+  setAsked(asked + 1);
+  if (q.options[k].n === q.target.n) { setScore(score + 1); sound(880, 120); } else sound(200, 220);
+};
+const next = () => { setQ(makeQuestion()); setPick(null); };
+const switchMode = () => { setMode(mode === 'estudio' ? 'quiz' : 'estudio'); setPick(null); setQ(makeQuestion()); };
+<Card>
+  <Row spread>
+    <Title note={mode === 'estudio' ? `número ${item.n} de 10` : `aciertos ${score} de ${asked}`}>
+      {mode === 'estudio' ? 'Números en japonés' : '¿Cómo se lee?'}
+    </Title>
+    <Button icon={mode === 'estudio' ? 'pencil' : 'book-open'} onClick={switchMode}>
+      {mode === 'estudio' ? 'Practicar' : 'Estudiar'}
+    </Button>
+  </Row>
+  {mode === 'estudio' ? (
+    <>
+      <Draw width={320} height={150} fill="soft" onClick={() => setShown(true)}>
+        <Label x={160} y={96} anchor="middle" size={76}>{item.kanji}</Label>
+      </Draw>
+      {shown ? (
+        <Box pad gap align="center">
+          <Text size="large">{item.kana}</Text>
+          <Text tone="muted">{item.romaji}</Text>
+        </Box>
+      ) : (
+        <Text tone="muted" align="center">Toca la tarjeta para ver la lectura</Text>
+      )}
+      <Row spread>
+        <Button icon="chevron-left" onClick={() => goStudy(i - 1)} />
+        <Button icon="volume-2" onClick={() => { setShown(true); say(item.kana, 'ja-JP'); }}>Escuchar</Button>
+        <Button icon="chevron-right" onClick={() => goStudy(i + 1)} />
+      </Row>
+    </>
+  ) : (
+    <>
+      <Draw width={320} height={120} fill="soft">
+        <Label x={160} y={82} anchor="middle" size={64}>{q.target.kanji}</Label>
+      </Draw>
+      <Box row wrap gap pad>
+        {q.options.map((opt, k) => (
+          <Tile key={opt.n} onClick={() => answer(k)} selected={pick === k} good={pick !== null && opt.n === q.target.n} wrong={pick === k && opt.n !== q.target.n}>
+            {opt.kana}
+          </Tile>
+        ))}
+      </Box>
+      {pick !== null && (
+        <Box pad gap align="center">
+          <Badge tone={right ? 'good' : 'bad'}>{right ? '¡Correcto!' : `Era ${q.target.kana}`}</Badge>
+          <Text tone="muted">{q.target.romaji} · número {q.target.n}</Text>
+        </Box>
+      )}
+      <Button kind="primary" wide icon="arrow-right" onClick={next} disabled={pick === null}>Siguiente</Button>
+    </>
+  )}
+</Card>

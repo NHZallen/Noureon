@@ -1,3 +1,5 @@
+import { findApps } from '../../../shared/apps/app-blocks.js';
+
 const CHART_FENCE_LANGUAGE_PATTERN = /^(chart|json|javascript|js)$/i;
 const PARTIAL_CHART_FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:c(?:h(?:a(?:r(?:t)?)?)?)?)?[ \t]*$/i;
 const CHART_SOURCE_HINT_PATTERN = /"type"\s*:|\bseries\s*:|\boption\s*=/i;
@@ -122,6 +124,16 @@ export function findTrailingStreamingChart(text = '') {
   }
 
   return null;
+}
+
+/** The app (a ```ui block) an answer that is still being written ends in: `{ prefix }`, the answer before it. Null when it does not. */
+export function findTrailingStreamingApp(text = '') {
+  const source = String(text || '');
+  const last = findApps(source).at(-1);
+  // Until its last line has ended an app is not whole: the closing marks may still turn out to be something else.
+  if (last && (!last.whole || (last.end === source.length && !source.endsWith('\n')))) return { start: last.start, prefix: source.slice(0, last.start) };
+  const opening = /(?:^|\n)( {0,3}`{3,}[ \t]*u)$/i.exec(source);
+  return opening ? { start: source.length - opening[1].length, prefix: source.slice(0, source.length - opening[1].length) } : null;
 }
 
 const getPipeCount = (line) => (String(line || '').match(/\|/g) || []).length;

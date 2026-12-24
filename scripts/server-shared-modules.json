@@ -731,6 +731,22 @@
     {
       "path": "src/app/runtime/utils/noop.js",
       "note": "Reviewed 2026-12-04: one function that does nothing, no imports, no browser globals (the default of a callback that may be left out)."
+    },
+    {
+      "path": "src/shared/apps/app-blocks.js",
+      "note": "Reviewed 2026-12-24: no browser globals (where the small apps of an answer are in its text; docs/superpowers/specs/2026-12-24-intelligent-ui-design.md)."
+    },
+    {
+      "path": "src/shared/apps/app-guidance.js",
+      "note": "Reviewed 2026-12-24: no browser globals (what a model is told about the small apps; docs/superpowers/specs/2026-12-24-intelligent-ui-design.md)."
+    },
+    {
+      "path": "src/shared/apps/app-intent.js",
+      "note": "Reviewed 2026-12-24: no browser globals (the word list for a message that may want an app; docs/superpowers/specs/2026-12-24-intelligent-ui-design.md)."
+    },
+    {
+      "path": "src/shared/apps/visual-replies.js",
+      "note": "Reviewed 2026-12-24: no browser globals (the two values of the setting; docs/superpowers/specs/2026-12-24-intelligent-ui-design.md)."
     }
   ]
 }

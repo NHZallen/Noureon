@@ -346,6 +346,18 @@ test('OpenRouter sends local videos with the video_url content type instead of t
   assert.equal('plugins' in payload, false);
 });
 
+test('every answer may hold small apps, unless the person has chosen text first and nothing asks for one', async () => {
+  const systemFor = async (visualReplies, text) => {
+    const { streamApiCall, requests } = createHarness({ config: { visualReplies } });
+    await streamApiCall([{ text }], () => {}, undefined);
+    return JSON.parse(requests[0].options.body).messages.find((message) => message.role === 'system').content;
+  };
+  assert.match(await systemFor(undefined, 'Hello'), /# Small apps in your answer/);
+  assert.doesNotMatch(await systemFor('concise', 'Hello'), /# Small apps in your answer/);
+  assert.match(await systemFor('concise', 'Hello'), /has chosen plain, direct answers/);
+  assert.match(await systemFor('concise', 'Make me a quiz about France'), /# Small apps in your answer/);
+});
+
 test('stream prompt injects compact chart guidance only for chartable requests', async () => {
   const { streamApiCall, requests } = createHarness();
 

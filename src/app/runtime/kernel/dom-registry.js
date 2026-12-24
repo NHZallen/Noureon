@@ -149,6 +149,7 @@ const RUNTIME_DOM_ELEMENT_IDS = [
   ['uiLanguageSelect', 'ui-language-select'],
   ['colorSchemeSelect', 'color-scheme-select'],
   ['aiLanguageSelect', 'ai-language-select'],
+  ['visualRepliesSelect', 'visual-replies-select'],
   ['storeContainer', 'store-container'],
   ['openStoreBtn', 'open-store-btn'],
   ['backToChatBtn', 'back-to-chat-btn'],

@@ -110,6 +110,7 @@ export function createSettingsModalLifecycle({
         ALL_ELEMENTS.uiLanguageSelect.value = config.uiLanguage;
         if (ALL_ELEMENTS.colorSchemeSelect) ALL_ELEMENTS.colorSchemeSelect.value = config.colorScheme || 'light';
         ALL_ELEMENTS.aiLanguageSelect.value = config.aiDefaultLanguage;
+        if (ALL_ELEMENTS.visualRepliesSelect) ALL_ELEMENTS.visualRepliesSelect.value = config.visualReplies === 'concise' ? 'concise' : 'default';
         ALL_ELEMENTS.enableUpdateNotificationsToggle.checked = config.enableUpdateNotifications;
         updateThemeButtons();
         renderUiColorOptions();
@@ -165,6 +166,7 @@ export function createSettingsModalLifecycle({
             autoNaming: collectedSettings.autoNaming,
             uiLanguage: collectedSettings.uiLanguage,
             aiDefaultLanguage: collectedSettings.aiDefaultLanguage,
+            visualReplies: collectedSettings.visualReplies,
             enableUpdateNotifications: collectedSettings.enableUpdateNotifications
         });
         Object.assign(config.uiTheme, collectedSettings.uiTheme);

@@ -20,6 +20,8 @@ export function createAsk({ getApiKeyForProvider, getConfig, logger } = {}) {
       hasAttachment: uploadedFiles.length > 0,
       conversationHasFile: messages.some(hasFilePart),
       historyRecall: config.historyRecallEnabled === true,
+      // Asked only when the person has chosen text first: with the other choice the model always knows how to make an app, and decides itself.
+      appCandidate: config.visualReplies === 'concise',
       // Asked only where the browser agent could still be switched on for this chat (it is not on, and the chat is not a temporary one).
       browserCandidate: Boolean(conversation?.id) && conversation.retentionMode !== 'ephemeral' && !isBrowserOn(conversation.id)
     }, { signal });

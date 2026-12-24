@@ -1,0 +1,55 @@
+const stops = [
+  { name: '嵐山', x: 46, y: 92 },
+  { name: '錦市場', x: 172, y: 138 },
+  { name: '清水寺', x: 258, y: 176 },
+  { name: '祇園', x: 232, y: 116 },
+  { name: '伏見稻荷', x: 240, y: 232 },
+];
+const legs = {
+  '嵐山|錦市場': 30, '嵐山|清水寺': 55, '嵐山|祇園': 40, '嵐山|伏見稻荷': 55,
+  '錦市場|清水寺': 15, '錦市場|祇園': 10, '錦市場|伏見稻荷': 30,
+  '清水寺|祇園': 15, '清水寺|伏見稻荷': 30, '祇園|伏見稻荷': 10,
+};
+const mins = (a, b) => legs[a + '|' + b] ?? legs[b + '|' + a] ?? 0;
+const [order, setOrder] = useState(['嵐山', '錦市場', '清水寺', '祇園', '伏見稻荷']);
+const at = (n) => stops.find((s) => s.name === n);
+const hops = order.slice(1).map((n, i) => [order[i], n, mins(order[i], n)]);
+const total = hops.reduce((s, h) => s + h[2], 0);
+
+<Card>
+  <Row spread>
+    <Title note="拖動下面的清單，路線會跟著重畫">京都一日動線</Title>
+    <Badge tone={total <= 75 ? 'good' : 'accent'}>{total} 分鐘車程</Badge>
+  </Row>
+  <Draw width={320} height={272}>
+    {hops.map((h, i) => {
+      const a = at(h[0]), b = at(h[1]);
+      return <Line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="accent" strokeWidth={2} />;
+    })}
+    {stops.map((s) => {
+      const first = order.indexOf(s.name) === 0;
+      return <Circle key={s.name} cx={s.x} cy={s.y} r={first ? 8 : 6} fill={first ? 'brick' : 'accent'} />;
+    })}
+    {stops.map((s) => <Label key={s.name + 'n'} x={s.x} y={s.y - 16} anchor="middle" size="small" tone="muted">{order.indexOf(s.name) + 1}</Label>)}
+    {stops.map((s) => <Label key={s.name + 't'} x={s.x} y={s.y + 24} anchor="middle" size="small">{s.name}</Label>)}
+  </Draw>
+  <Order items={order} onChange={setOrder} />
+  <List>
+    {hops.map((h, i) => <Item key={i} label={`${h[0]} → ${h[1]}`} value={`${h[2]} 分`} />)}
+  </List>
+  <Text size="small" tone="muted">錦市場多數店家約 17:00–18:00 打烊，週三部分休息；清水寺 6:00–18:00；伏見稻荷 24 小時開放，但山下商家晚上就關了。</Text>
+  <Fold label="參考時間表" note="以 7:30 出發為例">
+    <Timeline items={[
+      { time: '07:30', title: '嵐山', note: '竹林、渡月橋，早去才沒人', strong: true },
+      { time: '10:30', title: '移動', note: '嵐電到四条大宮、步行約 30 分' },
+      { time: '11:00', title: '錦市場', note: '午餐、吃小吃，先吃飽再逛', strong: true },
+      { time: '12:45', title: '移動', note: '公車約 15 分' },
+      { time: '13:00', title: '清水寺', note: '順走二三年坂下山', strong: true },
+      { time: '15:30', title: '祇園', note: '花見小路、八坂神社', strong: true },
+      { time: '17:30', title: '移動', note: '京阪祇園四条 → 伏見稻荷約 10 分' },
+      { time: '17:50', title: '伏見稻荷', note: '天色轉暗，千本鳥居點燈', strong: true },
+      { time: '19:30', title: '回京都車站', note: 'JR 奈良線約 5 分' },
+    ]} />
+  </Fold>
+  <Button kind="primary" wide ask={`我想把京都一日遊排成「${order.join('、')}」，這樣走順嗎？`}>這樣排，幫我再看一次</Button>
+</Card>

@@ -20,6 +20,7 @@ const expectedConfig = (defaultModelId) => ({
   sandboxNetwork: 'on',
   replyInputMode: 'steer',
   keyboardShortcuts: {},
+  visualReplies: 'default',
   browserKeepLogin: true,
   localKeyProtection: null,
   decisionModel: 'typesafe/jev-1.16',

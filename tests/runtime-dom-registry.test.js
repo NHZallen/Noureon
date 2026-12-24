@@ -19,10 +19,10 @@ test('DOM registry preserves the complete legacy key and element id order', () =
   const registry = createRuntimeDomRegistry(rootDocument);
   const keys = Object.keys(registry);
 
-  assert.equal(keys.length, 207);
-  assert.equal(requestedIds.length, 207);
-  assert.equal(hashJson(keys), '73fa0e7df13a67efbc316071dcb2f93eff52bc2f8d12009206def2188a42604c');
-  assert.equal(hashJson(requestedIds), '46f8c2c098528aef0b7a8d9d73ad7727b748100ac344881a1e700dd5ee5f85d3');
+  assert.equal(keys.length, 208);
+  assert.equal(requestedIds.length, 208);
+  assert.equal(hashJson(keys), 'c51d8ef27fda6be300899d1e37707384b9bff33e5c631aa71bdbf7d281c13639');
+  assert.equal(hashJson(requestedIds), '7628d0d3316078dfff25d519d4d863b188ed7e7980bba549c89ae5032dd5d21b');
   assert.deepEqual(registry.authContainer, { id: 'auth-container' });
   assert.deepEqual(registry.messageInput, { id: 'message-input' });
   assert.deepEqual(registry.expandInputButton, { id: 'expand-input-btn' });

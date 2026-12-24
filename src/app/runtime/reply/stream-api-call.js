@@ -31,6 +31,7 @@ export function mergeAdjacentModelMessages(history) {
 }
 import { shouldInjectFileGuidance } from '../../ui/files/file-intent.js';
 import { decisionsFor, verdictOf } from '../decisions/decision-store.js';
+import { conversationHasApp, mayWantApp } from '../../../shared/apps/app-intent.js';
 import { expandMessageLabels, stampMessageLabels } from '../messages/attachment-labels.js';
 
 const LANGUAGE_INSTRUCTIONS = {
@@ -137,6 +138,16 @@ const getRuntimeFileAuthoringGuidance = async ({ inputText, history, requestPurp
   return getFileAuthoringGuidance({ deckDesign, documentDesign });
 };
 
+// The small apps a model may put in an answer, and how much the person wants to see of them (Settings → Personalization, 「視覺化回覆」). With 'default' it is always the same text, so
+// the provider's cache of the conversation stays good; with 'concise' the long part comes when an app may be wanted, or when the conversation already has one.
+const getRuntimeVisualReplyGuidance = async ({ config, inputText, history, requestPurpose }) => {
+  if (!FILE_OUTPUT_PURPOSES.has(requestPurpose)) return '';
+  const mode = config.visualReplies;
+  const useful = mode === 'concise' && (conversationHasApp(history) || (verdictOf(decisionsFor(inputText), 'app') ?? mayWantApp(inputText)));
+  const { getVisualReplyGuidance } = await import('../../../shared/apps/app-guidance.js');
+  return getVisualReplyGuidance({ mode, useful });
+};
+
 // Loaded on demand so the learning mode prose stays out of the main runtime chunk.
 const getRuntimeLearningModeInstruction = async (config, includePrecedence) => {
   if (!config.isLearningMode) return '';
@@ -156,6 +167,7 @@ const buildSystemInstruction = async ({
   notesText,
   projectInstructionText,
   additionalSystemInstruction,
+  visualReplyGuidance,
   chartAuthoringGuidance,
   fileAuthoringGuidance,
   requestPurpose
@@ -185,6 +197,7 @@ const buildSystemInstruction = async ({
   // The instructions of the project the chat is in: after the Noura and the memory, before the guidance for charts and files.
   systemInstruction = appendInstructionText(systemInstruction, projectInstructionText);
 
+  systemInstruction = appendInstructionText(systemInstruction, visualReplyGuidance);
   systemInstruction = appendInstructionText(
     systemInstruction,
     chartAuthoringGuidance
@@ -687,6 +700,9 @@ export function createStreamApiCall({
       deckDesign: conversation?.deckDesign,
       documentDesign: conversation?.documentDesign
     });
+    const visualReplyGuidance = instructionGiven || requestOptions.skipConversationSystemContext ? '' : await getRuntimeVisualReplyGuidance({
+      config, inputText: getMessageTextForGuidance(currentMessageForApi), history: historyForApi, requestPurpose: requestOptions.requestPurpose
+    });
     const instruction = instructionGiven
       ? appendInstructionText(requestOptions.systemInstructionText ? { parts: [{ text: requestOptions.systemInstructionText }] } : null, requestOptions.additionalSystemInstruction)
       : requestOptions.skipConversationSystemContext ? null : await buildSystemInstruction({
@@ -696,6 +712,7 @@ export function createStreamApiCall({
         notesText: notes.systemText,
         projectInstructionText: shouldApplyNouras(requestOptions.requestPurpose) ? projectInstructionTextFor(conversation, { filesCatalog: requestOptions.projectFilesCatalog || '' }) : '',
         additionalSystemInstruction: requestOptions.additionalSystemInstruction,
+        visualReplyGuidance,
         chartAuthoringGuidance,
         fileAuthoringGuidance,
         requestPurpose: requestOptions.requestPurpose

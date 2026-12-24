@@ -1,0 +1,147 @@
+// A free drawing: shapes a model places by number, that can move, be pressed and be dragged over. A shape is only ever numbers, a path of the plain kind, and a colour of our list.
+
+import { inkOn, isOwnColour, tone } from './colours.js';
+import { clamp, drag, el, fill, flag, newId, num, pressable, steerable, svgEl } from './dom.js';
+
+const PATH = /^[\sMmLlHhVvCcSsQqTtAaZz\d.,eE+-]*$/;
+const QUIET = ['ink', 'muted'];
+/** What `settle` has to know of a shape: the colour it lays under others, and which of its own colours are the page's ink. */
+const facts = new WeakMap();
+
+const shape = (tag, place) => (app) => {
+  const dom = svgEl(tag, { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' });
+  const closed = tag === 'rect' || tag === 'polygon';
+  return {
+    dom,
+    set: (p) => {
+      place(dom, p);
+      dom.style.fill = p.fill ? tone(p.fill, 'none') : 'none';
+      dom.style.stroke = p.stroke ? tone(p.stroke, 'none') : 'none';
+      dom.style.filter = p.soft ? `blur(${clamp(num(p.soft), 0, 20)}px)` : '';
+      dom.style.opacity = p.opacity !== undefined ? clamp(num(p.opacity, 1), 0, 1) : '';
+      dom.setAttribute('stroke-width', closed ? num(p.strokeWidth ?? p.line, 1.5) : num(p.strokeWidth ?? p.line ?? p.width, 2));
+      if (p.dash) dom.setAttribute('stroke-dasharray', '1 6'); else dom.removeAttribute('stroke-dasharray');
+      facts.set(dom, { ground: isOwnColour(p.fill) || p.fill === 'accent' ? p.fill : '', inks: ['fill', 'stroke'].filter((key) => QUIET.includes(p[key])), usual: { fill: dom.style.fill, stroke: dom.style.stroke } });
+      pressable(dom, p.onClick ? () => app.press(p.onClick) : null);
+    }
+  };
+};
+const numbers = (...names) => (node, p) => names.forEach((name) => node.setAttribute(name, num(p[name])));
+
+// Ink is light at night. Where it lies on something that has a colour of its own (white paper, a sand wall) it turns to what can be read there.
+function settle(svg, paper) {
+  const all = [...svg.querySelectorAll('text,rect,circle,path,polygon,line')].filter((node) => facts.has(node));
+  const inked = all.filter((node) => facts.get(node).inks.length);
+  if (!inked.length || all.length * inked.length > 9000 || typeof DOMPoint === 'undefined') return;
+  const grounds = all.filter((node) => facts.get(node).ground).reverse();
+  const middle = (node) => {
+    const matrix = node.getCTM?.();
+    if (!matrix) return null;
+    const box = node.tagName === 'text' ? { x: num(node.getAttribute('x')), y: num(node.getAttribute('y')) - 4, width: 0, height: 0 } : node.getBBox();
+    return new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(matrix);
+  };
+  for (const node of inked) {
+    const at = middle(node);
+    if (!at) continue;
+    const under = grounds.find((one) => {
+      if (one === node || !(one.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+      const matrix = one.getCTM?.();
+      return matrix && one.isPointInFill?.(at.matrixTransform(matrix.inverse()));
+    });
+    const ink = inkOn(under ? facts.get(under).ground : paper);
+    const { inks, usual } = facts.get(node);
+    for (const key of inks) node.style[key] = ink || usual[key];
+  }
+}
+
+function draw(app) {
+  const dom = el('figure', 'aa-draw');
+  const [name, svg] = [el('figcaption', 'aa-note'), svgEl('svg', { role: 'img' })];
+  dom.append(svg, name);
+  let p = {};
+  let dragged = false;
+  let paper = '';
+  const [wide, high] = [() => num(p.width, 320) || 320, () => num(p.height, 200) || 200];
+  // The words of a drawing keep their size however wide it stands.
+  const fit = () => { if (svg.clientWidth) svg.style.setProperty('--k', wide() / svg.clientWidth); };
+  new ResizeObserver(fit).observe(svg);
+  const at = (event) => {
+    const box = svg.getBoundingClientRect();
+    app.follow(p.onDrag, ((event.clientX - box.left) / box.width) * wide(), ((event.clientY - box.top) / box.height) * high());
+  };
+  return {
+    dom,
+    slot: svg,
+    set: (props) => {
+      p = props;
+      paper = isOwnColour(p.fill) ? p.fill : '';
+      flag(dom, 'filled', p.fill);
+      dom.style.maxWidth = p.fill ? '' : `${Math.min(420, Math.round(wide() * 1.3))}px`;
+      dom.style.background = p.fill ? tone(p.fill) : '';
+      svg.setAttribute('viewBox', `0 0 ${wide()} ${high()}`);
+      svg.setAttribute('aria-label', p.label || p.name || '');
+      fill(name, p.label);
+      fit();
+      steerable(svg, p.onMove ? (way) => app.press(p.onMove, way) : null);
+      if (p.onDrag && !dragged) { dragged = true; svg.classList.add('aa-grab'); drag(svg, { move: at, free: true }); }
+    },
+    done: () => { if (svg.isConnected) settle(svg, paper); else queueMicrotask(() => { if (svg.isConnected) settle(svg, paper); }); }
+  };
+}
+
+function group(app) {
+  const dom = svgEl('g');
+  const [slot, clip, round] = [svgEl('g'), svgEl('clipPath', { id: newId() }), svgEl('circle')];
+  clip.append(round);
+  dom.append(clip, slot);
+  return {
+    dom,
+    slot,
+    set: (p) => {
+      const ms = p.smooth === true ? 300 : clamp(num(p.smooth), 0, 20000);
+      dom.style.transform = `translate(${num(p.x)}px,${num(p.y)}px) rotate(${num(p.rotate)}deg) scale(${num(p.scale, 1)})`;
+      dom.style.transition = ms ? `transform ${ms}ms ${ms > 1000 ? 'ease-in-out' : 'var(--ease-in-out)'}` : '';
+      dom.style.opacity = p.opacity !== undefined ? clamp(num(p.opacity, 1), 0, 1) : '';
+      pressable(dom, p.onClick ? () => app.press(p.onClick) : null);
+      if (p.clip) { numbers('cx', 'cy', 'r')(round, p.clip); slot.setAttribute('clip-path', `url(#${clip.id})`); } else slot.removeAttribute('clip-path');
+    }
+  };
+}
+
+function label() {
+  const dom = svgEl('text');
+  return {
+    dom,
+    slot: dom,
+    set: (p) => {
+      const colour = p.tone ?? p.fill ?? p.color;
+      numbers('x', 'y')(dom, p);
+      dom.setAttribute('text-anchor', ['middle', 'end'].includes(p.anchor) ? p.anchor : 'start');
+      dom.style.fontSize = `calc(${clamp(num(p.size, 13), 11, 28)}px * var(--k, 1))`;
+      dom.style.fill = tone(colour, 'var(--aa-ink)');
+      facts.set(dom, { ground: '', inks: colour === undefined || QUIET.includes(colour) ? ['fill'] : [], usual: { fill: dom.style.fill } });
+    }
+  };
+}
+
+export const DRAW_BLOCKS = {
+  Draw: draw,
+  Group: group,
+  Label: label,
+  Circle: shape('circle', numbers('cx', 'cy', 'r')),
+  Line: shape('line', numbers('x1', 'y1', 'x2', 'y2')),
+  Rect: shape('rect', (node, p) => {
+    numbers('x', 'y')(node, p);
+    node.setAttribute('width', Math.max(0, num(p.width ?? p.w)));
+    node.setAttribute('height', Math.max(0, num(p.height ?? p.h)));
+    node.setAttribute('rx', num(p.round ?? p.r ?? p.rx));
+  }),
+  Path: shape('path', (node, p) => {
+    node.setAttribute('d', PATH.test(p.d || '') ? p.d || '' : '');
+    node.setAttribute('transform', `translate(${num(p.x)} ${num(p.y)})${p.flip ? ' scale(-1 1)' : ''}`);
+  }),
+  Poly: shape('polygon', (node, p) => {
+    const points = Array.isArray(p.points) ? p.points.flat(2) : String(p.points || '').split(/[\s,]+/);
+    node.setAttribute('points', points.map((one) => num(typeof one === 'object' ? NaN : one)).join(' '));
+  })
+};

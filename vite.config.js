@@ -57,6 +57,8 @@ export default defineConfig({
   preview: {
     host: '0.0.0.0'
   },
+  // The worker of the small apps loads its engine as a piece of its own (src/app/ui/apps/room/room-worker.js).
+  worker: { format: 'es' },
   build: {
     target: 'es2020',
     manifest: 'build-manifest.json',

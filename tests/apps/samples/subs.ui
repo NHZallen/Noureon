@@ -1,0 +1,29 @@
+const subs = [
+  { name: 'Netflix', price: 390, icon: 'clapperboard' },
+  { name: 'Spotify', price: 149, icon: 'music' },
+  { name: 'iCloud', price: 90, icon: 'cloud' },
+  { name: 'YouTube', price: 199, icon: 'play' },
+  { name: 'Disney+', price: 270, icon: 'sparkles' },
+];
+const [cut, setCut] = useState([]);
+const total = subs.reduce((s, x) => s + x.price, 0);
+const saved = subs.filter((x) => cut.includes(x.name)).reduce((s, x) => s + x.price, 0);
+const toggle = (n) => setCut(cut.includes(n) ? cut.filter((x) => x !== n) : [...cut, n]);
+<Card>
+  <Title note="點一下想退的">每月訂閱</Title>
+  <Box gap>
+    {subs.map((s) => (
+      <Box key={s.name} row spread align="center" pad round fill={cut.includes(s.name) ? 'soft' : undefined} onClick={() => toggle(s.name)}>
+        <Box row gap align="center">
+          <Icon name={cut.includes(s.name) ? 'x' : s.icon} color={cut.includes(s.name) ? 'muted' : 'accent'} />
+          <Text tone={cut.includes(s.name) ? 'muted' : undefined}>{s.name}</Text>
+        </Box>
+        <Text tone={cut.includes(s.name) ? 'muted' : undefined}>{s.price} 元</Text>
+      </Box>
+    ))}
+  </Box>
+  <Divider />
+  <Big label="原本每月" value={`${total} 元`} note={`一年 ${total * 12} 元`} />
+  <Big label="退掉之後" value={`${saved} 元／月`} note={`一年省下 ${saved * 12} 元`} accent />
+  <Text size="small" tone="muted" align="center">退了 {cut.length} 個，還留 {subs.length - cut.length} 個</Text>
+</Card>

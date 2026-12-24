@@ -1,0 +1,66 @@
+const R = 85, CX = 160, CY = 112, C = 2 * Math.PI * R, N = 20, LEN = 12, WID = 7;
+const T = 0.55, MIN = 5, A = 26;
+
+const seed = () => Array.from({ length: N }, (_, i) => {
+  const vmax = 14 + (i % 5) * 4.5;
+  return { p: i * (C / N), vmax, v: vmax * 0.8 };
+});
+
+const [sim, setSim] = useState({ cars: seed(), hist: [], tick: 0 });
+const [run, setRun] = useState(true);
+
+useTick((passed) => {
+  const dt = Math.min(passed / 1000, 0.06);
+  setSim((prev) => {
+    const next = prev.cars.map((car, i) => {
+      const lead = prev.cars[(i + 1) % N];
+      const gap = ((lead.p - car.p + C) % C) - LEN;
+      const want = Math.min(car.vmax, Math.max(0, (gap - MIN) / T));
+      const dv = Math.max(-A * dt, Math.min(A * dt, want - car.v));
+      const v = Math.max(0, car.v + dv);
+      return { ...car, v, p: (car.p + v * dt) % C };
+    });
+    const avg = Math.round(next.reduce((s, c) => s + c.v, 0) / N);
+    const tick = prev.tick + 1;
+    const hist = tick % 8 === 0 ? [...prev.hist.slice(-59), avg] : prev.hist;
+    return { cars: next, hist, tick };
+  });
+}, run ? 40 : null);
+
+const avg = Math.round(sim.cars.reduce((s, c) => s + c.v, 0) / N);
+const jam = avg < 10;
+
+const Car = ({ car }) => {
+  const ang = car.p / R;
+  const slow = Math.min(1, 1 - car.v / car.vmax);
+  const color = slow > 0.6 ? 'red' : slow > 0.3 ? 'orange' : 'teal';
+  return (
+    <Group x={CX + R * Math.cos(ang)} y={CY + R * Math.sin(ang)} rotate={ang * 180 / Math.PI + 90}>
+      <Rect x={-LEN / 2} y={-WID / 2} width={LEN} height={WID} round={3} fill={color} />
+    </Group>
+  );
+};
+
+<Card>
+  <Row spread>
+    <Title>環狀道路上的一小腳煞車</Title>
+    <Badge tone={jam ? 'bad' : 'good'}>{jam ? '塞住了' : '順暢'}</Badge>
+  </Row>
+  <Draw width={320} height={228}>
+    <Circle cx={CX} cy={CY} r={R} stroke="line" strokeWidth={26} />
+    {sim.cars.map((car, i) => <Car key={i} car={car} />)}
+    <Label x={CX} y={CY - 8} anchor="middle" size={12} tone="muted">平均車速</Label>
+    <Label x={CX} y={CY + 16} anchor="middle" size={22}>{avg}</Label>
+  </Draw>
+  <Row>
+    <Button kind="primary" icon={run ? 'pause' : 'play'} onClick={() => setRun(!run)}>{run ? '暫停' : '繼續'}</Button>
+    <Button icon="zap" onClick={() => setSim((p) => ({ ...p, cars: p.cars.map((c, i) => i === 0 ? { ...c, v: 0 } : c) }))}>輕點一下煞車</Button>
+    <Button icon="rotate-ccw" onClick={() => setSim({ cars: seed(), hist: [], tick: 0 })} />
+  </Row>
+  <Chart
+    data={sim.hist.map((v, i) => ({ label: String(i), a: v }))}
+    series={[{ key: 'a', label: '平均車速', strong: true }]}
+  />
+  <Text size="small" tone="muted">紅車慢、綠車快。就算沒人撞車，波一旦形成就自己維持下去——所以前方沒狀況也可能一路塞。</Text>
+  <Button wide ask={`我剛模擬了幽靈塞車，平均車速降到 ${avg}。實際開車要怎麼做才不會幫塞車加一把勁？`}>這對實際開車有什麼用？</Button>
+</Card>

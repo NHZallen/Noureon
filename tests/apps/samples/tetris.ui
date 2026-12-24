@@ -1,0 +1,75 @@
+const W = 10, H = 18;
+const shapes = [
+  { c: 'teal', m: [[0,0],[1,0],[2,0],[3,0]] },
+  { c: 'yellow', m: [[0,0],[1,0],[0,1],[1,1]] },
+  { c: 'purple', m: [[1,0],[0,1],[1,1],[2,1]] },
+  { c: 'green', m: [[1,0],[2,0],[0,1],[1,1]] },
+  { c: 'red', m: [[0,0],[1,0],[1,1],[2,1]] },
+  { c: 'blue', m: [[0,0],[0,1],[1,1],[2,1]] },
+  { c: 'orange', m: [[2,0],[0,1],[1,1],[2,1]] },
+];
+const rot = (m) => m.map(([x, y]) => [y, -x]);
+const norm = (m) => { const mx = Math.min(...m.map(p => p[0])), my = Math.min(...m.map(p => p[1])); return m.map(([x, y]) => [x - mx, y - my]); };
+const empty = () => Array.from({ length: H }, () => Array(W).fill(null));
+const rng = () => shapes[Math.floor(Math.random() * shapes.length)];
+const spawn = (s) => ({ c: s.c, m: norm(s.m), x: 3, y: 0 });
+const fits = (grid, p) => p.m.every(([dx, dy]) => { const x = p.x + dx, y = p.y + dy; return x >= 0 && x < W && y >= 0 && y < H && !grid[y][x]; });
+const fresh = () => { const g = empty(); const p = spawn(rng()); return { g, p, next: rng(), lines: 0, score: 0, over: false }; };
+const [st, setSt] = useState(fresh);
+const [run, setRun] = useState(true);
+
+const settle = ({ g, p, next, lines, score }) => {
+  const ng = g.map(r => r.slice());
+  p.m.forEach(([dx, dy]) => { ng[p.y + dy][p.x + dx] = p.c; });
+  let cleared = 0;
+  const kept = ng.filter(r => { if (r.every(Boolean)) { cleared++; return false; } return true; });
+  while (kept.length < H) kept.unshift(Array(W).fill(null));
+  const np = spawn(next);
+  const add = [0, 100, 300, 500, 800][cleared];
+  const nn = rng();
+  if (!fits(kept, np)) return { g: kept, p: np, next: nn, lines: lines + cleared, score: score + add, over: true };
+  return { g: kept, p: np, next: nn, lines: lines + cleared, score: score + add, over: false };
+};
+const drop = (s) => { const moved = { ...s, p: { ...s.p, y: s.p.y + 1 } }; return fits(s.g, moved.p) ? { moved, ok: true } : { moved: s, ok: false }; };
+const step = (s) => { if (s.over) return s; const { moved, ok } = drop(s); return ok ? moved : settle(s); };
+const move = (dir) => setSt(s => { if (s.over) return s; const moved = { ...s, p: { ...s.p, x: s.p.x + dir } }; return fits(s.g, moved.p) ? moved : s; });
+const turn = () => setSt(s => { if (s.over) return s; const nm = norm(rot(s.p.m)); for (const k of [0, -1, 1, -2, 2]) { const p = { ...s.p, x: s.p.x + k, m: nm }; if (fits(s.g, p)) return { ...s, p }; } return s; });
+const hard = () => setSt(s => { if (s.over) return s; let cur = s; while (true) { const { moved, ok } = drop(cur); if (!ok) return settle(cur); cur = moved; } });
+
+useTick((passed) => { if (passed > 60) setSt(step); }, run && !st.over ? 320 : null);
+
+const board = st.g.map((r, y) => r.map((c, x) => {
+  const inPiece = st.p.m.some(([dx, dy]) => st.p.x + dx === x && st.p.y + dy === y);
+  return inPiece ? st.p.c : c;
+}));
+
+<Card>
+  <Row spread><Title>俄羅斯方塊</Title><Badge>{st.lines} 行</Badge></Row>
+  <Row spread>
+    <Text size="large" tone="muted">分數 {st.score}</Text>
+    <Draw width={90} height={50} onMove={(w) => { if (w === 'left') move(-1); if (w === 'right') move(1); if (w === 'up') turn(); if (w === 'down') hard(); }}>
+      <Rect x={0} y={0} width={90} height={50} round={8} fill="soft" />
+      {st.next.m.map(([dx, dy], i) => (
+        <Rect key={i} x={26 + dx * 14} y={8 + dy * 14} width={13} height={13} round={3} fill={st.next.c} />
+      ))}
+      <Label x={45} y={46} anchor="middle" size={10} tone="muted">下一個</Label>
+    </Draw>
+  </Row>
+  <Grid columns={W} gap={2} cell={22} onMove={(w) => { if (w === 'left') move(-1); if (w === 'right') move(1); if (w === 'up') turn(); if (w === 'down') hard(); }}>
+    {board.flatMap((r, y) => r.map((c, x) => <Cell key={`${x}-${y}`} fill={c || 'soft'} round />))}
+  </Grid>
+  {st.over ? (
+    <Box fill>
+      <Text align="center" size="large">結束！得到 {st.score} 分</Text>
+      <Button kind="primary" wide icon="rotate-ccw" onClick={() => { setSt(fresh()); setRun(true); }}>再來一局</Button>
+    </Box>
+  ) : (
+    <Row wrap gap={8}>
+      <Button icon="arrow-left" onClick={() => move(-1)} />
+      <Button icon="rotate-cw" onClick={turn} />
+      <Button icon="arrow-right" onClick={() => move(1)} />
+      <Button icon="arrow-down" onClick={hard} />
+      <Button width={1} icon={run ? 'pause' : 'play'} onClick={() => setRun(!run)}>{run ? '暫停' : '繼續'}</Button>
+    </Row>
+  )}
+</Card>

@@ -31,6 +31,7 @@ export function collectSettingsSaveFormValues({
         autoNaming: elements.autoNamingToggleSwitch.checked,
         uiLanguage: elements.uiLanguageSelect.value,
         aiDefaultLanguage: elements.aiLanguageSelect.value,
+        visualReplies: elements.visualRepliesSelect?.value === 'concise' ? 'concise' : 'default',
         enableUpdateNotifications: elements.enableUpdateNotificationsToggle.checked,
         uiTheme: {
             mode: selectedThemeMode,

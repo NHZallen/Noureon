@@ -1,0 +1,32 @@
+const cats = ['餐飲', '交通', '居住', '娛樂', '購物', '其他'];
+const colors = { 餐飲: 'orange', 交通: 'blue', 居住: 'green', 娛樂: 'purple', 購物: 'pink', 其他: 'gray' };
+const [items, setItems] = useState([{ name: '餐飲', amount: 6000 }, { name: '交通', amount: 1200 }]);
+const [name, setName] = useState('餐飲');
+const [amount, setAmount] = useState('');
+const total = items.reduce((s, i) => s + i.amount, 0);
+const add = () => {
+  const v = Number(amount);
+  if (!v || v <= 0) return;
+  setItems([...items, { name, amount: v }]);
+  setAmount('');
+};
+const sorted = [...items].sort((a, b) => b.amount - a.amount);
+<Card>
+  <Row spread><Title note="2026 年 12 月">這個月的支出</Title><Badge>{items.length} 筆</Badge></Row>
+  <Big label="目前合計" value={`${total.toLocaleString()} 元`} accent />
+  <Share parts={sorted.map((i) => ({ value: i.amount, fill: colors[i.name] || 'gray' }))} />
+  <List>
+    {sorted.map((it, i) => (
+      <Row key={it.name + i} onRemove={() => setItems(items.filter((x) => x !== it))}
+        label={it.name} value={`${it.amount.toLocaleString()} 元`}
+        note={total ? `占 ${Math.round((it.amount / total) * 100)}%` : ''} strong />
+    ))}
+  </List>
+  <Divider />
+  <Row gap>
+    <Select label="分類" options={cats} value={name} onChange={setName} />
+    <Field label="金額" type="number" placeholder="例如 300" value={amount} onChange={setAmount} onEnter={add} />
+    <Button kind="primary" icon="plus" onClick={add}>加入</Button>
+  </Row>
+  <Button ask={`我這個月的支出是：${items.map((i) => `${i.name} ${i.amount} 元`).join('、')}，總共 ${total} 元，這樣分配還可以嗎？`}>幫我看這樣花得合理嗎</Button>
+</Card>

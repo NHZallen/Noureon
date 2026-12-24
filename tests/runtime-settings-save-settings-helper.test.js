@@ -27,6 +27,7 @@ function createElements(overrides = {}) {
     autoNamingToggleSwitch: toggle(true),
     uiLanguageSelect: select('en'),
     aiLanguageSelect: select('zh-TW'),
+    visualRepliesSelect: select('concise'),
     enableUpdateNotificationsToggle: toggle(true),
     uiColorOptions: { dataset: { mode: 'custom', color: '#123456' } }
   };
@@ -54,6 +55,7 @@ test('collects checkbox, input, select, dropdown, and theme values as plain data
     autoNaming: true,
     uiLanguage: 'en',
     aiDefaultLanguage: 'zh-TW',
+    visualReplies: 'concise',
     enableUpdateNotifications: true,
     uiTheme: {
       mode: 'custom',

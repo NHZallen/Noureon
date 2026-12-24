@@ -1,0 +1,54 @@
+const cols = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
+const newCounts = () => [0, 0, 0, 0, 0, 0];
+const [counts, setCounts] = useState(() => {
+  const c = newCounts();
+  for (let i = 0; i < 120; i++) c[Math.floor(Math.random() * 6)]++;
+  return c;
+});
+const [hist, setHist] = useState(() => {
+  const h = [];
+  const c = newCounts();
+  for (let n = 10; n <= 120; n += 10) {
+    for (let i = 0; i < 10; i++) c[Math.floor(Math.random() * 6)]++;
+    let worst = 0;
+    for (let f = 0; f < 6; f++) worst = Math.max(worst, Math.abs(c[f] - n / 6));
+    h.push({ label: String(n), a: Math.round((worst / (n / 6)) * 1000) / 10 });
+  }
+  return h;
+});
+const total = counts.reduce((s, v) => s + v, 0);
+const peak = Math.max(6, ...counts);
+const devs = counts.map((v) => Math.abs(v - total / 6));
+const maxAbs = total ? Math.max(...devs) : 0;
+const maxRel = total ? (maxAbs / (total / 6)) * 100 : 0;
+const roll = (n) => {
+  const c = counts.slice();
+  for (let i = 0; i < n; i++) c[Math.floor(Math.random() * 6)]++;
+  setCounts(c);
+  const t = total + n;
+  let worst = 0;
+  for (let f = 0; f < 6; f++) worst = Math.max(worst, Math.abs(c[f] - t / 6));
+  setHist([...hist, { label: String(t), a: Math.round((worst / (t / 6)) * 1000) / 10 }]);
+};
+const reset = () => { setCounts(newCounts()); setHist([]); };
+<Card>
+  <Row spread><Title note="每面應該出現約 {total ? Math.round(total / 6) : 0} 次">骰子實驗</Title><Badge>{total} 次</Badge></Row>
+  <Row wrap gap>
+    <Button kind="primary" icon="dice-5" onClick={() => roll(10)}>擲 10 次</Button>
+    <Button onClick={() => roll(100)}>擲 100 次</Button>
+    <Button onClick={() => roll(1000)}>擲 1000 次</Button>
+    <Button icon="rotate-ccw" onClick={reset}>清空</Button>
+  </Row>
+  {counts.map((v, i) => (
+    <Bar key={i} label={`${i + 1} 點`} value={v} max={peak} fill={cols[i]} note={`${total ? Math.round((v / total) * 1000) / 10 : 0}%`} />
+  ))}
+  <Divider />
+  <Row spread>
+    <Big label="最大絕對差" value={`${maxAbs.toFixed(1)} 顆`} note="差幾顆" />
+    <Big label="最大相對偏差" value={`${maxRel.toFixed(1)}%`} note="差幾成" accent />
+  </Row>
+  {hist.length > 1 && <Chart data={hist} series={[{ key: 'a', label: '最大偏差 %', strong: true }]} unit="%" xUnit="累積次數" />}
+  <Text size="small" tone="muted">擲得越多，「%」會慢慢縮小，這是大數法則；但「顆」通常反而變大。只擲 6 次就剛好各面一次，其實不算罕見。</Text>
+</Card>
+
+<Button ask={`我擲了 ${total} 次，最大偏差 ${maxRel.toFixed(1)}%，這樣算正常嗎？`} wide kind="primary">問問這樣算正常嗎</Button>

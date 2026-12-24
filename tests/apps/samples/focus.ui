@@ -1,0 +1,24 @@
+const mins = 25;
+const [left, setLeft] = useState(mins * 60);
+const [on, setOn] = useState(false);
+const [rounds, setRounds] = useState(0);
+const done = left <= 0;
+useTick((passed) => {
+  const n = left - passed / 1000;
+  if (n <= 0) { setLeft(0); setOn(false); setRounds(rounds + 1); sound(660, 300); say('時間到，起身走一走'); return; }
+  setLeft(n);
+}, on ? 200 : null);
+const m = Math.floor(left / 60), s = Math.floor(left % 60);
+<Card>
+  <Title note="一次只做一件事">專心讀書</Title>
+  <Ring value={mins * 60 - left} max={mins * 60} label={`${m}:${String(s).padStart(2, '0')}`} note={done ? '休息一下' : '剩餘時間'} size={150} color={done ? 'green' : 'accent'} />
+  <Text size="small" tone="muted" align="center">已完成 {rounds} 輪</Text>
+  <Row>
+    <Button kind="primary" wide icon={on ? 'pause' : 'play'} onClick={() => { if (done) setLeft(mins * 60); setOn(!on); }}>{on ? '暫停' : done ? '再讀一輪' : '開始'}</Button>
+    <Button icon="rotate-ccw" onClick={() => { setOn(false); setLeft(mins * 60); }} />
+  </Row>
+  <Fold label="把分心的事先寫下來" note="關掉它，讀完再看">
+    <Field label="想到什麼就記一下" placeholder="等一下要回訊息…" lines={3} value={''} onChange={() => {}} />
+  </Fold>
+  <Button ask={`我剛專心讀了 ${rounds} 輪，幫我排下一段讀書計畫`} kind="primary" wide>幫我排下一段讀書計畫</Button>
+</Card>

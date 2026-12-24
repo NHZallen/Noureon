@@ -53,6 +53,8 @@ export function createRuntimeConfigStore({ defaultModelId } = {}) {
     sandboxNetwork: 'on',
     // The keyboard shortcuts the person turned off or gave other keys: { id: { combo?, enabled? } } (ui/shortcuts/); goes to the cloud with the other settings.
     keyboardShortcuts: {},
+    // How much an answer shows besides text (charts, cards, small apps): 'default', the model decides, or 'concise', text first (Settings → Personalization, shared/apps/); goes to the cloud with the other settings.
+    visualReplies: 'default',
     // Whether the browser agent keeps the login state of its browser between replies (Settings → Browser agent); goes to the cloud with the other settings.
     browserKeepLogin: true,
     // What the person chose for the protection of the keys on their devices, { on, days }, or null before any choice (security/local-key-policy.js); goes to the cloud with the other settings, and each device follows it.

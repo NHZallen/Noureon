@@ -1,0 +1,61 @@
+const SOL = "534678912672195348198342567859761423426853791713924856961537284287419635345286179";
+const GIV = "504070012070105308108040560050700403406050701010904050060030204207010605340080079";
+const sol = SOL.split("").map(Number);
+const given = GIV.split("").map(Number);
+const [grid, setGrid] = useState(given);
+const [sel, setSel] = useState(given.indexOf(0));
+const [checked, setChecked] = useState(false);
+const empties = grid.filter((v) => v === 0).length;
+const wrong = grid.filter((v, i) => v !== 0 && v !== sol[i]).length;
+const done = empties === 0 && wrong === 0;
+const nextEmpty = (g, from) => { for (let k = 1; k <= 81; k++) { const j = (from + k) % 81; if (g[j] === 0) return j; } return null; };
+const place = (n) => {
+  if (sel === null || given[sel] !== 0 || grid[sel] === n) return;
+  const next = [...grid];
+  next[sel] = n;
+  setGrid(next);
+  setChecked(false);
+  const ne = nextEmpty(next, sel);
+  if (ne !== null) setSel(ne);
+};
+const clear = () => { if (sel === null || given[sel] !== 0) return; const next = [...grid]; next[sel] = 0; setGrid(next); setChecked(false); };
+const hint = () => {
+  const i = grid.findIndex((v) => v === 0);
+  if (i < 0) return;
+  const next = [...grid];
+  next[i] = sol[i];
+  setGrid(next);
+  setSel(i);
+  setChecked(false);
+};
+const restart = () => { setGrid(given); setSel(given.indexOf(0)); setChecked(false); };
+<Card>
+  <Row spread>
+    <Title note="每行、每列、每宮 1–9 不重複">數獨</Title>
+    <Badge tone={done ? "good" : "accent"}>{done ? "完成！" : `剩 ${empties} 格`}</Badge>
+  </Row>
+  <Grid columns={9} gap={2} cell={32}>
+    {grid.map((v, i) => {
+      const alt = (Math.floor(i / 27) + Math.floor((i % 9) / 3)) % 2 === 0;
+      const bad = checked && v !== 0 && v !== sol[i];
+      return (
+        <Cell key={i} round={5} fill={bad ? "red" : alt ? "soft" : "white"} color={given[i] ? "ink" : "accent"} selected={i === sel} onClick={() => setSel(i)}>
+          {v ? String(v) : ""}
+        </Cell>
+      );
+    })}
+  </Grid>
+  {checked && !done && <Text size="small" tone="muted" align="center">{wrong > 0 ? `紅色的 ${wrong} 格不對，再想想` : "目前填的數字都對，繼續"}</Text>}
+  {done && <Text size="small" tone="muted" align="center">全部正確，厲害！</Text>}
+  <Grid columns={9} gap={3} cell={28}>
+    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+      <Cell key={n} round={6} fill="soft" onClick={() => place(n)}>{String(n)}</Cell>
+    ))}
+  </Grid>
+  <Row>
+    <Button kind="primary" icon="check" onClick={() => setChecked(true)}>對答案</Button>
+    <Button icon="eraser" onClick={clear}>清除</Button>
+    <Button icon="lightbulb" onClick={hint}>提示</Button>
+    <Button icon="rotate-ccw" onClick={restart} />
+  </Row>
+</Card>

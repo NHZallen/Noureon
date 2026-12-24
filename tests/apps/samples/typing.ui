@@ -1,0 +1,50 @@
+const sentences = ['今天天氣真好，適合出門散步喝咖啡。', '手沖咖啡需要耐心，水流穩才是關鍵。', '練習打字沒有捷徑，只有每天按時練一點。', '聖誕夜的街道亮著燈，行人來來往往很熱鬧。', '把複雜的事情講簡單，才是真的懂了。'];
+const pick = () => sentences[Math.floor(Math.random() * sentences.length)];
+const [target, setTarget] = useState(pick);
+const [input, setInput] = useState('');
+const [elapsed, setElapsed] = useState(0);
+const [started, setStarted] = useState(false);
+const [best, setBest] = useState(0);
+const done = input.length > 0 && input === target;
+
+useTick((passed) => { setElapsed((t) => t + passed); }, started && !done ? 100 : null);
+
+const correct = [...input].filter((c, i) => c === target[i]).length;
+const speed = elapsed >= 300 ? Math.round(input.length / (elapsed / 60000)) : 0;
+const acc = input.length ? Math.round((correct / input.length) * 100) : 100;
+
+const type = (v) => {
+  if (!started && !done && v.length > 0) setStarted(true);
+  setInput(v);
+  if (v === target && elapsed > 0) {
+    const w = Math.round(v.length / (elapsed / 60000));
+    if (w > best) setBest(w);
+  }
+};
+const reset = () => { setTarget(pick()); setInput(''); setElapsed(0); setStarted(false); };
+
+<Card>
+  <Row spread align="center">
+    <Title>打字速度</Title>
+    <Button icon="rotate-ccw" onClick={reset}>換一句</Button>
+  </Row>
+  <Text size="small" tone="muted">{best > 0 ? `最佳紀錄 ${best} 字／分` : '照著句子打，速度會自動算出來'}</Text>
+  <Box pad fill="soft" round>
+    <Row wrap gap={4}>
+      {[...target].map((c, i) => {
+        const typed = input[i];
+        const state = typed === undefined ? 'soft' : typed === c ? 'green' : 'red';
+        return <Box key={i} pad round fill={state}><Text>{c === ' ' ? '\u00A0' : c}</Text></Box>;
+      })}
+    </Row>
+  </Box>
+  <Field label="照著打" placeholder="在這裡開始輸入…" value={input} lines={2} onChange={type} />
+  {done ? (
+    <Big label="完成" value={`${speed} 字／分`} note={`用時 ${(elapsed / 1000).toFixed(1)} 秒・全對`} accent />
+  ) : (
+    <Row spread align="center">
+      <Ring value={input.length} max={target.length} label={`${input.length}`} note={`／${target.length} 字`} size={96} color="accent" />
+      <Big label="速度" value={speed ? `${speed} 字／分` : '—'} note={`正確率 ${acc}%`} />
+    </Row>
+  )}
+</Card>

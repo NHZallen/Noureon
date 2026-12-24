@@ -1,0 +1,50 @@
+const start = [
+  { id: 1, room: 'Кухня', label: 'раковина, плита, стол', mins: 30, day: 'sat', done: false },
+  { id: 2, room: 'Ванная', label: 'сантехника, зеркало, пол', mins: 25, day: 'sat', done: false },
+  { id: 3, room: 'Везде', label: 'протереть пыль на полках', mins: 25, day: 'sat', done: false },
+  { id: 4, room: 'Везде', label: 'пропылесосить', mins: 20, day: 'sat', done: false },
+  { id: 5, room: 'Спальня', label: 'сменить постельное, запустить стирку', mins: 15, day: 'sat', done: false },
+  { id: 6, room: 'Везде', label: 'вымыть полы', mins: 30, day: 'sun', done: false },
+  { id: 7, room: 'Прихожая', label: 'разобрать обувь и вещи', mins: 20, day: 'sun', done: false },
+  { id: 8, room: 'Кухня', label: 'холодильник: просрочка и полки', mins: 15, day: 'sun', done: false },
+  { id: 9, room: 'Комнаты', label: 'окна, если останутся силы', mins: 25, day: 'sun', done: false },
+  { id: 10, room: 'Мелочи', label: 'мусор, цветы, бытовая химия', mins: 15, day: 'sun', done: false },
+];
+const [tasks, setTasks] = useState(start);
+const toggle = (id) => setTasks((ts) => ts.map((t) => t.id === id ? { ...t, done: !t.done } : t));
+const flip = (id) => setTasks((ts) => ts.map((t) => t.id === id ? { ...t, day: t.day === 'sat' ? 'sun' : 'sat' } : t));
+const minsOf = (f) => tasks.filter(f).reduce((s, t) => s + t.mins, 0);
+const total = minsOf(() => true);
+const doneAll = minsOf((t) => t.done);
+const fmt = (m) => m >= 60 ? `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ''}` : `${m} мин`;
+const dayView = (day, name, fill) => {
+  const dayTotal = minsOf((t) => t.day === day);
+  const dayDone = minsOf((t) => t.day === day && t.done);
+  return (
+    <Box gap>
+      <Row spread align="center">
+        <Text size="large">{name}</Text>
+        <Badge tone={dayDone === dayTotal ? 'good' : 'accent'}>{fmt(dayTotal)}</Badge>
+      </Row>
+      <Bar label="Сделано" value={dayDone} max={dayTotal} note={`${dayDone} из ${dayTotal} мин`} fill={fill} />
+      <List>
+        {tasks.filter((t) => t.day === day).map((t) => (
+          <Row key={t.id} align="center">
+            <Box grow>
+              <Check label={`${t.room}: ${t.label} · ${t.mins} мин`} value={t.done} onChange={() => toggle(t.id)} />
+            </Box>
+            <Button icon="repeat" onClick={() => flip(t.id)} />
+          </Row>
+        ))}
+      </List>
+    </Box>
+  );
+};
+<Card>
+  <Title note="Правило: 50 минут работы — 10 минут перерыв, иначе к вечеру не останется сил">Уборка за выходные</Title>
+  <Ring value={doneAll} max={total} label={`${doneAll} мин`} note={`из ${total} мин`} size={120} color="accent" />
+  {dayView('sat', 'Суббота', 'blue')}
+  <Divider />
+  {dayView('sun', 'Воскресенье', 'green')}
+  <Button wide ask={`Я отметил ${doneAll} из ${total} минут уборки. Осталось: ${tasks.filter((t) => !t.done).map((t) => t.label).join(', ')}. Что делать в первую очередь?`}>С чего начать?</Button>
+</Card>

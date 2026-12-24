@@ -1,0 +1,50 @@
+const [start, setStart] = useState(10000);
+const [monthly, setMonthly] = useState(500);
+const [rate, setRate] = useState(6);
+const [years, setYears] = useState(20);
+
+const r = rate / 100 / 12;
+const data = [{ label: '0', total: start, paid: start }];
+let bal = start;
+let paid = start;
+for (let m = 1; m <= years * 12; m++) {
+  bal = bal * (1 + r) + monthly;
+  paid += monthly;
+  if (m % 12 === 0) data.push({ label: String(m / 12), total: Math.round(bal), paid: Math.round(paid) });
+}
+const total = Math.round(bal);
+const contributed = Math.round(paid);
+const interest = total - contributed;
+const money = (v) => '$' + v.toLocaleString();
+const doubling = rate > 0 ? Math.log(2) / Math.log(1 + rate / 100) : null;
+
+<Card>
+  <Row spread align="center">
+    <Title>Compound growth</Title>
+    <Badge tone="accent">{years} years</Badge>
+  </Row>
+  <Big label="Ending balance" value={money(total)} note={`${money(contributed)} put in + ${money(interest)} earned`} accent />
+  <Slider label="Starting amount" value={start} onChange={setStart} min={0} max={100000} step={1000} format={money} />
+  <Slider label="Monthly contribution" value={monthly} onChange={setMonthly} min={0} max={3000} step={50} format={money} />
+  <Slider label="Annual return" value={rate} onChange={setRate} min={0} max={12} step={0.5} format={(v) => `${v}%`} />
+  <Slider label="Years" value={years} onChange={setYears} min={1} max={40} step={1} format={(v) => `${v} years`} />
+  <Chart
+    data={data}
+    series={[
+      { key: 'total', label: 'Total balance', strong: true },
+      { key: 'paid', label: 'Money you put in' },
+    ]}
+    unit="$"
+    xUnit="years"
+  />
+  <Share parts={[{ value: contributed, fill: 'blue' }, { value: interest, fill: 'green' }]} />
+  <Row spread>
+    <Text size="small" tone="muted">Blue = your deposits</Text>
+    <Text size="small" tone="muted">Green = interest on interest</Text>
+  </Row>
+  <Fold label="Rule of 72" note="a quick mental shortcut">
+    {rate > 0
+      ? `At ${rate}% a year, money doubles roughly every ${doubling.toFixed(1)} years — the interest from year 1 starts earning in year 2, and that is why the green area bends upward instead of growing in a straight line.`
+      : 'With a 0% return nothing compounds: the two areas stay exactly the same width apart, because only new deposits grow the balance.'}
+  </Fold>
+</Card>

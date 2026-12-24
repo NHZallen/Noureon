@@ -2,6 +2,7 @@
 // for several), and the "Sources" button under a reply. The markers `[n]` are in the saved text; here they become labels.
 // A label carries the sources it cites, so one listener on the message list (app-bootstrap-lifecycle.js) opens them.
 
+import { answerWithAppWords } from '../apps/app-placeholder.js';
 import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
@@ -161,8 +162,8 @@ export function replySourcesButtonHTML(message, language = 'zh-TW') {
   return sourcesButtonHTML(run?.sources, language, extras);
 }
 
-/** What a reply says, as it is copied: without the record of what the model did and without the citation markers. */
+/** What a reply says, as it is copied: without the record of what the model did, the citation markers and the programs of its apps. */
 export function copyableAnswerText(message) {
   const { run, text } = liftSandboxRunBlock((message?.parts || []).map((part) => part?.text || '').join('\n'));
-  return stripCitationMarkers(text, run?.sources).trim();
+  return answerWithAppWords(stripCitationMarkers(text, run?.sources)).trim();
 }

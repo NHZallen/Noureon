@@ -1,0 +1,81 @@
+const ROWS = 'ABCDEFGHIJ';
+const N = 12;
+const HALF = 5.5;
+const deg = (rad) => rad * 180 / Math.PI;
+const geo = (r, c) => {
+  const d = 5 + r * 1.15;
+  const x = (c - (N + 1) / 2) * 0.9;
+  const hAngle = deg(Math.atan((HALF - x) / d) + Math.atan((HALF + x) / d));
+  const elev = deg(Math.atan(2.8 / d));
+  const off = deg(Math.atan(x / d));
+  const score = Math.max(0, Math.min(100, Math.round(100 - (Math.abs(hAngle - 46) * 1.1 + Math.abs(elev - 13) * 2 + Math.abs(off)))));
+  return { d, x, hAngle, elev, off, score };
+};
+const seats = [];
+for (let r = 0; r < 10; r++) for (let c = 1; c <= N; c++) seats.push({ id: ROWS[r] + c, r, c, ...geo(r, c) });
+const topScore = Math.max(...seats.map(o => o.score));
+const best = seats.filter(o => o.score === topScore);
+const [sel, setSel] = useState(best[0].id);
+const [heat, setHeat] = useState(true);
+const s = seats.find(o => o.id === sel);
+const tone = (v) => v >= 85 ? 'green' : v >= 70 ? 'teal' : v >= 55 ? 'yellow' : v >= 40 ? 'orange' : 'red';
+const verdict = s.score >= 85 ? '正對銀幕、距離剛好，頭不用轉、脖子不用抬。'
+  : s.score >= 70 ? '看得很舒服，只有一點點偏。'
+  : s.score >= 55 ? '可以接受，但要稍微轉頭或仰頭。'
+  : s.score >= 40 ? '偏得有點多，看完整場脖子會痠。'
+  : '太近、太偏或太邊邊，不建議。';
+const cells = [];
+ROWS.split('').forEach((rn) => {
+  cells.push(<Cell key={'L' + rn}>{rn}</Cell>);
+  for (let c = 1; c <= N; c++) {
+    const st = seats.find(o => o.id === rn + c);
+    cells.push(<Cell key={st.id} fill={heat ? tone(st.score) : 'soft'} icon="armchair" selected={sel === st.id} onClick={() => setSel(st.id)} />);
+  }
+});
+const ex = 40 + s.d * 15;
+const eyeY = 127;
+const sxTop = 160 + s.x * 24;
+const syTop = 34 + s.d * 5;
+<Card>
+  <Row spread>
+    <Title note="座位數愈多代表廳愈大">選位子</Title>
+    <Button icon={heat ? 'eye-off' : 'eye'} onClick={() => setHeat(!heat)}>{heat ? '關掉熱圖' : '顯示好位'}</Button>
+  </Row>
+  <Grid columns={N + 1} cell={26} gap={3}>{cells}</Grid>
+  <Text size="small" tone="muted">綠色：正對銀幕、距離剛好　紅色：太偏或太近</Text>
+  <Divider />
+  <Row spread>
+    <Heading aside={`最佳：${best.map(b => b.id).join('、')}`}>{s.id} 排 {s.c} 號</Heading>
+    <Badge tone={s.score >= 85 ? 'good' : s.score >= 55 ? 'accent' : 'bad'}>{s.score} 分</Badge>
+  </Row>
+  <Text>{verdict}</Text>
+  <Draw width={320} height={160}>
+    <Rect x={36} y={61} width={9} height={60} round={2} fill="night" />
+    <Line x1={ex} y1={eyeY} x2={41} y2={61} stroke="accent" strokeWidth={1.5} />
+    <Line x1={ex} y1={eyeY} x2={41} y2={121} stroke="accent" strokeWidth={1.5} />
+    <Line x1={ex} y1={eyeY} x2={41} y2={91} stroke="muted" strokeWidth={1} dash={3} />
+    <Circle cx={ex} cy={eyeY} r={5} fill="skin" />
+    <Label x={44} y={50} anchor="middle" tone="muted">銀幕</Label>
+    <Label x={ex} y={148} anchor="middle" tone="muted">你</Label>
+  </Draw>
+  <Text size="small" tone="muted" align="center">側面：仰角 {s.elev.toFixed(0)}°（理想約 13°）</Text>
+  <Draw width={320} height={120}>
+    <Label x={160} y={22} anchor="middle" tone="muted">銀幕</Label>
+    <Line x1={28} y1={34} x2={292} y2={34} stroke="night" strokeWidth={6} />
+    <Line x1={sxTop} y1={syTop} x2={28} y2={34} stroke="accent" strokeWidth={1.5} />
+    <Line x1={sxTop} y1={syTop} x2={292} y2={34} stroke="accent" strokeWidth={1.5} />
+    <Circle cx={sxTop} cy={syTop} r={6} fill="accent" />
+  </Draw>
+  <Text size="small" tone="muted" align="center">俯視：銀幕佔的視角 {s.hAngle.toFixed(0)}°（理想約 46°）</Text>
+  <List>
+    <Item label="離銀幕" value={`${s.d.toFixed(1)} 公尺`} />
+    <Item label="偏離中線" value={`${Math.abs(s.x).toFixed(1)} 公尺`} />
+    <Item label="仰角" value={`${s.elev.toFixed(0)}°`} />
+    <Item label="水平視角" value={`${s.hAngle.toFixed(0)}°`} />
+  </List>
+  <Row>
+    <Button wide icon="trophy" onClick={() => setSel(best[0].id)}>跳到最佳位</Button>
+    <Button wide icon="arrow-right-to-line" onClick={() => setSel('J1')}>看最邊邊</Button>
+  </Row>
+  <Button kind="primary" wide ask={`我選了 ${s.id} 排 ${s.c} 號，這個位子好嗎？`}>問問這個位置</Button>
+</Card>

@@ -1,0 +1,74 @@
+const FREQ = {C4:261.63,'C#4':277.18,D4:293.66,'D#4':311.13,E4:329.63,F4:349.23,'F#4':369.99,G4:392,'G#4':415.3,A4:440,'A#4':466.16,B4:493.88,C5:523.25};
+const WHITE = ['C4','D4','E4','F4','G4','A4','B4','C5'];
+const BLACK = [['C#4',0],['D#4',1],['F#4',3],['G#4',4],['A#4',5]];
+const SHOW = {C4:'C',D4:'D',E4:'E',F4:'F',G4:'G',A4:'A',B4:'B',C5:'C'};
+const TUNE = [['C4',2],['C4',2],['G4',2],['G4',2],['A4',2],['A4',2],['G4',4],['F4',2],['F4',2],['E4',2],['E4',2],['D4',2],['D4',2],['C4',4]];
+const BEAT = 210;
+const X0 = 14, KW = 38;
+
+const [active, setActive] = useState('');
+const [held, setHeld] = useState(0);
+const [playing, setPlaying] = useState(false);
+const [idx, setIdx] = useState(0);
+const [left, setLeft] = useState(0);
+
+const press = (n) => {
+  sound(FREQ[n], 500);
+  setActive(n);
+  setHeld(600);
+};
+
+useTick((p) => {
+  const rem = held - p;
+  if (rem <= 0) { setHeld(0); if (!playing) setActive(''); return; }
+  setHeld(rem);
+}, held > 0 ? 80 : null);
+
+useTick((p) => {
+  const rem = left - p;
+  if (rem > 0) return setLeft(rem);
+  const next = idx + 1;
+  if (next >= TUNE.length) { setPlaying(false); setIdx(0); setLeft(0); setActive(''); return; }
+  const note = TUNE[next];
+  setIdx(next);
+  setLeft(note[1] * BEAT);
+  setActive(note[0]);
+  sound(FREQ[note[0]], Math.min(600, note[1] * BEAT));
+}, playing ? 60 : null);
+
+const start = () => {
+  const first = TUNE[0];
+  setPlaying(true); setIdx(0); setLeft(first[1] * BEAT); setActive(first[0]);
+  sound(FREQ[first[0]], first[1] * BEAT);
+};
+
+<Card>
+  <Row spread>
+    <Title note="點琴鍵就會出聲">小鋼琴</Title>
+    <Badge>{active ? active : '—'}</Badge>
+  </Row>
+  <Draw width={336} height={220}>
+    <Rect x={8} y={24} width={320} height={184} round={12} fill="night" />
+    {WHITE.map((n, i) => (
+      <Rect key={n} x={X0 + i * KW} y={36} width={36} height={164} round={5}
+        fill={active === n ? 'orange' : 'white'} stroke="line"
+        onClick={() => press(n)} />
+    ))}
+    {WHITE.map((n, i) => (
+      <Label key={n} x={X0 + i * KW + 18} y={186} anchor="middle" size={13}>{SHOW[n]}</Label>
+    ))}
+    {BLACK.map(([n, a]) => (
+      <Rect key={n} x={X0 + (a + 1) * KW - 11} y={36} width={22} height={104} round={5}
+        fill={active === n ? 'orange' : 'night'} stroke={active === n ? 'night' : 'stone'}
+        onClick={() => press(n)} />
+    ))}
+  </Draw>
+  <Row>
+    <Button kind="primary" wide icon={playing ? 'square' : 'play'}
+      onClick={() => { if (playing) { setPlaying(false); setActive(''); } else start(); }}>
+      {playing ? '停止' : '聽一首小星星'}
+    </Button>
+    <Button icon="rotate-ccw" onClick={() => { setPlaying(false); setIdx(0); setLeft(0); setActive(''); }} />
+  </Row>
+  <Text size="small" tone="muted">白鍵 C 到高音 C，黑鍵是升降音；按播放會依序彈出旋律，琴鍵也會跟著亮。</Text>
+</Card>

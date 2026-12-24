@@ -6,6 +6,8 @@ import { createSandboxRunElement } from '../../ui/sandbox/sandbox-run-view.js';
 import { describeSandboxFile, latestRunFiles, referencedAssetNames } from '../../../shared/sandbox/sandbox-files.js';
 import { getRuntimeTexts } from '../i18n/runtime-texts.js';
 import { markNumericColumns } from '../../ui/markdown/table-columns.js';
+import { applyAppPlaceholders, loadApps } from '../../ui/apps/app-placeholder.js';
+import { withAppMarks } from '../../../shared/apps/app-blocks.js';
 
 // What a model (or a page it read) may not put in an answer even when it is not a script: a style would restyle the whole page (cover it with a
 // fake sign-in, send addresses of the page to another site), and a form would post what the person types in it to another site. The page's own
@@ -287,6 +289,9 @@ export function createMarkdownRenderingHelpers({
       }
     }
 
+    // The small apps of the answer (a ```ui block): a place for each, filled by ui/apps/app-host.js.
+    if (applyAppPlaceholders({ document: documentFragment, root: documentFragment.body, language: getUiLanguage() })) void loadApps({ getLanguage: getUiLanguage });
+
     // A skill a model wrote for the person (a ```skill-draft block): only a placeholder here; the card is made when the skill part of the page has loaded (skill-draft-watch.js).
     documentFragment.body.querySelectorAll('pre > code.language-skill-draft').forEach((code) => {
       const placeholder = documentFragment.createElement('div');
@@ -323,13 +328,13 @@ export function createMarkdownRenderingHelpers({
 
   function renderMarkdown(text) {
     const { run, text: answer } = liftSandboxRunBlock(text);
-    const { markdown, blocks } = prepareFileBlocksForMarkdown(answer);
+    const { markdown, blocks } = prepareFileBlocksForMarkdown(withAppMarks(answer));
     return renderMarkdownDocument(markdown, blocks, run);
   }
 
   function renderMarkdownWithFormulas(text) {
     const { run, text: answer } = liftSandboxRunBlock(text);
-    const { markdown: fileTokenizedText, blocks } = prepareFileBlocksForMarkdown(answer);
+    const { markdown: fileTokenizedText, blocks } = prepareFileBlocksForMarkdown(withAppMarks(answer));
     const { formulas, markdown } = extractFormulaTokens(fileTokenizedText);
     let html = renderMarkdownDocument(markdown, blocks, run);
 

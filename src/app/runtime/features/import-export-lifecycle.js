@@ -218,6 +218,7 @@ export function createImportExportLifecycle({
         uiLanguage: config.uiLanguage,
         aiDefaultLanguage: config.aiDefaultLanguage,
         keyboardShortcuts: config.keyboardShortcuts,
+        visualReplies: config.visualReplies,
         isLearningMode: config.isLearningMode,
         outputMode: getOutputMode()
       });

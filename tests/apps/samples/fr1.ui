@@ -1,0 +1,28 @@
+const [wine, setWine] = useState(60);
+const [copied, setCopied] = useState(false);
+const total = 180;
+const food = (total - wine) / 4;
+const wineShare = wine / 3;
+const people = [
+  { name: 'Camille', drinks: true },
+  { name: 'Léo', drinks: true },
+  { name: 'Nina', drinks: true },
+  { name: 'Sacha', drinks: false },
+];
+const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €';
+const rows = people.map((p) => [
+  p.name,
+  fmt(food),
+  p.drinks ? fmt(wineShare) : '—',
+  fmt(p.drinks ? food + wineShare : food),
+]);
+const summary = people.map((p) => `${p.name} : ${fmt(p.drinks ? food + wineShare : food)}`).join('\n') +
+  `\n(vin ${fmt(wine)} partagé par 3, repas ${fmt(food)} par personne)`;
+<Card>
+  <Title note="quatre amis, un seul ne boit pas de vin">Partage de 180 €</Title>
+  <Slider label="Part du vin" value={wine} onChange={(v) => { setWine(v); setCopied(false); }} min={0} max={180} step={5} format={(v) => `${v} €`} />
+  <Share parts={[{ value: total - wine, fill: 'green', label: 'Repas' }, { value: wine, fill: 'purple', label: 'Vin' }]} />
+  <Table head={['Ami', 'Repas', 'Vin', 'À payer']} rows={rows} />
+  <Row><Button kind="primary" wide icon={copied ? 'check' : 'copy'} copy={summary} onClick={() => setCopied(true)}>{copied ? 'Copié' : 'Copier le détail'}</Button></Row>
+  <Text size="small" tone="muted">Aucun compte à faire : le repas est divisé par 4, le vin par 3.</Text>
+</Card>

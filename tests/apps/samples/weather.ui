@@ -1,0 +1,26 @@
+const [t, setT] = useState(20);
+const [rh, setRh] = useState(75);
+const [ws, setWs] = useState(12);
+const e = (rh / 100) * 6.105 * Math.exp((17.27 * t) / (237.7 + t));
+const at = Math.round((t + 0.33 * e - 0.7 * (ws / 3.6) - 4) * 10) / 10;
+const tiers = [
+  [10, '厚外套、毛衣、圍巾，注意保暖', 'blue'],
+  [15, '外套加長袖，早晚偏冷', 'blue'],
+  [20, '薄外套配長袖就好', 'teal'],
+  [25, '短袖加薄外套，洋蔥式穿法', 'yellow'],
+  [30, '短袖透氣，記得防曬', 'orange'],
+  [99, '短袖、多喝水，避開正午外出', 'red'],
+];
+const tier = tiers.find((one) => at < one[0]);
+const tip = rh >= 85 && t >= 18 ? '濕度高，體感更悶，室內可開除濕' : ws >= 25 ? '風偏大，外套擋風較舒服' : '濕度與風速都算正常';
+<Card>
+  <Row spread><Title>台北體感</Title><Badge tone={tier[2]}>{tier[2] === 'red' ? '炎熱' : at < 15 ? '偏冷' : '舒適與否看體感'}</Badge></Row>
+  <Big label="體感溫度" value={`${at} °C`} note={`實際 ${t} °C ・ 濕度 ${rh}% ・ 風 ${ws} km/h`} accent />
+  <Slider label="氣溫" value={t} onChange={setT} min={0} max={38} step={1} format={(v) => `${v} °C`} />
+  <Slider label="相對濕度" value={rh} onChange={setRh} min={30} max={100} step={5} format={(v) => `${v}%`} />
+  <Slider label="風速" value={ws} onChange={setWs} min={0} max={40} step={2} format={(v) => `${v} km/h`} />
+  <Bar label="體感落在" value={Math.max(0, at)} max={40} fill={tier[2]} />
+  <Text>{tier[1]}</Text>
+  <Text size="small" tone="muted">{tip}</Text>
+  <Button ask={`台北現在 ${t} °C、濕度 ${rh}%、風 ${ws} km/h，體感約 ${at} °C，這樣穿可以嗎？`} icon="send">問我這身夠不夠</Button>
+</Card>

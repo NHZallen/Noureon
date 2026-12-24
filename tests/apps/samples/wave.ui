@@ -1,0 +1,46 @@
+const shapes = {
+  sine: t => Math.sin(2 * Math.PI * t),
+  square: t => Math.sin(2 * Math.PI * t) >= 0 ? 1 : -1,
+  triangle: t => (2 / Math.PI) * Math.asin(Math.sin(2 * Math.PI * t)),
+  saw: t => 2 * (t - Math.floor(t + 0.5)),
+};
+const span = 0.01;
+const center = 80;
+const [freq, setFreq] = useState(220);
+const [amp, setAmp] = useState(60);
+const [kind, setKind] = useState('sine');
+const pxAmp = (amp / 100) * 55;
+const wave = (t) => shapes[kind](t);
+let d = '';
+for (let x = 0; x <= 320; x += 2) {
+  const t = (x / 320) * span * freq;
+  const y = center - pxAmp * wave(t);
+  d += (x === 0 ? 'M' : 'L') + x + ' ' + y.toFixed(1) + ' ';
+}
+const cycles = (freq * span).toFixed(1);
+<Card>
+  <Title note="高音就是頻率高；波形的形狀影響音色">聲音的高低和波形</Title>
+  <Draw width={320} height={160}>
+    <Line x1={0} y1={center} x2={320} y2={center} stroke="line" dash />
+    <Path d={d} fill="none" stroke="accent" strokeWidth={2.5} />
+    <Label x={160} y={148} anchor="middle" size="small" tone="muted">時間 →（圖上這段是 10 毫秒）</Label>
+  </Draw>
+  <Row spread wrap gap>
+    <Badge tone="accent">{freq} Hz</Badge>
+    <Badge>圖上約 {cycles} 個波</Badge>
+    <Badge>波長約 {(343 / freq).toFixed(2)} 公尺</Badge>
+  </Row>
+  <Slider label="頻率（音高）" value={freq} onChange={setFreq} min={100} max={1000} step={10} format={(v) => `${v} Hz`} />
+  <Slider label="振幅（音量）" value={amp} onChange={setAmp} min={10} max={100} step={5} format={(v) => `${v}%`} />
+  <Choice label="波形（音色）" value={kind} onChange={setKind} options={[
+    { value: 'sine', label: '正弦波' },
+    { value: 'square', label: '方波' },
+    { value: 'triangle', label: '三角波' },
+    { value: 'saw', label: '鋸齒波' },
+  ]} />
+  <Row>
+    <Button kind="primary" icon="volume-2" onClick={() => sound(freq, 700)}>聽聽看</Button>
+    <Button ask={`為什麼 ${freq} Hz 的${kind === 'sine' ? '正弦波' : kind === 'square' ? '方波' : kind === 'triangle' ? '三角波' : '鋸齒波'}聽起來是這樣？`}>問一下</Button>
+  </Row>
+  <Text size="small" tone="muted">小提醒：播放的是單一頻率的聲音；方波、三角波等只是示意音色的差異。頻率每加倍，聽起來就高八度；圖上的振幅越高，代表聲音越大。</Text>
+</Card>

@@ -37,6 +37,7 @@ const EXEMPT_FILES = new Map([
   ['src/app/runtime/images/generated-image-interactions.js', 'the pen colours of the image editor'],
   ['src/app/vendors/sharing-vendor.js', 'a QR code is black on white so that a camera can read it'],
   ['src/app/ui/projects/project-parts.js', 'the colours of the logo of Google Drive and of the kinds of file in the sources of a project (a PDF red, Word blue, Excel green)'],
+  ['src/app/ui/apps/blocks/colours.js', 'what a small app of an answer can colour because it has a colour of its own (water, wood, a red card), the same in both themes'],
   ['src/app/ui/research/research-document.js', 'the accent of the PDF and the Word file of a research report'],
 ]);
 

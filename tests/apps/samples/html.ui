@@ -1,0 +1,32 @@
+const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const [total, setTotal] = useState(180);
+const [left, setLeft] = useState(180);
+const [on, setOn] = useState(false);
+const done = left <= 0;
+const set = (m) => { const s = m * 60; setTotal(s); setLeft(s); setOn(false); };
+useTick((passed) => {
+  const next = left - passed / 1000;
+  if (next <= 0) { setLeft(0); setOn(false); sound(880, 200); sound(880, 200, 250); sound(1100, 350, 500); return; }
+  setLeft(next);
+}, on && !done ? 100 : null);
+<Card>
+  <Row spread>
+    <Title>倒數計時器</Title>
+    <Badge tone={done ? 'bad' : on ? 'good' : 'accent'}>{done ? '時間到' : on ? '倒數中' : '已暫停'}</Badge>
+  </Row>
+  <Row align="center" spread>
+    <Ring value={left} max={total} label={fmt(Math.ceil(left))} note={done ? '時間到' : on ? '剩餘時間' : '暫停中'} size={170} color={done ? 'red' : 'accent'} />
+  </Row>
+  <Row wrap gap>
+    {[1, 3, 5, 10, 25].map((m) => (
+      <Tile key={m} selected={total === m * 60} onClick={() => set(m)}>{m} 分</Tile>
+    ))}
+  </Row>
+  <Slider label="自訂分鐘數" value={Math.max(1, Math.round(total / 60))} min={1} max={60} step={1} format={(v) => `${v} 分鐘`} onChange={(v) => set(v)} />
+  <Row>
+    <Button kind="primary" wide icon={on ? 'pause' : 'play'} onClick={() => { if (done) { setLeft(total); setOn(true); } else setOn(!on); }}>
+      {on ? '暫停' : done ? '再計一次' : left < total ? '繼續' : '開始'}
+    </Button>
+    <Button icon="rotate-ccw" onClick={() => { setLeft(total); setOn(false); }} />
+  </Row>
+</Card>
