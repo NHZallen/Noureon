@@ -6,7 +6,7 @@ import { createRoomService } from '../../src/app/ui/apps/room/room-service.js';
 import { find, loadEngine } from './helpers.js';
 
 /** The worker and the page's side of it in one place, with a clock the test turns. */
-function together({ silent = false } = {}) {
+function together({ silent = false, logger = console } = {}) {
   let time = 0;
   const timers = new Map();
   let count = 0;
@@ -20,7 +20,7 @@ function together({ silent = false } = {}) {
     for (;;) {
       const next = [...timers.entries()].filter(([, one]) => one.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
       if (!next) break;
-      time = next[1].at;
+      time = Math.max(time, next[1].at);
       timers.delete(next[0]);
       next[1].fn();
       await new Promise((resolve) => setImmediate(resolve));
@@ -38,9 +38,13 @@ function together({ silent = false } = {}) {
       return worker;
     },
     setTimer: clock.setTimer,
-    clearTimer: clock.clearTimer
+    clearTimer: clock.clearTimer,
+    now: clock.now,
+    logger
   });
-  return { client, pass, workers };
+  /** The phone is put away: nothing runs, and the clock stands somewhere else when it wakes up. */
+  const sleep = (ms) => { time += ms; };
+  return { client, pass, sleep, workers };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -121,20 +125,32 @@ test('an app that cannot be shown says what was wrong', async () => {
   assert.equal((await tell('<Card><Button onClick={() => { throw new Error("no"); }}>x</Button></Card>')).step, 'press Button');
 });
 
-test('an error in use is told, and the next press works again', async () => {
+test('a step that breaks is taken back, and the app goes on', async () => {
   const { client } = together();
   const told = [];
   let tree = null;
-  // Breaks only after more presses than the check makes.
-  const app = await client.open('const [n, setN] = useState(0);\n<Card><Big value={n} /><Button onClick={() => { if (n === 200) { setN(201); throw new Error("no"); } setN(n + 1); }}>+</Button></Card>', { onDraw: (next) => { tree = next; }, onBreak: () => told.push('broke'), onWell: () => told.push('well') });
+  // Breaks only after more presses than the check makes, half way through changing two things.
+  const app = await client.open('const [n, setN] = useState(0);\nconst [m, setM] = useState(0);\n<Card><Big value={n} /><Button onClick={() => { setN(n + 1); if (n === 200) throw new Error("no"); }}>+</Button><Big value={m} /><Button onClick={() => setM(m + 1)}>other</Button></Card>', { onDraw: (next) => { tree = next; }, onBreak: (lost) => told.push(lost ? 'lost' : 'broke') });
   tree = app.tree;
   for (let i = 0; i < 200; i += 1) await app.room.press(find(tree, 'Button').p.onClick);
-  assert.ok(!told.includes('broke'));
+  assert.deepEqual(told, []);
   await app.room.press(find(tree, 'Button').p.onClick);
-  assert.equal(told.at(-1), 'broke');
-  assert.equal(find(tree, 'Big').p.value, 201, 'what was set before it broke is shown');
-  await app.room.press(find(tree, 'Button').p.onClick);
-  assert.equal(told.at(-1), 'well');
+  assert.deepEqual(told, ['broke']);
+  assert.equal(find(tree, 'Big').p.value, 200, 'what was changed before it broke is taken back');
+  await app.room.press(find(tree, 'Button', 1).p.onClick);
+  assert.deepEqual([find(tree, 'Big').p.value, find(tree, 'Big', 1).p.value], [200, 1]);
+});
+
+test('a picture the page cannot draw does not hold up the app', async () => {
+  const said = [];
+  const { client } = together({ logger: { error: (...words) => said.push(words[0]) } });
+  let draws = 0;
+  const app = await client.open('const [n, setN] = useState(0);\n<Card><Big value={n} /><Button onClick={() => setN(n + 1)}>+</Button></Card>', { onDraw: () => { draws += 1; throw new TypeError('an older browser'); } });
+  const to = find(app.tree, 'Button').p.onClick;
+  await app.room.press(to);
+  await app.room.press(to);
+  assert.equal(draws, 2);
+  assert.equal(said.length, 2);
 });
 
 test('a worker that does not answer is stopped, and the next app gets a new one', async () => {
@@ -145,4 +161,14 @@ test('a worker that does not answer is stopped, and the next app gets a new one'
   assert.equal(quiet.workers[0].stopped, true);
   void quiet.client.open('<Text>y</Text>');
   assert.equal(quiet.workers.length, 2);
+});
+
+test('a phone that was put away for an hour does not lose its apps', async () => {
+  const quiet = together({ silent: true });
+  void quiet.client.open('<Text>x</Text>');
+  quiet.sleep(3_600_000);
+  await quiet.pass(1000);
+  assert.equal(quiet.workers[0].stopped, false, 'the worker slept as well and gets its time once more');
+  await quiet.pass(60_000);
+  assert.equal(quiet.workers[0].stopped, true);
 });

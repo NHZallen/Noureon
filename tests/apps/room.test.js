@@ -116,6 +116,10 @@ test('the check finds what breaks only when something is pressed or time passes'
   assert.ok(await trying('<Text>{"typeof undefined is a word in a lesson"}</Text>'), 'a word that is meant is no mistake');
 });
 
+test('a slider is tried between its ends too', async () => {
+  await assert.rejects(trying('const [v, setV] = useState(0);\nconst names = { 0: "a", 100: "b" };\n<Card><Slider label="v" value={v} onChange={setV} min={0} max={100} /><Text>{(v === 50 ? names[v] : "x").length}</Text></Card>'), (error) => error.step === 'press Slider');
+});
+
 test('what models really wrote runs, and everything in it can be pressed', async (t) => {
   for (const { name, code } of samples()) {
     await t.test(name, async () => {

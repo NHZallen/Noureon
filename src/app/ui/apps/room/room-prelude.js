@@ -178,6 +178,22 @@ function prelude() {
     };
     const changed = () => (dirty ? draw() : null);
 
+    // A press or a tick that breaks is taken back: the states are what they were before it, and the app goes on from there.
+    let undo = null;
+    const statesNow = () => {
+      const all = [];
+      const walk = (one) => { one.cells.forEach((cell) => { if (cell && 'value' in cell) all.push([cell, cell.value]); }); Object.values(one.kids).forEach(walk); };
+      walk(root);
+      return () => all.forEach(([cell, value]) => { cell.value = value; });
+    };
+    const attempt = (run) => {
+      undo = statesNow();
+      run();
+      const tree = changed();
+      undo = null;
+      return tree;
+    };
+
     const passTime = (ms) => {
       waits.forEach((one) => { one.left -= ms; });
       const due = waits.filter((one) => one.left <= 0);
@@ -192,14 +208,20 @@ function prelude() {
       call: (id, from, ...args) => {
         const old = from === turn ? null : earlier.find((one) => one.turn === from);
         const list = old && old.calls.length !== calls.length ? old.calls : calls;
-        list[id]?.(...args);
-        return changed();
+        return attempt(() => list[id]?.(...args));
       },
       /** How often each clock wants to be knocked at (null: it stands still). The last one is for the delays, when there are any. */
       ticks: () => [...ticks.map((one) => one.ms), ...(waits.length ? [Math.max(30, Math.min(...waits.map((one) => one.left)))] : [])],
       tick: (index, passed) => {
-        if (index < ticks.length) { if (ticks[index].ms !== null) ticks[index].fn(passed); } else passTime(passed);
-        return changed();
+        return attempt(() => { if (index >= ticks.length) passTime(passed); else if (ticks[index].ms !== null) ticks[index].fn(passed); });
+      },
+      /** After an error: back to before the press or the tick that broke. */
+      restore: () => {
+        if (!undo) return null;
+        undo();
+        undo = null;
+        wishes = [];
+        return draw();
       },
       wishes: () => wishes.splice(0)
     };

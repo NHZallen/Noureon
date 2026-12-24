@@ -5,6 +5,8 @@ import { clamp, drag, el, fill, flag, newId, num, pressable, steerable, svgEl } 
 
 const PATH = /^[\sMmLlHhVvCcSsQqTtAaZz\d.,eE+-]*$/;
 const QUIET = ['ink', 'muted'];
+// Colours of surfaces: words in one of them cannot be read on the panel, and only by luck on something else.
+const SURFACES = ['soft', 'line', 'shade', 'page'];
 /** What `settle` has to know of a shape: the colour it lays under others, and which of its own colours are the page's ink. */
 const facts = new WeakMap();
 
@@ -28,17 +30,26 @@ const shape = (tag, place) => (app) => {
 };
 const numbers = (...names) => (node, p) => names.forEach((name) => node.setAttribute(name, num(p[name])));
 
+// A point for `isPointInFill`: Safari before 26 only takes the one an svg makes itself, others take a DOMPoint.
+const pointIn = (svg, x, y) => {
+  if (!svg.createSVGPoint) return new DOMPoint(x, y);
+  const point = svg.createSVGPoint();
+  point.x = x;
+  point.y = y;
+  return point;
+};
+
 // Ink is light at night. Where it lies on something that has a colour of its own (white paper, a sand wall) it turns to what can be read there.
 function settle(svg, paper) {
   const all = [...svg.querySelectorAll('text,rect,circle,path,polygon,line')].filter((node) => facts.has(node));
   const inked = all.filter((node) => facts.get(node).inks.length);
-  if (!inked.length || all.length * inked.length > 9000 || typeof DOMPoint === 'undefined') return;
+  if (!inked.length || all.length * inked.length > 9000) return;
   const grounds = all.filter((node) => facts.get(node).ground).reverse();
   const middle = (node) => {
     const matrix = node.getCTM?.();
     if (!matrix) return null;
     const box = node.tagName === 'text' ? { x: num(node.getAttribute('x')), y: num(node.getAttribute('y')) - 4, width: 0, height: 0 } : node.getBBox();
-    return new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(matrix);
+    return pointIn(svg, box.x + box.width / 2, box.y + box.height / 2).matrixTransform(matrix);
   };
   for (const node of inked) {
     const at = middle(node);
@@ -54,6 +65,14 @@ function settle(svg, paper) {
   }
 }
 
+// A label without an anchor that stands exactly over the middle of the drawing or of a shape was meant to be centred there.
+function centreLabels(svg, wide) {
+  const loose = [...svg.querySelectorAll('text')].filter((node) => facts.get(node)?.loose);
+  if (!loose.length) return;
+  const middles = [wide / 2, ...[...svg.querySelectorAll('circle')].map((node) => num(node.getAttribute('cx'))), ...[...svg.querySelectorAll('rect')].map((node) => num(node.getAttribute('x')) + num(node.getAttribute('width')) / 2)];
+  for (const node of loose) node.setAttribute('text-anchor', middles.some((middle) => Math.abs(middle - num(node.getAttribute('x'))) < 0.5) ? 'middle' : 'start');
+}
+
 function draw(app) {
   const dom = el('figure', 'aa-draw');
   const [name, svg] = [el('figcaption', 'aa-note'), svgEl('svg', { role: 'img' })];
@@ -62,12 +81,14 @@ function draw(app) {
   let dragged = false;
   let paper = '';
   const [wide, high] = [() => num(p.width, 320) || 320, () => num(p.height, 200) || 200];
-  // The words of a drawing keep their size however wide it stands.
-  const fit = () => { if (svg.clientWidth) svg.style.setProperty('--k', wide() / svg.clientWidth); };
+  // The words of a drawing keep their size however large it stands.
+  const fit = () => { if (svg.clientWidth) svg.style.setProperty('--k', Math.max(wide() / svg.clientWidth, svg.clientHeight ? high() / svg.clientHeight : 0)); };
   new ResizeObserver(fit).observe(svg);
   const at = (event) => {
-    const box = svg.getBoundingClientRect();
-    app.follow(p.onDrag, ((event.clientX - box.left) / box.width) * wide(), ((event.clientY - box.top) / box.height) * high());
+    const place = svg.getScreenCTM()?.inverse();
+    if (!place) return;
+    const { x, y } = pointIn(svg, event.clientX, event.clientY).matrixTransform(place);
+    app.follow(p.onDrag, clamp(x, 0, wide()), clamp(y, 0, high()));
   };
   return {
     dom,
@@ -76,7 +97,7 @@ function draw(app) {
       p = props;
       paper = isOwnColour(p.fill) ? p.fill : '';
       flag(dom, 'filled', p.fill);
-      dom.style.maxWidth = p.fill ? '' : `${Math.min(420, Math.round(wide() * 1.3))}px`;
+      svg.style.maxWidth = p.fill ? '' : `${Math.min(420, Math.round(wide() * 1.3))}px`;
       dom.style.background = p.fill ? tone(p.fill) : '';
       svg.setAttribute('viewBox', `0 0 ${wide()} ${high()}`);
       svg.setAttribute('aria-label', p.label || p.name || '');
@@ -85,7 +106,7 @@ function draw(app) {
       steerable(svg, p.onMove ? (way) => app.press(p.onMove, way) : null);
       if (p.onDrag && !dragged) { dragged = true; svg.classList.add('aa-grab'); drag(svg, { move: at, free: true }); }
     },
-    done: () => { if (svg.isConnected) settle(svg, paper); else queueMicrotask(() => { if (svg.isConnected) settle(svg, paper); }); }
+    done: () => { centreLabels(svg, wide()); if (svg.isConnected) settle(svg, paper); else queueMicrotask(() => { if (svg.isConnected) settle(svg, paper); }); }
   };
 }
 
@@ -114,12 +135,14 @@ function label() {
     dom,
     slot: dom,
     set: (p) => {
-      const colour = p.tone ?? p.fill ?? p.color;
+      const asked = p.tone ?? p.fill ?? p.color;
+      const colour = SURFACES.includes(asked) ? 'muted' : asked;
       numbers('x', 'y')(dom, p);
-      dom.setAttribute('text-anchor', ['middle', 'end'].includes(p.anchor) ? p.anchor : 'start');
+      const anchor = p.anchor ?? p.textAnchor ?? { center: 'middle', right: 'end' }[p.align];
+      dom.setAttribute('text-anchor', ['middle', 'end'].includes(anchor) ? anchor : 'start');
       dom.style.fontSize = `calc(${clamp(num(p.size, 13), 11, 28)}px * var(--k, 1))`;
       dom.style.fill = tone(colour, 'var(--aa-ink)');
-      facts.set(dom, { ground: '', inks: colour === undefined || QUIET.includes(colour) ? ['fill'] : [], usual: { fill: dom.style.fill } });
+      facts.set(dom, { loose: anchor === undefined, ground: '', inks: colour === undefined || QUIET.includes(colour) ? ['fill'] : [], usual: { fill: dom.style.fill } });
     }
   };
 }

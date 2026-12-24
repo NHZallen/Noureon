@@ -43,9 +43,12 @@ export function createTreeView(root, app) {
       const node = left.get(id) || make(type, key);
       left.delete(id);
       if (type === TEXT) { if (node.dom.data !== item) node.dom.data = item; return node; }
-      node.set(item.p || {});
-      if (node.slot) node.kids = patch(node.slot, node.kids, item.c || [], type);
-      node.done?.();
+      // One block that cannot be drawn (a browser without something it needs) leaves the others as they are.
+      try {
+        node.set(item.p || {});
+        if (node.slot) node.kids = patch(node.slot, node.kids, item.c || [], type);
+        node.done?.();
+      } catch (error) { console.error(`The block ${type} of an app could not be drawn.`, error); }
       return node;
     });
     const kept = new Set(next);

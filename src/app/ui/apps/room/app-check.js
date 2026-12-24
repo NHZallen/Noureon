@@ -31,14 +31,25 @@ function shownWords(tree) {
   return words.join('\n');
 }
 
+/** Steps through a list so that neighbours are not pressed one after the other, and every one is reached whatever its length is. */
+const strideFor = (length) => [7, 5, 3].find((step) => length % step !== 0) || 1;
+
 const worth = (option) => (isNode(option) ? option.value ?? option.id ?? option.key ?? option.label ?? option.name : Array.isArray(option) ? option[0] : option);
+
+/** Where a slider is put: both ends, where it stands, and places between, each on a step. */
+function placesOf({ min = 0, max = 100, step = 1, value }) {
+  const [low, high, by] = [Number(min) || 0, Number(max) || 0, Number(step) || 1];
+  const between = [0.1, 0.25, 0.5, 0.75, 0.9].map((part) => Number((low + Math.round(((high - low) * part) / by) * by).toFixed(6)));
+  // Always in the same order, wherever it stands: the walk through the presses then comes by every place.
+  return [...new Set([low, high, Number(value) || 0, ...between])].sort((one, other) => one - other);
+}
 
 /** What can be pressed in a picture: [the name of the block, its callback, what it is given]. */
 export function pressesOf(tree) {
   const list = [];
   eachElement(tree, ({ t, p = {} }) => {
     const add = (name, ...args) => { if (p[name]?.call !== undefined) list.push({ block: t, to: p[name], args }); };
-    if (t === 'Slider' || t === 'Stepper') [p.min ?? 0, p.max ?? 100, p.value].forEach((value) => add('onChange', value));
+    if (t === 'Slider' || t === 'Stepper') placesOf(p).forEach((value) => add('onChange', value));
     else if (t === 'Choice' || t === 'Select') (Array.isArray(p.options) ? p.options : []).forEach((option) => add('onChange', worth(option)));
     else if (t === 'Field') {
       const tried = { number: [0, 999], date: ['2027-01-05'] }[p.type] || ['', 'abc'];
@@ -84,7 +95,7 @@ export function tryApp(open, { written = '', now = () => performance.now() } = {
     let tree = first;
     for (let turn = 0; turn < PRESSES && now() < until; turn += 1) {
       const presses = pressesOf(tree);
-      const press = presses[(turn * 7) % (presses.length || 1)];
+      const press = presses[(turn * strideFor(presses.length)) % (presses.length || 1)];
       const pictures = [];
       if (press) {
         step = `press ${press.block}`;

@@ -32,7 +32,7 @@ export const METER_BLOCKS = {
     const told = (p) => {
       if (p.note !== undefined && p.note !== null) return p.note;
       const value = num(p.value);
-      if (p.max === undefined) return `${Math.round(value * 100)}%`;
+      if (p.max === undefined || (num(p.max) === 1 && !p.unit)) return `${Math.round(value * 100)}%`;
       return `${figure(value, Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : 1, app.language)}${p.unit ? ` ${p.unit}` : ''}`;
     };
     return {
@@ -40,6 +40,8 @@ export const METER_BLOCKS = {
       set: (p) => {
         const part = (value) => `${clamp(num(value) / (num(p.max, 1) || 1), 0, 1) * 100}%`;
         name.textContent = p.label ?? '';
+        // Without a name or a note it is only a line: the number stands somewhere else already.
+        head.hidden = !p.label && !p.note;
         shown.set(told(p));
         line.style.width = part(p.value);
         line.style.background = p.fill ? tone(p.fill) : '';
@@ -78,7 +80,7 @@ export const METER_BLOCKS = {
       dom,
       slot,
       set: (p) => {
-        const size = clamp(num(p.size, 180), 48, 300);
+        const size = clamp(num(p.size, 150), 48, 300);
         const part = clamp(num(p.value) / (num(p.max, 1) || 1), 0, 1);
         front.style.strokeDashoffset = 100 - part * 100;
         front.style.opacity = part > 0.001 ? 1 : 0;

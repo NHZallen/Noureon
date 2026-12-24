@@ -8,7 +8,7 @@ const OPEN_MS = 45_000;
 
 const makeWorker = () => new Worker(new URL('./room-worker.js', import.meta.url), { type: 'module', name: 'answer-apps' });
 
-export function createRoomClient({ createWorker = makeWorker, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+export function createRoomClient({ createWorker = makeWorker, setTimer = setTimeout, clearTimer = clearTimeout, now = () => performance.now(), logger = console } = {}) {
   const rooms = new Map();
   let worker = null;
   let count = 0;
@@ -40,7 +40,12 @@ export function createRoomClient({ createWorker = makeWorker, setTimer = setTime
       let presses = 0;
       let timer = 0;
       let opened = false;
-      const watch = (long) => { clearTimer(timer); timer = setTimer(lose, long); };
+      // A phone that was put away wakes up with this timer long overdue: the worker slept as well, so it gets its time once more.
+      const watch = (long) => {
+        clearTimer(timer);
+        const due = now() + long;
+        timer = setTimer(() => { if (now() - due > 3000) watch(long); else lose(); }, long);
+      };
 
       const next = () => {
         if (sent || !queue.length) return;
@@ -77,7 +82,11 @@ export function createRoomClient({ createWorker = makeWorker, setTimer = setTime
         take(message) {
           if (message.type === 'opened') { clearTimer(timer); opened = true; resolve({ ok: true, tree: message.tree, live: message.live, makes: message.makes, room }); post({ type: 'seen', key }); return; }
           if (message.type === 'failed') { clearTimer(timer); rooms.delete(key); resolve({ ok: false, step: message.step, message: message.message, empty: message.empty, needs: message.needs, makes: message.makes }); return; }
-          if (message.tree) { onDraw(message.tree); post({ type: 'seen', key }); }
+          if (message.tree) {
+            // Whatever goes wrong while drawing, the press has its answer: or the app would stand still until the worker is taken for dead.
+            try { onDraw(message.tree); } catch (error) { logger.error?.('Drawing an app failed.', error); }
+            post({ type: 'seen', key });
+          }
           if (message.type === 'drawn') {
             onWell();
             // Only a person speaks in their own name: nothing is asked or copied because time passed or a finger moved over something, and one press says one thing.

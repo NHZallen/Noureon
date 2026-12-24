@@ -61,6 +61,16 @@ test('renders plain text, basic markdown, and code without changing markdown sem
   }
 });
 
+test('code with dollar signs stays as it was written, also beside a formula, and so does the program of an interactive panel', () => {
+  const { helpers, window } = createHarness();
+  const code = "const money = '$' + price; // $& $$ $` $1 $'";
+  const drawn = window.document.createElement('div');
+  drawn.innerHTML = helpers.renderMarkdownWithFormulas(`Costs \\(x^2\\).\n\n\`\`\`js\n${code}\n\`\`\`\n\n\`\`\`ui\n${code}\n\`\`\``);
+  assert.equal(drawn.querySelector('pre code').textContent.trim(), code);
+  assert.equal(decodeURIComponent(drawn.querySelector('.answer-app').dataset.code).trim(), code);
+  assert.ok(drawn.querySelector('.katex'));
+});
+
 test('dollar signs in words are not a formula: money in Chinese text stays text', () => {
   const harness = createHarness();
   try {

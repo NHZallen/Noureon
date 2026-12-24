@@ -58,12 +58,11 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       if (tree) one.unseen += 1;
       if (tree || wishes.length || id !== null) post({ type: 'drawn', key: one.key, id, tree, wishes, live: one.live });
     } catch (error) {
-      // The next press may well work again. A clock that breaks at every knock is stopped.
+      // The step is taken back and the app goes on. A clock that breaks at every knock is stopped.
       one.breaks += 1;
-      if (id === null || one.breaks > 5) stopClocks(one); else try { keepClocks(one); } catch { stopClocks(one); }
-      // What was set before it broke counts, as it would in any page.
+      if (one.breaks > 5) stopClocks(one); else try { keepClocks(one); } catch { stopClocks(one); }
       let tree = null;
-      try { tree = one.room.changed(); } catch { /* the picture before stays */ }
+      try { tree = one.room.restore(); } catch { /* the picture before stays */ }
       if (tree) one.unseen += 1;
       post({ type: 'broke', key: one.key, id, tree, message: String(error?.message || error) });
     }

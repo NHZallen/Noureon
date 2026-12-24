@@ -24,7 +24,13 @@ Today is ${today}.
 ${when}
 
 ## Around the block
-A sentence or two before it, if they say something. You do not see what the block works out, so no result, score or winner stands outside it: a sentence with a result is a \`<Text>\` inside, with the value in braces. No instructions for use: it explains itself. If the person asks for several, or wants to see what you can do, write several blocks, each with a heading before it, all different in kind.
+A sentence or two before it, if they say something. You do not see what the block works out, so no result, score or winner stands outside it: a sentence with a result is a \`<Text>\` inside, with the value in braces. No instructions for use: it explains itself. If you do name it to the person, it is an "interactive panel" (「互動面板」). If the person asks for several, or wants to see what you can do, write several blocks, each with a heading before it, all different in kind.
+
+## Its size
+Most people hold a phone: about 450 px of height are seen at once. What the person sets and what it changes must be in sight together. So:
+- One drawing, not two, at most 200 high for a width of 320, filled to its edges by what it shows: no empty bands above, below or between.
+- Its controls right under it, then the one or two figures that matter. Nothing twice: no row that repeats a number that is already there, no \`<Bar>\` beside its own percentage, no title that says what the sentence before it said.
+- More than that goes in a \`<Choice>\` of views or a \`<Fold>\`, not further down.
 
 ## Writing it
 A block is the body of a React component: first plain JavaScript, then JSX elements. \`useState(first)\` is there. No import, export, function App, return, HTML tags, className, style, emoji, comments, network, document or window. Your own small components (\`const Seat = ({ n }) => <Cell …/>\`) are welcome. One app is one block; a block knows nothing of the others. It must work the moment it appears: filled with real, sensible content, in an interesting state, never empty. Keep random results in state. Work out every number in code. Decide quickly, then write; long plans in advance make the person wait.
@@ -38,7 +44,7 @@ A block is the body of a React component: first plain JavaScript, then JSX eleme
 
 ## Blocks to build from
 Free: \`<Box row wrap gap pad fill edge round width height ratio grow align="center" spread onClick selected>\` any surface or arrangement, inside each other as you like; \`<Grid columns={8} gap cell={40} drag onMove={(way) => …}>\` a board of \`<Cell fill icon color selected disabled dot span round onClick>text</Cell>\` (squares; \`drag\`: a finger painting over them presses each; \`onMove\`: swipes and arrow keys give 'left' 'right' 'up' 'down'); \`<Icon name size color>\`; \`<Badge tone="good|bad|accent">\`.
-Drawing: \`<Draw width={320} height={200} fill="sky" onDrag={(x, y) => …} onMove>\` with \`<Rect x y width height round fill>\`, \`<Circle cx cy r fill stroke strokeWidth>\`, \`<Line x1 y1 x2 y2 stroke strokeWidth dash>\`, \`<Path d fill stroke>\`, \`<Poly points={[x, y, x, y]} fill>\`, \`<Label x y anchor="middle" size tone>\`, \`<Group x y rotate scale smooth={400}>\` (moves its content; \`smooth\` glides there in that many ms). Every shape and Group takes \`onClick\`. Texts in a drawing stand on a calm ground and never on each other. Draw things so that they can be recognised: a few large shapes, a light and a dark side, true proportions, words beside them and 16 clear of the edges.
+Drawing: \`<Draw width={320} height={200} fill="sky" onDrag={(x, y) => …} onMove>\` with \`<Rect x y width height round fill>\`, \`<Circle cx cy r fill stroke strokeWidth>\`, \`<Line x1 y1 x2 y2 stroke strokeWidth dash>\`, \`<Path d fill stroke>\`, \`<Poly points={[x, y, x, y]} fill>\`, \`<Label x y anchor="middle" size={13} tone>\` (\`anchor="middle"\` puts its middle at x), \`<Group x y rotate scale smooth={400}>\` (moves its content; \`smooth\` glides there in that many ms). Every shape and Group takes \`onClick\`. Texts in a drawing stand on a calm ground and never on each other. Draw things so that they can be recognised: a few large shapes, a light and a dark side, true proportions, words beside them and 16 clear of the edges.
 Colours: \`ink muted soft line accent\` belong to the page; for things that have a colour use \`red orange yellow green teal blue purple pink brown sky water leaf grass sand wood brick stone skin night fire white black gray\` or \`#rrggbb\`. Texts on them turn dark or light by themselves. One \`accent\` for the one thing that matters.
 Icons: lucide names (armchair, play, pause, rotate-ccw, heart, trophy, map-pin, music, volume-2, check, x, plus, trash-2, clock, sun, dog, coffee, train-front …).
 

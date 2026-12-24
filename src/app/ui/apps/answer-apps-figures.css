@@ -18,10 +18,10 @@
 
 /* ---- a table, a month, an order ---- */
 .answer-app .aa-table { display: grid; grid-template-columns: repeat(var(--n), auto); gap: 0 0.875rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.answer-app .aa-tr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 2.875rem; border-top: var(--aa-hair) solid var(--aa-rule); }
+.answer-app .aa-tr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 2.5rem; border-top: var(--aa-hair) solid var(--aa-rule); }
 .answer-app .aa-tr.aa-th { min-height: 2.25rem; border-top: 0; }
 .answer-app .aa-tr.aa-th[hidden] + .aa-tr { border-top: 0; }
-.answer-app .aa-td { padding-block: 0.5625rem; overflow-wrap: break-word; text-align: start; }
+.answer-app .aa-td { padding-block: 0.4375rem; overflow-wrap: break-word; text-align: start; }
 .answer-app .aa-td > :is(p, div) { margin: 0; }
 .answer-app .aa-td[data-right] { justify-self: end; text-align: end; white-space: nowrap; }
 .answer-app .aa-th .aa-td { color: var(--aa-muted); font-size: 0.8125rem; white-space: nowrap; }
@@ -41,7 +41,7 @@
 .answer-app .aa-day[aria-pressed="true"] { background: var(--aa-ink); color: var(--aa-card); font-weight: 500 !important; }
 .answer-app .aa-day[data-dot]::after { content: ""; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--dot); }
 .answer-app .aa-order { position: relative; display: grid; }
-.answer-app .aa-order-row { display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding-block: 0.375rem; border-top: var(--aa-hair) solid var(--aa-rule); background: var(--aa-ground); background-clip: padding-box; }
+.answer-app .aa-order-row { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding-block: 0.125rem; border-top: var(--aa-hair) solid var(--aa-rule); background: var(--aa-ground); background-clip: padding-box; }
 .answer-app .aa-order-row:first-child, .answer-app .aa-order[data-moving] .aa-order-row { border-color: var(--aa-ground); }
 .answer-app .aa-order[data-moving] .aa-order-row { transition: transform 0.22s var(--ease-out); }
 .answer-app .aa-order[data-moving] .aa-order-row[data-held] { position: relative; z-index: 1; border-radius: 0.75rem; background: var(--aa-soft); box-shadow: var(--shadow-md); transition: none; }
@@ -62,7 +62,7 @@
 .answer-app .aa-share i { flex: 0 1 0; background: var(--aa-off); transition: flex-grow 0.36s var(--ease-out); }
 .answer-app .aa-share i[data-strong] { background: var(--aa-accent); }
 .answer-app .aa-share[data-coloured] { gap: 2px; height: 10px; border-radius: 5px; }
-.answer-app .aa-ring { position: relative; display: grid; place-items: center; justify-self: center; max-width: 100%; aspect-ratio: 1; }
+.answer-app .aa-ring { position: relative; display: grid; place-items: center; justify-self: center; max-width: min(100%, 30svh); aspect-ratio: 1; }
 .answer-app .aa-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; rotate: -90deg; }
 .answer-app .aa-ring circle { fill: none; stroke-width: var(--thick, 5); }
 .answer-app .aa-ring-back { stroke: var(--aa-press); }
@@ -74,7 +74,7 @@
 /* ---- lines to touch ---- */
 .answer-app .aa-swatch { flex: none; width: 14px; height: 3px; border-radius: 2px; background: var(--aa-accent); }
 .answer-app .aa-swatch[data-kind="dashed"] { height: 2px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--aa-muted) 0 4px, var(--aa-ground) 4px 10px); }
-.answer-app .aa-read { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0.75rem; margin-bottom: 1.125rem; }
+.answer-app .aa-read { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0.75rem; margin-bottom: 0.75rem; }
 .answer-app .aa-read > div { display: grid; align-content: start; gap: 2px; }
 .answer-app .aa-read .aa-num { font-size: 1.25rem; font-weight: 500; letter-spacing: -0.012em; line-height: 1.4; white-space: nowrap; }
 .answer-app .aa-read [data-strong="1"] .aa-num { color: var(--aa-figure); }
@@ -100,10 +100,14 @@
 .answer-app .aa-chip { position: absolute; top: 121px; left: 0; padding: 0 0.5625rem; border-radius: 11px; background: var(--aa-ink); color: var(--aa-card); font-size: 0.75rem; font-weight: 500; line-height: 22px; white-space: nowrap; }
 
 /* ---- a drawing ---- */
-.answer-app .aa-draw { justify-self: center; width: 100%; max-width: 340px; margin: 0; }
-.answer-app .aa-draw svg { display: block; width: 100%; height: auto; overflow: hidden; stroke: none; }
+/* What changes stays in sight while it is being changed: never higher than about a third of the screen, and as the panel is scrolled the last drawing or chart keeps its place at
+   the top until the panel has gone by (`--aa-top`: how far the inside of the chat begins below its edge, app-host.js). */
+.answer-app .aa-draw { width: 100%; margin: 0; }
+.answer-app .aa-draw svg { display: block; width: 100%; height: auto; max-height: 34svh; margin-inline: auto; overflow: hidden; stroke: none; }
+.answer-app .aa-card:has(> .aa-draw ~ .aa-draw) > .aa-draw svg { max-height: 23svh; }
+.answer-app .aa-card > :is(.aa-draw, .aa-chart):not(:has(~ .aa-draw, ~ .aa-chart)), .answer-app .aa-card > .aa-stack > :is(.aa-draw, .aa-chart):not(:has(~ .aa-draw, ~ .aa-chart)) { position: sticky; z-index: 1; top: var(--aa-top, 0px); background: var(--aa-card); box-shadow: 0 0.5rem 0 var(--aa-card); }
 .answer-app .aa-draw figcaption { margin-top: 0.25rem; text-align: center; }
-.answer-app .aa-draw[data-filled] { max-width: none; overflow: hidden; border-radius: 0.875rem; }
+.answer-app .aa-draw[data-filled] { overflow: hidden; border-radius: 0.875rem; }
 .answer-app .aa-draw[data-filled] figcaption { margin: 0; padding: 0.5rem; background: var(--aa-card); }
 .answer-app .aa-draw :is(g, rect, circle, path, polygon) { transform-box: view-box; }
 .answer-app .aa-draw :is(rect, circle, path, polygon) { transition: fill 0.2s; }

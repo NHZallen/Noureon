@@ -112,8 +112,9 @@ export function createMarkdownRenderingHelpers({
     );
     return {
       protectedText,
+      // Put back by a function: in a text, "$'" and "$$" mean something to `replace`, and code is full of them ('$' + price).
       restore: (value) => codeSpans.reduce(
-        (result, code, index) => result.replace(`NOURA_CODE_TOKEN_${index}_END`, code),
+        (result, code, index) => result.replace(`NOURA_CODE_TOKEN_${index}_END`, () => code),
         value
       )
     };
@@ -342,9 +343,9 @@ export function createMarkdownRenderingHelpers({
       const token = `NOURA_MATH_TOKEN_${index}_END`;
       const formulaHTML = renderFormula(entry);
       if (entry.displayMode) {
-        html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>`, 'g'), formulaHTML);
+        html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>`, 'g'), () => formulaHTML);
       }
-      html = html.replaceAll(token, formulaHTML);
+      html = html.replaceAll(token, () => formulaHTML);
     });
 
     return html;

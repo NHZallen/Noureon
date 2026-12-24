@@ -8,6 +8,7 @@ import { roomFunction } from './app-compiler.js';
 import { ROOM_PRELUDE } from './room-prelude.js';
 
 export const RUN_MS = 2000;
+const PAUSE_MS = 500;
 const ROOM_BYTES = 32 * 1024 * 1024;
 const STACK_BYTES = 256 * 1024;
 /** A picture larger than this is no answer to anyone. */
@@ -58,8 +59,16 @@ export async function createAppEngine({ variant, now = () => performance.now() }
     const runtime = quick.newRuntime();
     runtime.setMemoryLimit(ROOM_BYTES);
     runtime.setMaxStackSize(STACK_BYTES);
-    let until = 0;
-    runtime.setInterruptHandler(() => now() > until);
+    // The time a run has taken. A long gap between two looks at the clock is a phone that was put away, not the program: it does not count.
+    let spent = 0;
+    let last = 0;
+    const begin = () => { spent = 0; last = now(); };
+    runtime.setInterruptHandler(() => {
+      const at = now();
+      if (at - last < PAUSE_MS) spent += at - last;
+      last = at;
+      return spent > RUN_MS;
+    });
     const vm = runtime.newContext();
 
     const fail = (handle) => {
@@ -68,7 +77,7 @@ export async function createAppEngine({ variant, now = () => performance.now() }
       throw new Error(`${error?.name || 'Error'}: ${error?.message ?? error}`);
     };
     const run = (code) => {
-      until = now() + RUN_MS;
+      begin();
       const result = vm.evalCode(code);
       if (result.error) fail(result.error);
       const value = vm.dump(result.value);
@@ -83,7 +92,7 @@ export async function createAppEngine({ variant, now = () => performance.now() }
     // Promises of the program settle after the run that made them, and may change what is shown.
     const settle = (tree) => {
       if (!runtime.hasPendingJob()) return tree;
-      until = now() + RUN_MS;
+      begin();
       const done = runtime.executePendingJobs(200);
       if (done.error) fail(done.error); else done.dispose?.();
       return ask('room.changed()') || tree;
@@ -101,8 +110,8 @@ export async function createAppEngine({ variant, now = () => performance.now() }
       draw: () => settle(ask('room.draw()')),
       /** Presses callback `id` of the picture `from`. The new picture, or null when nothing changed. */
       call: (id, from, args) => settle(ask(`room.call(${Number(id)}, ${Number(from)}, ...${JSON.stringify(args)})`)),
-      /** The picture of what was changed without being drawn (a press that broke half way), or null. */
-      changed: () => settle(ask('room.changed()')),
+      /** After an error: the picture from before the press or the tick that broke. */
+      restore: () => ask('room.restore()'),
       ticks: () => ask('room.ticks()'),
       tick: (index, passed) => settle(ask(`room.tick(${Number(index)}, ${Number(passed)})`)),
       wishes: () => ask('room.wishes()'),

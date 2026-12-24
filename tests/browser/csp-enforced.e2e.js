@@ -62,6 +62,8 @@ const blockedUnder = async (policy, { opensApps = true } = {}) => {
     await closeSettings(page);
     await page.click('#model-picker-btn');
     await page.getByText('OpenRouter · Vision', { exact: false }).first().click();
+    // The choice is written a moment after the click; a reload in that very moment is faster than any person.
+    await page.waitForTimeout(800);
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForSelector('#app-container.visible');
     await page.waitForFunction(() => document.querySelector('#message-input') && !document.querySelector('#message-input').disabled);
