@@ -73,6 +73,8 @@ export function createSubmitInputPreparationLifecycle({
     quoteReference: suppliedQuoteReference,
     // Something the model is told with the message and the person does not see in it (ask-about-picture.js).
     context = '',
+    // The message was not written in the box: what is half written there stays the draft of the conversation.
+    keepDraft = false,
     preserveComposer = false
   } = {}) => {
     if (getAbortController()) return { shouldContinue: false, reason: 'already-generating' };
@@ -144,7 +146,7 @@ export function createSubmitInputPreparationLifecycle({
       sendAnchor.anchorTo(userMessageDiv);
     });
     conversation.lastUpdatedAt = new Date().toISOString();
-    conversation.unsentMessage = '';
+    if (!keepDraft) conversation.unsentMessage = '';
 
     if (!preserveComposer) {
       clearCliSelection();

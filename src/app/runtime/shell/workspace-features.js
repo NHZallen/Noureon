@@ -35,7 +35,7 @@ export function createWorkspaceFeatures({
     // What is set in the interactive panels of an answer goes into its message, and a panel that does not work goes back to its model; its pictures are looked for with the person's search key. Loaded after the page.
     import('../messages/start-panels.js').then(({ startPanels }) => startPanels({ document, dataStore: runtimeAppDataStore, getActiveConversation, saveAppData, streamApiCall, normalizeConversationModel, getConfig, getApiKeyForProvider })).catch((error) => logger.warn?.('What is set in a panel is not kept.', error));
     // A picture that is looked at by itself has a message box under it (ui/viewer/).
-    import('../messages/ask-about-picture.js').then(({ startAskingAboutPictures }) => startAskingAboutPictures({ document, getActiveConversation })).catch((error) => logger.warn?.('Nothing can be asked about a picture.', error));
+    import('../messages/ask-about-picture.js').then(({ startAskingAboutPictures }) => startAskingAboutPictures({ document, getActiveConversation, getText: (key) => i18n[getConfig().uiLanguage]?.[key] || key })).catch((error) => logger.warn?.('Nothing can be asked about a picture.', error));
     const getConversations = () => liveConversationsBridge.getConversations();
     // The chart of the dashboard drawn last.
     let modelPieChart = null;

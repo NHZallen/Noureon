@@ -127,6 +127,37 @@ test('no "+" for a model that takes neither; no box on a shared page or in the c
   await opened(async ({ view }) => { assert.equal(view.querySelector('.pv-ask'), null); }, { inside: 'psh-viewer' });
 });
 
+test('a computer with a camera is offered it, one without is not; what it takes lies in the box, and why it could not is said there', async () => {
+  const { window, document, cleanup } = createDom('<form id="chat-form"><div id="message-input"></div></form>');
+  try {
+    window.matchMedia = (query) => ({ matches: /pointer: fine/.test(query) });
+    const ask = async (kinds) => {
+      Object.defineProperty(window.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => { throw new Error('denied'); }, enumerateDevices: async () => kinds.map((kind) => ({ kind })) } });
+      const stop = startAskingAboutPictures({ document, getActiveConversation: () => ({ id: 'c', model: 'gemini-4-neon' }) });
+      await wait();
+      const event = new CustomEvent('noureon:viewer-asks', { detail: { place: document.body } });
+      document.dispatchEvent(event);
+      stop();
+      return event.detail.asking.camera;
+    };
+    assert.equal(await ask(['audioinput']), null);
+    assert.equal(typeof await ask(['audioinput', 'videoinput']), 'function');
+
+    const { createAskBox } = await import('../src/app/ui/viewer/viewer-ask.js');
+    const words = getViewerWords('zh-TW');
+    const box = (camera, takes = { pictures: true, videos: true }) => createAskBox({ takes, read: async () => ({}), camera, send: async () => {}, words }).dom;
+    const names = (dom) => [...dom.querySelectorAll('.pv-way')].map((one) => one.textContent);
+    assert.deepEqual(names(box(null)), ['圖片', '影片']);
+    assert.deepEqual(names(box(() => {}, { pictures: false, videos: false })), []);
+    const dom = box(({ take, fail }) => { fail('no camera'); take(new File(['x'], 'photo.jpg', { type: 'image/jpeg' })); });
+    assert.deepEqual(names(dom), ['相機', '圖片', '影片']);
+    dom.querySelector('.pv-way').click();
+    assert.equal(dom.querySelector('.pv-note').textContent, 'no camera');
+    assert.equal(dom.querySelectorAll('.pv-file img').length, 1);
+    assert.equal(dom.querySelector('.pv-send').disabled, false);
+  } finally { cleanup(); }
+});
+
 test('its words are there in the five languages', () => {
   const names = Object.keys(getViewerWords('zh-TW'));
   for (const language of ['en', 'fr', 'ru', 'es']) {

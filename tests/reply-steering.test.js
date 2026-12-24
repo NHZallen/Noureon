@@ -269,3 +269,45 @@ test('a queued message and the messages the reply never took go together, once',
   await tick(20);
   assert.deepEqual(log, ['change', 'fill:one', 'change', 'submit']);
 });
+
+test('a message written somewhere else than in the box follows the same choice: into the reply, after it, or the reply is stopped (which its own sending does)', async () => {
+  const sent = [];
+  const message = (name, more = {}) => ({ text: name, send: () => { sent.push(name); }, ...more });
+  setup({ running: false });
+  await replySteering.offer(message('no reply'));
+  assert.deepEqual(sent.splice(0), ['no reply']);
+
+  setup({ mode: 'steer' });
+  const taken = [];
+  replySteering.attach({ push: async (text) => { taken.push(text); return true; } });
+  await replySteering.offer(message('words'));
+  await replySteering.offer(message('with a file', { whole: false }));
+  assert.deepEqual([taken, sent.splice(0)], [['words'], ['with a file']], 'a file cannot be put into a reply: it goes as it does from the box');
+  replySteering.attach({ push: async () => false });
+  await replySteering.offer(message('refused'));
+  assert.deepEqual(sent.splice(0), ['refused'], 'a reply that takes none (no tools)');
+
+  for (const mode of [{ mode: 'queue' }, { mode: 'steer', steerable: false }]) {
+    const { log, finishReply } = setup(mode);
+    replySteering.setDraft(false);
+    await replySteering.offer(message('one'));
+    await replySteering.offer(message('two'));
+    assert.equal(replySteering.isQueued(), true, 'the line over the box says that a message waits');
+    assert.deepEqual([sent.length, log.includes('abort')], [0, false]);
+    finishReply();
+    replySteering.onReplyEnded();
+    await tick();
+    assert.deepEqual(sent, ['one'], 'one at a time');
+    replySteering.onReplyEnded();
+    await tick();
+    assert.deepEqual(sent.splice(0), ['one', 'two']);
+    assert.equal(replySteering.isQueued(), false);
+  }
+
+  const { log } = setup({ mode: 'queue' });
+  await replySteering.offer(message('changed my mind'));
+  replySteering.cancelQueue();
+  replySteering.onReplyEnded();
+  await tick();
+  assert.deepEqual([sent, log.filter((one) => one !== 'change')], [[], ['fill:changed my mind']], 'taken out of the queue it is in the box, not lost');
+});

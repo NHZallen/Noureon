@@ -21,7 +21,7 @@ const UNPACK_MS = 240;
 
 /**
  * `pictures`: [{ src, width, height, words, title, from (its site), page, place }]; `place` is the element of the page it stands in. `at`: the one that was pressed.
- * What is asked about a picture is the business of the page: it answers the event `noureon:viewer-asks` ({ place }) with `detail.asking` = { takes, read(file), send({ text, files, picture }) }.
+ * What is asked about a picture is the business of the page: it answers the event `noureon:viewer-asks` ({ place }) with `detail.asking` = { takes, read(file), camera({ take, fail }) or null, send({ text, files, picture }) }.
  * Where nobody answers (a shared page, the conversation of someone else) there is no box.
  */
 export async function openPictures({ pictures, at = 0, language }) {
@@ -70,6 +70,7 @@ export async function openPictures({ pictures, at = 0, language }) {
   const box = asking && createAskBox({
     takes: asking.takes,
     read: asking.read,
+    camera: asking.camera,
     words,
     send: async ({ text, files: added }) => {
       const file = asking.takes.pictures ? await files[now].ready().catch(() => null) : null;

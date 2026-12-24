@@ -5,8 +5,11 @@ import { icon, make, press } from './viewer-parts.js';
 
 const TOUCH = '(hover: none), (pointer: coarse)';
 
-/** `takes`: { pictures, videos }. `read(file)`: a chosen file as the chat sends it. `send({ text, files })`: it goes out. */
-export function createAskBox({ takes, read, send, words }) {
+/**
+ * `takes`: { pictures, videos }. `read(file)`: a chosen file as the chat sends it. `camera({ take, fail })`: the camera of a computer, when it has one (a phone opens its own from the choice
+ * of a file). `send({ text, files })`: it goes out.
+ */
+export function createAskBox({ takes, read, camera, send, words }) {
   const dom = make('form', 'pv-ask');
   const shelf = make('div', 'pv-files');
   const line = make('div', 'pv-line');
@@ -16,7 +19,9 @@ export function createAskBox({ takes, read, send, words }) {
   const go = press('pv-send', words.send, 'send', 2.8);
   go.type = 'submit';
   line.append(text, go);
-  dom.append(shelf, line);
+  const note = make('div', 'pv-note');
+  note.setAttribute('role', 'alert');
+  dom.append(note, shelf, line);
 
   // ---- what is added ----
   let files = [];
@@ -38,20 +43,22 @@ export function createAskBox({ takes, read, send, words }) {
     }
     ready();
   };
-  const chooser = (accept, camera) => {
+  const chooser = (accept, capture = false) => {
     const input = make('input');
-    Object.assign(input, { type: 'file', accept, multiple: !camera, hidden: true });
-    if (camera) input.setAttribute('capture', 'environment');
+    Object.assign(input, { type: 'file', accept, multiple: !capture, hidden: true });
+    if (capture) input.setAttribute('capture', 'environment');
     input.onchange = () => { add([...input.files]); input.value = ''; };
     dom.append(input);
-    return input;
+    return () => input.click();
   };
+  const phone = globalThis.matchMedia?.(TOUCH).matches;
+  const photograph = () => { note.textContent = ''; void camera({ take: (file) => add([file]), fail: (why) => { note.textContent = why; } }); };
 
   // ---- the "+" ----
   const ways = [
-    takes.pictures && globalThis.matchMedia?.(TOUCH).matches && ['camera', 'image/*', true],
-    takes.pictures && ['picture', 'image/*', false],
-    takes.videos && ['video', 'video/*', false]
+    takes.pictures && (phone || camera) && ['camera', phone ? chooser('image/*', true) : photograph],
+    takes.pictures && ['picture', chooser('image/*')],
+    takes.videos && ['video', chooser('video/*')]
   ].filter(Boolean);
   let shut = () => false;
   if (ways.length) {
@@ -59,13 +66,12 @@ export function createAskBox({ takes, read, send, words }) {
     const menu = make('div', 'pv-menu');
     menu.setAttribute('role', 'menu');
     const open = (on) => { menu.classList.toggle('is-open', on); menu.inert = !on; plus.setAttribute('aria-expanded', String(on)); };
-    for (const [name, accept, camera] of ways) {
-      const input = chooser(accept, camera);
+    for (const [name, choose] of ways) {
       const item = make('button', 'pv-way');
       item.type = 'button';
       item.setAttribute('role', 'menuitem');
       item.append(icon(name), make('span', '', words[name]));
-      item.onclick = () => { open(false); input.click(); };
+      item.onclick = () => { open(false); choose(); };
       menu.append(item);
     }
     plus.setAttribute('aria-haspopup', 'menu');
@@ -83,7 +89,7 @@ export function createAskBox({ takes, read, send, words }) {
     text.style.height = `${text.scrollHeight}px`;
     dom.classList.toggle('is-tall', text.scrollHeight > 44);
   };
-  text.oninput = () => { grow(); ready(); };
+  text.oninput = () => { note.textContent = ''; grow(); ready(); };
   text.onkeydown = (event) => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();

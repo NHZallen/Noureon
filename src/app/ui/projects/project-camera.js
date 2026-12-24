@@ -10,14 +10,10 @@ const RECORD_TYPES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'
 const recordTypeOf = (win) => (typeof win.MediaRecorder === 'function' ? RECORD_TYPES.find((type) => win.MediaRecorder.isTypeSupported?.(type)) || '' : '');
 const pad = (number) => String(number).padStart(2, '0');
 
-/** Whether this page can open the camera of a computer by itself (a screen with a pointer and a browser that gives the camera). */
-export const cameraAvailable = (document) => {
-  const win = document.defaultView;
-  return Boolean(win?.navigator?.mediaDevices?.getUserMedia) && win.matchMedia?.('(pointer: fine)')?.matches === true;
-};
+export { cameraAvailable } from './camera-available.js';
 
-/** Opens the dialog. `onCapture(file)` is given the picture as a JPEG file, or the video as a WebM or MP4 file (never more than a source may be); `onError()` when the camera cannot be used. Returns { close }. */
-export function openCameraDialog({ document, root, text, onCapture, onError = () => {} }) {
+/** Opens the dialog. `onCapture(file)` is given the picture as a JPEG file, or the video as a WebM or MP4 file (never more than a source may be); `onError()` when the camera cannot be used; `onClose()` when the dialog is gone, however it went. `videos: false`: photos only. Returns { close }. */
+export function openCameraDialog({ document, root, text, onCapture, onError = () => {}, onClose = () => {}, videos = true }) {
   const win = document.defaultView;
   let stream = null;
   let closed = false;
@@ -30,7 +26,7 @@ export function openCameraDialog({ document, root, text, onCapture, onError = ()
   shoot.type = 'button';
   shoot.disabled = true;
   foot.appendChild(shoot);
-  const recordType = recordTypeOf(win);
+  const recordType = videos ? recordTypeOf(win) : '';
   const record = recordType ? make(document, 'button', 'pj-button', text('pjCameraRecord')) : null;
   if (record) {
     record.type = 'button';
@@ -38,7 +34,7 @@ export function openCameraDialog({ document, root, text, onCapture, onError = ()
     foot.appendChild(record);
   }
   let recorder = null;
-  const sheet = openSheet({ document, root, title: text('pjCameraTitle'), close: text('pjCancel'), footer: foot, body: (body) => body.appendChild(video), onClose: () => stop() });
+  const sheet = openSheet({ document, root, title: text(videos ? 'pjCameraTitle' : 'pjCameraCapture'), close: text('pjCancel'), footer: foot, body: (body) => body.appendChild(video), onClose: () => { stop(); onClose(); } });
   function stop() {
     closed = true;
     if (recorder?.state === 'recording') { recorder.onstop = null; try { recorder.stop(); } catch { /* Already stopped. */ } }
