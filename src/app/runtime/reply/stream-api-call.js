@@ -672,6 +672,8 @@ export function createStreamApiCall({
   modelSupportsVision,
   // Reads the Word, PowerPoint and Excel files the model cannot read into text (and pictures): in the history too (src/app/ui/files/office-text/).
   officeReader = createOfficeReader(),
+  // Shows each GIF as the sheet of its frames (shared/pictures/gif-look.js): the services look at its first frame only. null: a GIF goes as it is.
+  gifReader = null,
   getModelReasoningConfig = () => null,
   normalizeReasoningEffort = () => null,
   // The interface text of the language in use (for the errors shown to the person); '' when there is none.
@@ -770,8 +772,9 @@ export function createStreamApiCall({
     // The numbers are made from the message as it was sent, before a file is read into text or left out, and put in front of what is left of it
     // only for the request: the guidance and the memory look at the text of the message without those lines (a line says "File").
     const givenHistory = requestOptions.historyForApi || (conversation.messages || []).slice(0, -1);
-    const readHistory = await officeReader.expandMessages(stampMessageLabels(mergeAdjacentModelMessages(researchReportsForApi(compactSandboxRunsForApi(compactFileHistoryForApi(compactAppsForApi(givenHistory)))))), readableOptions);
-    const [readCurrentMessage] = await officeReader.expandMessages(stampMessageLabels([requestOptions.currentMessageForApi || { role: 'user', parts }]), readableOptions);
+    const showMoving = (messages) => (gifReader && readableOptions.supportsVision ? gifReader.expandMessages(messages) : messages);
+    const readHistory = await showMoving(await officeReader.expandMessages(stampMessageLabels(mergeAdjacentModelMessages(researchReportsForApi(compactSandboxRunsForApi(compactFileHistoryForApi(compactAppsForApi(givenHistory)))))), readableOptions));
+    const [readCurrentMessage] = await showMoving(await officeReader.expandMessages(stampMessageLabels([requestOptions.currentMessageForApi || { role: 'user', parts }]), readableOptions));
     const historyForApi = expandMessageLabels(readHistory);
     let [currentMessageForApi] = expandMessageLabels([readCurrentMessage]);
     const generationConfig = requestOptions.genConfig || conversation.genConfig || getDefaultGenConfig();

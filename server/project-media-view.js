@@ -3,6 +3,7 @@
 // @napi-rs/canvas. That library is not in every image of the server: without it a video is shown as single frames and a picture as it is when it is small. Nothing is kept. A recording is not looked at.
 
 import { createLookPainter, createLooker, framesAt } from '../src/data/media-look.js';
+import { createGifReader, isGif, lookAtGif } from '../src/shared/pictures/gif-look.js';
 import { createServerMediaToolbox } from './ffmpeg-runner.js';
 import { openServerPdfPages } from './pdf-page-image.js';
 import { makeThumbnail } from './picture-thumb.js';
@@ -26,6 +27,9 @@ export async function serverLookKit() {
   }
 }
 
+/** Shows a GIF of a request as the sheet of its frames (one for each reply: what it made is kept for the rounds of that reply). */
+export const createServerGifReader = () => createGifReader({ getKit: serverLookKit });
+
 /** `view(entry, look)` resolves the pictures ([{ mimeType, data (base64), times? }], one, or null). `userId`: whose folder of the cloud storage the file is in. */
 export function createServerMediaViewer({ files, userId, signal, toolbox = createServerMediaToolbox({ signal }), openPdf = openServerPdfPages, getKit = serverLookKit }) {
   const openMedia = (file) => toolbox.open(file);
@@ -33,10 +37,10 @@ export function createServerMediaViewer({ files, userId, signal, toolbox = creat
     const bytes = await files.load({ userId, marker: { __astraCloudAsset: { path: `${userId}/${entry.fileHash}`, mimeType: entry.mimeType || '', encoding: 'base64' } } });
     if (!bytes || entry.kind === 'audio') return null;
     // A whole picture: the small copy the other places of the server make too (one the canvas cannot read goes as it is when it is small).
-    if ((entry.kind || 'image') === 'image' && !look.area) return makeThumbnail(bytes, entry.mimeType || 'image/png');
+    if ((entry.kind || 'image') === 'image' && !look.area && !isGif(entry.mimeType)) return makeThumbnail(bytes, entry.mimeType || 'image/png');
     const kit = await getKit();
     const file = { bytes: new Uint8Array(bytes), mimeType: entry.mimeType || '', name: entry.name };
-    if (kit) return createLooker({ painter: createLookPainter({ kit, toBase64 }), openMedia, openPdf, toBase64, parallel: 2 })(entry, file, look);
+    if (kit) return createLooker({ painter: createLookPainter({ kit, toBase64 }), openMedia, openPdf, toBase64, parallel: 2, lookAtMoving: lookAtGif })(entry, file, look);
     if (entry.kind !== 'video') return entry.kind === 'scan' ? null : makeThumbnail(bytes, entry.mimeType || 'image/png');
     const media = await openMedia({ data: file.bytes, name: file.name, mime: file.mimeType });
     if (!media) return null;

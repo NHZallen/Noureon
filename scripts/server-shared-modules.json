@@ -112,6 +112,10 @@
       "note": "Reviewed 2026-11-06: no browser globals (reads the frames of a GIF into plain arrays). Needs the owner's confirmation (a new module the server reaches)."
     },
     {
+      "path": "src/shared/pictures/gif-look.js",
+      "note": "Reviewed 2026-12-24: no browser globals (how a model sees a GIF: its frames on one sheet; the canvas is given; atob, btoa and crypto.subtle are also in Node)."
+    },
+    {
       "path": "src/app/runtime/images/gif-encode.js",
       "note": "Reviewed 2026-11-06: no browser globals (writes a GIF from frames of plain arrays). Needs the owner's confirmation (a new module the server reaches)."
     },

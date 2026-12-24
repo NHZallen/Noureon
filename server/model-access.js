@@ -3,6 +3,7 @@
 
 import { createStreamApiCall } from '../src/app/runtime/reply/stream-api-call.js';
 import { createServerOfficeReader } from './office-deps.js';
+import { createServerGifReader } from './project-media-view.js';
 import { getModelReasoningConfig, modelSupportsUploadedFile, modelSupportsVision, normalizeReasoningEffort } from '../src/app/runtime/shell/model-registry.js';
 import { createUpstreamFetch } from './upstream-fetch.js';
 
@@ -40,6 +41,7 @@ export function createModelAccess({ spec, secrets, fetchImpl = fetch, grounding 
     modelSupportsUploadedFile,
     modelSupportsVision,
     officeReader: createServerOfficeReader({ userId, signal }),
+    gifReader: createServerGifReader(),
     getModelReasoningConfig,
     normalizeReasoningEffort,
     fetchImpl: upstreamFetch,

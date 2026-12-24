@@ -24,14 +24,21 @@ const isGiven = (value) => value !== undefined && value !== null && value !== ''
 const numberOf = (value) => (isGiven(value) && Number.isFinite(Number(value)) ? Number(value) : null);
 const tenth = (value) => Math.round(value * 10) / 10;
 
-/** "1:05", "1:05.5" or "1:02:03": a second as the model is told it (a tenth when it is not whole). */
-export function clockOf(seconds) {
-  const tenths = Math.max(0, Math.round((Number(seconds) || 0) * 10));
-  const whole = Math.floor(tenths / 10);
+/** "1:05", "1:05.5" or "1:02:03": a second as the model is told it (a tenth when it is not whole; `digits`: 2 for hundredths). */
+export function clockOf(seconds, digits = 1) {
+  const unit = 10 ** digits;
+  const parts = Math.max(0, Math.round((Number(seconds) || 0) * unit));
+  const whole = Math.floor(parts / unit);
   const hours = Math.floor(whole / 3600);
   const minutes = Math.floor((whole % 3600) / 60);
-  const rest = `${String(whole % 60).padStart(2, '0')}${tenths % 10 ? `.${tenths % 10}` : ''}`;
+  const rest = `${String(whole % 60).padStart(2, '0')}${parts % unit ? `.${String(parts % unit).padStart(digits, '0')}` : ''}`;
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+}
+
+/** The seconds of the frames of a sheet, as they stand on it: "row 1: 0:00, 0:01; row 2: 0:02, 0:03". Frames that follow each other faster than a tenth of a second (a GIF) are told in hundredths. */
+export function timesOnSheet(times, columns = times.length) {
+  const fast = times.some((time, index) => index > 0 && clockOf(time) === clockOf(times[index - 1]));
+  return Array.from({ length: Math.ceil(times.length / columns) }, (_, row) => `row ${row + 1}: ${times.slice(row * columns, (row + 1) * columns).map((time) => clockOf(time, fast ? 2 : 1)).join(', ')}`).join('; ');
 }
 
 /** A part of a picture as fractions { x, y, w, h }, from [left, top, right, bottom] in percent; null when it is the whole or not one. A part is at least 2% of a side. */
@@ -89,7 +96,9 @@ export function sheetLayout(count, width, height, side = SHEET_SIDE) {
     const rows = Math.ceil(count / columns);
     const scale = Math.min((side - GAP * (columns - 1)) / columns / width, (side - GAP * (rows - 1)) / rows / height, 1);
     const worth = scale * (count / (columns * rows)) ** 1.5;
-    if (!best || worth > best.worth + 1e-9) best = { columns, rows, scale, worth };
+    // Of two that are as good (small frames, which fit as they are), the one nearer to a square.
+    const longest = Math.max(columns * width, rows * height);
+    if (!best || worth > best.worth + 1e-9 || (worth > best.worth - 1e-9 && longest < best.longest)) best = { columns, rows, scale, worth, longest };
   }
   return { columns: best.columns, rows: best.rows, cellWidth: Math.max(1, Math.floor(width * best.scale)), cellHeight: Math.max(1, Math.floor(height * best.scale)) };
 }
@@ -112,26 +121,37 @@ export function createLookPainter({ kit, toBase64, maxChars = MAX_RESULT_IMAGE_C
     surface.context.fillRect(0, 0, width, height);
     return surface;
   };
+  // A frame of a video is a file ({ data, mimeType }), one of a GIF is its pixels ({ rgba, width, height }).
+  const drawableOf = async (frame) => {
+    if (!frame.rgba) return kit.loadImage(frame.data, frame.mimeType);
+    const { context } = kit.createCanvas(frame.width, frame.height);
+    const pixels = context.createImageData(frame.width, frame.height);
+    pixels.data.set(frame.rgba);
+    context.putImageData(pixels, 0, 0);
+    return context.canvas;
+  };
+  const drawn = async (source, area, most) => {
+    const part = area || { x: 0, y: 0, w: 1, h: 1 };
+    const width = Math.max(1, source.width * part.w);
+    const height = Math.max(1, source.height * part.h);
+    const longest = Math.max(width, height);
+    for (const side of [PICTURE_SIDE, 900, 600]) {
+      const scale = Math.min(side / longest, most);
+      const surface = blank(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), 'white');
+      surface.context.drawImage(source, source.width * part.x, source.height * part.y, width, height, 0, 0, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+      const made = await finish(surface);
+      if (made) return made;
+    }
+    return null;
+  };
   return {
     /** A picture, or a part of it, at most PICTURE_SIDE on its longest side; a small part is drawn up to twice as large. */
-    async picture(bytes, mimeType, area = null) {
-      const source = await kit.loadImage(bytes, mimeType);
-      const part = area || { x: 0, y: 0, w: 1, h: 1 };
-      const width = Math.max(1, source.width * part.w);
-      const height = Math.max(1, source.height * part.h);
-      const longest = Math.max(width, height);
-      for (const side of [PICTURE_SIDE, 900, 600]) {
-        const scale = Math.min(side / longest, area ? 2 : 1);
-        const surface = blank(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), 'white');
-        surface.context.drawImage(source, source.width * part.x, source.height * part.y, width, height, 0, 0, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
-        const made = await finish(surface);
-        if (made) return made;
-      }
-      return null;
-    },
-    /** Frames ([{ data (bytes), mimeType }], SHEET_FRAMES_MAX at most) on one sheet, read from left to right and down; `columns` says how many stand in a row. */
+    picture: async (bytes, mimeType, area = null) => drawn(await kit.loadImage(bytes, mimeType), area, area ? 2 : 1),
+    /** One frame as a picture of its own (`enlarge`: up to twice as large, for a part of one). */
+    still: async (frame, { enlarge = false } = {}) => drawn(await drawableOf(frame), null, enlarge ? 2 : 1),
+    /** Frames ([{ data (bytes), mimeType }] or [{ rgba, width, height }], SHEET_FRAMES_MAX at most) on one sheet, read from left to right and down; `columns` says how many stand in a row. */
     async sheet(frames) {
-      const pictures = await Promise.all(frames.map((frame) => kit.loadImage(frame.data, frame.mimeType)));
+      const pictures = await Promise.all(frames.map(drawableOf));
       const { columns, rows, cellWidth, cellHeight } = sheetLayout(pictures.length, pictures[0].width, pictures[0].height);
       const surface = blank(columns * cellWidth + (columns - 1) * GAP, rows * cellHeight + (rows - 1) * GAP, 'black');
       pictures.forEach((picture, index) => {
@@ -148,9 +168,14 @@ export function createLookPainter({ kit, toBase64, maxChars = MAX_RESULT_IMAGE_C
 /**
  * `look(entry, { bytes (Uint8Array), mimeType, name }, look)` resolves the pictures the model is shown: [{ mimeType, data (base64), times? (the seconds of its frames), columns? (how many of them in a row), page? }], or null for a file that cannot be
  * looked at. `openMedia({ data, name, mime })` opens a video (createMediaToolbox), `openPdf(bytes)` a scan (openPdfPages). `parallel`: frames taken at the same time (one on a page).
+ * `lookAtMoving(file, asked)`: the pictures of a GIF (shared/pictures/gif-look.js), or null for one that cannot be read, which is then a picture like any other.
  */
-export function createLooker({ painter, openMedia, openPdf, toBase64, parallel = 1 }) {
+export function createLooker({ painter, openMedia, openPdf, toBase64, parallel = 1, lookAtMoving = null }) {
   return async function look(entry, { bytes, mimeType = '', name = '' }, asked) {
+    if (lookAtMoving && /^image\/gif\b/i.test(mimeType)) {
+      const shown = await lookAtMoving({ bytes, painter, look: asked });
+      if (shown) return shown;
+    }
     if (entry.kind === 'scan') {
       const pdf = await openPdf(bytes);
       try {

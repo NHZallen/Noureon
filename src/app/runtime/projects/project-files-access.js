@@ -7,6 +7,7 @@ import { recordFiles } from '../memory-store/memory-trace.js';
 import { createProjectFilesLoader, isChatPicture, projectFilesListText } from '../../../data/project-files-tool.js';
 import { createOfficeReader } from '../../ui/files/office-text/office-reader.js';
 import { extractProjectFileText, textKindOf } from './project-file-text.js';
+import { isGif } from '../../../shared/pictures/gif-look.js';
 import { projectOf } from './project-instructions.js';
 import { transcriptSourcesOf } from './project-source-model.js';
 import { CHAT_VIDEO_PREFIX } from '../../../data/project-piece-id.js';
@@ -113,7 +114,7 @@ export async function createProjectFilesAccess({ conversation, toolsAllowed = tr
     const duration = Number(found.d) > 0 ? Number(found.d) : 0;
     const pages = Number(found.n) > 0 ? Number(found.n) : 0;
     const detail = kind === 'video' || kind === 'audio' ? (duration ? ` ${formatTime(duration)}` : '') : kind === 'scan' && pages ? ` ${pages} pages` : '';
-    return { id: source.id, name, kind, kindText: `${KIND_WORDS[kind]}${detail}`, size: Number(source.file.size) || 0, fileHash: source.file.hash, mimeType: String(source.file.mimeType || ''), ...(duration ? { duration } : {}), ...(pages ? { pages } : {}), attached: false };
+    return { id: source.id, name, kind, kindText: isGif(source.file.mimeType) ? 'moving picture, GIF' : `${KIND_WORDS[kind]}${detail}`, size: Number(source.file.size) || 0, fileHash: source.file.hash, mimeType: String(source.file.mimeType || ''), ...(duration ? { duration } : {}), ...(pages ? { pages } : {}), attached: false };
   });
   const links = linkSources.map((source) => {
     let name = String(source.title || sourceUrlHost(source.url) || 'Untitled').replace(/\s+/g, ' ').trim().slice(0, 120);
@@ -159,7 +160,7 @@ export async function createProjectFilesAccess({ conversation, toolsAllowed = tr
           'Pictures and videos sent in this conversation, now or earlier:',
           projectFilesListText(chatMedia),
           canViewPictures
-            ? `Use view_project_file to look closer: at a part of a picture ("area": the pictures themselves are in front of you)${videos.length ? ', and at a video, where you choose the part, how many frames and which seconds' : ''}. Do it when something is too small or too unclear to be sure of, or when the user asks to look closer; not when you already see enough.${videos.length ? ' search_project_files names the moments of a video that match some words.' : ''}`
+            ? `Use view_project_file to look closer: at a part of a picture ("area": the pictures themselves are in front of you)${chatMedia.some((entry) => isGif(entry.mimeType)) ? ', at more frames of a GIF' : ''}${videos.length ? ', and at a video, where you choose the part, how many frames and which seconds' : ''}. Do it when something is too small or too unclear to be sure of, or when the user asks to look closer; not when you already see enough.${videos.length ? ' search_project_files names the moments of a video that match some words.' : ''}`
             : 'You cannot look at them in this reply.'
         ].join('\n'));
       }
@@ -167,7 +168,7 @@ export async function createProjectFilesAccess({ conversation, toolsAllowed = tr
     },
     /** The files that were looked into during the reply (their names). */
     usedNames: () => [...used],
-    make: (language, onUsed = null, { canView = canViewPictures } = {}) => createProjectFilesLoader({ entries, linkEntries: links, readLink: createLinkReader({ getFetchPages: getPageReader }), mediaEntries: media, canView, viewMedia: canView ? async (entry, look) => { if (typeof entry.bytes === 'function') return (viewer ||= createMediaViewer({ getStore: getProjectFileStore }))(null, entry, look); const source = projectSources.find((item) => item.id === entry.id); if (!source?.file) return null; if (entry.kind === 'image' && !look?.area) { const loaded = await getProjectFileStore()?.load(source.file); return loaded ? makeThumb({ mimeType: loaded.mimeType || source.file.mimeType, data: loaded.data }) : null; } return (viewer ||= createMediaViewer({ getStore: getProjectFileStore }))(source, entry, look); } : null, language, vectorSearch: (query, options) => getPageVectors()?.searchProject?.(query, { sourceIds: options.fileIds, limit: options.limit }) ?? [], readText: (entry) => textOfSource(byId.get(entry.id), getPdfjs), onUsed: (event) => { event.files.forEach((name) => used.add(name)); recordFiles(conversation?.id, event.files); onUsed?.(event); } }),
+    make: (language, onUsed = null, { canView = canViewPictures } = {}) => createProjectFilesLoader({ entries, linkEntries: links, readLink: createLinkReader({ getFetchPages: getPageReader }), mediaEntries: media, canView, viewMedia: canView ? async (entry, look) => { if (typeof entry.bytes === 'function') return (viewer ||= createMediaViewer({ getStore: getProjectFileStore }))(null, entry, look); const source = projectSources.find((item) => item.id === entry.id); if (!source?.file) return null; if (entry.kind === 'image' && !look?.area && !isGif(entry.mimeType)) { const loaded = await getProjectFileStore()?.load(source.file); return loaded ? makeThumb({ mimeType: loaded.mimeType || source.file.mimeType, data: loaded.data }) : null; } return (viewer ||= createMediaViewer({ getStore: getProjectFileStore }))(source, entry, look); } : null, language, vectorSearch: (query, options) => getPageVectors()?.searchProject?.(query, { sourceIds: options.fileIds, limit: options.limit }) ?? [], readText: (entry) => textOfSource(byId.get(entry.id), getPdfjs), onUsed: (event) => { event.files.forEach((name) => used.add(name)); recordFiles(conversation?.id, event.files); onUsed?.(event); } }),
     /** What a reply made by the server is told: for each file its name and either its text or where the file is kept (the server reads it from the cloud). */
     snapshot: () => ({
       // A chat made in a shared project of someone else: the server reads the files from the owner's cloud folder (it checks the person's place in the project).

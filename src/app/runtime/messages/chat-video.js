@@ -8,6 +8,7 @@ import { hasTranscript } from '../transcription/transcript-parts.js';
 import { formatTime } from '../../../data/project-media.js';
 
 import { CHAT_VIDEO_PREFIX } from '../../../data/project-piece-id.js';
+import { isGif } from '../../../shared/pictures/gif-look.js';
 
 export { CHAT_VIDEO_PREFIX, lookableVideoParts };
 const fromBase64 = (data) => Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
@@ -92,7 +93,7 @@ export async function prepareChatMedia({ conversation, userParts, modelInfo, can
       const fileHash = await pictureHash(part, cryptoProvider).catch(() => '');
       if (!/^[0-9a-f]{64}$/.test(fileHash) || seen.has(fileHash)) continue;
       seen.add(fileHash);
-      entries.push({ id: `${CHAT_VIDEO_PREFIX}${fileHash.slice(0, 16)}`, name: nameFor(part, 'picture', used), kind: 'image', kindText: 'picture', size: sizeOf(part), fileHash, mimeType: part.inlineData.mimeType, attached: true, bytes: bytesOf(part) });
+      entries.push({ id: `${CHAT_VIDEO_PREFIX}${fileHash.slice(0, 16)}`, name: nameFor(part, 'picture', used), kind: 'image', kindText: isGif(part.inlineData.mimeType) ? 'moving picture, GIF' : 'picture', size: sizeOf(part), fileHash, mimeType: part.inlineData.mimeType, attached: true, bytes: bytesOf(part) });
     } else if (isVideo(part) && !seen.has(part.mediaInfo?.hash)) {
       const [entry] = (await prepareChatVideos([part], modelInfo, canLook, { ...options, all, used })).entries;
       if (!entry || seen.has(entry.fileHash)) continue;

@@ -82,6 +82,130 @@ function lzwDecode(minCodeSize, bytes, size) {
 
 const readColors = (bytes, offset, count) => bytes.subarray(offset, offset + count * 3);
 
+const damaged = () => new Error('This GIF cannot be read.');
+
+// The start of the file: { width, height, colors (those of the whole file, or null), offset (where the rest begins) }.
+function readHead(bytes) {
+  const tag = String.fromCharCode(...bytes.subarray(0, 6));
+  if (tag !== 'GIF87a' && tag !== 'GIF89a') throw damaged();
+  const width = bytes[6] | (bytes[7] << 8);
+  const height = bytes[8] | (bytes[9] << 8);
+  if (!width || !height || width * height > MAX_PIXELS) throw damaged();
+  if (!(bytes[10] & 0x80)) return { width, height, colors: null, offset: 13 };
+  const count = 2 << (bytes[10] & 7);
+  return { width, height, colors: readColors(bytes, 13, count), offset: 13 + count * 3 };
+}
+
+// The frames, one after another, without reading a pixel: { delayMs, disposal, transparent, left, top, width, height, interlaced, colors, minCodeSize, chunks (the pieces of its data), size (of them all) }. A file
+// that is damaged (or cut short) ends in an error.
+function* framesOf(bytes, { width, height, colors: globalColors, offset }) {
+  const plain = { delayMs: 100, disposal: 0, transparent: -1 };
+  let control = plain;
+  while (offset < bytes.length) {
+    const block = bytes[offset];
+    offset += 1;
+    if (block === 0x3b) return;
+    if (block === 0x21) {
+      const label = bytes[offset];
+      offset += 1;
+      if (label === 0xf9) {
+        const flags = bytes[offset + 1];
+        control = { delayMs: (bytes[offset + 2] | (bytes[offset + 3] << 8)) * 10, disposal: (flags >> 2) & 7, transparent: flags & 1 ? bytes[offset + 4] : -1 };
+      }
+      while (offset < bytes.length && bytes[offset] !== 0) offset += bytes[offset] + 1;
+      if (offset >= bytes.length) throw damaged();
+      offset += 1;
+    } else if (block === 0x2c) {
+      const frame = {
+        ...control,
+        left: bytes[offset] | (bytes[offset + 1] << 8),
+        top: bytes[offset + 2] | (bytes[offset + 3] << 8),
+        width: bytes[offset + 4] | (bytes[offset + 5] << 8),
+        height: bytes[offset + 6] | (bytes[offset + 7] << 8),
+        interlaced: Boolean(bytes[offset + 8] & 0x40)
+      };
+      const flags = bytes[offset + 8];
+      offset += 9;
+      // A frame lies inside the picture (a file that says otherwise is damaged: reading it would only take time).
+      if (!frame.width || !frame.height || frame.left + frame.width > width || frame.top + frame.height > height) throw damaged();
+      let colors = globalColors;
+      if (flags & 0x80) {
+        const count = 2 << (flags & 7);
+        colors = readColors(bytes, offset, count);
+        offset += count * 3;
+      }
+      const minCodeSize = bytes[offset];
+      offset += 1;
+      const chunks = [];
+      let size = 0;
+      while (offset < bytes.length && bytes[offset] !== 0) {
+        const length = bytes[offset];
+        chunks.push(bytes.subarray(offset + 1, offset + 1 + length));
+        size += length;
+        offset += length + 1;
+      }
+      if (offset >= bytes.length) throw damaged();
+      offset += 1;
+      if (!colors || minCodeSize < 1 || minCodeSize > 8) throw damaged();
+      yield { ...frame, colors, minCodeSize, chunks, size };
+      control = plain;
+    } else {
+      throw damaged();
+    }
+  }
+}
+
+// Interlaced rows come in four passes.
+function rowOf(row, { height, interlaced }) {
+  if (!interlaced) return row;
+  const pass1 = Math.ceil(height / 8);
+  const pass2 = Math.ceil((height - 4) / 8);
+  const pass3 = Math.ceil((height - 2) / 4);
+  if (row < pass1) return row * 8;
+  if (row < pass1 + pass2) return (row - pass1) * 8 + 4;
+  if (row < pass1 + pass2 + pass3) return (row - pass1 - pass2) * 4 + 2;
+  return (row - pass1 - pass2 - pass3) * 2 + 1;
+}
+
+/** Puts one frame after another on the picture: `next(frame)` gives the whole picture at that moment (its RGBA, the same array every time: copy it to keep it). */
+function createGifPainter(width, height) {
+  const canvas = new Uint8ClampedArray(width * height * 4);
+  let finish = null;
+  return function next(frame) {
+    finish?.();
+    const data = new Uint8Array(frame.size);
+    let at = 0;
+    for (const chunk of frame.chunks) { data.set(chunk, at); at += chunk.length; }
+    const indices = lzwDecode(frame.minCodeSize, data, frame.width * frame.height);
+    const before = frame.disposal === 3 ? canvas.slice() : null;
+    for (let row = 0; row < frame.height; row += 1) {
+      const y = frame.top + rowOf(row, frame);
+      if (y >= height) continue;
+      for (let column = 0; column < frame.width; column += 1) {
+        const x = frame.left + column;
+        const index = indices[row * frame.width + column];
+        if (x >= width || index === frame.transparent) continue;
+        const target = (y * width + x) * 4;
+        canvas[target] = frame.colors[index * 3];
+        canvas[target + 1] = frame.colors[index * 3 + 1];
+        canvas[target + 2] = frame.colors[index * 3 + 2];
+        canvas[target + 3] = 255;
+      }
+    }
+    // What is left of this frame when the next one is drawn.
+    finish = () => {
+      if (frame.disposal === 2) {
+        for (let y = frame.top; y < Math.min(height, frame.top + frame.height); y += 1) {
+          for (let x = frame.left; x < Math.min(width, frame.left + frame.width); x += 1) canvas.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
+        }
+      } else if (before) {
+        canvas.set(before);
+      }
+    };
+    return canvas;
+  };
+}
+
 /**
  * { width, height, frames: [{ rgba, delayMs }], loops } for the bytes of a GIF, or null when they are not one that can be read (not a GIF, cut short, more than 64 frames, too big).
  * `rgba` is a Uint8ClampedArray of width * height * 4 for the whole picture at that moment.
@@ -89,112 +213,78 @@ const readColors = (bytes, offset, count) => bytes.subarray(offset, offset + cou
 export function decodeGif(input) {
   try {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-    const tag = String.fromCharCode(...bytes.subarray(0, 6));
-    if (tag !== 'GIF87a' && tag !== 'GIF89a') return null;
-    const width = bytes[6] | (bytes[7] << 8);
-    const height = bytes[8] | (bytes[9] << 8);
-    if (!width || !height || width * height > MAX_PIXELS) return null;
-    const screenFlags = bytes[10];
-    let offset = 13;
-    let globalColors = null;
-    if (screenFlags & 0x80) {
-      const count = 2 << (screenFlags & 7);
-      globalColors = readColors(bytes, offset, count);
-      offset += count * 3;
-    }
-    const canvas = new Uint8ClampedArray(width * height * 4);
+    const head = readHead(bytes);
+    const { width, height } = head;
+    const paint = createGifPainter(width, height);
     const frames = [];
-    let loops = true;
-    let control = { delay: 100, disposal: 0, transparent: -1 };
-    while (offset < bytes.length) {
-      const block = bytes[offset];
-      offset += 1;
-      if (block === 0x3b) break;
-      if (block === 0x21) {
-        const label = bytes[offset];
-        offset += 1;
-        if (label === 0xf9) {
-          const flags = bytes[offset + 1];
-          control = { delay: (bytes[offset + 2] | (bytes[offset + 3] << 8)) * 10, disposal: (flags >> 2) & 7, transparent: flags & 1 ? bytes[offset + 4] : -1 };
-        } else if (label === 0xff && String.fromCharCode(...bytes.subarray(offset + 1, offset + 12)).startsWith('NETSCAPE')) {
-          loops = true;
-        }
-        while (offset < bytes.length && bytes[offset] !== 0) offset += bytes[offset] + 1;
-        if (offset >= bytes.length) return null;
-        offset += 1;
-      } else if (block === 0x2c) {
-        const left = bytes[offset] | (bytes[offset + 1] << 8);
-        const top = bytes[offset + 2] | (bytes[offset + 3] << 8);
-        const frameWidth = bytes[offset + 4] | (bytes[offset + 5] << 8);
-        const frameHeight = bytes[offset + 6] | (bytes[offset + 7] << 8);
-        const flags = bytes[offset + 8];
-        offset += 9;
-        // A frame lies inside the picture (a file that says otherwise is damaged: reading it would only take time).
-        if (!frameWidth || !frameHeight || left + frameWidth > width || top + frameHeight > height) return null;
-        let colors = globalColors;
-        if (flags & 0x80) {
-          const count = 2 << (flags & 7);
-          colors = readColors(bytes, offset, count);
-          offset += count * 3;
-        }
-        const minCodeSize = bytes[offset];
-        offset += 1;
-        const chunks = [];
-        let total = 0;
-        while (offset < bytes.length && bytes[offset] !== 0) {
-          const length = bytes[offset];
-          chunks.push(bytes.subarray(offset + 1, offset + 1 + length));
-          total += length;
-          offset += length + 1;
-        }
-        if (offset >= bytes.length) return null;
-        offset += 1;
-        if (!colors || minCodeSize < 1 || minCodeSize > 8 || frames.length >= MAX_FRAMES) return null;
-        const data = new Uint8Array(total);
-        let at = 0;
-        for (const chunk of chunks) { data.set(chunk, at); at += chunk.length; }
-        const indices = lzwDecode(minCodeSize, data, frameWidth * frameHeight);
-        const before = control.disposal === 3 ? canvas.slice() : null;
-        // Interlaced rows come in four passes.
-        const rowOf = (row) => {
-          if (!(flags & 0x40)) return row;
-          const pass1 = Math.ceil(frameHeight / 8);
-          const pass2 = Math.ceil((frameHeight - 4) / 8);
-          const pass3 = Math.ceil((frameHeight - 2) / 4);
-          if (row < pass1) return row * 8;
-          if (row < pass1 + pass2) return (row - pass1) * 8 + 4;
-          if (row < pass1 + pass2 + pass3) return (row - pass1 - pass2) * 4 + 2;
-          return (row - pass1 - pass2 - pass3) * 2 + 1;
-        };
-        for (let row = 0; row < frameHeight; row += 1) {
-          const y = top + rowOf(row);
-          if (y >= height) continue;
-          for (let column = 0; column < frameWidth; column += 1) {
-            const x = left + column;
-            const index = indices[row * frameWidth + column];
-            if (x >= width || index === control.transparent) continue;
-            const target = (y * width + x) * 4;
-            canvas[target] = colors[index * 3];
-            canvas[target + 1] = colors[index * 3 + 1];
-            canvas[target + 2] = colors[index * 3 + 2];
-            canvas[target + 3] = 255;
-          }
-        }
-        frames.push({ rgba: canvas.slice(), delayMs: control.delay });
-        if (control.disposal === 2) {
-          for (let y = top; y < Math.min(height, top + frameHeight); y += 1) {
-            for (let x = left; x < Math.min(width, left + frameWidth); x += 1) canvas.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 4);
-          }
-        } else if (before) {
-          canvas.set(before);
-        }
-        control = { delay: 100, disposal: 0, transparent: -1 };
-      } else {
-        return null;
-      }
+    for (const frame of framesOf(bytes, head)) {
+      if (frames.length >= MAX_FRAMES) return null;
+      frames.push({ rgba: paint(frame).slice(), delayMs: frame.delayMs });
     }
-    return frames.length ? { width, height, frames, loops } : null;
+    return frames.length ? { width, height, frames, loops: true } : null;
   } catch {
     return null;
   }
+}
+
+// A frame with next to no time of its own stays 100 ms, as every browser shows it.
+const shownFor = (delayMs) => (delayMs > 10 ? delayMs : 100);
+
+/**
+ * How a GIF goes on, without drawing it (however long it is): { width, height, starts (the second each frame begins at), duration (seconds) }, or null for what is not a GIF that can be read. One that is damaged
+ * later on is what comes before the damage.
+ */
+export function gifTimes(input) {
+  const starts = [];
+  let size = null;
+  let total = 0;
+  try {
+    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    const head = readHead(bytes);
+    size = { width: head.width, height: head.height };
+    for (const frame of framesOf(bytes, head)) {
+      starts.push(total / 1000);
+      total += shownFor(frame.delayMs);
+    }
+  } catch {
+    // What was read so far is what there is.
+  }
+  return size && starts.length ? { ...size, starts, duration: total / 1000 } : null;
+}
+
+/** Pixels that are drawn in one go before anything else may run. */
+const PIXELS_AT_A_TIME = 6_000_000;
+
+/**
+ * Some of the frames of a GIF, as the person sees them: Map(number of the frame -> RGBA on white, a hole becomes white). Every frame before the last one asked for has to be drawn, so other work is let in between
+ * (`pause()`), and no more than `maxPixels` are drawn (the frames after that are not in the map).
+ */
+export async function gifFramesAt(input, numbers, { maxPixels = 600_000_000, pause = () => new Promise((resolve) => { setTimeout(resolve, 0); }) } = {}) {
+  const wanted = new Set(numbers);
+  const last = Math.max(...wanted);
+  const found = new Map();
+  try {
+    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    const head = readHead(bytes);
+    const paint = createGifPainter(head.width, head.height);
+    let number = 0;
+    let drawn = 0;
+    let since = 0;
+    for (const frame of framesOf(bytes, head)) {
+      drawn += frame.width * frame.height;
+      since += frame.width * frame.height;
+      if (number > last || drawn > maxPixels) break;
+      const rgba = paint(frame);
+      if (wanted.has(number)) {
+        const kept = rgba.slice();
+        for (let at = 3; at < kept.length; at += 4) if (kept[at] === 0) kept.fill(255, at - 3, at + 1);
+        found.set(number, kept);
+      }
+      number += 1;
+      if (since >= PIXELS_AT_A_TIME) { since = 0; await pause(); }
+    }
+  } catch {
+    // What was drawn so far is what there is.
+  }
+  return found;
 }

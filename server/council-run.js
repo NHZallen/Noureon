@@ -27,6 +27,7 @@ import { createLinkReader } from '../src/data/project-link-read.js';
 import { createProjectFileTextReader } from './project-file-text.js';
 import { createServerMediaViewer } from './project-media-view.js';
 import { createServerOfficeReader } from './office-deps.js';
+import { createServerGifReader } from './project-media-view.js';
 import { getCouncilRuntimeTexts } from '../src/app/runtime/shell/council-runtime-texts.js';
 import {
   COUNCIL_MAX_MODELS,
@@ -168,6 +169,7 @@ export async function executeCouncil({
     modelSupportsUploadedFile,
     modelSupportsVision,
     officeReader: createServerOfficeReader(),
+    gifReader: createServerGifReader(),
     getModelReasoningConfig,
     normalizeReasoningEffort,
     fetchImpl: upstreamFetch,
