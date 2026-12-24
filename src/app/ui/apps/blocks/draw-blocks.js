@@ -1,7 +1,8 @@
 // A free drawing: shapes a model places by number, that can move, be pressed and be dragged over. A shape is only ever numbers, a path of the plain kind, and a colour of our list.
 
+import { createWaitingPath } from '../../waiting/waiting-shape.js';
 import { inkOn, isOwnColour, tone } from './colours.js';
-import { clamp, drag, el, fill, flag, newId, num, pressable, steerable, svgEl } from './dom.js';
+import { calmMotion, clamp, drag, el, fill, flag, newId, num, pressable, steerable, svgEl } from './dom.js';
 
 const PATH = /^[\sMmLlHhVvCcSsQqTtAaZz\d.,eE+-]*$/;
 const QUIET = ['ink', 'muted'];
@@ -80,6 +81,22 @@ function draw(app) {
   let p = {};
   let dragged = false;
   let paper = '';
+  // While the model is still at the drawing a shape stands in its place, in the size the drawing will have; then it opens into the drawing.
+  let waiting = null;
+  const wait = () => {
+    if (Boolean(p.awaited) === Boolean(waiting)) return;
+    if (p.awaited) {
+      waiting = svgEl('g', { transform: `translate(${wide() / 2} ${high() / 2}) scale(${Math.min(wide(), high()) / 150})` });
+      waiting.append(createWaitingPath(document));
+      svg.append(waiting);
+      return;
+    }
+    const gone = waiting;
+    waiting = null;
+    if (calmMotion() || !gone.animate) { gone.remove(); return; }
+    [...svg.children].forEach((node) => { if (node !== gone) node.animate([{ opacity: 0 }, {}], { duration: 420, easing: 'ease-out' }); });
+    gone.firstElementChild.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 340, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' }).onfinish = () => gone.remove();
+  };
   const [wide, high] = [() => num(p.width, 320) || 320, () => num(p.height, 200) || 200];
   // The words of a drawing keep their size however large it stands.
   const fit = () => { if (svg.clientWidth) svg.style.setProperty('--k', Math.max(wide() / svg.clientWidth, svg.clientHeight ? high() / svg.clientHeight : 0)); };
@@ -106,7 +123,7 @@ function draw(app) {
       steerable(svg, p.onMove ? (way) => app.press(p.onMove, way) : null);
       if (p.onDrag && !dragged) { dragged = true; svg.classList.add('aa-grab'); drag(svg, { move: at, free: true }); }
     },
-    done: () => { centreLabels(svg, wide()); if (svg.isConnected) settle(svg, paper); else queueMicrotask(() => { if (svg.isConnected) settle(svg, paper); }); }
+    done: () => { wait(); centreLabels(svg, wide()); if (svg.isConnected) settle(svg, paper); else queueMicrotask(() => { if (svg.isConnected) settle(svg, paper); }); }
   };
 }
 

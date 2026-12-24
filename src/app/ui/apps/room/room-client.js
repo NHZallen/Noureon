@@ -116,5 +116,16 @@ export function createRoomClient({ createWorker = makeWorker, setTimer = setTime
     });
   }
 
-  return { open, stop: lose, get size() { return rooms.size; } };
+  /** How far a block is that is still being written: `{ tree, name }` (room-service.js), or null when the worker was lost. */
+  function draft(text, { language } = {}) {
+    count += 1;
+    const key = `draft-${count}`;
+    return new Promise((resolve) => {
+      const end = (answer) => { rooms.delete(key); resolve(answer); };
+      rooms.set(key, { take: ({ tree, name }) => end({ tree, name }), lost: () => end(null) });
+      try { post({ type: 'draft', key, text, language }); } catch { end(null); }
+    });
+  }
+
+  return { open, draft, stop: lose, get size() { return rooms.size; } };
 }

@@ -7,6 +7,7 @@
 @import './layout.css';
 @import './chat.css';
 @import './chat-streaming.css';
+@import './waiting.css';
 @import './chat-prose.css';
 @import './chat-generated-image.css';
 @import './chat-reply-layout.css';

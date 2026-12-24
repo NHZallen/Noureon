@@ -31,7 +31,7 @@ test('an unfinished file block streams as a pending card instead of raw content'
     assert.ok(pending);
     assert.equal(pending.querySelector('.ac-file-name').textContent, 'plan.md');
     assert.match(pending.textContent, /Writing file…/);
-    assert.doesNotMatch(target.innerHTML, /Secret heading|streaming-table-pending/);
+    assert.doesNotMatch(target.innerHTML, /Secret heading|waiting-table/);
     assert.match(target.querySelector('.streaming-markdown-finalized').textContent, /Here you go:/);
   } finally {
     cleanup();

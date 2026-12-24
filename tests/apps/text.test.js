@@ -6,7 +6,7 @@ import { findApps, withAppMarks, withoutApps } from '../../src/shared/apps/app-b
 import { getVisualReplyGuidance } from '../../src/shared/apps/app-guidance.js';
 import { conversationHasApp, mayWantApp } from '../../src/shared/apps/app-intent.js';
 import { appWords } from '../../src/shared/apps/app-words.js';
-import { getAppTexts } from '../../src/app/ui/apps/app-texts.js';
+import { getPageWords } from '../../src/app/ui/apps/app-words-of-page.js';
 import { compileApp } from '../../src/app/ui/apps/room/app-compiler.js';
 import { openApp } from './helpers.js';
 
@@ -72,9 +72,9 @@ test('a message that wants something to use, in five languages', () => {
 });
 
 test('the words of the page itself are there in five languages', () => {
-  const keys = Object.keys(getAppTexts('zh-TW')).sort();
+  const keys = Object.keys(getPageWords('zh-TW')).sort();
   for (const language of ['en', 'fr', 'ru', 'es']) {
-    assert.deepEqual(Object.keys(getAppTexts(language)).sort(), keys);
-    assert.notEqual(getAppTexts(language).failed, getAppTexts('zh-TW').failed);
+    assert.deepEqual(Object.keys(getPageWords(language)).sort(), keys);
+    assert.notEqual(getPageWords(language).failed, getPageWords('zh-TW').failed);
   }
 });

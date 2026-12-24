@@ -40,7 +40,7 @@ export const flag = (node, name, on) => { if (on) node.dataset[name] = '1'; else
 /** Text into a node that is hidden while it has none. */
 export const fill = (node, text) => { node.textContent = text ?? ''; node.hidden = text === undefined || text === null || text === ''; };
 
-export const calmMotion = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+export { calmMotion } from '../../waiting/calm-motion.js';
 
 let ids = 0;
 export const newId = () => `aa-${ids += 1}`;

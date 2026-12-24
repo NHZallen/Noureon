@@ -60,6 +60,8 @@ export function createTreeView(root, app) {
     }
     return next;
   };
+  // A block fades in once, not again each time the app is put into a new place.
+  root.addEventListener('animationend', (event) => { if (event.animationName === 'aa-in') event.target.classList.remove('aa-in'); });
   let kids = [];
   return { show: (tree) => { kids = patch(root, kids, tree || [], ''); } };
 }

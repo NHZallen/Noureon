@@ -2,15 +2,26 @@
 // the tests run it as it is.
 //
 // In:  { type: 'open', key, text, language } · { type: 'press', key, id, to, args } · { type: 'seen', key } (the last picture is on the page) · { type: 'pace', key, slow } ·
-//      { type: 'close', key }
-// Out: { type: 'opened', key, tree, live } · { type: 'failed', key, step, message, empty, needs, makes } · { type: 'drawn', key, id, tree, wishes, live } · { type: 'broke', key, id, tree, message }
+//      { type: 'close', key } · { type: 'draft', key, text, language } (a block that is still being written)
+// Out: { type: 'opened', key, tree, live } · { type: 'failed', key, step, message, empty, needs, makes } · { type: 'drawn', key, id, tree, wishes, live } · { type: 'broke', key, id, tree, message } ·
+//      { type: 'drafted', key, tree, name }
 
 import { compileApp } from './app-compiler.js';
-import { tryApp } from './app-check.js';
+import { brokenWord, eachElement, tryApp } from './app-check.js';
+import { mendApp } from './app-mend.js';
 import { outerNames, writtenTexts } from './room-names.js';
 
 /** An app that is not on the screen is knocked at once a second: a kitchen timer still rings, a game does not eat the battery. */
 const SLOW_MS = 1000;
+/** A block that is being written is drawn again and again from its beginning: what it leaves to chance has to come out the same each time. */
+const SAME_CHANCE = 'let $seed = 7; Math.random = () => { $seed = ($seed * 16807) % 2147483647; return $seed / 2147483647; };';
+/** Whether there is something to see in a picture yet: not only a card with nothing in it. */
+function showsSomething(tree) {
+  let found = tree.some((node) => typeof node === 'string' && node.trim());
+  eachElement(tree, ({ t, p, c }) => { found ||= (c || []).some((one) => typeof one === 'string' && one.trim()) || (HOLDERS.has(t) ? Boolean(p?.label || p?.value) : Object.keys(p || {}).length > 0); });
+  return Boolean(found);
+}
+const HOLDERS = new Set(['Card', 'Stack', 'Row', 'Columns', 'Box', 'Grid', 'List', 'Fold']);
 
 export function createRoomService({ loadEngine, post, setTimer = setTimeout, clearTimer = clearTimeout, now = () => performance.now() }) {
   const rooms = new Map();
@@ -92,6 +103,26 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       failed(error.step || 'load', error.message, /draws nothing/.test(error.message));
     }
   }
+  /** How far a block is that is still being written: its first picture, or none yet, and the element the model is at. Nothing of it is tried and nothing is kept. */
+  async function draft({ key, text, language }) {
+    const { text: program, view, name, drawing } = mendApp(text);
+    let tree = null;
+    if (view) {
+      try {
+        const app = compileApp(program);
+        engine ||= loadEngine();
+        const openRoom = await engine.catch((error) => { engine = null; throw error; });
+        const room = openRoom({ ...app, program: `${SAME_CHANCE}\n${app.program}` }, { language });
+        try { tree = room.draw(); } finally { room.end(); }
+        if (!showsSomething(tree) || brokenWord(tree, writtenTexts(app.tree))) tree = null;
+        // The drawing the model is at is not shown half: only its place.
+        let last = null;
+        if (drawing) eachElement(tree, (node) => { if (node.t === 'Draw') last = node; });
+        if (last) { last.p.awaited = true; last.c = []; }
+      } catch { tree = null; }
+    }
+    post({ type: 'drafted', key, tree, name });
+  }
   function close(key) {
     const one = rooms.get(key);
     if (!one) return;
@@ -103,6 +134,7 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
   return {
     async take(message) {
       if (message.type === 'open') { await open(message); return; }
+      if (message.type === 'draft') { await draft(message); return; }
       const one = rooms.get(message.key);
       if (message.type === 'close') { close(message.key); return; }
       if (!one) { if (message.type === 'press') post({ type: 'broke', key: message.key, id: message.id, tree: null, message: 'the room is closed' }); return; }

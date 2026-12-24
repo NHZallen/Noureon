@@ -126,14 +126,14 @@ export function findTrailingStreamingChart(text = '') {
   return null;
 }
 
-/** The app (a ```ui block) an answer that is still being written ends in: `{ prefix }`, the answer before it. Null when it does not. */
+/** The app (a ```ui block) an answer that is still being written ends in: `{ start, prefix, code }`, where it begins, the answer before it and what there is of its program. Null when it does not. */
 export function findTrailingStreamingApp(text = '') {
   const source = String(text || '');
   const last = findApps(source).at(-1);
   // Until its last line has ended an app is not whole: the closing marks may still turn out to be something else.
-  if (last && (!last.whole || (last.end === source.length && !source.endsWith('\n')))) return { start: last.start, prefix: source.slice(0, last.start) };
+  if (last && (!last.whole || (last.end === source.length && !source.endsWith('\n')))) return { start: last.start, prefix: source.slice(0, last.start), code: last.code };
   const opening = /(?:^|\n)( {0,3}`{3,}[ \t]*u)$/i.exec(source);
-  return opening ? { start: source.length - opening[1].length, prefix: source.slice(0, source.length - opening[1].length) } : null;
+  return opening ? { start: source.length - opening[1].length, prefix: source.slice(0, source.length - opening[1].length), code: '' } : null;
 }
 
 const getPipeCount = (line) => (String(line || '').match(/\|/g) || []).length;
@@ -143,6 +143,25 @@ function isTableDelimiter(line) {
   const trimmed = String(line || '').trim().replace(/^\|/, '').replace(/\|$/, '');
   const cells = trimmed.split('|').map((cell) => cell.trim());
   return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+/** Whether a text ends inside of fenced code: what looks like a table there is not one. */
+function endsInFence(source) {
+  let fence = '';
+  for (const line of source.split('\n')) {
+    if (fence) { if (isClosingFence(line, fence)) fence = ''; } else fence = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1] || '';
+  }
+  return Boolean(fence);
+}
+
+const TABLE_HEAD = /^ {0,3}\|/;
+const UNDER_HEAD = /^ {0,3}[|:-][ \t|:-]*$/;
+/** The head of a table that is just being written, and the line under it: from its first `|` on, or the bare signs would be seen for a moment. */
+function findBeginningOfTable(source, lines, offsets) {
+  const last = lines.length - 1;
+  const isHead = (index) => index >= 0 && TABLE_HEAD.test(lines[index]) && !TABLE_HEAD.test(lines[index - 1] || '');
+  const index = isHead(last) ? last : UNDER_HEAD.test(lines[last]) && isHead(last - 1) ? last - 1 : -1;
+  return index < 0 ? null : { start: offsets[index], end: source.length, prefix: source.slice(0, offsets[index]), source: source.slice(offsets[index]) };
 }
 
 export function findTrailingStreamingTable(text = '') {
@@ -169,5 +188,6 @@ export function findTrailingStreamingTable(text = '') {
       };
     }
   }
-  return match;
+  match ||= findBeginningOfTable(source, lines, offsets);
+  return match && !endsInFence(source) ? match : null;
 }

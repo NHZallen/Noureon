@@ -1,0 +1,49 @@
+/* What is still being written: an interactive panel, a chart, a table (src/app/ui/waiting/). Nothing is boxed in: a solid shape in the accent where a picture will be, and words a light goes over. */
+
+/* In a panel that grows the space around it is the panel's own (answer-apps.css), from the beginning, before that file is there. */
+.waiting-line { margin: 0.75rem 0 1rem; line-height: 1.6; }
+.answer-app .waiting-line { margin: 0; }
+.streaming-current-line > .answer-app[data-growing]:first-child:last-child { margin: 1.1rem 0; font-size: 1rem; }
+.waiting-words { color: var(--text-tertiary); font-weight: 500; }
+.waiting-words > span { white-space: pre-wrap; animation: waiting-light var(--all) linear var(--at) infinite; }
+@keyframes waiting-light {
+    0%, 44%, 100% { color: var(--text-tertiary); }
+    20%, 24% { color: var(--text-primary); }
+}
+.waiting-steps { display: grid; height: 1.6em; overflow: hidden; color: var(--text-secondary); font-size: 0.9375rem; }
+.waiting-steps > span { grid-area: 1 / 1; animation: waiting-up 0.42s var(--ease-out); }
+.waiting-steps > .is-over { animation: waiting-away 0.3s var(--ease-out) forwards; }
+@keyframes waiting-up { from { transform: translateY(110%); } }
+@keyframes waiting-away { to { transform: translateY(-110%); } }
+
+.waiting-shape { display: block; width: 4.25rem; height: 4.25rem; overflow: visible; }
+.waiting-shape-path { fill: var(--button-primary-bg); stroke: none; }
+
+.waiting-chart { max-width: 45rem; margin: 1rem 0 1.35rem; }
+.waiting-chart-title { font-weight: 500; line-height: 1.35; }
+.waiting-chart-note { margin-top: 0.16rem; color: var(--text-secondary); font-size: 0.88rem; line-height: 1.45; }
+.waiting-chart-place { display: grid; place-items: center; height: 20.5rem; }
+.waiting-chart[data-type="kpi"] .waiting-chart-place { height: 7rem; }
+.waiting-chart .waiting-line { margin: 0; line-height: 1.35; }
+.chart-failed { margin: 1rem 0; color: var(--text-secondary); }
+/* The same place as the chart will have on each screen (charts.css). */
+@media (min-width: 1025px) {
+    .waiting-chart { margin-block: 1.15rem 1.55rem; padding: 0.65rem 0.8rem 0.85rem; }
+    .waiting-chart-place { height: 23rem; }
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+    .waiting-chart { max-width: none; padding: 0.35rem 0.25rem 0.25rem; }
+    .waiting-chart-place { height: 19.5rem; }
+}
+@media (max-width: 640px) {
+    .waiting-chart { margin-block: 0.85rem 1.2rem; }
+    .waiting-chart-title, .waiting-chart .waiting-line { font-size: 0.92rem; }
+    .waiting-chart-note { font-size: 0.82rem; }
+    .waiting-chart-place { height: 16.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .waiting-words { color: var(--text-secondary); }
+    .waiting-words > span, .waiting-steps > span { animation: none; }
+    .waiting-steps > .is-over { display: none; }
+}

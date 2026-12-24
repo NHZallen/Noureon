@@ -63,3 +63,13 @@ test('detects an actively growing GFM table and releases it after a blank line',
   assert.match(table?.source || '', /\| 1 \| 2 \|/);
   assert.equal(findTrailingStreamingTable(`${active}\nAfter`), null);
 });
+
+test('a table is found from its first sign on, and never inside of code', () => {
+  assert.equal(findTrailingStreamingTable('Before\n| Mon')?.prefix, 'Before\n');
+  assert.equal(findTrailingStreamingTable('Before\n| A | B |\n')?.prefix, 'Before\n');
+  assert.equal(findTrailingStreamingTable('Before\n| A | B |\n| --- | -')?.prefix, 'Before\n');
+  assert.equal(findTrailingStreamingTable('Before\n| A | B |\nand on'), null, 'a line that only begins with the sign');
+  assert.equal(findTrailingStreamingTable('Set | x > 0'), null);
+  assert.equal(findTrailingStreamingTable('```md\n| A | B |\n| --- | --- |\n| 1 | 2 |\n'), null);
+  assert.equal(findTrailingStreamingTable('```md\ncode\n```\n| A | B |\n| --- | --- |\n')?.prefix, '```md\ncode\n```\n');
+});

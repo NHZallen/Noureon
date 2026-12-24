@@ -1,11 +1,14 @@
-// Where an app stands in an answer. The markdown leaves a place for each ```ui block here, with the waiting line charts and tables have; the apps themselves (app-host.js: the
+// Where an app stands in an answer. The markdown leaves a place for each ```ui block here, with the waiting line; the apps themselves (app-host.js: the
 // closed room, the blocks and their style, about 380 KB) are loaded when the first place is on the page or the model begins to write one.
 
 import { withoutApps } from '../../../shared/apps/app-blocks.js';
+import { createWaitingLine, tellStep } from '../waiting/waiting-line.js';
 import { getAppTexts } from './app-texts.js';
 
 let host = null;
 let loading = null;
+/** What there is so far of the apps that are being written, by their places. */
+const writing = new WeakMap();
 
 /** Loads the apps and lets them fill the places of the page, now and later. */
 export function loadApps({ getLanguage } = {}) {
@@ -13,6 +16,7 @@ export function loadApps({ getLanguage } = {}) {
   loading ||= Promise.all([import('./app-host.js'), import('./answer-apps.css').catch(() => {}), import('./answer-apps-figures.css').catch(() => {})]).then(([module]) => {
     host = module.createAppHost({ getLanguage });
     host.watch(document.body);
+    for (const place of document.querySelectorAll('.answer-app[data-growing]')) host.grow(place, ...(writing.get(place) || ['']));
   }).catch(() => {
     loading = null; // no connection: the next place tries again, these say so
     for (const place of document.querySelectorAll('.answer-app:not([data-ready])')) place.textContent = getAppTexts(getLanguage?.()).failed;
@@ -20,18 +24,23 @@ export function loadApps({ getLanguage } = {}) {
   return loading;
 }
 
-/** The line that waits, as the ones for a chart or a table (chat-streaming.css). */
-export function createWaitingLine(document, label) {
-  const [line, sign, text] = ['div', 'span', 'span'].map((tag) => document.createElement(tag));
-  line.className = 'streaming-structured-pending streaming-app-pending';
-  line.setAttribute('role', 'status');
-  line.setAttribute('aria-live', 'polite');
-  sign.className = 'streaming-structured-indicator';
-  sign.setAttribute('aria-hidden', 'true');
-  text.textContent = label;
-  line.append(sign, text);
-  return line;
+/** The place of an app the model is writing: it grows there as far as it is written (`growApp`). */
+export function createGrowingApp(document, language) {
+  const place = document.createElement('div');
+  const texts = getAppTexts(language);
+  place.className = 'answer-app';
+  place.dataset.growing = '1';
+  place.append(createWaitingLine(document, texts.making));
+  tellStep(place.firstElementChild, texts.plan);
+  return place;
 }
+export function growApp(place, code, follow) {
+  writing.set(place, [code, follow]);
+  host?.grow(place, code, follow);
+}
+
+/** Puts the apps into the new places of a part of the page at once, not a moment later: or the page is short for that moment and the chat loses its place. */
+export const fillApps = (root) => host?.hydrate(root);
 
 /** Puts a place where each `ui` block of rendered markdown is. Returns whether there was one. */
 export function applyAppPlaceholders({ document, root, language }) {

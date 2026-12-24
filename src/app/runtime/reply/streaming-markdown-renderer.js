@@ -15,8 +15,9 @@ import { findTrailingStreamingFileBlock } from '../../ui/files/file-block-protoc
 import { createPendingFileCardElement } from '../../ui/files/file-card-renderer.js';
 import { sanitizeFileName } from '../../ui/files/file-name-policy.js';
 import { resolveFileType } from '../../ui/files/file-type-registry.js';
-import { createWaitingLine, loadApps } from '../../ui/apps/app-placeholder.js';
-import { getAppTexts } from '../../ui/apps/app-texts.js';
+import { createGrowingApp, fillApps, growApp, loadApps } from '../../ui/apps/app-placeholder.js';
+import { createWaitingChart, tellChart } from '../../ui/waiting/waiting-chart.js';
+import { createWaitingTable, tellTable, wholeRows } from '../../ui/waiting/waiting-table.js';
 
 export function createStreamingMarkdownFeature({
   document,
@@ -57,20 +58,6 @@ export function createStreamingMarkdownFeature({
     let currentPresentationMode = 'fade';
     let lastFinalizedRenderKey = null;
     let lastCurrentRenderKey = null;
-
-    const createStatusMarkup = (kind, label) => {
-      const status = document.createElement('div');
-      const indicator = document.createElement('span');
-      const text = document.createElement('span');
-      status.className = `streaming-structured-pending streaming-${kind}-pending`;
-      status.setAttribute('role', 'status');
-      status.setAttribute('aria-live', 'polite');
-      indicator.className = 'streaming-structured-indicator';
-      indicator.setAttribute('aria-hidden', 'true');
-      text.textContent = label;
-      status.append(indicator, text);
-      return status.outerHTML;
-    };
 
     const STABLE_BLOCK_SELECTOR = '.ac-chart[data-chart-payload], .table-scroll-container, .ac-file-card[data-file-id], .answer-app[data-code]';
 
@@ -122,6 +109,17 @@ export function createStreamingMarkdownFeature({
       lastCurrentRenderKey = renderKey;
       currentPresentationMode = mode;
       currentLineUsesFormulaRenderer = false;
+    };
+
+    /** The one node that shows what is being written, made once and told how far it is from then on. */
+    const growingNode = (renderKey, make) => {
+      if (lastCurrentRenderKey !== renderKey || currentPresentationMode !== 'structured') {
+        currentLineNode.replaceChildren(make());
+        lastCurrentRenderKey = renderKey;
+        currentPresentationMode = 'structured';
+        currentLineUsesFormulaRenderer = false;
+      }
+      return currentLineNode.firstElementChild;
     };
 
     const prepareRenderText = (text = '') => {
@@ -204,12 +202,12 @@ export function createStreamingMarkdownFeature({
         return true;
       }
 
-      // A small app: its program is never shown while it is being written. What it needs is loaded meanwhile.
+      // A small app: its program is never shown while it is being written, the app itself grows. What it needs is loaded meanwhile.
       const appBlock = findTrailingStreamingApp(fullText);
       if (appBlock) {
         renderStablePrefix(appBlock.prefix);
         void loadApps({ getLanguage: getUiLanguage });
-        setCurrentHTML(createWaitingLine(document, getAppTexts(getUiLanguage()).making).outerHTML, 'app:pending');
+        growApp(growingNode(`app:${appBlock.start}`, () => createGrowingApp(document, getUiLanguage())), appBlock.code, { isChatNearBottom, getChatScrollTop, keepChatPositionAfterRender });
         return true;
       }
 
@@ -218,12 +216,11 @@ export function createStreamingMarkdownFeature({
         renderStablePrefix(chartBlock.prefix);
         const renderedChart = getRenderedChartPresentation(chartBlock);
         if (renderedChart) {
+          const waited = currentLineNode.querySelector('.waiting-chart');
           setCurrentHTML(renderedChart.html, renderedChart.key);
+          if (waited) currentLineNode.querySelector('.ac-chart-body')?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
         } else {
-          setCurrentHTML(
-            createStatusMarkup('chart', getStreamingText('chartGenerating', '圖表生成中…')),
-            'chart:pending'
-          );
+          tellChart(growingNode(`chart:${chartBlock.start}`, () => createWaitingChart(document, getStreamingText('chartGenerating', '圖表生成中'))), chartBlock.source);
         }
         return true;
       }
@@ -231,10 +228,9 @@ export function createStreamingMarkdownFeature({
       const tableBlock = findTrailingStreamingTable(fullText);
       if (tableBlock) {
         renderStablePrefix(tableBlock.prefix);
-        setCurrentHTML(
-          createStatusMarkup('table', getStreamingText('tableGenerating', '表格生成中…')),
-          'table:pending'
-        );
+        const table = growingNode(`table:${tableBlock.start}`, () => createWaitingTable(document, getStreamingText('tableGenerating', '表格生成中')));
+        const rows = wholeRows(tableBlock.source);
+        if (table.rowsShown !== rows) { table.rowsShown = rows; tellTable(table, renderMarkdownWithFormulas(rows)); }
         return true;
       }
       return false;
@@ -284,6 +280,7 @@ export function createStreamingMarkdownFeature({
       const previousTop = getChatScrollTop();
       const flushResult = renderState.flushPending({ force });
       if (renderStructuredSnapshot()) {
+        fillApps(finalizedNode);
         keepChatPositionAfterRender(shouldStick, previousTop);
         return;
       }
@@ -291,6 +288,7 @@ export function createStreamingMarkdownFeature({
         renderFinalized(renderFormulas);
       }
       updateCurrentLine();
+      fillApps(finalizedNode);
       keepChatPositionAfterRender(shouldStick, previousTop);
     };
 
@@ -315,12 +313,11 @@ export function createStreamingMarkdownFeature({
           } else if (unfinishedChart && !unfinishedChart.complete && !unfinishedChart.partialOpening) {
             const prefix = renderTextToHTML(unfinishedChart.prefix, true).html;
             const renderedChart = getRenderedChartPresentation(unfinishedChart);
-            const fallback = createStatusMarkup(
-              'chart-error',
-              getStreamingText('unableToRenderChart', '無法呈現圖表。')
-            );
+            const failed = document.createElement('div');
+            failed.className = 'chart-failed';
+            failed.textContent = getStreamingText('unableToRenderChart', '無法呈現圖表。');
             setFinalizedHTML(
-              `${prefix}${renderedChart?.html || fallback}`,
+              `${prefix}${renderedChart?.html || failed.outerHTML}`,
               `finished:${renderState.getText()}`
             );
           } else {

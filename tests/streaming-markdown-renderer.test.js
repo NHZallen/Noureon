@@ -121,17 +121,23 @@ test('chart streams show a localized pending state and render as soon as the pay
     const { feature } = createFeatureHarness(document, {
       renderMarkdown: renderChartMarkdown,
       renderMarkdownWithFormulas: renderChartMarkdown,
-      getStreamingText: (key, fallback) => key === 'chartGenerating' ? 'Generando gráfico…' : fallback
+      getStreamingText: (key, fallback) => key === 'chartGenerating' ? 'Generando gráfico' : fallback
     });
     const renderer = feature.createStreamingMarkdownRenderer(target);
 
     renderer.appendText('Intro\n```chart\n{\n');
-    assert.equal(target.querySelector('.streaming-chart-pending')?.textContent, 'Generando gráfico…');
+    const waiting = target.querySelector('.waiting-chart');
+    assert.equal(waiting.querySelector('.waiting-line').getAttribute('aria-label'), 'Generando gráfico');
+    assert.ok(waiting.querySelector('.waiting-shape'));
     assert.equal(target.querySelector('pre'), null);
     assert.equal(target.querySelector('code'), null);
     assert.doesNotMatch(target.textContent, /```|\{/);
 
-    renderer.appendText('"type":"bar",\n"data":[{"label":"A","value":1}]\n}');
+    renderer.appendText('"type":"bar",\n"title":"Ventas de ju');
+    assert.ok(target.querySelector('.waiting-chart') === waiting, 'one place, told how far it is');
+    assert.equal(waiting.querySelector('.waiting-chart-title').textContent, 'Ventas de ju');
+
+    renderer.appendText('nio",\n"data":[{"label":"A","value":1}]\n}');
     const earlyChart = target.querySelector('.ac-chart[data-chart-payload]');
     assert.ok(earlyChart);
     assert.equal(earlyChart.textContent, 'Chart ready');
@@ -149,34 +155,41 @@ test('chart streams show a localized pending state and render as soon as the pay
   }
 });
 
-test('growing tables stay behind one stable pending surface and completed tables keep DOM identity', () => {
+test('a table grows row by row in one place, and completed tables keep DOM identity', () => {
   const { document, cleanup } = createDom('<div id="target"></div>');
 
   try {
     const target = document.getElementById('target');
     const renderTableMarkdown = (text) => {
       if (!text.includes('| --- | --- |')) return `<p>${text}</p>`;
-      const suffix = text.includes('More') ? '<p>After</p><p>More</p>' : '<p>After</p>';
-      return `<div class="table-scroll-container"><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>${suffix}`;
+      const suffix = text.includes('More') ? '<p>After</p><p>More</p>' : text.includes('After') ? '<p>After</p>' : '';
+      const rows = [...text.matchAll(/\| (\d) \| (\d) \|/g)].map((row) => `<tr><td>${row[1]}</td><td>${row[2]}</td></tr>`).join('');
+      return `<div class="table-scroll-container"><table><tbody>${rows}</tbody></table></div>${suffix}`;
     };
     const { feature } = createFeatureHarness(document, {
       renderMarkdown: renderTableMarkdown,
       renderMarkdownWithFormulas: renderTableMarkdown,
-      getStreamingText: (key, fallback) => key === 'tableGenerating' ? '表格生成中…' : fallback
+      getStreamingText: (key, fallback) => key === 'tableGenerating' ? '表格生成中' : fallback
     });
     const renderer = feature.createStreamingMarkdownRenderer(target);
 
-    renderer.appendText('Before\n| A | B |\n| --- | --- |\n| 1 | 2 |\n');
-    const pending = target.querySelector('.streaming-table-pending');
-    assert.ok(pending);
-    assert.equal(pending.textContent, '表格生成中…');
-    renderer.appendText('| 3 | 4 |\n');
-    assert.equal(target.querySelector('.streaming-table-pending'), pending);
-    assert.equal(target.querySelector('table'), null);
+    renderer.appendText('Before\n| A |');
+    const growing = target.querySelector('.waiting-table');
+    assert.equal(growing.querySelector('.waiting-line').getAttribute('aria-label'), '表格生成中');
+    renderer.appendText(' B |\n| --- |');
+    assert.doesNotMatch(target.textContent, /\|/, 'the signs of the text are never seen');
+    renderer.appendText(' --- |\n| 1 | 2 |\n| 3');
+    const grown = target.querySelector('.table-scroll-container');
+    assert.equal(grown.querySelectorAll('tr').length, 1, 'a row comes when it is whole');
+    renderer.appendText(' | 4 |\n');
+    assert.ok(target.querySelector('.waiting-table') === growing);
+    assert.ok(target.querySelector('.table-scroll-container') === grown);
+    assert.equal(grown.querySelectorAll('tr').length, 2);
 
     renderer.appendText('\nAfter\n');
     const stableTable = target.querySelector('.table-scroll-container');
-    assert.ok(stableTable);
+    assert.ok(stableTable === grown, 'the finished answer goes on with the same table');
+    assert.ok(!target.querySelector('.waiting-table'));
     renderer.appendText('More\n');
     assert.equal(target.querySelector('.table-scroll-container'), stableTable);
   } finally {
