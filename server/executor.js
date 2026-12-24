@@ -43,7 +43,7 @@ import { CHAT_VIDEO_PREFIX } from '../src/data/project-piece-id.js';
 import { createProjectFilesLoader } from '../src/data/project-files-tool.js';
 import { createProjectFileTextReader } from './project-file-text.js';
 import { createMemoryModelRunner } from '../src/app/runtime/shell/memory-model-runner.js';
-import { MODELS } from '../src/app/runtime/shell/model-registry.js';
+import { MODELS, modelSupportsVision } from '../src/app/runtime/shell/model-registry.js';
 import { placePictures } from '../src/data/picture-interleave.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
@@ -197,13 +197,18 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let held = null;
   let cutHere = null;
   const cloneStep = (step) => ({ ...step, files: (step.files || []).map((file) => ({ ...file })) });
+  // The files that came with what the person added, for the tools of the reply (set where the tools are made, below).
+  const takeFiles = [];
   if (steer && onSegment) {
     steer.setBatchHandler((items, context) => {
+      if (items.some((item) => item.given)) for (const take of takeFiles) take(items.filter((item) => item.given));
       // While the browser is at work the reply is not cut yet: the card, the browser and the work list stay where they are, and what the person added is a line of the work (kept in the record).
       if (browserLoader?.active) {
         for (const item of items) {
-          if (browserSteers.length < 20) browserSteers.push({ text: String(item.text || '').slice(0, 300), at: browserTrace.length });
-          emitEvent({ type: 'browser', event: 'steer', id: item.id || '', text: String(item.text || '').slice(0, 300) });
+          // (Files with no words are told by their names.)
+          const said = String(item.text || (item.parts || []).map((part) => part.inlineData?.name).filter(Boolean).join(', ')).slice(0, 300);
+          if (browserSteers.length < 20) browserSteers.push({ text: said, at: browserTrace.length });
+          emitEvent({ type: 'browser', event: 'steer', id: item.id || '', text: said });
         }
         held = { items: [...(held?.items || []), ...items], context };
         return;
@@ -316,6 +321,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   };
   // The message's parts; with `spec.documents` they are made ready (files read, documents written down, addresses read) at the start of the reply.
   let parts = spec.request.currentMessage.parts;
+  // The files of the messages the person added since.
+  const addedParts = [];
+  takeFiles.push((items) => addedParts.push(...items.flatMap((item) => item.given.filter((part) => part.inlineData))));
   // The skills the model may load by itself: not with Gemini's own search (the provider refuses its tools next to that search).
   const skillList = skills && mode !== 'grounding' ? spec.tools.skills || [] : [];
   const makeSkillsOnly = ({ lookup = (name) => skills.body(userId, name) } = {}) => (skillList.length ? createSkillLoader({ available: skillList, lookup, readFile: skills.readFile ? (name, path) => skills.readFile(userId, name, path) : null }) : null);
@@ -424,6 +432,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   }
   // The files of the project the model may look into by itself (src/data/project-files-tool.js): the text comes with the request or is read from the person's cloud storage.
   let projectFilesLoader = null;
+  // (A reply that may be given files later, with a message the person adds, has it ready too: with no file in it, it has no tools.)
+  const lateFiles = Boolean(steer && files && userId && mode !== 'grounding' && !spec.tools.projectFiles && modelSupportsVision(modelInfo));
+  if (lateFiles) projectFilesLoader = createProjectFilesLoader({ entries: [], canView: true, viewMedia: (entry, look) => createServerMediaViewer({ files, userId, signal })(entry, look), language, readText: async () => '' });
   if (spec.tools.projectFiles && userId && mode !== 'grounding') {
     // The files of a shared project of someone else are in the owner's folder of the cloud storage: the database says who the person is there, and the owner's id is only used to read.
     let filesUser = userId;
@@ -440,7 +451,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     const vectorSearch = spec.tools.projectFiles.vector && secrets.embeddingKey && memory?.projectVectors
       ? memory.projectVectors.forReply({ userId, vector: { provider: spec.tools.projectFiles.vector.provider, key: secrets.embeddingKey }, signal })
       : null;
-    const canView = spec.tools.projectFiles.canView === true;
+    // (A picture or a video may also come later, with a message the person adds.)
+    const canView = spec.tools.projectFiles.canView === true || Boolean(steer && files && modelSupportsVision(modelInfo));
     projectFilesLoader = createProjectFilesLoader({
       entries, linkEntries, readLink: createLinkReader({ getFetchPages: () => pageReader?.fetchPageContents, signal }), mediaEntries: (spec.tools.projectFiles.media || []).map((entry) => ({ ...entry, kind: entry.kind || 'image' })), canView,
       // A small copy of a picture, frames of a video or a page of a scan, made from the file read from the person's cloud storage like the text of a file (nothing is kept).
@@ -450,8 +462,14 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       onUsed: ({ files: names }) => { if (memoryOut) { const seen = memoryOut.files || (memoryOut.files = []); for (const name of names) if (seen.length < 20 && !seen.includes(name)) seen.push(String(name).slice(0, 200)); } },
       language, vectorSearch, readText: (entry) => readText(byId.get(entry.id)) });
   }
+  if (projectFilesLoader) takeFiles.push((items) => projectFilesLoader.addMedia(items.flatMap((item) => item.media)));
   // What the reply's loops are given: the skills, the connectors, the pictures, the memory and the files of the project as one loader (any may be missing).
-  const makeSkillLoader = (options) => combineLoaders(makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, projectFilesLoader);
+  // (`loops`: the reply has a loop of its own whatever its loaders are. One that has none is one request, and nothing can be added to it.)
+  /** @param {{ loops?: boolean, lookup?: any }} [options] */
+  const makeSkillLoader = ({ loops = false, ...options } = {}) => {
+    const loaders = [makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, lateFiles ? null : projectFilesLoader];
+    return combineLoaders(...loaders, lateFiles && (loops || loaders.some(Boolean)) ? projectFilesLoader : null);
+  };
   // A skill being loaded is a row of the step list the pages show (the other steps of a reply without Python are not).
   const skillEvents = (event) => {
     if (event.type === 'skill' && event.name && !usedTools.some((tool) => tool.kind === 'skill' && tool.name === event.name)) usedTools.push({ kind: 'skill', name: String(event.name).slice(0, 60) });
@@ -500,7 +518,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         const browserAsker = createBrowserAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (browserControl) browserControl.answer = browserAsker.answer;
         browserLoader = createBrowserLoader({
-          sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: spec.tools.browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: parts, sent: spec.tools.inputs || [], userId, files }),
+          sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: spec.tools.browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: [...parts, ...addedParts], sent: spec.tools.inputs || [], userId, files }),
           emit: (event) => { noteBrowser(event); emitEvent(event); }
         });
         // The person pressed the cross of the browser card: the browser ends, the reply goes on (the model is told by what its next browser call answers).
@@ -616,6 +634,19 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       if (signal?.aborted) inner.abort();
       signal?.addEventListener?.('abort', passStop, { once: true });
       let handBack = false;
+      // The files Python has in /input. Those that come with a message the person adds are put there too: at once when the sandbox is there (the next step waits for it), else with the others when it is made.
+      const inputFiles = collectInputFiles({ history: spec.request.history, current: parts, sent: spec.tools.inputs || [], userId, files });
+      let mounting = Promise.resolve();
+      let mountedInputs = null;
+      takeFiles.push((items) => {
+        const all = collectInputFiles({ history: spec.request.history, current: [...parts, ...(spec.tools.inputs || []).map((file) => ({ inlineData: file })), ...addedParts], userId, files });
+        inputFiles.splice(0, inputFiles.length, ...all);
+        for (const item of items) {
+          const names = item.given.filter((part) => part.inlineData?.name).map((part) => `/input/${part.inlineData.name}`);
+          if (names.length) item.given.push({ text: `[In Python: ${names.join(', ')}]` });
+        }
+        if (mountedInputs) mounting = mountedInputs.then(() => sandbox.mount(all.map((file) => ({ name: file.name, type: file.type, bytes: file.bytes() })))).catch((error) => onProblem('steer_files_failed', error));
+      });
       let advancedParts = parts;
       let advancedOptions = requestOptions;
       // The CLI tools of this reply: the programs to bring, the pip tools to install, and what each needs for its login. The credentials come from the
@@ -755,7 +786,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
               prepare: () => guard(() => real.prepare()),
               clear: () => guard(() => real.clear()),
               mount: (inputs) => guard(async () => {
-                const mounted = await real.mount(inputs);
+                const put = real.mount(inputs);
+                mountedInputs = put.catch(() => {});
+                const mounted = await put;
                 // The proxy is there from the start, also with no command tool; a host that cannot give it leaves the reply without network, not without Python.
                 if (netPolicy && typeof real.mountCli === 'function') {
                   try {
@@ -774,16 +807,17 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
               // `plain`: the installing of a tool, which is given no credentials.
               command: (commandLine, options = {}) => guard(async () => {
                 const plain = options.plain === true;
+                await mounting;
                 const result = await real.command(commandLine, { ...options, env: { ...(options.env || {}), ...(plain ? {} : toolCredentials.env) }, files: plain ? [] : toolCredentials.files });
                 return plain ? result : scrubResult(result, toolCredentials.secrets);
               }),
-              run: (code, options) => guard(() => real.run(code, options)),
+              run: (code, options) => guard(async () => { await mounting; return real.run(code, options); }),
               dispose: () => real.dispose()
             };
           },
           language,
           provider: modelInfo.provider,
-          inputFiles: collectInputFiles({ history: spec.request.history, current: parts, sent: spec.tools.inputs || [], userId, files }),
+          inputFiles,
           designs: spec.tools.designs || {},
           cli: chosenTools.map((tool) => ({
             id: tool.id,
@@ -797,7 +831,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
             ...(toolCredentials.missing[tool.id]?.length ? { missing: toolCredentials.missing[tool.id] } : {})
           })),
           research: tools ? { searchWeb: tools.searchWeb, openPage: withBrowserReading(tools.fetchPageContents, browserLoader), onSources: addSources } : null,
-          skills: makeSkillLoader({ lookup: lookupSkill }),
+          skills: makeSkillLoader({ lookup: lookupSkill, loops: true }),
           askCredentials: credentials ? ({ toolId }) => askCredentials(toolId) : null,
           onEvent: stepEvents.event
         });
@@ -823,7 +857,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         openPage: withBrowserReading(tools.fetchPageContents, browserLoader),
         language,
         onSources: addSources,
-        skills: makeSkillLoader(),
+        skills: makeSkillLoader({ loops: true }),
         onEvent: skillEvents,
         resume: resume && Array.isArray(resume.toolTurns) ? { toolTurns: resume.toolTurns, text: resume.text, research: resume.research } : null,
         onRound: (round) => onCheckpoint({ version: CHECKPOINT_VERSION, ...round, sources, thought: { text: thought.text, kind: thought.kind }, elapsedMs: now() - startedAt })

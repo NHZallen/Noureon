@@ -158,7 +158,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
   const linkTexts = new Map();
   // The pictures, videos, recordings and scans of the project: [{ id, name, kind, size, fileHash, attached }] (`attached`: it went with the message of this reply). They have no text: a search finds them
   // by their name and, with the vectors, by what they show or say; it says which they are, where in them, and whether the model has them in front of it.
-  const media = Array.isArray(mediaEntries) ? mediaEntries : [];
+  const media = Array.isArray(mediaEntries) ? [...mediaEntries] : [];
   for (const entry of media) entry.kind ||= 'image';
   const texts = new Map();
   let calls = 0;
@@ -451,6 +451,10 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
     setAttached(ids) {
       const set = new Set(ids || []);
       for (const entry of media) entry.attached = set.has(entry.id) || isChatPicture(entry);
+    },
+    /** Pictures and videos that came with a message the person added while the reply was made: they may be looked at from now on. */
+    addMedia(entries) {
+      for (const entry of entries) if (!media.some((known) => known.fileHash === entry.fileHash)) media.push({ ...entry, kind: entry.kind || 'image' });
     },
     handles: (name) => isProjectFilesToolName(name),
     noteFor: (call) => ({ name: call?.name }),

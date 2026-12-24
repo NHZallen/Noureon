@@ -22,8 +22,8 @@ test('the queue keeps what is added in order, takes it once, remembers what was 
   assert.deepEqual(told, ['use a table', 'shorter']);
   queue.push('late one');
   assert.deepEqual(queue.left(), [{ text: 'late one', at: 7 }]);
-  assert.equal(queue.push('x'.repeat(MAX_STEER_CHARS + 50)), true);
-  assert.equal(queue.left()[1].text.length, MAX_STEER_CHARS, 'a long message is cut');
+  assert.equal(queue.push('x'.repeat(MAX_STEER_CHARS)), true, 'a long message is kept whole');
+  assert.equal(queue.push('x'.repeat(MAX_STEER_CHARS + 1)), false, 'one that is too long is not taken: it is never cut');
   const full = createSteerQueue();
   for (let index = 0; index < MAX_STEERS; index += 1) assert.equal(full.push(`m${index}`), true);
   assert.equal(full.push('one more'), false);

@@ -9,6 +9,8 @@ import { cliIdsOfParts, withCliSegments } from '../cli/cli-state.js';
 import { BROWSER_ON_THRESHOLD, rememberDecisions, verdictOf } from '../decisions/decision-store.js';
 import { sendAnchor } from './send-anchor.js';
 import { videoRefusal } from '../messages/video-gate.js';
+import { replySteering } from './reply-steering.js';
+import { filesOfParts } from '../messages/files-of-parts.js';
 
 export function createSubmitInputPreparationLifecycle({
   elements,
@@ -67,6 +69,33 @@ export function createSubmitInputPreparationLifecycle({
     return userParts;
   };
 
+  /**
+   * The message as the parts it goes out with: what is in the box, or what is given (`suppliedMessage` and the rest: a message written somewhere else). `text`: the words the person wrote.
+   */
+  const composeMessage = ({ userMessage: suppliedMessage, uploadedFiles: suppliedFiles, quoteReference: suppliedQuoteReference, context = '' } = {}) => {
+    const text = String(suppliedMessage ?? elements.messageInput.value).trim();
+    const displayText = suppliedMessage == null ? String(elements.messageInput.displayValue || text).trim() : text;
+    const displaySegments = suppliedMessage == null ? elements.messageInput.displaySegments : null;
+    const quoteReference = suppliedQuoteReference === undefined ? getQuoteReference() : suppliedQuoteReference;
+    const hasQuoteReference = Boolean(String(quoteReference?.text || '').trim());
+    const uploadedFiles = Array.isArray(suppliedFiles) ? suppliedFiles : getUploadedFiles();
+    const parts = hasQuoteReference
+      ? buildQuotedUserParts({ question: text, quoteReference })
+      : buildUserParts(text, []);
+    const textPart = parts.find(part => part?.text === text);
+    if (textPart && displayText !== text) {
+      textPart.displayText = displayText;
+      if (Array.isArray(displaySegments)) textPart.displaySegments = displaySegments;
+    }
+    // The CLI tools chosen with "@" are in the message as chips (on a phone the chips are not in the box, so they are put in here).
+    const cliTarget = textPart || parts.find((part) => typeof part?.text === 'string');
+    // The skills chosen with "/" are chips in it in the same way.
+    if (cliTarget) withCliSegments(cliTarget, [...getCliSelection(), ...getSkillSelection()]);
+    parts.push(...buildUserParts('', uploadedFiles));
+    if (context) parts.unshift({ text: context, quoteContext: true });
+    return { text, parts, uploadedFiles, isEmpty: !text && !hasQuoteReference && uploadedFiles.length === 0 };
+  };
+
   const prepareSubmitResponse = async ({
     userMessage: suppliedMessage,
     uploadedFiles: suppliedFiles,
@@ -79,21 +108,8 @@ export function createSubmitInputPreparationLifecycle({
   } = {}) => {
     if (getAbortController()) return { shouldContinue: false, reason: 'already-generating' };
     sendMarks.begin();
-    const composerMessage = String(suppliedMessage ?? elements.messageInput.value).trim();
-    const composerDisplayMessage = suppliedMessage == null
-      ? String(elements.messageInput.displayValue || composerMessage).trim()
-      : composerMessage;
-    const composerDisplaySegments = suppliedMessage == null
-      ? elements.messageInput.displaySegments
-      : null;
-    const quoteReference = suppliedQuoteReference === undefined
-      ? getQuoteReference()
-      : suppliedQuoteReference;
-    const hasQuoteReference = Boolean(String(quoteReference?.text || '').trim());
-    const uploadedFiles = Array.isArray(suppliedFiles) ? suppliedFiles : getUploadedFiles();
-    if (!composerMessage && !hasQuoteReference && uploadedFiles.length === 0) {
-      return { shouldContinue: false, reason: 'empty' };
-    }
+    const { parts: userParts, uploadedFiles, isEmpty } = composeMessage({ userMessage: suppliedMessage, uploadedFiles: suppliedFiles, quoteReference: suppliedQuoteReference, context });
+    if (isEmpty) return { shouldContinue: false, reason: 'empty' };
 
     const conversation = getActiveConversation();
     if (conversation.archived) return { shouldContinue: false, reason: 'archived' };
@@ -107,22 +123,6 @@ export function createSubmitInputPreparationLifecycle({
     setAbortController(abortController);
     updateSubmitButtonState(true);
 
-    const userParts = hasQuoteReference
-      ? buildQuotedUserParts({ question: composerMessage, quoteReference })
-      : buildUserParts(composerMessage, []);
-    const composerTextPart = userParts.find(part => part?.text === composerMessage);
-    if (composerTextPart && composerDisplayMessage !== composerMessage) {
-      composerTextPart.displayText = composerDisplayMessage;
-      if (Array.isArray(composerDisplaySegments)) {
-        composerTextPart.displaySegments = composerDisplaySegments;
-      }
-    }
-    // The CLI tools chosen with "@" are in the message as chips (on a phone the chips are not in the box, so they are put in here).
-    const cliTarget = composerTextPart || userParts.find((part) => typeof part?.text === 'string');
-    // The skills chosen with "/" are chips in it in the same way.
-    if (cliTarget) withCliSegments(cliTarget, [...getCliSelection(), ...getSkillSelection()]);
-    userParts.push(...buildUserParts('', uploadedFiles));
-    if (context) userParts.unshift({ text: context, quoteContext: true });
     const userMessage = userParts
       .filter(part => part?.text)
       .map(part => part.text)
@@ -262,6 +262,41 @@ export function createSubmitInputPreparationLifecycle({
       userParts
     };
   };
+
+  // What is written while a reply is being made goes into that reply (reply-steering.js), made up as any message.
+  replySteering.composeWith({
+    compose: (options) => composeMessage(options),
+    take() {
+      const conversation = getActiveConversation();
+      const refusal = videoRefusal(conversation, getUploadedFiles(), globalThis.document?.documentElement?.lang);
+      if (refusal) {
+        showNotification(refusal, 'warning');
+        return null;
+      }
+      const { text, parts, isEmpty } = composeMessage();
+      if (isEmpty) return null;
+      const quoteReference = getQuoteReference();
+      elements.messageInput.value = '';
+      setUploadedFiles([]);
+      clearQuoteReference();
+      adjustTextareaHeight();
+      renderFilePreviews();
+      return {
+        text, parts, quoteReference,
+        // The words stay the draft of the chat until the reply has them (they are there again when the page is closed or the chat is changed meanwhile).
+        taken: () => { if (conversation?.unsentMessage?.trim() === text) conversation.unsentMessage = ''; },
+        isOpen: () => getActiveConversation() === conversation
+      };
+    },
+    putBack({ parts, quoteReference = (parts || []).find((part) => part?.quoteReference)?.quoteReference || null }) {
+      const files = filesOfParts(parts);
+      if (files.length) {
+        setUploadedFiles([...files, ...getUploadedFiles()]);
+        renderFilePreviews();
+      }
+      if (quoteReference) globalThis.document?.dispatchEvent(new CustomEvent('noureon:quote-back', { detail: quoteReference }));
+    }
+  });
 
   return {
     buildUserParts,

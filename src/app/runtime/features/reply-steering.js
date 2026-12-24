@@ -1,8 +1,8 @@
 // What the person's message does while a reply is still being made (docs/superpowers/specs/2026-10-26-reply-steering-design.md): with something in the box, "Send" steers, queues or
 // sends now (the setting `replyInputMode`); with nothing in the box the button stops the reply. One object for the page, set up once with `configure` where the composer is bound
 // (features/composer-input-bindings.js); the places that know when the box changes or when a reply ends tell it.
-//   steer     the message (text only) is put into the reply being made, and the model sees it after its next tool answer (the reply's sink: the server's /steer, or the queue of a reply made
-//             here). When the reply cannot take it (no loop with tools, a file or quote in the box, the server says no), this is send-now; a reply that cannot be steered at all (a council,
+//   steer     the message, with its files and its quote, is put into the reply being made, and the model sees it after its next tool answer (the reply's sink: the server's /steer). When the
+//             reply cannot take it (no loop with tools, a file that could not be kept in the cloud, the server says no), this is send-now; a reply that cannot be steered at all (a council,
 //             a picture) queues the message instead, so that nothing is stopped by accident.
 //   queue     the message stays in the box and goes when the reply ends (unless the person stops the reply or empties the box).
 //   send-now  the reply is stopped (what was written stays) and the message goes at once.
@@ -13,58 +13,85 @@ import { stopReplyAndWait } from './reply-stop.js';
 export const REPLY_INPUT_MODES = Object.freeze(['steer', 'queue', 'send-now']);
 export const normalizeReplyInputMode = (value) => (REPLY_INPUT_MODES.includes(value) ? value : 'steer');
 
-const state = { deps: null, draft: false, text: '', queued: false, waiting: [], sink: null, pushing: false, left: [], leftStopped: false };
+const state = { deps: null, composer: null, draft: false, queued: false, waiting: [], sink: null, pushing: Promise.resolve(), takenAt: 0, left: [], leftStopped: false };
+
+// A second press right after the first (a double tap) finds an empty box: it is not a wish to stop the reply.
+const DOUBLE_PRESS_MS = 600;
 
 const sendNow = () => {
   const deps = state.deps;
   if (deps) void stopReplyAndWait({ getAbortController: deps.getAbortController }).then(() => deps.submitChatForm());
 };
 
-// The reply takes the message, or the reply is stopped and the message goes at once (the fall-back when nothing can take it).
-const steerOrSendNow = async (text, sink) => {
-  let kept = false;
-  state.pushing = true;
+// The reply takes the message, or the reply is stopped and the message goes at once (the fall-back when nothing can take it). It is out of the box from the press on (its bubble stands under the reply while its
+// files are kept in the cloud), and is put back when it was not taken. One after the other: a message with files does not arrive after a shorter one that was written later.
+const steerOrSendNow = (message, sink) => {
+  const before = state.pushing;
+  sink.show?.(message);
+  state.pushing = (async () => {
+    await before;
+    // (The reply may have gone on in a new message meanwhile.)
+    const kept = await push(message, state.sink || sink);
+    if (kept === true) {
+      message.taken?.();
+      return;
+    }
+    // (Its chat is not the one that is open any more: it stays the draft of that chat.)
+    if (message.isOpen?.() === false) return;
+    putInBox([message]);
+    // The person stopped the reply meanwhile: the message is in the box again, to be sent or not.
+    if (kept !== 'stopped') sendNow();
+  })();
+};
+/** Messages put in front of what is in the box, with their files. */
+const putInBox = (messages) => {
+  const words = messages.map(({ text }) => String(text ?? '').trim()).filter(Boolean).join('\n\n');
+  if (words) state.deps?.fillDraft?.(words);
+  for (const message of messages) state.composer?.putBack?.(message);
+  state.deps?.onChange?.();
+};
+const push = async (message, sink) => {
   try {
-    kept = Boolean(await sink.push(text));
+    return await sink.push(message);
   } catch {
-    kept = false;
+    return false;
   }
-  state.pushing = false;
-  if (kept) {
-    state.deps?.clearDraft?.(text);
-    return;
-  }
-  sendNow();
 };
 
 export const replySteering = {
   /**
    * `getConfig()`, `getAbortController()` (the reply being made, or null), `submitChatForm()`, `isSteerable()` (a reply that a message may be put into), `onChange()` (draw the line and
-   * the button again), `clearDraft(text)` (empties the box if it still holds that text) and `fillDraft(text)` (puts text in front of what is in the box).
+   * the button again) and `fillDraft(text)` (puts words in front of what is in the box).
    */
   configure(deps) {
     state.deps = deps;
     state.draft = false;
-    state.text = '';
     state.queued = false;
     state.waiting = [];
     state.sink = null;
+    state.pushing = Promise.resolve();
+    state.takenAt = 0;
     state.left = [];
     state.leftStopped = false;
   },
-  /** The reply being made takes messages: `sink.push(text)` resolves true when it kept the message. Told by the lifecycle of the reply; `detach` when it is over. */
+  /**
+   * What makes a message out of what the person wrote (features/submit-input-preparation-lifecycle.js): `take()` takes the message out of the box ({ text, parts, taken(), isOpen() }; null when it cannot go to
+   * this model: the person was told why), `putBack({ parts })` puts its files and its quote there again, and `compose(options)` makes one that was written somewhere else.
+   */
+  composeWith(composer) {
+    state.composer = composer;
+  },
+  compose: (options) => state.composer?.compose(options) || null,
+  /** The reply being made takes messages: `sink.show(message)` draws it as one that waits, `sink.push({ text, parts })` resolves true when the reply
+   * kept it ('stopped' when the person stopped the reply). Told by the lifecycle of the reply; `detach` when it is over. */
   attach(sink) {
     state.sink = sink;
   },
   detach(sink) {
     if (state.sink === sink) state.sink = null;
   },
-  /**
-   * Told by the box whenever it changes: whether it holds a message (text, a file or a quote), and `text`: the words in it when that is all there is (no file, no quote; else ''), the only
-   * kind of message that is put into a reply. An emptied box also drops a queued message.
-   */
-  setDraft(present, text = '') {
-    state.text = String(text || '');
+  /** Told by the box whenever it changes: whether it holds a message (text, a file or a quote). An emptied box also drops a queued message. */
+  setDraft(present) {
     const value = Boolean(present);
     if (state.draft === value) return;
     state.draft = value;
@@ -77,16 +104,15 @@ export const replySteering = {
   /** Takes the message out of the queue (it stays in the box; one that was written somewhere else is put there). */
   cancelQueue() {
     if (!replySteering.isQueued()) return;
-    const words = state.waiting.splice(0).map(({ text }) => text).join('\n\n');
+    const waiting = state.waiting.splice(0).map(({ text }) => ({ text }));
     state.queued = false;
-    if (words) state.deps?.fillDraft?.(words);
-    state.deps?.onChange?.();
+    putInBox(waiting);
   },
   /**
-   * A message that does not come from the box, with `send()` to send it (which stops a reply that is running first). `text`: the same message in words alone, to be put into the reply or
-   * back into the box; `whole`: these words are all there is of it (no file of the person's own goes with it).
+   * A message that does not come from the box, with `send()` to send it (which stops a reply that is running first). `message()`: { text, parts }, to be put into the reply; `text`: the same in words alone, to
+   * be put back into the box.
    */
-  async offer({ text, whole = true, send }) {
+  async offer({ text, message, send }) {
     const deps = state.deps;
     if (!deps?.getAbortController()) return send();
     const mode = normalizeReplyInputMode(deps.getConfig()?.replyInputMode);
@@ -95,7 +121,8 @@ export const replySteering = {
       deps.onChange?.();
       return undefined;
     }
-    if (mode === 'steer' && whole && text && state.sink && await Promise.resolve(state.sink.push(text)).catch(() => false)) return undefined;
+    const made = mode === 'steer' && state.sink ? message?.() : null;
+    if (made && await push(made, state.sink) === true) return undefined;
     return send();
   },
   /**
@@ -104,27 +131,32 @@ export const replySteering = {
    */
   press() {
     const deps = state.deps;
-    if (!deps || !deps.getAbortController() || !state.draft) return false;
-    if (state.queued || state.pushing) return true;
+    if (!deps || !deps.getAbortController()) return false;
+    if (!state.draft) return Date.now() - state.takenAt < DOUBLE_PRESS_MS;
+    if (state.queued) return true;
     const mode = normalizeReplyInputMode(deps.getConfig()?.replyInputMode);
     if (mode === 'queue' || (mode === 'steer' && !deps.isSteerable())) {
       state.queued = true;
       deps.onChange?.();
       return true;
     }
-    const text = mode === 'steer' ? state.text.trim() : '';
-    if (text && state.sink) {
-      void steerOrSendNow(text, state.sink);
+    if (mode === 'steer' && state.sink && state.composer) {
+      const message = state.composer.take();
+      if (message) {
+        state.takenAt = Date.now();
+        deps.onChange?.();
+        steerOrSendNow(message, state.sink);
+      }
       return true;
     }
     sendNow();
     return true;
   },
   /**
-   * Told as a reply ends: the messages put into it that it never reached a boundary for (`texts`), and whether the person stopped it. They go with the end of the reply (`onReplyEnded`).
+   * Told as a reply ends: the messages put into it that it never reached a boundary for ([{ text, parts }]), and whether the person stopped it. They go with the end of the reply (`onReplyEnded`).
    */
-  hold(texts, { stopped = false } = {}) {
-    state.left = (Array.isArray(texts) ? texts : []).map((text) => String(text ?? '').trim()).filter(Boolean);
+  hold(messages, { stopped = false } = {}) {
+    state.left = (Array.isArray(messages) ? messages : []).filter((message) => String(message?.text ?? '').trim() || message?.parts?.length);
     state.leftStopped = Boolean(stopped);
   },
   /**
@@ -134,11 +166,11 @@ export const replySteering = {
   onReplyEnded() {
     const deps = state.deps;
     if (!deps) return;
-    const left = state.left.join('\n\n');
-    const send = Boolean(left) && !state.draft && !state.leftStopped;
+    const left = state.left;
+    const send = left.length > 0 && !state.draft && !state.leftStopped;
     state.left = [];
     state.leftStopped = false;
-    if (left) deps.fillDraft?.(left);
+    if (left.length) putInBox(left);
     if (send) {
       setTimeout(() => deps.submitChatForm(), 0);
       return;

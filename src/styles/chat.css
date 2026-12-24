@@ -428,4 +428,6 @@
 
 /* What the person added while a reply was made: bubbles like their other messages, above the reply (ui/sandbox/steer-bubbles.js); faded until the model has seen the message. */
 .steer-message { width: 100%; }
-.steer-message.is-pending .message-bubble { opacity: .6; }
+.steer-message.is-pending .message-stack { opacity: .6; }
+/* (It is not a message of the chat yet: there is nothing to edit or to copy from it.) */
+.steer-message .user-message-actions { display: none; }

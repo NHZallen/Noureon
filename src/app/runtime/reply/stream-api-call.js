@@ -7,7 +7,8 @@ import { compactFileHistoryForApi } from '../../ui/files/file-history-compaction
 import { compactSandboxRunsForApi } from '../../../shared/run-record/sandbox-run-block.js';
 import { researchReportsForApi } from '../../../shared/research/research-history.js';
 import { applyGeminiTools, applyOpenAiTools, applyResponsesTools, createGeminiCollector, createOpenAiCollector, createResponsesCollector, modelThinkingKind } from '../features/tool-call-formats.js';
-import { applyAnthropicTools, createAnthropicCollector } from './anthropic-messages-format.js';
+import { applyAnthropicTools, buildAnthropicMessages, createAnthropicCollector } from './anthropic-messages-format.js';
+import { steerMessages } from './steer-queue.js';
 import { opencodeErrorMessage } from './opencode-errors.js';
 import { buildOpencodeRequest } from './opencode-request.js';
 import { opencodeFormatOf, opencodeModelReadsOfficeViaPdf, opencodeModelReadsPdf, opencodeVideoForm, opencodeVideoMimeType } from '../shell/opencode-models.js';
@@ -381,25 +382,9 @@ const buildOpenAiCompatibleRequest = ({
   };
 };
 
-const buildOpenRouterRequest = ({
-  modelId,
-  apiKey,
-  historyForApi,
-  currentMessageForApi,
-  generationConfig,
-  reasoningEffort,
-  reasoningConfig,
-  systemInstruction
-}) => {
+const openRouterMessages = (conversation) => {
   const messages = [];
-  if (systemInstruction) {
-    messages.push({
-      role: 'system',
-      content: systemInstruction.parts.map((part) => part.text).join('\n')
-    });
-  }
-
-  [...historyForApi, currentMessageForApi].forEach((message) => {
+  conversation.forEach((message) => {
     const role = message.role === 'model' ? 'assistant' : message.role;
     const hasAttachment = message.parts.some((part) => part.inlineData);
     if (hasAttachment) {
@@ -443,6 +428,28 @@ const buildOpenRouterRequest = ({
       messages.push({ role, content });
     }
   });
+  return messages;
+};
+
+const buildOpenRouterRequest = ({
+  modelId,
+  apiKey,
+  historyForApi,
+  currentMessageForApi,
+  generationConfig,
+  reasoningEffort,
+  reasoningConfig,
+  systemInstruction
+}) => {
+  const messages = [];
+  if (systemInstruction) {
+    messages.push({
+      role: 'system',
+      content: systemInstruction.parts.map((part) => part.text).join('\n')
+    });
+  }
+
+  messages.push(...openRouterMessages([...historyForApi, currentMessageForApi]));
 
   const payload = {
     model: modelId,
@@ -802,6 +809,20 @@ export function createStreamApiCall({
     const useResponsesApi = provider === 'openrouter' && modelInfo.responsesApiForTools === true && hasTools;
     // A model of OpenCode Go speaks one of three forms of API, whatever it is asked (the form is in the list of its models, not in what the page says).
     const opencodeFormat = provider === 'opencode-go' ? (opencodeFormatOf(modelInfo) || 'chat') : '';
+
+    // What the person added while the reply was made, with files (reply/steer-queue.js): made ready and written like any message, in the form of the provider.
+    const contentOf = (message) => {
+      if (useResponsesApi || opencodeFormat === 'responses') return buildOpenRouterResponsesInput([message], opencodeFormat ? modelInfo : null)[0]?.content;
+      if (provider === 'gemini' || opencodeFormat === 'gemini') return cleanGeminiHistory([message], modelInfo, modelSupportsUploadedFile)[0]?.parts;
+      if (opencodeFormat === 'messages') return buildAnthropicMessages([message], { modelInfo, modelSupportsVision })[0]?.content;
+      if (provider === 'nvidia' || opencodeFormat) return buildOpenAiCompatibleMessages({ provider, modelInfo, historyForApi: [], currentMessageForApi: message, systemInstruction: null, modelSupportsVision })[0]?.content;
+      return openRouterMessages([message])[0]?.content;
+    };
+    toolOptions.toolTurns = await Promise.all(toolOptions.toolTurns.map(async (turn) => {
+      if (!turn.steer?.some((message) => typeof message !== 'string')) return turn;
+      const ready = expandMessageLabels(await showMoving(await officeReader.expandMessages(stampMessageLabels(steerMessages(turn.steer)), readableOptions)));
+      return { ...turn, steerContent: contentOf({ role: 'user', parts: ready.flatMap((message) => message.parts) }) };
+    }));
 
     const request = useResponsesApi
       ? buildOpenRouterResponsesRequest({

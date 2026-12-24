@@ -127,9 +127,30 @@ Linear：NOU-138（相容說明 `contract` 在工單裡）。
 **給模型的歷史**：`stream-api-call.js` 的 `mergeAdjacentModelMessages` 現在會略過沒有內容的回覆訊息（只有處理列的那種），並把標了 `metadata.steer` 的使用者訊息併進它前面的使用者訊息。`steer` 在雲端同步的 metadata 白名單裡。
 
 **限制與取捨**
+* （檔案與引用：2026-12-24 起能帶，見 §12。）
 * 只有伺服器回覆能引導；伺服器重啟後接手的 run 若已切過段，金鑰的訊息 id 對不上，會以「伺服器重啟」結束（切段前的內容都已存好）。
 * 搜尋到的網頁在每一段都是累積的（「搜尋了 N 個網站」會重複算前面的）；Python 的步驟與檔案則依段分開。
 * 回覆訊息的底部動作列（複製等）每一段都有；只有處理列的那一段複製出來是空的。
 * 沒有新的資料庫遷移：用既有的 `server_runs.message_id` 更新和 `server_upsert_workspace_message` 的 `role`、`sequence` 參數。
 
 **捲動（2026-10-26）**：送出訊息後，泡泡會捲到聊天最上面、下面留空白讓回覆長進去（`features/send-anchor.js`）；補充的訊息一樣：待處理的泡泡一出現就捲到最上面，變成真的訊息時接手（不再移動畫面）。回覆串流時不自動往下跟，使用者捲到最底後才恢復跟隨。
+
+## 12. 引導帶檔案（2026-12-24，NOU-258，Allen：影片和其他檔案也要，不限張數）
+
+**做完的樣子**：回覆進行中按傳送，訊息連同圖片、影片、其他檔案、引用一起放進回覆，不中斷。放大的照片下面的輸入框也一樣，模型看得到那張照片。唯一的上限是請求大小（`LIMITS.maxRequestBytes`，跟平常送出一樣）。
+
+**頁面**
+1. `features/submit-input-preparation-lifecycle.js` 的 `composeMessage` 把輸入框的內容組成訊息（平常送出也用它），並用 `replySteering.composeWith({ take, putBack, compose })` 交給引導。按下去就 `take()`：輸入框清空，`sink.show()` 馬上在回覆下面畫出半透明的訊息（有檔案時用聊天本身的畫法，`ui/sandbox/steer-bubbles.js` 的 `draw`）。
+2. `reply/steer-message.js`（有檔案或引用才載入）：語音轉文字、影片換成說明＋`view_project_file`、讀不懂的文件換成文字，跟平常的訊息走同樣的函式；Office 檔交給伺服器讀。檔案存進使用者的雲端空間，請求只寫位置。
+3. 沒被接受：訊息、檔案、引用放回輸入框，照舊中斷再送出；是使用者自己中斷的就只放回去。訊息一則一則照順序送，先帶檔案的還沒傳完，後面的短訊息會等它。連按兩下不會變成「中斷」。
+
+**伺服器**
+1. `POST /v1/runs/:id/steer { id, message: { text, parts, given?, media? } }`，檢查在 `server/steer-message.js`：檔案只能是這個人自己雲端空間的路徑，內容不能夾在請求裡；太大、讀不到都拒絕。純文字照舊用 `instruction`。
+2. 佇列的項目多了 `parts`（對話保存的樣子）、`given`（給模型的，含內容）、`media`。`stream-api-call.js` 用各供應商原本寫訊息的函式把 `given` 寫成 `turn.steerContent`，接在工具結果後面。
+3. 執行器：`media` 加進 `view_project_file` 的清單（回覆一開始沒有檔案時也有一個空的，加了檔案才會出現工具）；進階模式把檔案放進 Python 的 `/input`，下一步會等它放好，並告訴模型路徑；瀏覽器代理也能上傳這些檔案。
+4. 切段時 `seg.users[]` 帶 `parts`，伺服器重啟後從 `given` 接著做；沒被取走的在 `metadata.steersLeft[]`，也帶 `parts`。回覆開始收尾後不再接受訊息（以前那一小段時間送進來的會不見）。
+
+**一起修好的**：超過 2,000 字的補充以前會被伺服器偷偷截掉，現在上限 200,000 字，超過就不收（頁面改成中斷再送出）。引導送出後切換對話再回來，輸入框不會再出現那段字。
+
+**測試**：`tests/server/server-steer-files.test.js`（四種供應商格式與 OpenCode 的四種、別人的檔案、Python、細看、重啟、沒取走）、`tests/steer-message.test.js`、`tests/reply-steering.test.js`。真的模型（OpenCode Go 的 DeepSeek V4.1 Flash）也跑過：寫到一半帶一張圖，下一輪就說出圖裡的形狀和顏色。
+

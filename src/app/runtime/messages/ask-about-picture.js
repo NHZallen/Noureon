@@ -44,11 +44,11 @@ export function startAskingAboutPictures({ document, getActiveConversation, getT
       camera: computerHasCamera() ? ({ take, fail }) => openComputerCamera({ document, getText, videos: takes.videos, take, fail }) : null,
       send: async (question) => {
         const message = await questionAbout(question, read, detail.asking.changes);
-        // Into a reply that is being made only words can go: they say which picture is meant.
+        // In words alone (when it goes back to the box), they say which picture is meant.
         const text = [nameOf(question.picture), question.text].filter(Boolean).join('\n');
         await replySteering.offer({
           text,
-          whole: !question.files.length,
+          message: () => replySteering.compose(message),
           send: () => {
             if (getActiveConversation()?.id === conversation.id) document.dispatchEvent(new CustomEvent('noureon:send-message', { detail: message }));
             // It waited, and the person has gone on to another conversation: it stays in this one, not sent.

@@ -7,8 +7,14 @@ import { replySteeringText } from '../src/app/runtime/features/reply-steering-te
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A page with a reply running (`controller`), the setting, and what the page was asked to do (`log`). */
-function setup({ mode = 'steer', steerable = true, running = true } = {}) {
+function setup({ mode = 'steer', steerable = true, running = true, box = null } = {}) {
   const log = [];
+  // What the box holds (`box`: { text, parts }), taken out of it by a press.
+  replySteering.composeWith(box ? {
+    take: () => { log.push('take'); return { ...box, taken: () => log.push('taken') }; },
+    putBack: ({ parts }) => log.push(`files:${(parts || []).filter((part) => part.inlineData).length}`),
+    compose: () => null
+  } : null);
   let controller = running ? { abort: () => { log.push('abort'); controller = null; } } : null;
   replySteering.configure({
     getConfig: () => ({ replyInputMode: mode }),
@@ -16,7 +22,6 @@ function setup({ mode = 'steer', steerable = true, running = true } = {}) {
     submitChatForm: () => log.push('submit'),
     isSteerable: () => steerable,
     onChange: () => log.push('change'),
-    clearDraft: (text) => log.push(`clear:${text}`),
     fillDraft: (text) => log.push(`fill:${text}`)
   });
   return { log, finishReply: () => { controller = null; } };
@@ -161,71 +166,86 @@ test('in the page: with something in the box the button and Enter go to the choi
   assert.equal(stopped.log.includes('submit'), false);
 });
 
-test('steer puts the words in the box into the reply that takes them, and empties the box', async () => {
-  const { log } = setup({ mode: 'steer' });
-  const pushed = [];
-  const sink = { push: async (text) => { pushed.push(text); return true; } };
-  replySteering.attach(sink);
-  replySteering.setDraft(true, '  use a table  ');
+const words = { text: 'use a table', parts: [{ text: 'use a table' }] };
+const withFile = { text: 'what is this?', parts: [{ text: 'what is this?' }, { inlineData: { mimeType: 'image/png', name: 'a.png', data: 'AA==' } }] };
+
+test('steer takes the message out of the box, with its files, shows it as one that waits and puts it into the reply', async () => {
+  for (const box of [words, withFile]) {
+    const { log } = setup({ mode: 'steer', box });
+    const sink = { show: () => log.push('shown'), push: async (message) => { log.push(['pushed', message.text, message.parts.length]); return true; } };
+    replySteering.attach(sink);
+    replySteering.setDraft(true);
+    assert.equal(replySteering.press(), true);
+    await tick(20);
+    assert.deepEqual(log, ['take', 'change', 'shown', ['pushed', box.text, box.parts.length], 'taken'], 'the reply was not stopped and nothing was sent');
+    replySteering.detach(sink);
+  }
+});
+
+test('when the reply does not take it the message is in the box again, with its files, and is sent as ever; when the person stopped the reply it stays in the box', async () => {
+  for (const push of [async () => false, async () => { throw new Error('offline'); }]) {
+    const { log } = setup({ mode: 'steer', box: withFile });
+    replySteering.attach({ push });
+    replySteering.setDraft(true);
+    assert.equal(replySteering.press(), true);
+    await tick(120);
+    assert.deepEqual(log, ['take', 'change', 'fill:what is this?', 'files:1', 'change', 'abort', 'submit']);
+  }
+  const none = setup({ mode: 'steer', box: words });
+  replySteering.setDraft(true);
+  assert.equal(replySteering.press(), true);
+  await tick(120);
+  assert.deepEqual(none.log, ['abort', 'submit'], 'no reply is taking messages: the box is sent as it is');
+
+  const stopped = setup({ mode: 'steer', box: words });
+  replySteering.attach({ push: async () => 'stopped' });
+  replySteering.setDraft(true);
+  replySteering.press();
+  await tick(120);
+  assert.deepEqual(stopped.log, ['take', 'change', 'fill:use a table', 'files:0', 'change']);
+
+  const elsewhere = setup({ mode: 'steer', box: { ...words, isOpen: () => false } });
+  replySteering.attach({ push: async () => false });
+  replySteering.setDraft(true);
+  replySteering.press();
+  await tick(120);
+  assert.deepEqual(elsewhere.log, ['take', 'change'], 'another chat is open: nothing is put in its box, nothing is sent');
+});
+
+test('messages arrive in the order they were written, also when the first one is still on its way with its files', async () => {
+  const box = { text: 'one', parts: [] };
+  setup({ mode: 'steer', box });
+  const arrived = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  replySteering.attach({ push: async ({ text }) => { if (text === 'one') await gate; arrived.push(text); return true; } });
+  replySteering.setDraft(true);
+  replySteering.press();
+  box.text = 'two';
+  replySteering.setDraft(true);
   assert.equal(replySteering.press(), true);
   await tick(20);
-  assert.deepEqual(pushed, ['use a table']);
-  assert.deepEqual(log, ['clear:use a table'], 'the reply was not stopped and nothing was sent');
-  replySteering.detach(sink);
-});
-
-test('steer falls back to send now when the reply does not take the message, there is no reply to put it in, or the box holds more than words', async () => {
-  const refuses = setup({ mode: 'steer' });
-  const sink = { push: async () => false };
-  replySteering.attach(sink);
-  replySteering.setDraft(true, 'use a table');
-  assert.equal(replySteering.press(), true);
-  await tick(120);
-  assert.deepEqual(refuses.log, ['abort', 'submit']);
-  replySteering.detach(sink);
-
-  const none = setup({ mode: 'steer' });
-  replySteering.setDraft(true, 'use a table');
-  assert.equal(replySteering.press(), true);
-  await tick(120);
-  assert.deepEqual(none.log, ['abort', 'submit'], 'no reply is taking messages');
-
-  const withFile = setup({ mode: 'steer' });
-  const taker = { push: async () => { withFile.log.push('pushed'); return true; } };
-  replySteering.attach(taker);
-  replySteering.setDraft(true, '');
-  assert.equal(replySteering.press(), true);
-  await tick(120);
-  assert.deepEqual(withFile.log, ['abort', 'submit'], 'a file or a quote cannot be put into a reply');
-  replySteering.detach(taker);
-
-  const broken = setup({ mode: 'steer' });
-  const throws = { push: async () => { throw new Error('offline'); } };
-  replySteering.attach(throws);
-  replySteering.setDraft(true, 'use a table');
-  assert.equal(replySteering.press(), true);
-  await tick(120);
-  assert.deepEqual(broken.log, ['abort', 'submit']);
-  replySteering.detach(throws);
-});
-
-test('a second press while the first message is on its way does nothing, and the setting queue or send now never uses the reply', async () => {
-  const { log } = setup({ mode: 'steer' });
-  let release;
-  const slow = { push: () => new Promise((resolve) => { release = () => resolve(true); }) };
-  replySteering.attach(slow);
-  replySteering.setDraft(true, 'one');
-  replySteering.press();
-  assert.equal(replySteering.press(), true);
+  assert.deepEqual(arrived, []);
   release();
   await tick(20);
-  assert.deepEqual(log, ['clear:one']);
-  replySteering.detach(slow);
+  assert.deepEqual(arrived, ['one', 'two']);
+});
 
-  const queue = setup({ mode: 'queue' });
+test('a double press does not stop the reply (the box is empty by the second one), and the setting queue or send now never uses the reply', async () => {
+  const { log } = setup({ mode: 'steer', box: words });
+  replySteering.attach({ push: async () => true });
+  replySteering.setDraft(true);
+  replySteering.press();
+  replySteering.setDraft(false);
+  assert.equal(replySteering.press(), true, 'taken: nothing is stopped');
+  await tick(650);
+  assert.equal(replySteering.press(), false, 'later it is a wish to stop');
+  assert.equal(log.includes('abort'), false);
+
+  const queue = setup({ mode: 'queue', box: words });
   const never = { push: async () => { queue.log.push('pushed'); return true; } };
   replySteering.attach(never);
-  replySteering.setDraft(true, 'later');
+  replySteering.setDraft(true);
   replySteering.press();
   assert.equal(replySteering.isQueued(), true);
   assert.deepEqual(queue.log, ['change']);
@@ -235,39 +255,48 @@ test('a second press while the first message is on its way does nothing, and the
 test('messages the reply never took go as the next message when the box is empty and the reply was not stopped', async () => {
   const { log } = setup({ mode: 'steer' });
   replySteering.setDraft(false);
-  replySteering.hold(['one', ' two ', ''], { stopped: false });
+  replySteering.hold([{ text: 'one' }, { text: ' two ' }, { text: '' }], { stopped: false });
   replySteering.onReplyEnded();
   await tick(20);
-  assert.deepEqual(log, ['fill:one\n\ntwo', 'submit']);
+  assert.deepEqual(log, ['fill:one\n\ntwo', 'change', 'submit']);
   replySteering.onReplyEnded();
   await tick(20);
-  assert.deepEqual(log, ['fill:one\n\ntwo', 'submit'], 'only once');
+  assert.deepEqual(log, ['fill:one\n\ntwo', 'change', 'submit'], 'only once');
 });
 
 test('messages the reply never took are put back in the box, not sent, when the person stopped the reply or already has something in the box', async () => {
   const stopped = setup({ mode: 'steer' });
   replySteering.setDraft(false);
-  replySteering.hold(['one'], { stopped: true });
+  replySteering.hold([{ text: 'one' }], { stopped: true });
   replySteering.onReplyEnded();
   await tick(20);
-  assert.deepEqual(stopped.log, ['fill:one']);
+  assert.deepEqual(stopped.log, ['fill:one', 'change']);
 
   const typing = setup({ mode: 'steer' });
-  replySteering.setDraft(true, 'a new thought');
-  replySteering.hold(['one']);
+  replySteering.setDraft(true);
+  replySteering.hold([{ text: 'one' }]);
   replySteering.onReplyEnded();
   await tick(20);
-  assert.deepEqual(typing.log, ['fill:one']);
+  assert.deepEqual(typing.log, ['fill:one', 'change']);
+});
+
+test('files the reply never took come back with their words, and a message of files alone goes too', async () => {
+  const { log } = setup({ mode: 'steer', box: words });
+  replySteering.setDraft(false);
+  replySteering.hold([{ text: '', parts: withFile.parts.slice(1) }]);
+  replySteering.onReplyEnded();
+  await tick(20);
+  assert.deepEqual(log, ['files:1', 'change', 'submit']);
 });
 
 test('a queued message and the messages the reply never took go together, once', async () => {
   const { log } = setup({ mode: 'queue' });
-  replySteering.setDraft(true, 'queued words');
+  replySteering.setDraft(true);
   replySteering.press();
-  replySteering.hold(['one']);
+  replySteering.hold([{ text: 'one' }]);
   replySteering.onReplyEnded();
   await tick(20);
-  assert.deepEqual(log, ['change', 'fill:one', 'change', 'submit']);
+  assert.deepEqual(log, ['change', 'fill:one', 'change', 'change', 'submit']);
 });
 
 test('a message written somewhere else than in the box follows the same choice: into the reply, after it, or the reply is stopped (which its own sending does)', async () => {
@@ -279,12 +308,12 @@ test('a message written somewhere else than in the box follows the same choice: 
 
   setup({ mode: 'steer' });
   const taken = [];
-  replySteering.attach({ push: async (text) => { taken.push(text); return true; } });
-  await replySteering.offer(message('words'));
-  await replySteering.offer(message('with a file', { whole: false }));
-  assert.deepEqual([taken, sent.splice(0)], [['words'], ['with a file']], 'a file cannot be put into a reply: it goes as it does from the box');
+  replySteering.attach({ push: async (given) => { taken.push(given.parts.length); return true; } });
+  await replySteering.offer(message('words', { message: () => words }));
+  await replySteering.offer(message('with a file', { message: () => withFile }));
+  assert.deepEqual([taken, sent.splice(0)], [[1, 2], []], 'with its files');
   replySteering.attach({ push: async () => false });
-  await replySteering.offer(message('refused'));
+  await replySteering.offer(message('refused', { message: () => words }));
   assert.deepEqual(sent.splice(0), ['refused'], 'a reply that takes none (no tools)');
 
   for (const mode of [{ mode: 'queue' }, { mode: 'steer', steerable: false }]) {

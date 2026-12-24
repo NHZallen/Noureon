@@ -14,6 +14,7 @@ import { executeVisionCheck, visionFiles, visionNoteMetadata } from './vision-ch
 import { visionText } from '../src/shared/files/vision/vision-texts.js';
 import { MAX_ROUND_TIMES } from './round-times.js';
 import { createSteerQueue } from '../src/app/runtime/reply/steer-queue.js';
+import { SteerMessageError, readSteerMessage } from './steer-message.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
 const HEARTBEAT_MS = 15_000;
@@ -262,6 +263,18 @@ export function createRunManager({
     unclosed.set(runId, ending);
   };
 
+  /** A message with files (or a quote) added to a reply that is being made (server/steer-message.js). The files are read first: the reply may be over by then. */
+  async function addWithFiles({ entry, userId, runId, message, id }) {
+    try {
+      const read = await readSteerMessage({ message, userId, files: sandbox?.files });
+      if (active.get(runId) !== entry || entry.closed) return { ok: false, reason: 'not_running' };
+      return entry.steer.push(String(message.text ?? ''), id, read) ? { ok: true } : { ok: false, reason: 'too_many' };
+    } catch (error) {
+      if (!(error instanceof SteerMessageError)) log('steer_failed', { runId, message: String(error?.message || '').slice(0, 160) });
+      return { ok: false, reason: error?.reason || 'bad_message' };
+    }
+  }
+
   async function run({ runId, userId, spec, secrets, resume, decks = new Map() }) {
     const isVision = spec.kind === 'vision';
     const isResearch = spec.kind === 'research';
@@ -330,7 +343,9 @@ export function createRunManager({
     const isUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || ''));
     const cut = ({ items, finishing }) => {
       const previous = segment;
-      const users = items.map((item, index) => ({ id: isUuid(item.id) ? item.id : crypto.randomUUID(), text: item.text, sequence: cursor.sequence + 1 + index }));
+      // (`parts`: a message with files, as the conversation keeps it.)
+      const users = items.map((item, index) => ({ id: isUuid(item.id) ? item.id : crypto.randomUUID(), text: item.text, sequence: cursor.sequence + 1 + index, ...(item.parts ? { parts: item.parts } : {}) }));
+      const media = items.flatMap((item) => item.media || []);
       const next = { messageId: crypto.randomUUID(), sequence: cursor.sequence + 1 + users.length };
       cursor.messageId = next.messageId;
       cursor.sequence = next.sequence;
@@ -352,7 +367,7 @@ export function createRunManager({
           await previous.ready;
           await previous.writer.finish(parts, 'complete', { segment: note });
           for (const user of users) {
-            await db.rpc('server_upsert_workspace_message', { p_user_id: userId, p_row: { id: user.id, conversation_id: spec.conversationId, role: 'user', parts: [{ text: user.text }], metadata: { steer: true }, status: 'complete', sequence: user.sequence, created_at: new Date(now()).toISOString() } });
+            await db.rpc('server_upsert_workspace_message', { p_user_id: userId, p_row: { id: user.id, conversation_id: spec.conversationId, role: 'user', parts: user.parts || [{ text: user.text }], metadata: { steer: true }, status: 'complete', sequence: user.sequence, created_at: new Date(now()).toISOString() } });
           }
           kept = {
             ...kept,
@@ -363,9 +378,11 @@ export function createRunManager({
             request: {
               ...kept.request,
               history: [...(kept.request.history || []), { role: 'user', parts: kept.request.currentMessage.parts }, { role: 'model', parts }],
-              currentMessage: { parts: [{ text: users.map((user) => user.text).join('\n\n') }] },
+              currentMessage: { parts: items.some((item) => item.given) ? items.flatMap((item) => item.given || [{ text: item.text }]) : [{ text: users.map((user) => user.text).join('\n\n') }] },
               memorySlip: undefined
-            }
+            },
+            // What came with these messages can still be looked at after a restart.
+            ...(media.length ? { tools: { ...kept.tools, projectFiles: { entries: [], ...kept.tools?.projectFiles, media: [...(kept.tools?.projectFiles?.media || []), ...media], canView: true } } } : {})
           };
           await checkpointing;
           await store.goOnIn(runId, next.messageId, kept);
@@ -518,6 +535,9 @@ export function createRunManager({
       }
       // What the person added that no boundary of the reply took: the page sends it as the next message (what the model did see is in the reply's run record).
       // What the memory did in this reply (the notes it looked up, the changes it made) stays with the message.
+      // (From here on nothing more is taken: it would be in neither place.)
+      const entry = active.get(runId);
+      if (entry) entry.closed = true;
       const extras = { ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
       await writer.finish(result.parts, 'complete', Object.keys(extras).length ? extras : null);
       finalStatus = 'complete';
@@ -740,10 +760,13 @@ export function createRunManager({
       if (entry.controls) return entry.controls.send(action, payload);
       // A message added to an ordinary reply that is being made: kept until the next boundary of its loop. Not for a council, a picture or a visual check.
       if (action === 'steer') {
+        if (entry.closed) return { ok: false, reason: 'not_running' };
         if (!entry.steer?.supported()) return { ok: false, reason: 'unsupported' };
-        const text = String(payload.instruction ?? '').trim();
+        const { message = null, instruction = '', id = '' } = /** @type {any} */ (payload);
+        if (message) return addWithFiles({ entry, userId, runId, message, id });
+        const text = String(instruction ?? '').trim();
         if (!text) return { ok: false, reason: 'empty' };
-        return entry.steer.push(text, payload.id) ? { ok: true } : { ok: false, reason: 'too_many' };
+        return entry.steer.push(text, id) ? { ok: true } : { ok: false, reason: 'too_many' };
       }
       return { ok: false, reason: 'not_running' };
     },

@@ -117,7 +117,7 @@ export function localizeServerError(error, language) {
 /** The note a cut leaves in the message it ends (server/runs.js): { next, sequence, users: [{ id, text, sequence }] }, or null for a message that was not cut. */
 export const cutOf = (note) => {
   if (!note || typeof note.next !== 'string' || !Array.isArray(note.users)) return null;
-  const users = note.users.filter((user) => typeof user?.id === 'string' && typeof user.text === 'string').map((user) => ({ id: user.id, text: user.text, sequence: Number(user.sequence) }));
+  const users = note.users.filter((user) => typeof user?.id === 'string' && typeof user.text === 'string').map((user) => ({ id: user.id, text: user.text, sequence: Number(user.sequence), ...(Array.isArray(user.parts) ? { parts: user.parts } : {}) }));
   return { next: note.next, sequence: Number(note.sequence), users };
 };
 
@@ -410,7 +410,8 @@ export function createServerReply({
     api: (method, path, body) => request(method, path, { body: body === undefined ? undefined : JSON.stringify(body), timeoutMs: 20_000 }),
     // A message the person adds while the reply is made (features/reply-steering.js): kept until the reply's next tool answer, where the reply is cut (the message is written after what was
     // made so far, and the rest goes into a new message). `id` is the id the message will have. Not ok when this reply cannot take it.
-    steer: (text, id) => request('POST', `/v1/runs/${runId}/steer`, { body: JSON.stringify({ instruction: text, id }) }),
+    // `message`: one with files or a quote, made ready by reply/steer-message.js (the server reads the files from the person's cloud before it answers).
+    steer: (text, id, message = null) => request('POST', `/v1/runs/${runId}/steer`, message ? { body: JSON.stringify({ message, id }), timeoutMs: 60_000 } : { body: JSON.stringify({ instruction: text, id }) }),
     // The same run, followed in the message the reply went on in after a cut.
     inMessage: (messageId) => createRun({ runId, assistantMessageId: messageId, kind, vision, startedAt }),
     // The person lets one model of a council leave it.
@@ -691,7 +692,7 @@ export function createServerReply({
           segment: cutOf(row.metadata?.segment),
           // Why the reply is not whole (it was cut short), or null.
           notice: normalizeNotice(row.metadata?.replyNotice),
-          steersLeft: (Array.isArray(row.metadata?.steersLeft) ? row.metadata.steersLeft : []).map((entry) => String(entry?.text ?? '').trim()).filter(Boolean),
+          steersLeft: (Array.isArray(row.metadata?.steersLeft) ? row.metadata.steersLeft : []).map((entry) => ({ id: String(entry?.id || ''), text: String(entry?.text ?? '').trim(), ...(Array.isArray(entry?.parts) ? { parts: entry.parts } : {}) })).filter((entry) => entry.text || entry.parts),
           // What the memory did on the server for this reply (the notes looked up, the changes it made, the conversations looked into): the message the page saves keeps it.
           memory: Object.fromEntries([['used', 'memoryUsed'], ['events', 'memoryUpdated'], ['history', 'memoryHistory'], ['files', 'projectFilesUsed']].map(([key, name]) => [key, Array.isArray(row.metadata?.[name]) ? row.metadata[name] : []])) };
       }

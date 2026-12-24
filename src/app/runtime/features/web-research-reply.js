@@ -10,7 +10,7 @@ import { hostOf } from '../../../shared/run-record/run-sources.js';
 import { createRoundCalls, keepToolResult, letGoOfOldPictures, withoutImages } from '../../../data/tool-result.js';
 import { localDate, resultDate } from '../reply/model-request-formatting.js';
 import { absoluteLinks, findPassages, pageWindow } from './web-page-text.js';
-import { steerTurnFields } from '../reply/steer-queue.js';
+import { steerTurnFields, steerWithoutFiles } from '../reply/steer-queue.js';
 import { noop } from '../utils/noop.js';
 
 export const WEB_SEARCH_TOOL = Object.freeze({
@@ -423,7 +423,7 @@ export async function runWebResearchReply({
     toolTurns.push({ assistant: response, results, ...steerTurnFields(steer) });
     letGoOfOldPictures(toolTurns);
     if (signal?.aborted) break;
-    onRound({ toolTurns: withoutImages(toolTurns), text, research: research.snapshot() });
+    onRound({ toolTurns: withoutImages(toolTurns).map(steerWithoutFiles), text, research: research.snapshot() });
   }
 
   return { text, calls: research.used + (skills?.used || 0) };

@@ -79,7 +79,7 @@ export function applyAnthropicTools(payload, { tools = [], toolTurns = [] } = {}
           { type: 'image', source: { type: 'base64', media_type: image.mimeType, data: image.data } }
         ]),
         // What the person added while the reply was being made.
-        ...(turn.steer?.length ? [{ type: 'text', text: steerNote(turn.steer) }] : [])
+        ...(turn.steer?.length ? turn.steerContent || [{ type: 'text', text: steerNote(turn.steer) }] : [])
       ]
     });
   }

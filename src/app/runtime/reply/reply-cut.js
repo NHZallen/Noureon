@@ -5,8 +5,27 @@
 import { createPendingSteers } from '../../ui/sandbox/steer-bubbles.js';
 import { sendAnchor } from '../features/send-anchor.js';
 
-const state = { document: null, addMessageToUI: null, now: () => new Date().toISOString() };
-const pendingSteers = createPendingSteers({ document: { createElement: (...args) => state.document.createElement(...args) } });
+const state = { document: null, addMessageToUI: null, hydrateParts: null, now: () => new Date().toISOString() };
+const pendingSteers = createPendingSteers({
+  document: { createElement: (...args) => state.document.createElement(...args) },
+  // One with files is drawn as the chat draws it; it is not a message of the conversation yet, so it has no place among them.
+  draw: ({ id, parts }) => {
+    const element = state.addMessageToUI?.({ id, role: 'user', parts, createdAt: state.now() }, 0, false, false, {}) || null;
+    if (element) delete element.dataset.messageIndex;
+    return element;
+  }
+});
+// The message as the conversation keeps it: with the files as they were written on this page, else as the server names them (they are brought here from the cloud).
+const partsFor = async ({ id, text, parts }) => {
+  const own = pendingSteers.partsOf(id);
+  if (own) return own;
+  if (!parts) return [{ text }];
+  try {
+    return state.hydrateParts ? await state.hydrateParts(parts) : parts;
+  } catch {
+    return parts;
+  }
+};
 
 export const replyCut = {
   /** The reply took these messages and was not cut: their bubbles stay under it for now. */
@@ -15,15 +34,23 @@ export const replyCut = {
   keepSettled({ conversation }) {
     for (const user of pendingSteers.takeSettled()) {
       if (conversation.messages.some((message) => message.id === user.id)) continue;
-      state.addMessageToUI({ id: user.id, role: 'user', parts: [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation });
+      state.addMessageToUI({ id: user.id, role: 'user', parts: user.parts || [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation });
     }
   },
-  /** `document`; `addMessageToUI(message, index, shouldSave, shouldScroll, { conversation })` draws a message (and keeps it in the conversation when `shouldSave`). */
+  /** The message with this id, with its files: [{ text, parts }] of what the reply never took (`left`: what the server says of them), before the bubbles go. */
+  leftWithFiles: (left) => Promise.all(left.map(async (item) => ({ text: item.text, parts: await partsFor(item) }))),
+  /**
+   * `document`; `addMessageToUI(message, index, shouldSave, shouldScroll, { conversation })` draws a message (and keeps it in the conversation when `shouldSave`).
+   */
   configure({ document, addMessageToUI, now }) {
     state.document = document;
     state.addMessageToUI = addMessageToUI;
     if (now) state.now = now;
     pendingSteers.remove();
+  },
+  /** `hydrateParts(parts)` brings the files a message names from the person's cloud (a message that was written on another page). */
+  bringFilesWith(hydrateParts) {
+    state.hydrateParts = hydrateParts || null;
   },
   /** The bubbles of the messages the reply that is being made has not taken yet. */
   pending: pendingSteers,
@@ -32,13 +59,17 @@ export const replyCut = {
    * `continueReply(conversation, run, abortController)` follows it (server-reply/reattach.js). Resolves what that resolves.
    */
   async continueAfterCut({ conversation, cut, serverRun, abortController, continueReply }) {
+    const known = new Map(cut.users.map((user) => [user.id, pendingSteers.partsOf(user.id)]));
+    // (Those of another page are brought here first: the bubbles stay meanwhile.)
+    const missing = cut.users.filter((user) => user.parts && !known.get(user.id) && !conversation.messages.some((message) => message.id === user.id));
+    for (const user of missing) known.set(user.id, await partsFor(user));
     pendingSteers.remove(cut.users.map((user) => user.id));
     // What the reply has not taken yet waits under the message it goes on in, not between the messages that are made now.
     const waiting = pendingSteers.detach();
     let latest = null;
     for (const user of cut.users) {
       if (conversation.messages.some((message) => message.id === user.id)) continue;
-      latest = state.addMessageToUI({ id: user.id, role: 'user', parts: [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation }) || latest;
+      latest = state.addMessageToUI({ id: user.id, role: 'user', parts: known.get(user.id) || [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation }) || latest;
     }
     // The chat was held at the bubble of the message that was waiting; the message it became takes over without the chat moving.
     if (latest) sendAnchor.anchorTo(latest, { scroll: false });

@@ -58,6 +58,11 @@ const STT_PROVIDERS = ['openrouter', 'gemini', 'whisper'];
 const PROJECT_MEDIA_KINDS = ['image', 'video', 'audio', 'scan'];
 const projectFileEntries = (value) => (isObject(value) && Array.isArray(value.entries) ? value.entries : null);
 /** Checks `tools.projectFiles` (the files of the project the model may look into by itself), for a reply and for the members of a council. */
+const isMediaEntry = (entry) => !(!isObject(entry) || !text(entry.id, 80) || !text(entry.name, 200) || typeof entry.fileHash !== 'string' || !HASH.test(entry.fileHash) || typeof entry.attached !== 'boolean' || (entry.mimeType !== undefined && typeof entry.mimeType !== 'string') || (entry.kind !== undefined && !PROJECT_MEDIA_KINDS.includes(entry.kind)) || (entry.duration !== undefined && !(Number(entry.duration) >= 0)) || (entry.pages !== undefined && !(Number(entry.pages) >= 0)) || (entry.transcribe !== undefined && typeof entry.transcribe !== 'boolean'));
+const mediaEntry = (entry) => ({ id: entry.id, name: entry.name, kind: PROJECT_MEDIA_KINDS.includes(entry.kind) ? entry.kind : 'image', size: Math.max(0, Math.floor(Number(entry.size) || 0)), fileHash: entry.fileHash, ...(entry.mimeType ? { mimeType: String(entry.mimeType).slice(0, 100) } : {}), ...(Number(entry.duration) > 0 ? { duration: Math.min(86_400, Number(entry.duration)) } : {}), ...(Number(entry.pages) > 0 ? { pages: Math.min(100_000, Math.floor(Number(entry.pages))) } : {}), ...(entry.transcribe === true ? { transcribe: true } : {}), attached: entry.attached === true });
+/** The pictures and videos of a message that the model may look at more closely, as they are kept (server/steer-message.js); null for a list that is not one. */
+export const normalizeProjectMedia = (list) => (Array.isArray(list) && list.length <= PROJECT_MEDIA_MAX && list.every(isMediaEntry) ? list.map(mediaEntry) : null);
+
 function checkProjectFilesTool(tools, fail) {
   const entries = projectFileEntries(tools.projectFiles);
   // A project of pictures, videos and recordings only has no entries: it needs those files.
@@ -86,7 +91,7 @@ function checkProjectFilesTool(tools, fail) {
     const media = tools.projectFiles.media;
     if (!Array.isArray(media) || media.length > PROJECT_MEDIA_MAX) fail('tools.projectFiles.media', `must be a list of at most ${PROJECT_MEDIA_MAX} files`);
     else media.forEach((entry, index) => {
-      if (!isObject(entry) || !text(entry.id, 80) || !text(entry.name, 200) || typeof entry.fileHash !== 'string' || !HASH.test(entry.fileHash) || typeof entry.attached !== 'boolean' || (entry.mimeType !== undefined && typeof entry.mimeType !== 'string') || (entry.kind !== undefined && !PROJECT_MEDIA_KINDS.includes(entry.kind)) || (entry.duration !== undefined && !(Number(entry.duration) >= 0)) || (entry.pages !== undefined && !(Number(entry.pages) >= 0)) || (entry.transcribe !== undefined && typeof entry.transcribe !== 'boolean')) fail(`tools.projectFiles.media[${index}]`, 'must have an id, a name, the hash of the file and whether it came with the message (and, if given, a kind, a duration and a number of pages that fit)');
+      if (!isMediaEntry(entry)) fail(`tools.projectFiles.media[${index}]`, 'must have an id, a name, the hash of the file and whether it came with the message (and, if given, a kind, a duration and a number of pages that fit)');
     });
   }
   // `vector`: the search may also be by meaning, with the key of `secrets.embeddingKey` (the vectors of the files are in the person's cloud only when they synced them).
@@ -95,7 +100,7 @@ function checkProjectFilesTool(tools, fail) {
 }
 
 function normalizeProjectFiles(value) {
-  return { ...(value.sharedProject ? { sharedProject: String(value.sharedProject).toLowerCase() } : {}), ...(isObject(value.vector) ? { vector: { provider: value.vector.provider } } : {}), ...(Array.isArray(value.media) && value.media.length ? { media: value.media.map((entry) => ({ id: entry.id, name: entry.name, kind: PROJECT_MEDIA_KINDS.includes(entry.kind) ? entry.kind : 'image', size: Math.max(0, Math.floor(Number(entry.size) || 0)), fileHash: entry.fileHash, ...(entry.mimeType ? { mimeType: String(entry.mimeType).slice(0, 100) } : {}), ...(Number(entry.duration) > 0 ? { duration: Math.min(86_400, Number(entry.duration)) } : {}), ...(Number(entry.pages) > 0 ? { pages: Math.min(100_000, Math.floor(Number(entry.pages))) } : {}), ...(entry.transcribe === true ? { transcribe: true } : {}), attached: entry.attached === true })), ...(value.canView === true ? { canView: true } : {}) } : {}), entries: projectFileEntries(value).map((entry) => ({
+  return { ...(value.sharedProject ? { sharedProject: String(value.sharedProject).toLowerCase() } : {}), ...(isObject(value.vector) ? { vector: { provider: value.vector.provider } } : {}), ...(Array.isArray(value.media) && value.media.length ? { media: value.media.map(mediaEntry), ...(value.canView === true ? { canView: true } : {}) } : {}), entries: projectFileEntries(value).map((entry) => ({
     id: entry.id, name: entry.name, size: Math.max(0, Math.floor(Number(entry.size) || 0)),
     ...(typeof entry.text === 'string' ? { text: entry.text } : typeof entry.url === 'string' ? { url: entry.url } : { file: { hash: entry.file.hash, ...(entry.file.mimeType ? { mimeType: entry.file.mimeType } : {}), ...(entry.file.name ? { name: entry.file.name } : {}) } })
   })) };

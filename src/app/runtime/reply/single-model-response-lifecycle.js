@@ -19,7 +19,6 @@ import { followServerReply, handOverToServer } from './single-model-reply-server
 import { createLocalReply } from './single-model-reply-local.js';
 import { createReplyLiveView } from './single-model-reply-live-view.js';
 import { composeReplyText, recordReplyRun } from './single-model-reply-finish.js';
-import { createPictureFlow } from './picture-flow.js';
 import { replySteering } from '../features/reply-steering.js';
 import { replyCut } from './reply-cut.js';
 import { sendAnchor } from '../features/send-anchor.js';
@@ -119,6 +118,8 @@ export function createSingleModelResponseLifecycle({
       patchHTML(targetElement, renderSingleModelProgress(latestProgress));
     });
   };
+
+  replyCut.bringFilesWith(serverReply?.hydrateParts);
 
   const run = async ({
     targetElement,
@@ -264,7 +265,7 @@ export function createSingleModelResponseLifecycle({
     // A text model that may draw pictures: the words before a picture, the picture and the words after it are drawn in that order as they come (picture-flow.js).
     // (A page that joins the reply late is told where each picture stands, so it draws the same.)
     const flow = serverRun && !synthesis && mountPictures && serverReply?.hydrateParts && getConfig().toolModels?.image
-      ? createPictureFlow({ document: getDocument(), targetElement, streamMarkdownResponse, signal, hydrateParts: (parts) => serverReply.hydrateParts(parts), mountPictures, getStage: () => view.stageElement() })
+      ? (await import('./picture-flow.js')).createPictureFlow({ document: getDocument(), targetElement, streamMarkdownResponse, signal, hydrateParts: (parts) => serverReply.hydrateParts(parts), mountPictures, getStage: () => view.stageElement() })
       : null;
     if (flow) {
       view.setStagePlace(flow.lastElement);
@@ -290,13 +291,25 @@ export function createSingleModelResponseLifecycle({
     // What the person adds in the box while a reply the server makes goes into it (features/reply-steering.js): its bubble stands under the reply until the reply takes the message and is cut
     // there (reply-cut.js). A reply made here, and a council's synthesis, take none.
     const steerSink = synthesis || !serverRun?.steer ? null : {
-      push: async (text) => {
-        const id = crypto.randomUUID();
-        if ((await serverRun.steer(text, id))?.ok !== true) return false;
+      show: (message) => {
+        message.id ||= crypto.randomUUID();
         replyCut.pending.setPlace(() => targetElement.closest?.('.message-item') || null);
         // Like any message the person sends, its bubble goes to the top of the chat.
-        sendAnchor.anchorTo(replyCut.pending.add({ id, text }));
-        return true;
+        sendAnchor.anchorTo(replyCut.pending.add(message));
+      },
+      push: async (message) => {
+        if (!message.id) steerSink.show(message);
+        try {
+          // One with files or a quote is made ready as any message is, and its files are kept in the person's cloud first.
+          const whole = message.parts?.some((part) => part?.inlineData || part?.quoteContext)
+            ? await (await import('./steer-message.js')).steerMessageFor(message, { modelInfo, conversation, canLook: filesToolsAllowed && Boolean(supportsVision?.(modelInfo)), keepFile: serverReply.keepFile, buildRequestParts: buildSingleModelTranslatedRequestParts, transcription: getPageTranscription(), signal })
+            : null;
+          if (!signal?.aborted && (await serverRun.steer(message.text, message.id, whole))?.ok === true) return true;
+        } catch (error) {
+          console.warn('The message could not be put into the reply.', error);
+        }
+        replyCut.pending.remove([message.id]);
+        return signal?.aborted ? 'stopped' : false;
       }
     };
     if (steerSink) {
@@ -343,8 +356,9 @@ export function createSingleModelResponseLifecycle({
         // A reply that was cut goes on in a new message, and what is still waiting waits on. At the end of the reply, what was added and never taken goes as the next message
         // (features/reply-steering.js).
         if (!reply.cut || signal?.aborted) {
+          const left = await replyCut.leftWithFiles(reply.steersLeft || []);
           replyCut.pending.remove();
-          replySteering.hold(reply.steersLeft, { stopped: Boolean(signal?.aborted) });
+          replySteering.hold(left, { stopped: Boolean(signal?.aborted) });
         }
       }
       // The last bubble is finished and every picture is in place before the step list goes.

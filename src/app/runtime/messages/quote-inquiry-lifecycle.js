@@ -364,6 +364,8 @@ export function createQuoteInquiryLifecycle({
       const message = getActiveConversation()?.messages?.[messageIndex];
       scrollToQuoteSource(getQuoteReferenceFromMessage(message));
     });
+    // A message that did not go comes back to the box (features/submit-input-preparation-lifecycle.js), with its quote.
+    document.addEventListener('noureon:quote-back', event => { if (!getQuoteReference()) setComposerQuote(event.detail); });
     document.addEventListener('mousedown', event => {
       if (!menu?.contains(event.target)) hideMenu();
     });

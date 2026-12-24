@@ -78,9 +78,10 @@ export const CHAT_MEDIA_MAX = 12;
  * them, with their notes), its pictures (the model has them in front of it, and may ask for a part enlarged), and the pictures and videos sent earlier in the conversation, so that "look closer at 0:30" in
  * the next message works too. Resolves what prepareChatVideos resolves, with all the entries, and `pictures` (the parts of this message's pictures: their copies in the cloud are what the server reads).
  */
-export async function prepareChatMedia({ conversation, userParts, modelInfo, canLook = true, all = false, ...options }) {
+export async function prepareChatMedia({ conversation, userParts, modelInfo, canLook = true, all = false, names = [], ...options }) {
   const { cryptoProvider = globalThis.crypto } = options;
-  const used = new Set();
+  // (`names`: names that are taken already.)
+  const used = new Set(names);
   const now = await prepareChatVideos(userParts, modelInfo, canLook, { ...options, all, used });
   const entries = [...now.entries];
   const seen = new Set(entries.map((entry) => entry.fileHash));

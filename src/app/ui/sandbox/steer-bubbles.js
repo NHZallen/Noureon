@@ -5,8 +5,11 @@ const escapeHTML = (value) => String(value ?? '').replaceAll('&', '&amp;').repla
 
 const bubbleHTML = (text) => `<div class="message-stack message-stack-user"><div class="p-3 md:p-4 rounded-lg shadow-sm max-w-full md:max-w-xl message-bubble relative"><div class="prose prose-sm max-w-none text-[var(--text-primary)] message-content"><div>${escapeHTML(text)}</div></div></div></div>`;
 
-/** `place()`: the element the first bubble goes after (the message the reply is written in); it can be changed with `setPlace`. */
-export function createPendingSteers({ document, place = () => null }) {
+/**
+ * `place()`: the element the first bubble goes after (the message the reply is written in); it can be changed with `setPlace`. `draw({ id, parts })` draws a message with files or a quote as the chat draws it
+ * (the bubble of one that is only words is made here).
+ */
+export function createPendingSteers({ document, place = () => null, draw = () => null }) {
   const pending = [];
   // A message the reply took without being cut (the browser at work): its bubble stays where it is, as a message of the person, until the reply is over (`takeSettled`).
   const settled = [];
@@ -15,17 +18,23 @@ export function createPendingSteers({ document, place = () => null }) {
     setPlace(next) {
       where = typeof next === 'function' ? next : () => null;
     },
-    add({ id, text }) {
+    add({ id, text, parts = null }) {
       const anchor = pending.at(-1)?.element || where();
       if (!anchor?.parentElement) return null;
-      const element = document.createElement('div');
-      element.className = 'message-item flex items-start gap-2 md:gap-4 justify-end user-message steer-message is-pending';
+      let element = parts?.some((part) => part?.inlineData || part?.quoteContext) ? draw({ id, parts }) : null;
+      if (element) element.classList.add('steer-message', 'is-pending');
+      else {
+        element = document.createElement('div');
+        element.className = 'message-item flex items-start gap-2 md:gap-4 justify-end user-message steer-message is-pending';
+        element.innerHTML = bubbleHTML(text);
+      }
       element.dataset.steerId = id;
-      element.innerHTML = bubbleHTML(text);
       anchor.after(element);
-      pending.push({ id, text, element });
+      pending.push({ id, text, parts, element });
       return element;
     },
+    /** What the message with this id is made of, when it was written on this page (its files have their bytes); null when it is not known here. */
+    partsOf: (id) => [...pending, ...settled].find((item) => item.id === id)?.parts || null,
     /** Takes the bubbles of these ids away (they are messages now); with no ids, all of them. Returns the texts taken away. */
     remove(ids = null) {
       const gone = [];
@@ -54,15 +63,15 @@ export function createPendingSteers({ document, place = () => null }) {
         settled.push(item);
       }
     },
-    /** The reply is over: the settled bubbles are taken off (the messages that stand for them are made by the caller). Returns [{ id, text }]. */
+    /** The reply is over: the settled bubbles are taken off (the messages that stand for them are made by the caller). Returns [{ id, text, parts }]. */
     takeSettled() {
       const items = settled.splice(0);
       items.forEach((item) => item.element.remove());
-      return items.map(({ id, text }) => ({ id, text }));
+      return items.map(({ id, text, parts }) => ({ id, text, parts }));
     },
-    /** Takes all the bubbles away but keeps what they said: [{ id, text }], to be added again under the message the reply goes on in. */
+    /** Takes all the bubbles away but keeps what they said: [{ id, text, parts }], to be added again under the message the reply goes on in. */
     detach() {
-      const waiting = pending.map(({ id, text }) => ({ id, text }));
+      const waiting = pending.map(({ id, text, parts }) => ({ id, text, parts }));
       pending.forEach((item) => item.element.remove());
       pending.length = 0;
       return waiting;

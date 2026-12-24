@@ -394,12 +394,14 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         // plan in their own words, pause it or let it go on.
         const user = await authenticate(request);
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
-        const body = await readJson(request, 16 * 1024, { optional: true });
-        const result = runs.control({ userId: user.id, runId: runPath[1], action: runPath[2].slice(1), payload: { instruction: typeof body?.instruction === 'string' ? body.instruction : (typeof body?.text === 'string' ? body.text : ''), id: typeof body?.id === 'string' ? body.id.slice(0, 64) : '' } });
+        // (A message added to a reply may be long, and may name files: `message`, server/steer-message.js.)
+        const body = await readJson(request, runPath[2] === '/steer' ? 2 * 1024 * 1024 : 16 * 1024, { optional: true });
+        const result = await runs.control({ userId: user.id, runId: runPath[1], action: runPath[2].slice(1), payload: { instruction: typeof body?.instruction === 'string' ? body.instruction : (typeof body?.text === 'string' ? body.text : ''), id: typeof body?.id === 'string' ? body.id.slice(0, 64) : '', ...(runPath[2] === '/steer' && body?.message ? { message: body.message } : {}) } });
         if (!result.ok) {
           if (result.reason === 'wrong_phase') throw new RequestError(ERROR_CODES.wrongPhase, 'The research is not at a stage where that can be done.');
           if (result.reason === 'unsupported') throw new RequestError(ERROR_CODES.wrongPhase, 'This reply cannot take a message while it is made.');
-          if (result.reason === 'empty' || result.reason === 'too_many') throw new RequestError(ERROR_CODES.badRequest, result.reason === 'empty' ? 'Say what to add.' : 'That is enough messages for one reply.');
+          const refused = { empty: 'Say what to add.', too_many: 'That is enough messages for one reply, or the message is too long.', bad_message: 'That is not a message that can be added.', too_large: 'The files of the message are too large.', no_file: 'A file of the message could not be read.' }[result.reason];
+          if (refused) throw new RequestError(ERROR_CODES.badRequest, refused);
           throw new RequestError(ERROR_CODES.notFound, 'No such reply is running here.');
         }
         send(response, 200, { ok: true }, origin);

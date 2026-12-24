@@ -436,3 +436,14 @@ Allen 在 iPhone 上問月相，面板不動，過一會兒出現「剛才那一
 - **輸入框的「相機」在電腦上能拍了**（`runtime/features/computer-camera.js`），沒有鏡頭的電腦不顯示這個按鈕。
 
 **還不知道的**：真的 iPhone 還沒試（影片在放大動畫裡的樣子、分享選單）。
+
+## 26. GIF 給模型看的方式（2026-12-24，Allen：只看第一格沒意思）
+
+供應商把 GIF 當成一張不會動的圖（Claude 只看第一格，OpenAI 只收不會動的 GIF，Gemini 的清單沒有 GIF）。現在每個看得懂圖片的模型收到的是**一大張格子圖**：每一格並排、上面不印字，每一格是第幾秒寫在文字裡。24 格以內全部放，超過就平均取 24 格。跟影片不同的是 GIF 很短，所以格子圖直接跟著訊息送，不用先叫工具；要更細時可以用 `view_project_file` 指定秒數或放大一塊。
+
+* `src/shared/pictures/gif-look.js`（頁面與伺服器共用）：`createGifReader().expandMessages` 在 `stream-api-call.js` 裡，跟 Office 檔同一個位置，所以目前的訊息、歷史訊息、多模型會議、引導帶的 GIF 都一樣。對話裡存的還是原本的 GIF。
+* `gif-frames.js` 改成一格一格讀：`gifTimes`（只讀時間，不畫）、`gifFramesAt`（只留要的格，中間會讓出執行緒，不限 64 格）。圖片編輯器用的 `decodeGif` 不變。
+* 專案裡的 GIF 用 `view_project_file` 看時也是格子圖。
+* 實測（DeepSeek V4.1 Flash）：直接送 GIF，模型說「只有單一靜態影格」；送格子圖，說得出球撞到牆、變色、折返。480×270、36 格約 0.2 秒；640×360、200 格約 0.5 秒；同一則回覆的下一輪不用重做。
+* 會畫圖的模型不變：它們收到的是原本的 GIF。
+

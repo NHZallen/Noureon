@@ -5,6 +5,8 @@
 //   turn:  { assistant: { text, toolCalls, parts, reasoningDetails },
 //            results: [{ id, name, content }] }
 //   call:  { id, name, arguments (JSON text), args (object or null) }
+//   turn.steer: what the person added while the reply was made (reply/steer-queue.js); with files, `turn.steerContent` is the same as the
+//   content of a message in the form of the provider (reply/stream-api-call.js makes it).
 //
 // Gemini wants the model's own parts back exactly as sent (they carry the
 // thought signatures Gemini 3 checks); OpenAI-compatible APIs (OpenRouter,
@@ -56,7 +58,7 @@ export function applyGeminiTools(payload, { tools = [], toolTurns = [] } = {}) {
           { inlineData: { mimeType: image.mimeType, data: image.data } }
         ]),
         // What the person added while the reply was being made.
-        ...(turn.steer?.length ? [{ text: steerNote(turn.steer) }] : [])
+        ...(turn.steer?.length ? turn.steerContent || [{ text: steerNote(turn.steer) }] : [])
       ]
     });
   }
@@ -94,7 +96,7 @@ export function applyOpenAiTools(payload, { tools = [], toolTurns = [], reasonin
         ])
       });
     }
-    if (turn.steer?.length) payload.messages.push({ role: 'user', content: steerNote(turn.steer) });
+    if (turn.steer?.length) payload.messages.push({ role: 'user', content: turn.steerContent || steerNote(turn.steer) });
   }
   return payload;
 }
@@ -129,7 +131,7 @@ export function applyResponsesTools(payload, { tools = [], toolTurns = [] } = {}
         ])
       });
     }
-    if (turn.steer?.length) payload.input.push({ role: 'user', content: [{ type: 'input_text', text: steerNote(turn.steer) }] });
+    if (turn.steer?.length) payload.input.push({ role: 'user', content: turn.steerContent || [{ type: 'input_text', text: steerNote(turn.steer) }] });
   }
   return payload;
 }
