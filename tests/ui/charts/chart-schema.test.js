@@ -120,7 +120,9 @@ test('invalid type fails gracefully', () => {
     'scatter', 'bar', 'line', 'donut',
     'stackedBar', 'area', 'bubble', 'histogram', 'kpi', 'gauge',
     'heatmap', 'treemap', 'radar', 'funnel', 'waterfall',
-    'sankey', 'boxplot', 'gantt'
+    'sankey', 'boxplot', 'gantt',
+    'dumbbell', 'slope', 'bump', 'forecast', 'bullet', 'tilemap', 'clock', 'calendar', 'beeswarm', 'likert', 'timeline',
+    'smallMultiples', 'proportional', 'breakdown', 'story', 'readout', 'linked', 'miniTable'
   ]);
 });
 

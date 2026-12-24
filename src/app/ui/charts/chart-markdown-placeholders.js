@@ -1,5 +1,6 @@
 import { parseAndNormalizeChartSchema } from '../../../shared/charts/chart-schema.js';
 import { parseAndNormalizeEChartsOption } from './echarts-option-adapter.js';
+import { createSpark, sparkValues } from './extended/spark.js';
 
 const CHART_CODE_CLASS_PATTERN = /(?:^|\s)language-(chart|json|javascript|js)(?:\s|$)/;
 
@@ -49,6 +50,13 @@ export function applyChartMarkdownPlaceholders({
   let converted = 0;
   let skipped = 0;
   const codeBlocks = [...root.querySelectorAll('pre > code')];
+
+  // `spark:6.2,6.5,7.1` in a sentence is a line as small as a word.
+  root.querySelectorAll('code').forEach((code) => {
+    if (code.parentElement?.tagName === 'PRE' || code.closest('.user-message')) return;
+    const values = sparkValues(code.textContent);
+    if (values) code.replaceWith(createSpark(document, values));
+  });
 
   codeBlocks.forEach((codeElement) => {
     if (codeElement.closest?.('.user-message')) return;

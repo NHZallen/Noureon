@@ -55,6 +55,6 @@ test('sankey link interaction exposes source target and value tooltip', async ()
     assert.equal(link.classList.contains('is-active'), true);
     assert.match(article.querySelector('.ac-chart-tooltip').textContent, /sourceSearch/);
     assert.match(article.querySelector('.ac-chart-tooltip').textContent, /targetSignup/);
-    assert.match(article.querySelector('.ac-chart-tooltip').textContent, /1200 people/);
+    assert.match(article.querySelector('.ac-chart-tooltip').textContent, /1,200 people/);
   } finally { window.close(); }
 });

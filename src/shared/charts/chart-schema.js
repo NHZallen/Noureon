@@ -1,10 +1,12 @@
+import { EXTENDED_CHARTS, readNumber } from './chart-schema-extended.js';
 import { SERIES_TYPES, seriesFromDatasets, withSeries } from './chart-series.js';
 
 const CHART_TYPES = new Set([
   'scatter', 'bar', 'line', 'donut',
   'stackedBar', 'area', 'bubble', 'histogram', 'kpi', 'gauge',
   'heatmap', 'treemap', 'radar', 'funnel', 'waterfall',
-  'sankey', 'boxplot', 'gantt'
+  'sankey', 'boxplot', 'gantt',
+  ...Object.keys(EXTENDED_CHARTS)
 ]);
 const DEFAULT_MAX_DATA_POINTS = 200;
 const TEXT_LIMITS = Object.freeze({
@@ -33,7 +35,8 @@ const normalizeNumber = (value, { required = false } = {}) => {
   if (value == null || (typeof value === 'string' && value.trim() === '')) {
     return required ? { ok: false } : { ok: true, value: undefined };
   }
-  const numberValue = typeof value === 'number' ? value : Number(value);
+  // "1,200" and "45%" are numbers too: one of them must not turn the chart into a block of code.
+  const numberValue = readNumber(value);
   return Number.isFinite(numberValue) ? { ok: true, value: numberValue } : { ok: false };
 };
 
@@ -465,7 +468,11 @@ export function normalizeChartSchema(input, options = {}) {
   if (!copied.ok) return copied;
   const maxDataPoints = options.maxDataPoints || DEFAULT_MAX_DATA_POINTS;
 
-  if (type.value === 'sankey') {
+  if (Object.hasOwn(EXTENDED_CHARTS, type.value)) {
+    const result = EXTENDED_CHARTS[type.value](input);
+    if (!result.ok) return result;
+    Object.assign(normalized, result.value);
+  } else if (type.value === 'sankey') {
     const result = normalizeSankey(input, maxDataPoints);
     if (!result.ok) return result;
     normalized.nodes = result.value.nodes;

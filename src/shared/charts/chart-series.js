@@ -51,6 +51,18 @@ function seriesFromKeys(rows) {
   return keys.length && keys.length <= MAX_SERIES ? { series: keys.map((key) => ({ key, label: key })), data: rows } : null;
 }
 
+/** The sets in these rows, however they are written: { series, data }, or null when there is only one value for each row. */
+export function toSeries(rows, declared) {
+  const items = Array.isArray(declared) ? declared : [];
+  const named = items
+    .map((item) => (isRecord(item) ? { ...item, key: item.key ?? item.name ?? item.label, label: item.label ?? item.name ?? item.key } : { key: item, label: item }))
+    .filter((item) => item.key != null && rows.some((row) => row[item.key] != null));
+  if (named.length) return { series: named, data: rows };
+  // Sets that carry their own numbers, next to the names of the rows: series: [{ name, data: [1, 2] }].
+  const carried = items.filter((item) => isRecord(item) && Array.isArray(item.data));
+  return carried.length ? seriesFromDatasets(rows.map((row) => row.label ?? row.x), carried) : seriesFromCategories(rows) || seriesFromKeys(rows);
+}
+
 /**
  * The chart with its sets of values as `series` and rows, or the chart as it is when it has one set. One series alone becomes plain rows with a `value`.
  */
@@ -59,14 +71,7 @@ export function withSeries(chart) {
   if (!(stacked || SERIES_TYPES.has(chart?.type)) || !Array.isArray(chart.data) || !chart.data.length || !chart.data.every(isRecord)) return chart;
   const { series: declared, ...rest } = chart;
   if (stacked && Array.isArray(declared) && declared.length && declared.every((item) => isRecord(item) && item.key != null)) return chart;
-  const named = (Array.isArray(declared) ? declared : [])
-    .map((item) => (isRecord(item) ? { key: item.key ?? item.name ?? item.label, label: item.label ?? item.name ?? item.key } : { key: item, label: item }))
-    .filter((item) => item.key != null && chart.data.some((row) => row[item.key] != null));
-  // Sets that carry their own numbers, next to the names of the rows: series: [{ name, data: [1, 2] }].
-  const carried = (Array.isArray(declared) ? declared : []).filter((item) => isRecord(item) && Array.isArray(item.data));
-  const found = named.length ? { series: named, data: chart.data }
-    : carried.length ? seriesFromDatasets(chart.data.map((row) => row.label ?? row.x), carried)
-      : seriesFromCategories(chart.data) || seriesFromKeys(chart.data);
+  const found = toSeries(chart.data, declared);
   if (!found) return stacked ? chart : rest;
   if (stacked || found.series.length > 1) return { ...rest, ...found };
   const [only] = found.series;

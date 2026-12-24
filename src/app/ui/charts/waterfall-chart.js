@@ -1,5 +1,5 @@
 import {
-  appendSvgElement, createChartSvg, createGrid, formatChartNumber,
+  appendSvgElement, createChartSvg, createGrid, formatChartNumber, fittingFormat,
   getNumberRange, getPlotBox, niceTicks, scaleLinear
 } from './chart-utils.js';
 import { createXAxisLabels } from './chart-x-labels.js';
@@ -34,6 +34,7 @@ export function renderWaterfallChart(document, chart, options = {}) {
   const yScale = (value) => scaleLinear(value, domain, [plotBox.bottom, plotBox.y]);
   const slotWidth = plotBox.width / values.length;
   const barWidth = Math.min(82, slotWidth * 0.58);
+  const valueText = fittingFormat(values.map((row) => row.value), slotWidth - 10);
   createGrid(svg, { yTicks: niceTicks(domain[0], domain[1], 5), yScale, plotBox });
   createXAxisLabels(svg, values.map((row) => row.label), { plotBox, maxLabels: 7 });
   const connectors = appendSvgElement(svg, 'g', { class: 'ac-chart-waterfall-connectors' });
@@ -58,7 +59,7 @@ export function renderWaterfallChart(document, chart, options = {}) {
       class: 'ac-chart-value-label ac-chart-waterfall-value',
       x: x + barWidth / 2, y: labelY, 'text-anchor': 'middle',
       'data-chart-within-bounds': 'true'
-    }, `${row.value > 0 && !total ? '+' : ''}${formatChartNumber(row.value)}`);
+    }, `${row.value > 0 && !total ? '+' : ''}${valueText(row.value)}`);
     if (index < values.length - 1) {
       const nextX = plotBox.x + (index + 1) * slotWidth + (slotWidth - barWidth) / 2;
       appendSvgElement(connectors, 'line', {

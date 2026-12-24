@@ -13,7 +13,8 @@ test('compact chart authoring guidance keeps output rules and selection policy s
   const guidance = getCompactChartGuidance();
 
   assert.equal(CHART_AUTHORING_GUIDANCE, guidance);
-  assert.ok(guidance.length <= 2200, `compact guidance is ${guidance.length} chars`);
+  // It goes with every message that may need a chart: 36 types, one line each (18 and 2200 before NOU-256).
+  assert.ok(guidance.length <= 4000, `compact guidance is ${guidance.length} chars`);
   assert.match(guidance, /Use charts only when they improve clarity/);
   assert.match(guidance, /```chart/);
   assert.match(guidance, /Do not use Mermaid/);

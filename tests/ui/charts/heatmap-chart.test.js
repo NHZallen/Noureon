@@ -19,7 +19,8 @@ test('heatmap renders categorical grid cells with a restrained color scale', () 
     assert.equal(cells.length, 4);
     assert.equal(article.querySelectorAll('.ac-chart-heatmap-x-label').length, 2);
     assert.equal(article.querySelectorAll('.ac-chart-heatmap-y-label').length, 2);
-    assert.ok(Number(cells[0].getAttribute('fill-opacity')) < Number(cells[3].getAttribute('fill-opacity')));
+    assert.ok(Number(cells[0].dataset.chartShare) < Number(cells[3].dataset.chartShare));
+    assert.match(cells[3].style.fill, /^var\(--ac-chart-primary\)$/, 'the largest has the accent as it is');
   } finally { window.close(); }
 });
 

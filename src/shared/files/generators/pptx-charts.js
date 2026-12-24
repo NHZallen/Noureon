@@ -3,6 +3,7 @@
 // (heatmap, treemap, sankey, box plot, Gantt, gauge, KPI cards) return null
 // and are placed as an image of the chat's own rendering instead.
 
+import { plainChart } from '../../charts/chart-schema-extended.js';
 import { seriesOf } from '../../charts/chart-series.js';
 
 const hex = (color) => String(color || '#000000').replace('#', '').toUpperCase();
@@ -50,7 +51,8 @@ function namedSeries(chart) {
  * `fontFace` is the typeface marker the writer resolves afterwards.
  */
 export function nativeChart(element, { fontFace }) {
-  const { chart, colors, style } = element;
+  const { colors, style } = element;
+  const chart = plainChart(element.chart, { table: false });
   const size = element.font?.size || 12;
   const text = hex(colors.text);
   const muted = hex(colors.muted);

@@ -5,6 +5,7 @@
 import { createChartPlaceholderElement } from '../../charts/chart-markdown-placeholders.js';
 import { mountChartPlaceholder } from '../../charts/chart-renderer.js';
 import { loadChartStyles } from '../../charts/chart-styles.js';
+import { plainChart } from '../../../../shared/charts/chart-schema-extended.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const RENDER_WIDTH_PX = 760;
@@ -46,12 +47,18 @@ async function waitForDeferredChart(host, window) {
   await nextFrame(window);
 }
 
+// A mixed colour comes out of the browser as `color(srgb 0.2 0.2 0.2 / 0.5)`, which Word does not know.
+const plainColor = (value) => value.replace(/color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)/g, (_, r, g, b, a) => {
+  const channels = [r, g, b].map((channel) => Math.round(Math.max(0, Math.min(1, Number(channel))) * 255)).join(', ');
+  return a === undefined ? `rgb(${channels})` : `rgba(${channels}, ${a})`;
+});
+
 function inlineComputedStyles(source, target, window) {
   const computed = window.getComputedStyle(source);
   const declarations = INLINED_PROPERTIES
     .map((property) => [property, computed.getPropertyValue(property)])
     .filter(([, value]) => value && value !== 'normal' && value !== 'auto')
-    .map(([property, value]) => `${property}:${value}`);
+    .map(([property, value]) => `${property}:${plainColor(value)}`);
   if (source.tagName?.toLowerCase() === 'text' || source.tagName?.toLowerCase() === 'tspan') {
     declarations.push(`font-family:${EXPORT_FONT_STACK}`);
   }
@@ -149,7 +156,8 @@ async function svgToPng(svgText, width, height, { document, window }) {
 }
 
 export async function renderChartImage(chart, { document = globalThis.document, window = globalThis.window } = {}) {
-  if (!document?.body || !window?.getComputedStyle) return null;
+  // A table with small pictures is written as a table.
+  if (!document?.body || !window?.getComputedStyle || chart.type === 'miniTable') return null;
   // The picture takes the chart's computed styles: the chart stylesheet must be there.
   await loadChartStyles(document);
   const host = document.createElement('div');
@@ -160,7 +168,7 @@ export async function renderChartImage(chart, { document = globalThis.document, 
   host.style.cssText = `position:fixed;left:-30000px;top:0;width:${RENDER_WIDTH_PX}px;pointer-events:none;`;
   document.body.appendChild(host);
   try {
-    const placeholder = createChartPlaceholderElement({ document, chart });
+    const placeholder = createChartPlaceholderElement({ document, chart: plainChart(chart) });
     host.appendChild(placeholder);
     if (!mountChartPlaceholder(placeholder, { messageRole: 'assistant' })) return null;
     await waitForDeferredChart(host, window);

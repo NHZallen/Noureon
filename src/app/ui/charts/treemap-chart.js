@@ -1,5 +1,5 @@
 import {
-  DEFAULT_DONUT_PALETTE, appendSvgElement, createChartSvg, formatChartNumber, getPlotBox
+  CHART_VIEWBOX, DEFAULT_DONUT_PALETTE, NARROW_PICTURE, appendSvgElement, createChartSvg, formatChartNumber
 } from './chart-utils.js';
 
 const splitRectangles = (items, box, horizontal = box.width >= box.height) => {
@@ -27,7 +27,8 @@ const splitRectangles = (items, box, horizontal = box.width >= box.height) => {
 
 export function renderTreemapChart(document, chart, options = {}) {
   const svg = createChartSvg(document, { className: 'ac-chart-svg-treemap', labelledBy: options.labelledBy });
-  const plotBox = { ...getPlotBox(), x: 28, y: 22, width: 584, height: 310, right: 612, bottom: 332 };
+  const side = NARROW_PICTURE ? 2 : 28;
+  const plotBox = { x: side, y: 12, width: CHART_VIEWBOX.width - side * 2, height: CHART_VIEWBOX.height - 24, right: CHART_VIEWBOX.width - side, bottom: CHART_VIEWBOX.height - 12 };
   const palette = chart.colors?.palette?.length ? chart.colors.palette : DEFAULT_DONUT_PALETTE;
   const items = chart.data.map((row, index) => ({ index, row, weight: Math.max(0, row.value) }));
   const layout = splitRectangles(items, plotBox);

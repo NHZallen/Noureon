@@ -1,5 +1,5 @@
 import {
-  appendSvgElement, createChartSvg, formatChartNumber, getPlotBox, scaleLinear
+  CHART_VIEWBOX, NARROW_PICTURE, appendSvgElement, createChartSvg, formatChartNumber, getPlotBox, scaleLinear
 } from './chart-utils.js';
 
 const shortLabel = (value, limit = 15) => {
@@ -8,7 +8,9 @@ const shortLabel = (value, limit = 15) => {
 };
 
 export function calculateSankeyLayout(chart) {
-  const plotBox = { ...getPlotBox(), x: 72, width: 520, right: 592 };
+  const side = NARROW_PICTURE ? 62 : 72;
+  const right = CHART_VIEWBOX.width - (NARROW_PICTURE ? 40 : 48);
+  const plotBox = { ...getPlotBox(), x: side, width: right - side, right };
   const nodes = chart.nodes.map((node, index) => ({ ...node, index, depth: 0, value: 1 }));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   chart.links.forEach((link) => {

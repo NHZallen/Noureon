@@ -1,3 +1,5 @@
+@import './charts-extended.css';
+
 .model-message .ac-chart {
     --ac-chart-primary: var(--button-primary-bg, #60A5FA);
     --ac-chart-grid: color-mix(in srgb, var(--text-tertiary) 22%, transparent);
@@ -33,8 +35,8 @@
 }
 
 .model-message .ac-chart-title {
-    font-size: 0.98rem;
-    font-weight: 600;
+    font-size: 1rem;
+    font-weight: 500;
     line-height: 1.35;
     letter-spacing: 0;
     color: var(--ac-chart-text);
@@ -79,10 +81,6 @@
 
 .model-message .ac-chart-x-title {
     transform: translateY(1px);
-}
-
-.model-message .ac-chart-y-title {
-    transform-box: fill-box;
 }
 
 .model-message .ac-chart-interaction-overlay {
@@ -175,7 +173,7 @@
 }
 
 .model-message .ac-chart-area-fill {
-    fill: color-mix(in srgb, var(--ac-chart-primary) 20%, transparent);
+    fill: var(--acx-soft);
     stroke: none;
 }
 
@@ -253,13 +251,12 @@
 }
 
 .model-message .ac-chart-bubble-point {
-    fill: color-mix(in srgb, var(--ac-chart-primary) 66%, transparent);
-    stroke: color-mix(in srgb, var(--ac-chart-primary) 82%, var(--modal-bg));
+    fill: var(--ac-chart-primary);
+    stroke: var(--chat-bg);
     stroke-width: 1.5;
 }
 
 .model-message .ac-chart-bubble-point.is-active {
-    opacity: 0.92;
     transform: scale(1.16);
 }
 
@@ -340,7 +337,7 @@
 }
 
 .model-message .ac-chart-tooltip-value.is-strong {
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ac-chart-tooltip-text);
 }
 
@@ -393,7 +390,7 @@
 
 .model-message .ac-chart-legend-item {
     display: grid;
-    grid-template-columns: 0.3rem minmax(0, 1fr);
+    grid-template-columns: 0.625rem minmax(0, 1fr);
     gap: 0.5rem;
     align-items: center;
     min-height: 2.95rem;
@@ -423,9 +420,9 @@
 }
 
 .model-message .ac-chart-legend-swatch {
-    width: 0.3rem;
-    height: 2.3rem;
-    border-radius: 999px;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
 }
 
 .model-message .ac-chart-legend-text {
@@ -466,17 +463,14 @@
 
 .model-message .ac-chart-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-    gap: 0.7rem;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, max-content));
+    gap: 1.25rem 2.5rem;
     padding: 0.35rem 0;
 }
 
 .model-message .ac-chart-kpi-item {
     min-width: 0;
-    padding: 0.72rem 0.78rem;
-    border-left: 3px solid color-mix(in srgb, var(--ac-chart-primary) 48%, transparent);
-    border-radius: 0.45rem;
-    background: color-mix(in srgb, var(--modal-bg) 34%, transparent);
+    padding: 0.25rem 0;
     cursor: pointer;
 }
 
@@ -486,8 +480,6 @@
 
 .model-message .ac-chart-kpi-item.is-active {
     opacity: 1;
-    transform: translateY(-1px);
-    background: color-mix(in srgb, var(--chat-bg) 60%, transparent);
 }
 
 .model-message .ac-chart-kpi-label {
@@ -499,16 +491,19 @@
 .model-message .ac-chart-kpi-value {
     margin-top: 0.18rem;
     color: var(--ac-chart-text);
-    font-size: clamp(1.25rem, 3vw, 1.7rem);
+    font-size: 2rem;
     font-weight: 500;
-    line-height: 1.18;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
 }
 
 .model-message .ac-chart-kpi-unit {
     margin-left: 0.25rem;
     color: var(--ac-chart-muted);
-    font-size: 0.78em;
+    font-size: 0.875rem;
     font-weight: 400;
+    letter-spacing: 0;
 }
 
 .model-message .ac-chart-kpi-delta {
@@ -602,15 +597,14 @@
 
 .model-message .ac-chart-heatmap-cell.is-active {
     opacity: 1;
-    stroke: color-mix(in srgb, var(--ac-chart-primary) 70%, var(--modal-bg));
-    stroke-width: 2.5;
+    stroke: var(--text-primary);
+    stroke-width: 2;
     transform: scale(1.035);
 }
 
 .model-message .ac-chart-treemap-node {
     stroke: color-mix(in srgb, var(--modal-bg) 82%, transparent);
     stroke-width: 2;
-    opacity: 0.78;
 }
 
 .model-message .ac-chart-treemap-node.is-faded {
@@ -619,7 +613,6 @@
 }
 
 .model-message .ac-chart-treemap-node.is-active {
-    opacity: 0.96;
     filter: saturate(1.05);
     transform: scale(1.012);
 }
@@ -627,10 +620,15 @@
 .model-message .ac-chart-treemap-label,
 .model-message .ac-chart-treemap-value,
 .model-message .ac-chart-funnel-label {
-    fill: var(--on-color);
+    /* the colours of the parts are light ones in both themes, so their words are the deep colour of paper */
+    fill: var(--paper-text);
     font-size: 14px;
     font-weight: 500;
     pointer-events: none;
+}
+
+.model-message .ac-chart-funnel-label {
+    fill: var(--button-primary-text);
 }
 
 .model-message .ac-chart-treemap-value {
@@ -694,7 +692,6 @@
 }
 
 .model-message .ac-chart-funnel-stage.is-active {
-    opacity: 0.92;
     filter: saturate(1.08);
     transform: scale(1.012);
 }
@@ -706,17 +703,14 @@
 
 .model-message .ac-chart-waterfall-bar.is-total {
     fill: var(--ac-chart-primary);
-    opacity: 0.86;
 }
 
 .model-message .ac-chart-waterfall-bar.is-positive {
     fill: var(--chart-up-soft);
-    opacity: 0.84;
 }
 
 .model-message .ac-chart-waterfall-bar.is-negative {
     fill: var(--chart-down-soft);
-    opacity: 0.84;
 }
 
 .model-message .ac-chart-waterfall-bar.is-faded {
@@ -735,24 +729,21 @@
 }
 
 .model-message .ac-chart-sankey-link {
-    stroke: var(--ac-chart-primary);
+    stroke: var(--acx-soft);
     stroke-linecap: round;
-    opacity: 0.28;
     fill: none;
 }
 
 .model-message .ac-chart-sankey-link.is-faded {
-    opacity: 0.08;
+    opacity: 0.4;
 }
 
 .model-message .ac-chart-sankey-link.is-active {
-    opacity: 0.58;
-    filter: saturate(1.08);
+    stroke: var(--acx-quiet);
 }
 
 .model-message .ac-chart-sankey-node {
-    fill: color-mix(in srgb, var(--ac-chart-primary) 72%, var(--modal-bg));
-    opacity: 0.92;
+    fill: var(--ac-chart-primary);
 }
 
 .model-message .ac-chart-sankey-node.is-faded {
@@ -779,8 +770,8 @@
 }
 
 .model-message .ac-chart-boxplot-box {
-    fill: color-mix(in srgb, var(--ac-chart-primary) 22%, transparent);
-    stroke: color-mix(in srgb, var(--ac-chart-primary) 70%, var(--modal-bg));
+    fill: var(--acx-soft);
+    stroke: var(--ac-chart-primary);
     stroke-width: 1.4;
 }
 
@@ -792,7 +783,7 @@
 
 .model-message .ac-chart-boxplot-outlier {
     fill: var(--modal-bg);
-    stroke: color-mix(in srgb, var(--ac-chart-primary) 82%, var(--text-primary));
+    stroke: var(--ac-chart-primary);
     stroke-width: 1.5;
 }
 
@@ -816,17 +807,15 @@
 
 .model-message .ac-chart-gantt-progress {
     fill: var(--ac-chart-primary);
-    opacity: 0.72;
     pointer-events: none;
 }
 
 .model-message .ac-chart-gantt-task {
-    stroke: color-mix(in srgb, var(--ac-chart-primary) 56%, transparent);
-    stroke-width: 1.2;
+    stroke: none;
 }
 
 .model-message .ac-chart-gantt-milestone {
-    fill: color-mix(in srgb, var(--ac-chart-primary) 72%, var(--modal-bg));
+    fill: var(--ac-chart-primary);
     stroke: var(--modal-bg);
     stroke-width: 1.4;
 }
@@ -915,13 +904,8 @@
         height: 14rem;
     }
 
-    .model-message .ac-chart-axis-label,
-    .model-message .ac-chart-axis-title {
-        font-size: 12px;
-    }
-
     .model-message .ac-chart text.ac-chart-value-label {
-        font-size: 13px;
+        font-size: 14px;
     }
 
     .model-message .ac-chart-tooltip {
@@ -939,16 +923,11 @@
     }
 
     .model-message .ac-chart-legend-item {
-        grid-template-columns: 0.24rem minmax(0, 1fr);
+        grid-template-columns: 0.625rem minmax(0, 1fr);
         gap: 0.42rem;
         min-height: 2.55rem;
         padding: 0.2rem 0.15rem;
         border-radius: 0.65rem;
-    }
-
-    .model-message .ac-chart-legend-swatch {
-        width: 0.24rem;
-        height: 2rem;
     }
 
     .model-message .ac-chart-legend-label {
@@ -968,23 +947,24 @@
     }
 
     .model-message .ac-chart-stacked-legend-item {
-        flex: 0 0 min(9rem, 46%);
+        flex: 0 0 auto;
         min-height: 2.35rem;
+        padding-right: 0.5rem;
     }
 
     .model-message .ac-chart-kpi-grid {
-        grid-template-columns: 1fr;
-        gap: 0.45rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.125rem 1rem;
     }
 
-    .model-message .ac-chart-kpi-item {
-        padding: 0.58rem 0.65rem;
+    .model-message .ac-chart-kpi-value {
+        font-size: 1.625rem;
     }
 
     .model-message .ac-chart-heatmap-x-label,
     .model-message .ac-chart-heatmap-y-label,
     .model-message .ac-chart-radar-axis-label {
-        font-size: 11px;
+        font-size: 13px;
     }
 
     .model-message .ac-chart-radar-legend {

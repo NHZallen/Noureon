@@ -1,6 +1,6 @@
 import {
-  appendSvgElement, createAxisTitles, createChartSvg, formatChartNumber, getPlotBox,
-  niceTicks, scaleLinear
+  NARROW_PICTURE, appendSvgElement, createAxisTitles, createChartSvg, evenTicks, formatChartNumber,
+  getPlotBox, scaleLinear
 } from './chart-utils.js';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,13 +33,14 @@ export function getTaskDurationDays(row) {
 export function renderGanttChart(document, chart, options = {}) {
   const svg = createChartSvg(document, { className: 'ac-chart-svg-gantt', labelledBy: options.labelledBy });
   const basePlot = getPlotBox();
-  const plotBox = { ...basePlot, x: 132, width: basePlot.right - 132, right: basePlot.right };
+  const left = NARROW_PICTURE ? 112 : 132;
+  const plotBox = { ...basePlot, x: left, width: basePlot.right - left, right: basePlot.right };
   const domain = getGanttDomain(chart);
   const xScale = (value) => scaleLinear(value, domain, [plotBox.x, plotBox.right]);
   const laneHeight = Math.min(42, Math.max(24, plotBox.height / chart.data.length));
   const barHeight = Math.min(18, laneHeight * 0.45);
 
-  niceTicks(domain[0], domain[1], 5).forEach((tick) => {
+  evenTicks(domain[0], domain[1], NARROW_PICTURE ? 4 : 5).forEach((tick) => {
     const x = xScale(tick);
     appendSvgElement(svg, 'line', {
       class: 'ac-chart-grid-line ac-chart-gantt-grid',

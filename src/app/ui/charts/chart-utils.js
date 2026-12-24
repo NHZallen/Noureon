@@ -1,15 +1,11 @@
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export const CHART_VIEWBOX = Object.freeze({
-  width: 640,
-  height: 360,
-  plot: Object.freeze({
-    left: 82,
-    right: 28,
-    top: 28,
-    bottom: 72
-  })
-});
+// A phone gets a smaller picture of its own, not the large one shrunk to half: its words stay readable and it has no empty space above and below. The size is the one of the page when the
+// first chart is drawn, so that the drawing and the pointer handling always speak of the same picture.
+export const NARROW_PICTURE = (globalThis.innerWidth || Infinity) <= 640;
+export const CHART_VIEWBOX = Object.freeze(NARROW_PICTURE
+  ? { width: 400, height: 300, plot: Object.freeze({ left: 54, right: 16, top: 26, bottom: 62 }) }
+  : { width: 640, height: 360, plot: Object.freeze({ left: 82, right: 28, top: 28, bottom: 72 }) });
 
 export const DONUT_VIEWBOX = Object.freeze({
   width: 420,
@@ -164,10 +160,26 @@ export function getNumberRange(values, { includeZero = false } = {}) {
   return { min, max };
 }
 
-export function niceTicks(min, max, count = 4) {
+export function evenTicks(min, max, count = 4) {
   if (!Number.isFinite(min) || !Number.isFinite(max) || count < 2) return [0, 1];
   const step = (max - min) / (count - 1);
   return Array.from({ length: count }, (_, index) => min + step * index);
+}
+
+/** Round numbers between `min` and `max` (0, 50, 100; not 0, 53.82, 107.63), about `count` of them. */
+export function niceTicks(min, max, count = 4) {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || count < 2) return [0, 1];
+  if (max <= min) return [min];
+  const wanted = (max - min) / (count - 1);
+  const power = 10 ** Math.floor(Math.log10(wanted));
+  const sizes = [0.5, 1, 2, 2.5, 5, 10].map((part) => part * power);
+  const between = (step) => {
+    const first = Math.ceil(min / step - 1e-9);
+    const last = Math.floor(max / step + 1e-9);
+    return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => Number(((first + index) * step).toPrecision(12)) || 0);
+  };
+  // The step nearest to the wanted one that leaves at least three lines.
+  return sizes.map(between).filter((ticks) => ticks.length >= 3).sort((a, b) => Math.abs(a.length - count) - Math.abs(b.length - count))[0] || evenTicks(min, max, count);
 }
 
 export function scaleLinear(value, domain, range) {
@@ -178,10 +190,14 @@ export function scaleLinear(value, domain, range) {
 }
 
 export function formatChartNumber(value) {
-  if (!Number.isFinite(value)) return '';
-  if (Number.isInteger(value)) return String(value);
-  return String(Number(value.toFixed(2))).replace(/\.0+$/, '');
+  return Number.isFinite(value) ? new Intl.NumberFormat(pageLanguage(), { maximumFractionDigits: 2 }).format(value) : '';
 }
+
+const pageLanguage = () => globalThis.document?.documentElement?.lang || 'en-US';
+/** How the values of a chart are written: as they are, or all in the short form when one of them is wider than its place (14 px letters). */
+export const fittingFormat = (values, width) => (values.every((value) => formatChartNumber(value).length * 8 <= width) ? formatChartNumber : formatAxisNumber);
+/** A number on an axis: 1.2M (120萬) and not 1,200,000, which has no room there. */
+export const formatAxisNumber = (value) => (Math.abs(value) < 10000 ? formatChartNumber(value) : new Intl.NumberFormat(pageLanguage(), { notation: 'compact', maximumFractionDigits: 2 }).format(value));
 
 export function getLineValue(row, index) {
   return {
@@ -212,12 +228,14 @@ export function createGrid(svg, { yTicks, yScale, plotBox = getPlotBox() }) {
     });
     appendSvgElement(svg, 'text', {
       class: 'ac-chart-axis-label ac-chart-y-tick',
-      x: plotBox.x - 14,
+      x: plotBox.x - (NARROW_PICTURE ? 8 : 14),
       y: y + 4,
       'text-anchor': 'end'
-    }, formatChartNumber(tick));
+    }, formatAxisNumber(tick));
   });
 }
+
+const Y_TITLE = 16;
 
 /** Where zero is, in a chart that has values on both sides of it. */
 export function createZeroLine(svg, { y, plotBox = getPlotBox() }) {
@@ -233,14 +251,17 @@ export function createAxisTitles(svg, chart, { plotBox = getPlotBox() } = {}) {
       'text-anchor': 'middle'
     }, chart.xLabel);
   }
-  if (chart.yLabel) {
+  // On a phone the name of the axis stands above it: beside the numbers there is no room.
+  if (chart.yLabel && NARROW_PICTURE) {
+    appendSvgElement(svg, 'text', { class: 'ac-chart-axis-title ac-chart-y-title', x: 2, y: 9, 'text-anchor': 'start' }, chart.yLabel);
+  } else if (chart.yLabel) {
     const label = appendSvgElement(svg, 'text', {
       class: 'ac-chart-axis-title ac-chart-y-title',
-      x: 20,
+      x: Y_TITLE,
       y: plotBox.y + plotBox.height / 2,
       'text-anchor': 'middle'
     }, chart.yLabel);
-    label.setAttribute('transform', `rotate(-90 20 ${plotBox.y + plotBox.height / 2})`);
+    label.setAttribute('transform', `rotate(-90 ${Y_TITLE} ${plotBox.y + plotBox.height / 2})`);
   }
 }
 

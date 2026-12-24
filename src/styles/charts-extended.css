@@ -1,0 +1,120 @@
+/* The charts of NOU-256 (docs/superpowers/specs/2026-12-24-new-charts-design.md). Colours: the accent of the person as it is, never see-through and never mixed with a grey;
+   the rest in greys made from the text colour. Loaded with charts.css. */
+.model-message .ac-chart {
+    --acx-quiet: color-mix(in srgb, var(--text-primary) 26%, var(--chat-bg));
+    --acx-soft: color-mix(in srgb, var(--text-primary) 8%, var(--chat-bg));
+    --acx-step: color-mix(in srgb, var(--text-primary) 40%, var(--chat-bg));
+}
+
+/* three classes: the heights charts.css gives for each screen are for the pictures of the other charts */
+.model-message .ac-chart .acx-svg {
+    height: auto;
+    max-width: 27.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.model-message .acx-svg .f-accent { fill: var(--ac-chart-primary); }
+.model-message .acx-svg .f-on-accent { fill: var(--button-primary-text); }
+.model-message .acx-svg .f-ink { fill: var(--text-primary); }
+.model-message .acx-svg .f-muted { fill: var(--text-secondary); }
+.model-message .acx-svg .f-quiet { fill: var(--acx-quiet); }
+.model-message .acx-svg .f-soft { fill: var(--acx-soft); }
+.model-message .acx-svg .f-page { fill: var(--chat-bg); }
+.model-message .acx-svg .f-none { fill: transparent; }
+.model-message .acx-svg .s-accent { stroke: var(--ac-chart-primary); }
+.model-message .acx-svg .s-ink { stroke: var(--text-primary); }
+.model-message .acx-svg .s-muted { stroke: var(--text-secondary); }
+.model-message .acx-svg .s-quiet { stroke: var(--acx-quiet); }
+.model-message .acx-svg .s-soft { stroke: var(--acx-soft); }
+.model-message .acx-svg .s-page { stroke: var(--chat-bg); }
+.model-message .acx-svg .s-none { stroke: transparent; }
+.model-message .acx-svg .acx-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.model-message .acx-svg .acx-through { pointer-events: none; }
+.model-message .acx-svg .acx-tile-empty { fill: none; stroke: var(--acx-soft); stroke-width: 1; }
+.model-message .acx-svg :focus { outline: none; }
+.model-message .acx-svg :focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 4px; }
+
+/* a ranking: one line stands out, the others are there to be picked */
+.model-message .acx-line { cursor: pointer; }
+.model-message .acx-line-path { stroke: var(--acx-quiet); stroke-width: 4; transition: stroke var(--dur-tip) ease, stroke-width var(--dur-tip) ease; }
+.model-message .acx-line-dot { fill: transparent; }
+.model-message .acx-line-dot.is-end { fill: var(--acx-quiet); }
+.model-message .acx-line .acx-line-place { fill: transparent; }
+.model-message .acx-line .acx-line-name { fill: var(--text-secondary); }
+.model-message .acx-line.is-on .acx-line-path { stroke: var(--ac-chart-primary); stroke-width: 7; }
+.model-message .acx-line.is-on .acx-line-dot { fill: var(--ac-chart-primary); }
+.model-message .acx-line.is-on .acx-line-place { fill: var(--button-primary-text); }
+.model-message .acx-line.is-on .acx-line-name { fill: var(--text-primary); }
+
+.model-message .acx { max-width: 27.5rem; font-size: 0.875rem; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.model-message .acx p { margin: 0; }
+.model-message .acx-view {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--acx-soft);
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 400;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform var(--dur-press) var(--ease-out);
+}
+.model-message .acx-view:active { transform: scale(0.97); }
+.model-message .acx-view:disabled { opacity: 0.4; cursor: default; }
+.model-message .acx-view[aria-pressed="true"] { background: var(--text-primary); color: var(--chat-bg); }
+
+/* the parts of a whole: every view has a place for each part, and the parts move there */
+.model-message .acx-views { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 1rem; }
+.model-message .acx-stage { position: relative; }
+.model-message .acx-stage > * { position: absolute; transition: left 380ms var(--ease-in-out), top 380ms var(--ease-in-out), width 380ms var(--ease-in-out), height 380ms var(--ease-in-out), opacity var(--dur-tip) ease; }
+.model-message .acx-part-name, .model-message .acx-part-value { transform: translateY(-50%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; pointer-events: none; }
+.model-message .acx-part-name { max-width: 28%; }
+.model-message .acx-part-value { color: var(--text-secondary); }
+.model-message .acx-part-key { left: 0; width: 10px; height: 10px; border-radius: 50%; transform: translateY(-50%); }
+
+/* a line told in steps */
+.model-message .acx-step-texts { display: grid; margin-bottom: 0.75rem; }
+.model-message .acx-step-text { grid-area: 1 / 1; font-size: 0.9375rem; line-height: 1.6; visibility: hidden; }
+.model-message .acx-step-text.is-on { visibility: visible; }
+.model-message .acx-steps { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+.model-message .acx-step-count { margin-left: auto; color: var(--text-secondary); font-size: 0.8125rem; }
+
+/* the number under the finger */
+.model-message .acx-big { font-size: 2.375rem; font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; }
+.model-message .acx-big small { margin-left: 0.4em; font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--text-secondary); }
+.model-message .acx-readout-at { margin: 0.125rem 0 0.75rem; min-height: 1.5em; color: var(--text-secondary); font-size: 0.8125rem; }
+.model-message .acx-readout-area { cursor: crosshair; touch-action: pan-y; }
+.model-message .acx-readout-dot, .model-message .acx-readout-past { pointer-events: none; }
+
+/* a sentence and its bars */
+.model-message .acx-linked .acx-sentence { margin-bottom: 1.125rem; font-size: 1rem; line-height: 1.9; }
+.model-message .acx-word { padding: 0.0625rem 0.5rem; margin: 0 0.125rem; border: 0; border-radius: 0.4375rem; background: var(--acx-soft); color: inherit; font: inherit; line-height: 1.5; cursor: pointer; touch-action: manipulation; }
+.model-message .acx-word[aria-pressed="true"] { background: var(--ac-chart-primary); color: var(--button-primary-text); }
+.model-message .acx-linked-fill { fill: var(--acx-quiet); transition: fill var(--dur-menu) ease; }
+.model-message .acx-svg .acx-linked-text { fill: var(--text-secondary); }
+.model-message .acx-linked-bar.is-on .acx-linked-fill { fill: var(--ac-chart-primary); }
+.model-message .acx-svg .is-on .acx-linked-text { fill: var(--text-primary); }
+
+/* a table with small pictures */
+.model-message .acx-table-scroll { max-width: 34rem; overflow-x: auto; }
+.model-message .acx-table { display: grid; column-gap: 0.875rem; align-items: center; min-width: min-content; }
+.model-message .acx-row { display: contents; }
+.model-message .acx-cell { display: flex; align-items: center; min-height: 2.625rem; white-space: nowrap; }
+.model-message .acx-cell.is-head { min-height: 1.75rem; color: var(--text-secondary); font-size: 0.8125rem; }
+.model-message .acx-cell.is-change, .model-message .acx-cell.is-number { justify-content: flex-end; }
+.model-message .acx-cell.is-text { white-space: normal; }
+.model-message .acx-cell-bar { flex: none; height: 1rem; margin-right: 0.5rem; background: var(--acx-quiet); }
+.model-message .acx-cell.is-on .acx-cell-bar { background: var(--ac-chart-primary); }
+
+@media (hover: hover) and (pointer: fine) {
+    .model-message .acx-view:not(:disabled, [aria-pressed="true"]):hover, .model-message .acx-word:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--text-primary) 13%, var(--chat-bg)); }
+    .model-message .acx-line:not(.is-on):hover .acx-line-path { stroke: var(--text-secondary); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .model-message .acx-stage > *, .model-message .acx-view, .model-message .acx-line-path, .model-message .acx-linked-fill { transition-duration: 1ms; }
+}

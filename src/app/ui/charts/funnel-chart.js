@@ -1,15 +1,16 @@
 import {
-  appendSvgElement, createChartSvg, formatChartNumber, getPrimaryColor
+  CHART_VIEWBOX, NARROW_PICTURE, appendSvgElement, createChartSvg, formatChartNumber, getPrimaryColor
 } from './chart-utils.js';
+import { estimateTextWidth } from './chart-x-labels.js';
 
 export function renderFunnelChart(document, chart, options = {}) {
   const svg = createChartSvg(document, { className: 'ac-chart-svg-funnel', labelledBy: options.labelledBy });
   const max = Math.max(...chart.data.map((row) => row.value), 1);
-  const centerX = 320;
-  const top = 24;
-  const availableHeight = 308;
+  const centerX = CHART_VIEWBOX.width / 2;
+  const top = NARROW_PICTURE ? 8 : 24;
+  const availableHeight = CHART_VIEWBOX.height - (NARROW_PICTURE ? 16 : 52);
   const stageHeight = availableHeight / chart.data.length;
-  const maxWidth = 520;
+  const maxWidth = CHART_VIEWBOX.width - (NARROW_PICTURE ? 8 : 120);
   const widthFor = (value) => Math.max(0.24, value / max) * maxWidth;
   const layer = appendSvgElement(svg, 'g', { class: 'ac-chart-series ac-chart-funnel-series' });
 
@@ -25,14 +26,18 @@ export function renderFunnelChart(document, chart, options = {}) {
     ].join(' ');
     appendSvgElement(layer, 'polygon', {
       class: 'ac-chart-funnel-stage', points, fill: getPrimaryColor(chart),
-      'fill-opacity': Math.max(0.34, 0.84 - index * 0.09), tabindex: 0,
+      tabindex: 0,
       'data-chart-interactive': 'true', 'data-chart-index': index,
       'aria-label': `${row.label}: ${formatChartNumber(row.value)}${chart.unit ? ` ${chart.unit}` : ''}`
     });
-    if (Math.min(topWidth, bottomWidth) >= 118 && stageHeight >= 36) appendSvgElement(layer, 'text', {
-      class: 'ac-chart-funnel-label', x: centerX, y: y + stageHeight / 2 + 4,
-      'text-anchor': 'middle'
-    }, `${row.label}  ${formatChartNumber(row.value)}`);
+    // Inside the stage when there is room, otherwise beside it.
+    const text = `${row.label}  ${formatChartNumber(row.value)}`;
+    const inside = Math.min(topWidth, bottomWidth) >= estimateTextWidth(text) + 12;
+    const beside = centerX + Math.max(topWidth, bottomWidth) / 2 + 10;
+    if (stageHeight >= 20 && (inside || beside + estimateTextWidth(text) <= CHART_VIEWBOX.width)) appendSvgElement(layer, 'text', {
+      class: inside ? 'ac-chart-funnel-label' : 'ac-chart-axis-label ac-chart-funnel-beside', x: inside ? centerX : beside, y: y + stageHeight / 2 + 4,
+      'text-anchor': inside ? 'middle' : 'start'
+    }, text);
   });
   return svg;
 }

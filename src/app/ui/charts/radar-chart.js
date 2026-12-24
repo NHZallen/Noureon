@@ -1,5 +1,5 @@
 import {
-  DEFAULT_DONUT_PALETTE, appendSvgElement, createChartSvg, formatChartNumber,
+  CHART_VIEWBOX, DEFAULT_DONUT_PALETTE, NARROW_PICTURE, appendSvgElement, createChartSvg, formatChartNumber,
   polarToCartesian, scaleLinear
 } from './chart-utils.js';
 
@@ -9,9 +9,9 @@ export function renderRadarChart(document, chart, options = {}) {
   const container = document.createElement('div');
   const svg = createChartSvg(document, { className: 'ac-chart-svg-radar', labelledBy: options.labelledBy });
   const legend = document.createElement('div');
-  const centerX = 320;
-  const centerY = 174;
-  const radius = 116;
+  const centerX = CHART_VIEWBOX.width / 2;
+  const centerY = NARROW_PICTURE ? 146 : 174;
+  const radius = NARROW_PICTURE ? 100 : 116;
   const palette = chart.colors?.palette?.length ? chart.colors.palette : DEFAULT_DONUT_PALETTE;
   const series = chart.series || [{ key: 'value', label: chart.title || 'Value' }];
   const axes = chart.data.map((row, index) => ({

@@ -8,6 +8,7 @@ import {
   mountChartPlaceholders,
   mountChartPlaceholder
 } from '../../../src/app/ui/charts/chart-renderer.js';
+import { EXTENDED_CHARTS } from '../../../src/shared/charts/chart-schema-extended.js';
 import { createChartPlaceholderElement } from '../../../src/app/ui/charts/chart-markdown-placeholders.js';
 
 const createDocument = () => {
@@ -217,6 +218,7 @@ test('renderer exposes the supported chart types', () => {
     'scatter', 'bar', 'line', 'donut',
     'stackedBar', 'area', 'bubble', 'histogram', 'kpi', 'gauge',
     'heatmap', 'treemap', 'radar', 'funnel', 'waterfall',
-    'sankey', 'boxplot', 'gantt'
+    'sankey', 'boxplot', 'gantt',
+    ...Object.keys(EXTENDED_CHARTS)
   ]);
 });

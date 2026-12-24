@@ -1,12 +1,13 @@
 import {
-  appendSvgElement, createAxisTitles, createChartSvg, formatChartNumber, getPlotBox,
+  NARROW_PICTURE, appendSvgElement, createAxisTitles, createChartSvg, formatChartNumber, getPlotBox,
   scaleLinear
 } from './chart-utils.js';
 import { createXAxisLabels } from './chart-x-labels.js';
 
 export function renderHeatmapChart(document, chart, options = {}) {
   const svg = createChartSvg(document, { className: 'ac-chart-svg-heatmap', labelledBy: options.labelledBy });
-  const plotBox = { ...getPlotBox(), x: 112, width: 500, right: 612 };
+  const left = NARROW_PICTURE ? 78 : 112;
+  const plotBox = { ...getPlotBox(), x: left, width: getPlotBox().right - left };
   const xValues = [...new Set(chart.data.map((row) => row.x))];
   const yValues = [...new Set(chart.data.map((row) => row.y))];
   const values = chart.data.map((row) => row.value);
@@ -20,23 +21,25 @@ export function renderHeatmapChart(document, chart, options = {}) {
   chart.data.forEach((row, index) => {
     const xIndex = xValues.indexOf(row.x);
     const yIndex = yValues.indexOf(row.y);
-    const opacity = min === max ? 0.58 : scaleLinear(row.value, [min, max], [0.16, 0.82]);
-    appendSvgElement(series, 'rect', {
+    // Steps of grey, and the accent as it is for the largest values: mixed with a dark page a yellow turns brown.
+    const share = min === max ? 0.4 : scaleLinear(row.value, [min, max], [0, 1]);
+    const top = share >= 0.9;
+    const cell = appendSvgElement(series, 'rect', {
       class: 'ac-chart-heatmap-cell',
       x: plotBox.x + xIndex * cellWidth + gap / 2,
       y: plotBox.y + yIndex * cellHeight + gap / 2,
       width: Math.max(1, cellWidth - gap),
       height: Math.max(1, cellHeight - gap),
       rx: Math.min(6, cellWidth / 8, cellHeight / 8),
-      fill: 'var(--button-primary-bg, #60A5FA)',
-      'fill-opacity': opacity,
       tabindex: 0,
       'data-chart-interactive': 'true',
       'data-chart-index': index,
       'data-chart-x-index': xIndex,
       'data-chart-y-index': yIndex,
+      'data-chart-share': Number(share.toFixed(3)),
       'aria-label': `${row.y}, ${row.x}: ${formatChartNumber(row.value)}${chart.unit ? ` ${chart.unit}` : ''}`
     });
+    cell.style.fill = top ? 'var(--ac-chart-primary)' : `color-mix(in srgb, var(--acx-step) ${Math.round(share * 100)}%, var(--acx-soft))`;
   });
 
   createXAxisLabels(svg, xValues, { plotBox, maxLabels: 8, title: Boolean(chart.xLabel), className: 'ac-chart-heatmap-x-label' });

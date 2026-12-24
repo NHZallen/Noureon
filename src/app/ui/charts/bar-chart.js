@@ -6,6 +6,7 @@ import {
   createInteractionOverlay,
   createZeroLine,
   formatChartNumber,
+  fittingFormat,
   getNumberRange,
   getPlotBox,
   niceTicks,
@@ -41,6 +42,8 @@ export function renderBarChart(document, chart, options = {}) {
   const groupWidth = placeWidth * sets.length;
   const baseY = yScale(0);
   // Side by side the numbers are there when all of them fit over their bars; otherwise they are in the tooltip.
+  const maxTextWidth = Math.max(12, Math.min(slotWidth - 8, 72));
+  const shownFormat = chart.series ? formatChartNumber : fittingFormat(sets[0].values.filter((value) => value !== null), maxTextWidth);
   const showNumbers = !chart.series || sets.every((set) => set.values.every((value) => value === null || numberWidth(formatChartNumber(value)) <= placeWidth));
 
   createGrid(svg, { yTicks: niceTicks(yRange.min, yRange.max, 4), yScale, plotBox });
@@ -80,8 +83,8 @@ export function renderBarChart(document, chart, options = {}) {
     if (chart.series) bar.style.fill = seriesColor(chart, setIndex);
 
     if (!showNumbers) return;
-    const estimatedTextWidth = numberWidth(valueText);
-    const maxTextWidth = Math.max(12, Math.min(slotWidth - 8, 72));
+    const shownText = shownFormat(value);
+    const estimatedTextWidth = numberWidth(shownText);
     const labelHalfWidth = Math.min(estimatedTextWidth, maxTextWidth) / 2;
     const label = appendSvgElement(layer, 'text', {
       class: 'ac-chart-value-label ac-chart-bar-value',
@@ -92,7 +95,7 @@ export function renderBarChart(document, chart, options = {}) {
       'data-chart-safe-min-x': plotBox.x,
       'data-chart-safe-max-x': plotBox.right,
       'data-chart-bar-top': y
-    }, valueText);
+    }, shownText);
     if (estimatedTextWidth > maxTextWidth) {
       label.setAttribute('textLength', String(maxTextWidth));
       label.setAttribute('lengthAdjust', 'spacingAndGlyphs');

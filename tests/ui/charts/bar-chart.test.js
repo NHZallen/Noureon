@@ -57,8 +57,7 @@ test('bar labels constrain long values and short bars keep a natural radius', ()
     const longLabel = svg.querySelector('.ac-chart-bar-value[data-chart-label-placement="outside"]:last-of-type');
 
     assert.ok(Number(tinyBar.dataset.chartBarRadius) <= Number(tinyBar.dataset.chartBarHeight));
-    assert.ok(Number(longLabel.getAttribute('textLength')) <= 72);
-    assert.equal(longLabel.getAttribute('lengthAdjust'), 'spacingAndGlyphs');
+    assert.equal(longLabel.textContent, '123.46B', 'a number that is too wide is written in its short form');
   } finally {
     window.close();
   }

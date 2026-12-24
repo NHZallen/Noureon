@@ -211,6 +211,14 @@
       "note": "Reviewed 2026-12-24: no browser globals."
     },
     {
+      "path": "src/shared/charts/tile-maps.js",
+      "note": "Reviewed 2026-12-24: no browser globals."
+    },
+    {
+      "path": "src/shared/charts/chart-schema-extended.js",
+      "note": "Reviewed 2026-12-24: no browser globals."
+    },
+    {
       "path": "src/shared/charts/chart-schema.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },

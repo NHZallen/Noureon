@@ -461,7 +461,7 @@ class DocxRenderer {
     if (keys.length === 0) return [];
     const toRuns = (value) => [{ text: value === undefined || value === null ? '' : String(value) }];
     const labels = CHART_TABLE_LABELS[this.language] || CHART_TABLE_LABELS.en;
-    const seriesLabels = new Map((chart.series || []).map((series) => [series.key, series.label]));
+    const seriesLabels = new Map((chart.series || chart.columns || []).map((series) => [series.key, series.label]));
     const headerFor = (key) => {
       if (seriesLabels.has(key)) return seriesLabels.get(key);
       if (key === 'label') return chart.xLabel || labels.label;

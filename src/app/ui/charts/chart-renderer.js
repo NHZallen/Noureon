@@ -17,12 +17,25 @@ import { attachChartInteractions } from './chart-interactions.js';
 import { getPrimaryColor } from './chart-utils.js';
 import { getRuntimeText } from '../../runtime/i18n/runtime-texts.js';
 import { loadChartStyles } from './chart-styles.js';
+import { EXTENDED_CHARTS } from '../../../shared/charts/chart-schema-extended.js';
+
+// The charts of NOU-256 come together, with the first of them.
+const loadExtendedCharts = () => import('./extended/index.js');
+const isExtended = (type) => Object.hasOwn(EXTENDED_CHARTS, type);
+const EXTENDED_TYPES = Object.keys(EXTENDED_CHARTS);
 
 const COMPLEX_RENDERER_LOADERS = Object.freeze({
   sankey: () => import('./sankey-chart.js').then((module) => module.renderSankeyChart),
   boxplot: () => import('./boxplot-chart.js').then((module) => module.renderBoxplotChart),
-  gantt: () => import('./gantt-chart.js').then((module) => module.renderGanttChart)
+  gantt: () => import('./gantt-chart.js').then((module) => module.renderGanttChart),
+  ...Object.fromEntries(EXTENDED_TYPES.map((type) => [type, () => loadExtendedCharts().then((module) => module.EXTENDED_RENDERERS[type])]))
 });
+
+function attachInteractions(article, chart) {
+  if (!isExtended(chart.type)) return attachChartInteractions(article, chart);
+  void loadExtendedCharts().then((module) => module.attachExtendedChart(article, chart));
+  return true;
+}
 
 function renderDeferredComplexChart(document, chart, options = {}) {
   const placeholder = options.placeholder || document.createElement('div');
@@ -39,7 +52,7 @@ function renderDeferredComplexChart(document, chart, options = {}) {
       const article = placeholder.closest?.('.ac-chart');
       if (!renderer || !article || !placeholder.isConnected) return;
       placeholder.replaceWith(renderer(document, chart, options));
-      attachChartInteractions(article, chart);
+      attachInteractions(article, chart);
       article.dataset.chartDeferred = 'false';
     } catch {
       if (!placeholder.isConnected) return;
@@ -68,7 +81,8 @@ const RENDERERS = Object.freeze({
   waterfall: renderWaterfallChart,
   sankey: renderDeferredComplexChart,
   boxplot: renderDeferredComplexChart,
-  gantt: renderDeferredComplexChart
+  gantt: renderDeferredComplexChart,
+  ...Object.fromEntries(EXTENDED_TYPES.map((type) => [type, renderDeferredComplexChart]))
 });
 
 const decodeChartPayload = (payload) => {
@@ -142,7 +156,7 @@ export function hydrateChartArticle(article) {
     });
     return true;
   }
-  return attachChartInteractions(article, chart);
+  return attachInteractions(article, chart);
 }
 
 const mountAndHydrateCharts = (root, chartLabel) => {
