@@ -284,7 +284,7 @@ test('upload path uses live uploadedFiles bridge and preview callback', async ()
   };
 
   harness.lifecycle.handleFileSelection(event);
-  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(event.target.value, '');
   assert.deepEqual(harness.uploadedFiles.map((file) => file.name), ['note.txt']);

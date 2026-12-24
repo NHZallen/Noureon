@@ -14,7 +14,12 @@ const REST_MS = 700;
 /** A picture that comes sooner than this is waited for without a word. */
 const SHORT_MS = 120;
 const OPEN = { duration: 520, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+/** One picture after another in the same place: the new one comes up over the old one, which stays under it until then. */
+const CHANGE = { duration: 240, easing: 'ease' };
 const CLOSE = { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+
+let viewer = null;
+const loadViewer = () => (viewer ||= Promise.all([import('../../viewer/picture-viewer.js'), import('../../viewer/picture-viewer.css')]).then(([module]) => module).catch((error) => { viewer = null; throw error; }));
 
 /** `there(shown)` is told whether there is a picture (or one is being looked for). */
 export function photo(app, there = () => {}) {
@@ -35,9 +40,13 @@ export function photo(app, there = () => {}) {
 
   open.onclick = () => {
     if (p.onClick) { app.press(p.onClick); return; }
-    if (found) void import('./picture-viewer.js').then(({ enlarge }) => enlarge(dom, app.words));
+    if (!found) return;
+    const all = [...(dom.closest('.aa-body') || document).querySelectorAll('.aa-photo')].filter((node) => node.picture?.());
+    void loadViewer().then(({ openPictures }) => openPictures({ pictures: all.map((node) => node.picture()), at: all.indexOf(dom) }));
   };
-  /** For the viewer: what this picture is, or nothing when it is not one to look at. */
+  // It begins to load when the finger comes down, so that it is there when it is lifted.
+  open.onpointerdown = () => { if (found && !p.onClick) void loadViewer().catch(() => {}); };
+  /** For the viewer (ui/viewer/picture-viewer.js): what this picture is, or nothing when it is not one to look at. */
   dom.picture = () => (found && !p.onClick ? { ...found, words: p.label || p.alt || p.find, place: frame } : null);
 
   const stand = (state) => { dom.dataset.state = state; dom.hidden = state === 'none'; there(state !== 'none'); };
@@ -57,14 +66,18 @@ export function photo(app, there = () => {}) {
     found = null;
     form();
     shape = createWaitingShape(document);
-    open.replaceChildren(shape);
+    const old = [...open.children];
+    open.append(shape);
+    old.forEach((node) => { if (calmMotion() || !node.animate) node.remove(); else node.animate({ opacity: 0 }, CHANGE).onfinish = () => node.remove(); });
     from.hidden = true;
     stand('waiting');
   };
+  /** The form of the first picture stays when others follow in its place: what stands below does not go up and down with every press. */
+  let own = 0;
   const form = () => {
     const asked = RATIOS[p.ratio] || 4 / 3;
-    const own = found ? found.width / found.height : asked;
-    Object.entries({ asked, near: clamp(own, asked / NEAR, asked * NEAR), own: clamp(own, 0.7, 1.7) }).forEach(([name, value]) => dom.style.setProperty(`--${name}`, value.toFixed(3)));
+    own ||= found ? found.width / found.height : 0;
+    Object.entries({ asked, near: clamp(own || asked, asked / NEAR, asked * NEAR), own: clamp(own || asked, 0.7, 1.7) }).forEach(([name, value]) => dom.style.setProperty(`--${name}`, value.toFixed(3)));
   };
   const show = (one) => {
     const mine = wanted;
@@ -87,9 +100,15 @@ export function photo(app, there = () => {}) {
       from.setAttribute('aria-label', `${app.words.source}: ${one.from}`);
       from.hidden = false;
       const others = [...open.children].filter((node) => node !== image);
-      if (!gone || calmMotion() || !image.animate) { others.forEach((node) => node.remove()); return; }
-      from.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], OPEN);
-      image.animate([{ clipPath: 'circle(12% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }], OPEN).onfinish = () => others.forEach((node) => node.remove());
+      const alone = () => others.forEach((node) => node.remove());
+      if (!others.length || calmMotion() || !image.animate) { alone(); return; }
+      if (gone) from.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], OPEN);
+      // It comes up when it is unpacked: until then the one before is seen, so nothing blinks and nothing is cut off.
+      image.style.opacity = 0;
+      void Promise.resolve(image.decode?.()).catch(() => {}).then(() => {
+        image.style.opacity = '';
+        (gone ? image.animate([{ clipPath: 'circle(12% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }], OPEN) : image.animate({ opacity: [0, 1] }, CHANGE)).onfinish = alone;
+      });
     };
     image.onerror = () => { if (wanted === mine) none(); };
     image.onload = put;

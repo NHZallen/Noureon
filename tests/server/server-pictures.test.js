@@ -91,6 +91,7 @@ test('the first candidate that is there and is a picture is chosen, made smaller
     assert.equal(shown.headers.get('content-type'), 'image/webp');
     assert.match(shown.headers.get('cache-control'), /immutable/);
     assert.equal(shown.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(shown.headers.get('access-control-allow-origin'), '*', 'the page may read it, to save it or to ask about it');
     assert.deepEqual(pictureSize(Buffer.from(await shown.arrayBuffer())), { type: 'image/webp', width: 1200, height: 800 });
     assert.equal(asked.length, before, 'what was just looked at is not fetched again');
   }, { sites });

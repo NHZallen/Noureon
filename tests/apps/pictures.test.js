@@ -23,7 +23,7 @@ async function drawn(code, has, look) {
     const view = createTreeView(root, { press: (call) => { if (call) pressed.push(call); }, follow: async () => {}, words: { source: 'Source' }, language: 'en', picture: has });
     view.show(room.draw());
     const states = () => [...root.querySelectorAll('.aa-photo')].map((node) => node.dataset.state);
-    await look({ root, pressed, states, come: (how = 'onload') => images.splice(0).forEach((image) => image[how]()), all: (selector) => [...root.querySelectorAll(selector)] });
+    await look({ root, pressed, states, come: (how = 'onload') => { images.splice(0).forEach((image) => image[how]()); return wait(); }, all: (selector) => [...root.querySelectorAll(selector)] });
     room.end();
   } finally { cleanup(); }
 }
@@ -36,7 +36,7 @@ test('a photo waits in its place, then shows the picture, its name and where it 
     give(picture);
     await wait();
     assert.deepEqual(states(), ['waiting'], 'it is known, but not here yet');
-    come();
+    await come();
     assert.deepEqual(states(), ['there']);
     const from = root.querySelector('.aa-photo-from');
     assert.deepEqual([from.textContent, from.href, from.target, from.rel], ['site.test', picture.page, '_blank', 'noopener noreferrer']);
@@ -46,7 +46,7 @@ test('a photo waits in its place, then shows the picture, its name and where it 
 
 test('a picture alone comes near to its own form, so that a tall one keeps its head', async () => {
   await drawn('<Photo find="bird" ratio="wide" />', () => ({ ...picture, width: 600, height: 800 }), async ({ root, come }) => {
-    come();
+    await come();
     const { style } = root.querySelector('.aa-photo');
     assert.deepEqual(['asked', 'near', 'own'].map((name) => Number(style.getPropertyValue(`--${name}`))), [1.6, 1.143, 0.75]);
   });
@@ -70,12 +70,12 @@ test('without a picture (none found, no key, or it cannot be loaded) there is no
   };
   await drawn(program, () => null, async (page) => check(page));
   await drawn(program, async () => null, async (page) => { await wait(); check(page); });
-  await drawn(program, () => picture, async (page) => { page.come('onerror'); check(page); });
+  await drawn(program, () => picture, async (page) => { await page.come('onerror'); check(page); });
 });
 
 test('a picture that can be pressed is pressed; the chosen one is marked', async () => {
   await drawn('const [n, setN] = useState(0);\n<Gallery>{["a", "b"].map((one, i) => <Photo key={one} find={one} label={one} onClick={() => setN(i)} selected={n === i} />)}</Gallery>', () => picture, async ({ all, come, pressed }) => {
-    come();
+    await come();
     assert.deepEqual(all('.aa-photo').map((node) => Boolean(node.dataset.chosen)), [true, false]);
     all('.aa-photo-open')[1].click();
     assert.equal(pressed.length, 1);
@@ -193,15 +193,18 @@ test('another picture that was fetched before is there at once; one of other wor
     document.createElement = (name, ...more) => { const node = make(name, ...more); if (name === 'img') { Object.defineProperty(node, 'complete', { get: () => ready }); Object.defineProperty(node, 'naturalWidth', { get: () => (ready ? 5 : 0) }); } return node; };
     const room = await openApp(code);
     const root = document.getElementById('here');
-    const told = { a: { ...picture, src: 'https://server.test/a' }, b: { ...picture, src: 'https://server.test/b' } };
+    const told = { a: { ...picture, src: 'https://server.test/a' }, b: { ...picture, src: 'https://server.test/b', width: 600, height: 900 } };
     const view = createTreeView(root, { press() {}, follow: async () => {}, words: {}, language: 'en', picture: (find) => told[find] });
     const first = room.draw();
     view.show(first);
     const shown = () => [...root.querySelectorAll('.aa-photo img')].map((one) => one.getAttribute('src').at(-1)).join();
     assert.equal(shown(), 'a');
+    const form = () => root.querySelector('.aa-photo').style.getPropertyValue('--near');
+    const before = form();
     const { onClick } = find(first, 'Button').p;
     view.show(room.call(onClick.call, onClick.turn, []));
     assert.equal(shown(), 'b', 'without a rest');
+    assert.equal(form(), before, 'the place keeps its form: what stands below does not go up and down');
     ready = false;
     told.a = undefined;
     view.show(first);

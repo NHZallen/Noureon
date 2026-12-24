@@ -3,7 +3,8 @@
 //
 //   POST /v1/pictures  { words, candidates: [{ url, page, title }] }  the first of them that is really there, really a picture and large enough: { picture: { link, width, height, page, title } | null }.
 //                      One without `url` is a page: a picture of it is looked for (page-pictures.js), with the `words` that are looked for.
-//   GET  <link>        that picture, made smaller. The link holds the address of the picture and a mark only this server can make: it is no way to fetch anything else.
+//   GET  <link>        that picture, made smaller. The link holds the address of the picture and a mark only this server can make: it is no way to fetch anything else. The page may read its
+//                      bytes, to save it or to show it to a model.
 //
 // Nothing is kept: a picture that was just looked at waits a few minutes in memory for the page to come and get it. No account is asked for (accounts kept only on a device have panels
 // too); what keeps it from being a proxy for anyone is what keeps the relay (relay.js): only pages of our own site may ask, a count per address, limits on size and time. Only public sites
@@ -201,7 +202,7 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
     let picture;
     try { picture = await get(target, gone.signal); } catch { return refuse(404, 'The picture is not there any more.'); }
     if (response.destroyed) return 200;
-    response.writeHead(200, { ...securityHeaders, 'Cache-Control': 'public, max-age=31536000, immutable', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Content-Type': picture.type, 'Content-Length': picture.bytes.length });
+    response.writeHead(200, { ...securityHeaders, 'Cache-Control': 'public, max-age=31536000, immutable', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Access-Control-Allow-Origin': '*', 'Content-Type': picture.type, 'Content-Length': picture.bytes.length });
     response.end(picture.bytes);
     return 200;
   };

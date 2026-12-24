@@ -70,7 +70,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     generateTitleAndSummary,
     adjustTextareaHeight,
     renderFilePreviews,
-    // The files waiting to be sent and the reply being made (shell/shell-state.js), and the Nouras of the workspace.
+    // The files waiting to be sent, the reply being made (shell/shell-state.js), the Nouras.
     uploads,
     reply,
     getAstras = () => [],
@@ -322,7 +322,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     supportsVision: modelSupportsVision,
     webResearch,
     serverReply,
-    // The pictures a text model draws are put in the reply as soon as they are made (reply/mount-pictures.js).
+    // The pictures a text model draws are put in the reply once made (reply/mount-pictures.js).
     mountPictures: createMountPictures({ getActiveConversation, addMessageToUI, bindGeneratedImageAssets })
   });
 
@@ -393,7 +393,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     const isEdit = Boolean(effectiveSubmitOptions.preserveComposer);
     const activeId = getActiveConversation()?.id;
     if (isEdit) {
-      // An edit cuts the conversation at the edited message: a reply or visual check being made would add itself back, so both stop.
+      // An edit cuts the conversation: a reply or visual check being made would add itself back, so both stop.
       vc.cancel(activeId);
       await stopReplyAndWait({ getAbortController, wait: (ms) => new Promise((resolve) => scheduleTimeout(resolve, ms)) });
       await effectiveSubmitOptions.prepare?.();
@@ -442,7 +442,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
       let pictureOffsets = [];
       let notice = null;
       let svg;
-      // When the pictures were drawn into the page as made: the text of the first bubble, and that they are there.
+      // Pictures drawn into the page as made: the text of the first bubble, and that they are in.
       let viewResponse = null;
       let picturesShown = false;
       const historySourceConversationIds = new Set();
@@ -470,7 +470,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
           renderInputIndicators,
           requestFrame: (callback) => requestAnimationFrame(callback),
           confirmExit: ({ modelName }) => import('../council/council-exit-dialog.js').then((module) => module.confirmCouncilExit({ showCustomDialog, language: getLiveConfig().uiLanguage, modelName })),
-          // The synthesis is a reply of the synthesizer (its steps, files and questions), in this message.
+          // The synthesis is a reply of the synthesizer (steps, files, questions), in this message.
           continueWithReply: (options) => singleModelResponseLifecycle.run({ conversation: conv, modelInfo: getCouncilSelectedModels(conv).synthesizer, uiLanguage: getLiveConfig().uiLanguage, assistantMessageId, ...options })
         });
         fullResponse = councilResult.fullResponse;
@@ -580,7 +580,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     } finally {
       // A reply that was cut went on in the next message, which has cleaned up.
       if (!continued) {
-        // What the person added while the browser worked (no cut) stays under the reply, as messages of the conversation.
+        // What the person added while the browser worked (no cut) stays under the reply.
         replyCut.keepSettled({ conversation: conv });
         if (conv.__astraPendingResponse?.loadingMessageDiv === loadingMessageDiv) {
           delete conv.__astraPendingResponse;
@@ -630,6 +630,8 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     logger,
     AbortController
   });
+  const submitEditedMessage = (options) => handleFormSubmit(null, { ...options, preserveComposer: true });
+  document.addEventListener?.('noureon:send-message', ({ detail }) => submitEditedMessage(detail));
 
   return {
     reattachServerReply,
@@ -655,6 +657,6 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     startProgressTicker,
     stopProgressTicker,
     handleFormSubmit,
-    submitEditedMessage: (options) => handleFormSubmit(null, { ...options, preserveComposer: true })
+    submitEditedMessage
   };
 }

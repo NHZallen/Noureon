@@ -71,6 +71,8 @@ export function createSubmitInputPreparationLifecycle({
     userMessage: suppliedMessage,
     uploadedFiles: suppliedFiles,
     quoteReference: suppliedQuoteReference,
+    // Something the model is told with the message and the person does not see in it (ask-about-picture.js).
+    context = '',
     preserveComposer = false
   } = {}) => {
     if (getAbortController()) return { shouldContinue: false, reason: 'already-generating' };
@@ -118,6 +120,7 @@ export function createSubmitInputPreparationLifecycle({
     // The skills chosen with "/" are chips in it in the same way.
     if (cliTarget) withCliSegments(cliTarget, [...getCliSelection(), ...getSkillSelection()]);
     userParts.push(...buildUserParts('', uploadedFiles));
+    if (context) userParts.unshift({ text: context, quoteContext: true });
     const userMessage = userParts
       .filter(part => part?.text)
       .map(part => part.text)

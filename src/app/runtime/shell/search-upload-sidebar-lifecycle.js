@@ -1,4 +1,5 @@
 import { forEachConversationMessages } from '../kernel/on-demand-loading.js';
+import { readForChat } from '../images/chat-upload.js';
 import { videoRefusal } from '../messages/video-gate.js';
 import { highlightText } from '../reply/search-text-formatting.js';
 import { normalizeKeywords, countOccurrences } from '../reply/search-keywords.js';
@@ -10,8 +11,6 @@ import { attachDragDismiss } from '../../ui/motion/drag-dismiss.js';
 import { playExit } from '../../ui/motion/exit-animation.js';
 import { answerWords } from '../../../shared/apps/app-history.js';
 
-const CHAT_IMAGE_MAX_SIZE = 1600;
-const CHAT_IMAGE_QUALITY = 0.78;
 /** What a message says, for the search: of an interactive panel its words, not its program. */
 const wordsOf = (message) => (Array.isArray(message?.parts) ? message.parts : []).map((part) => answerWords(part?.text, message.metadata?.uiState)).filter(Boolean);
 
@@ -311,39 +310,6 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
         });
     };
 
-    const normalizeImageForChatUpload = (dataUrl, mimeType, fileName = 'image') => new Promise((resolve) => {
-        mimeType = mimeType || '';
-        if (!mimeType.startsWith('image/') || mimeType === 'image/gif' || typeof ImageCtor !== 'function') {
-            resolve({ base64: dataUrl, type: mimeType });
-            return;
-        }
-        const img = new ImageCtor();
-        img.onload = () => {
-            const maxEdge = Math.max(img.width, img.height);
-            const scale = maxEdge > CHAT_IMAGE_MAX_SIZE ? CHAT_IMAGE_MAX_SIZE / maxEdge : 1;
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(img.width * scale));
-            canvas.height = Math.max(1, Math.round(img.height * scale));
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-                resolve({ base64: dataUrl, type: mimeType });
-                return;
-            }
-            ctx.fillStyle = 'white'; // a JPEG has no transparency: the picture is flattened on white
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve({
-                base64: canvas.toDataURL('image/jpeg', CHAT_IMAGE_QUALITY),
-                type: 'image/jpeg'
-            });
-        };
-        img.onerror = () => {
-            logger.warn?.(`Could not normalize uploaded image for chat: ${fileName}`);
-            resolve({ base64: dataUrl, type: mimeType });
-        };
-        img.src = dataUrl;
-    });
-
     const {
         renderFilePreviews,
         removeFile
@@ -365,24 +331,11 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
         const refusal = videoRefusal(getActiveConversation(), chosen, getConfig().uiLanguage);
         if (refusal) showNotification(refusal, 'warning');
         const files = Array.from(chosen).filter((file) => !refusal || !/^video\//i.test(file.type || ''));
-        files.forEach(file => {
-            const reader = new FileReaderCtor();
-            reader.onload = async (e) => {
-                const normalized = await normalizeImageForChatUpload(e.target.result, file.type, file.name);
-                setUploadedFiles([
-                    ...getUploadedFiles(),
-                    {
-                        id: randomUUID(),
-                        name: file.name,
-                        type: normalized.type,
-                        originalType: file.type,
-                        size: file.size,
-                        base64: normalized.base64,
-                    }
-                ]);
+        files.forEach((file) => {
+            readForChat(file, { document, FileReaderCtor, ImageCtor, logger, randomUUID }).then((one) => {
+                setUploadedFiles([...getUploadedFiles(), one]);
                 renderFilePreviews();
-            };
-            reader.readAsDataURL(file);
+            }).catch((error) => logger.warn?.('A chosen file could not be read.', error));
         });
         event.target.value = '';
     };
