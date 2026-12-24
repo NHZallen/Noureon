@@ -841,7 +841,7 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             escapeHTML, renderUserText, renderMarkdownWithFormulas,
             startNewChat, loadChat, getActiveConversation, moveConversationToFolder, createNewFolder,
             normalizeConversationModel, isCouncilEnabled, modelSupportsVision, getCouncilValidation, getApiKeyForProvider,
-            getGeneratedImageRuntime, runMemoryModel, callApiWithSchema, getOutputMode, hashString, constantTimeEqual,
+            getGeneratedImageRuntime, streamApiCall, runMemoryModel, callApiWithSchema, getOutputMode, hashString, constantTimeEqual,
             processInChunks, getBackupUsername, createPasswordRecord, getUserKey, setItem
         });
         const {

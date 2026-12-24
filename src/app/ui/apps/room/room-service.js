@@ -1,10 +1,10 @@
 // What the worker does (room-worker.js wires it to the page): opens a room for each app, passes the presses on, and keeps their clocks. No worker or page names in here, so
 // the tests run it as it is.
 //
-// In:  { type: 'open', key, text, language } · { type: 'press', key, id, to, args } · { type: 'seen', key } (the last picture is on the page) · { type: 'pace', key, slow } ·
-//      { type: 'close', key } · { type: 'draft', key, text, language } (a block that is still being written)
+// In:  { type: 'open', key, text, language, kept } · { type: 'press', key, id, to, args } · { type: 'seen', key } (the last picture is on the page) · { type: 'pace', key, slow } ·
+//      { type: 'close', key } · { type: 'keep', key } (gives what the person has set) · { type: 'draft', key, text, language } (a block that is still being written)
 // Out: { type: 'opened', key, tree, live } · { type: 'failed', key, step, message, empty, needs, makes } · { type: 'drawn', key, id, tree, wishes, live } · { type: 'broke', key, id, tree, message } ·
-//      { type: 'drafted', key, tree, name }
+//      { type: 'drafted', key, tree, name } · { type: 'kept', key, kept }
 
 import { compileApp } from './app-compiler.js';
 import { brokenWord, eachElement, tryApp } from './app-check.js';
@@ -79,7 +79,7 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
     }
   }
 
-  async function open({ key, text, language }) {
+  async function open({ key, text, language, kept = null }) {
     let app;
     try { app = compileApp(text); } catch (error) { post({ type: 'failed', key, step: 'compile', message: error.message, empty: false, needs: [], makes: [] }); return; }
     const failed = (step, message, empty = false) => post({ type: 'failed', key, step, message, empty, needs: app.unknown, makes: [...outerNames(app.tree)] });
@@ -90,10 +90,14 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       engine ||= loadEngine();
       const openRoom = await engine;
       tryApp(() => openRoom(app, { language }), { written: writtenTexts(app.tree), now });
-      const one = { key, room: openRoom(app, { language }), clocks: [], slow: false, live: false, unseen: 1, breaks: 0 };
+      // With what was set the last time. When that does not fit any more the app begins as it was written.
+      let room = openRoom(app, { language, kept });
+      let first = null;
+      if (kept) try { first = room.draw(); if (brokenWord(first, writtenTexts(app.tree))) throw new Error('it does not fit'); } catch { room.end(); room = openRoom(app, { language }); first = null; }
+      const one = { key, room, clocks: [], slow: false, live: false, unseen: 1, breaks: 0 };
       rooms.get(key)?.room.end();
       rooms.set(key, one);
-      const tree = one.room.draw();
+      const tree = first || one.room.draw();
       one.room.wishes();
       keepClocks(one, true);
       post({ type: 'opened', key, tree, live: one.live, makes: [...outerNames(app.tree)] });
@@ -140,6 +144,7 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       if (!one) { if (message.type === 'press') post({ type: 'broke', key: message.key, id: message.id, tree: null, message: 'the room is closed' }); return; }
       if (message.type === 'press') use(one, message.id, () => one.room.call(message.to.call, message.to.turn, message.args || []));
       else if (message.type === 'seen') one.unseen = 0;
+      else if (message.type === 'keep') { let kept = null; try { kept = one.room.keep(); } catch { /* nothing of it then */ } post({ type: 'kept', key: message.key, kept }); }
       else if (message.type === 'pace' && one.slow !== Boolean(message.slow)) { one.slow = Boolean(message.slow); keepClocks(one, true); }
     },
     get open() { return rooms.size; }

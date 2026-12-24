@@ -77,7 +77,7 @@ export async function importSharedConversation({ code, read, quota = async () =>
   const conversation = {
     id: uuid(),
     title: clipText(String(share.snapshot.title || share.title || ''), 200) || 'Shared conversation',
-    messages: messages.map((message, index) => ({ id: uuid(), role: message.role === 'user' ? 'user' : 'model', parts: parts[index], createdAt: message.createdAt || at, status: 'complete' })).filter((message) => message.parts.length > 0),
+    messages: messages.map((message, index) => ({ id: uuid(), role: message.role === 'user' ? 'user' : 'model', parts: parts[index], createdAt: message.createdAt || at, status: 'complete', ...(message.metadata?.uiState ? { metadata: { uiState: message.metadata.uiState } } : {}) })).filter((message) => message.parts.length > 0),
     model: defaults.model,
     provider: defaults.provider,
     archived: false,

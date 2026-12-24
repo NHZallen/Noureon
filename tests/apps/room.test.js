@@ -18,6 +18,13 @@ test('statements and elements side by side become a program that draws', async (
   room.end();
 });
 
+test('a space between two values is a space, line breaks between elements are nothing', async () => {
+  const room = await openApp('const [a, b] = [\'Ada\', 3];\n<Card>\n  <Text>{a} {b}</Text>\n  <Text>{a}: <Badge>{b}</Badge> {a}</Text>\n  <Row><Badge>x</Badge> <Badge>y</Badge></Row>\n</Card>');
+  const [card] = room.draw();
+  room.end();
+  assert.deepEqual(card.c.map((node) => node.c.map((one) => one.t || one)), [['Ada', ' ', '3'], ['Ada', ': ', 'Badge', ' ', 'Ada'], ['Badge', 'Badge']]);
+});
+
 test('slips with one meaning are put right', async () => {
   const drawn = async (code) => { const room = await openApp(code); const tree = room.draw(); room.end(); return tree; };
   assert.equal(find(await drawn('const total = 3\n<Text>{total}</Text>'), 'Text').c[0], '3', 'no semicolon before an element');
@@ -136,4 +143,33 @@ test('an empty mark <>…</> is only what is in it, wherever it stands', async (
   assert.deepEqual(find([card], 'Draw').c.map((node) => node.t), ['Rect', 'Circle']);
   assert.deepEqual(find([card], 'Row').c.map((node) => node.t), ['Text', 'Text']);
   assert.deepEqual((await drawn('<>\n  <Title>x</Title>\n  <React.Fragment>y</React.Fragment>\n</>')).map((node) => node.t || node), ['Title', 'y']);
+});
+
+test('what the person has set goes into a new room of the same program: every kind of value, parts with states of their own, and time that has passed', async () => {
+  const code = `const [picked, setPicked] = useState(new Set());
+const [notes, setNotes] = useState(new Map([['a', { n: NaN, at: new Date(5) }]]));
+const [board, setBoard] = useState(Array(64).fill(0));
+const [gone, setGone] = useState(undefined);
+const [run, setRun] = useState(() => () => 1);
+const deck = useMemo(() => [3, 1, 2], [board.length]);
+const since = useRef(performance.now());
+const Counter = ({ name }) => { const [n, setN] = useState(0); return <Button onClick={() => setN(n + 1)}>{name} {n}</Button>; };
+<Card>
+  <Button onClick={() => { setPicked(new Set([...picked, 'x'])); setBoard(board.map((v, i) => (i === 9 ? 1 : v))); setGone(null); }}>go</Button>
+  <Counter name="one" /><Counter name="two" />
+  <Text>{[...picked].join()} {String(notes.get('a').n)} {notes.get('a').at.getTime()} {board.length} {board[9]} {board[10]} {String(gone)} {run()} {deck.join('')} {performance.now() - since.current < 1000 ? 'soon' : 'late'}</Text>
+</Card>`;
+  const room = await openApp(code);
+  let tree = room.draw();
+  const tap = (index) => { tree = press(room, tree, 'Button', index) || tree; };
+  tap(0); tap(2); tap(2);
+  const kept = JSON.parse(JSON.stringify(room.keep()));
+  room.end();
+  assert.ok(JSON.stringify(kept).length < 700, 'a board that is mostly the same takes little room');
+  const again = (await loadEngine())(compileApp(code), { language: 'en', kept });
+  const plain = (one) => JSON.stringify(one, (name, value) => (name === 'turn' ? 0 : value)); // which drawing it is does not count
+  assert.equal(plain(again.draw()), plain(tree));
+  again.end();
+  assert.equal(find(tree, 'Text').c.join(''), 'x — 5 64 1 0 null 1 312 soon'); // (NaN is never shown)
+  assert.equal(find(tree, 'Button', 2).c.join(''), 'two 2');
 });

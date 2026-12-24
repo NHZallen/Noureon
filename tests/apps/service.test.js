@@ -172,3 +172,20 @@ test('a phone that was put away for an hour does not lose its apps', async () =>
   await quiet.pass(60_000);
   assert.equal(quiet.workers[0].stopped, true);
 });
+
+test('a panel gives what was set in it, and opens with it again; what does not fit any more is left out', async () => {
+  const { client } = together();
+  const code = 'const [n, setN] = useState(1);\n<Card><Big value={n.toFixed(0)} /><Button onClick={() => setN(n + 1)}>+</Button></Card>';
+  const app = await client.open(code, { language: 'en' });
+  await app.room.press(find(app.tree, 'Button').p.onClick);
+  const [kept, same] = await Promise.all([app.room.keep(), app.room.keep()]);
+  assert.deepEqual(kept.cells, { '': { 0: 2 } });
+  assert.deepEqual(same, kept);
+  const later = await client.open(code, { language: 'en', kept });
+  assert.equal(find(later.tree, 'Big').p.value, '2');
+  const other = await client.open(code, { language: 'en', kept: { clock: 0, cells: { '': { 0: 'four' } } } });
+  assert.equal(other.ok, true);
+  assert.equal(find(other.tree, 'Big').p.value, '1', 'it begins as it was written');
+  later.room.close();
+  assert.equal(await later.room.keep(), null);
+});

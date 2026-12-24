@@ -55,7 +55,7 @@ export async function createAppEngine({ variant, now = () => performance.now() }
   const quick = await newQuickJSWASMModuleFromVariant(variant);
 
   /** A room with a compiled program (app-compiler.js) in it. Every call gives plain values back, or throws what the program threw. */
-  return function openRoom({ program, keepWords = false }, { language = 'en' } = {}) {
+  return function openRoom({ program, keepWords = false }, { language = 'en', kept = null } = {}) {
     const runtime = quick.newRuntime();
     runtime.setMemoryLimit(ROOM_BYTES);
     runtime.setMaxStackSize(STACK_BYTES);
@@ -104,7 +104,7 @@ export async function createAppEngine({ variant, now = () => performance.now() }
     let open = true;
     const end = () => { if (!open) return; open = false; vm.dispose(); runtime.dispose(); };
     try {
-      run(`const $language = ${JSON.stringify(language)};\n${ROOM_PRELUDE}\nconst room = createRoom(${roomFunction(program)}, { keepWords: ${Boolean(keepWords)} }); 0`);
+      run(`const $language = ${JSON.stringify(language)};\n${ROOM_PRELUDE}\nconst room = createRoom(${roomFunction(program)}, { keepWords: ${Boolean(keepWords)}, kept: ${JSON.stringify(kept)} }); 0`);
     } catch (error) { end(); throw error; }
     return {
       draw: () => settle(ask('room.draw()')),
@@ -115,6 +115,8 @@ export async function createAppEngine({ variant, now = () => performance.now() }
       ticks: () => ask('room.ticks()'),
       tick: (index, passed) => settle(ask(`room.tick(${Number(index)}, ${Number(passed)})`)),
       wishes: () => ask('room.wishes()'),
+      /** What the person has set, to open a room of the same program with (`kept`). */
+      keep: () => ask('room.keep()'),
       end
     };
   };

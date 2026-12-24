@@ -2,6 +2,7 @@
 // request together (history, system instruction, model, tools, keys) and hands it to the server, which makes the reply and writes it
 // into the same message the app already syncs. This file is that hand-over and the following of the reply until it is done.
 
+import { compactAppsForApi } from '../../../shared/apps/app-history.js';
 import { normalizeNotice } from '../../../shared/run-record/reply-notice.js';
 import { sendMarks } from '../reply/send-marks.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
@@ -288,7 +289,7 @@ export function createServerReply({
     }
     // The conversations the memory drew on are known once the request was put together.
     const historySourceIds = getHistorySourceIds();
-    const history = await withCloudFiles((conversation.messages || []).slice(0, -1).map((message) => ({ role: message.role, parts: message.parts })), { pictures: Boolean(config?.toolModels?.image) });
+    const history = await withCloudFiles(compactAppsForApi((conversation.messages || []).slice(0, -1)).map((message) => ({ role: message.role, parts: message.parts })), { pictures: Boolean(config?.toolModels?.image) });
     sendMarks.mark('history');
     // A text model that may draw pictures by itself (the picture model the person chose in the settings): not for a deep research or a visual check, nor with Gemini's own search.
     const drawing = research || vision || webSearch === 'grounding' ? null : imageGenerationForReply({ config, modelInfo, getApiKeyForProvider });

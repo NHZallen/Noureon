@@ -119,7 +119,8 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
         ctx.mimeType = String(clean?.inlineData?.mimeType || clean?.sandboxFile?.mimeType || '');
         parts.push(await rewrite(clean, ctx));
       }
-      messages.push({ role: message.role, createdAt: message.created_at, parts });
+      // The interactive panels begin for the reader as the person left them (src/shared/apps/app-state.js).
+      messages.push({ role: message.role, createdAt: message.created_at, parts, ...(message.ui_state && typeof message.ui_state === 'object' ? { metadata: { uiState: message.ui_state } } : {}) });
     }
     const model = MODELS.find((entry) => entry.id === read.conversation.model || entry.apiId === read.conversation.model);
     const snapshot = { v: 1, title: String(read.conversation.title || ''), model: String(read.conversation.model || ''), modelName: model?.name || '', createdAt: read.conversation.created_at, messages };

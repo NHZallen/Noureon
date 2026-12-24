@@ -27,11 +27,13 @@ export function createWorkspaceFeatures({
     normalizeConversationModel, isCouncilEnabled, modelSupportsVision, getCouncilValidation, getApiKeyForProvider,
     // The store of generated images (generated-image-runtime.js), loaded when first needed.
     getGeneratedImageRuntime,
-    runMemoryModel = null, callApiWithSchema, getOutputMode, hashString, constantTimeEqual,
+    streamApiCall = null, runMemoryModel = null, callApiWithSchema, getOutputMode, hashString, constantTimeEqual,
     processInChunks, getBackupUsername, createPasswordRecord, getUserKey, setItem,
     logger = console
 }) {
     const getConfig = () => runtimeConfigAccess.getConfig();
+    // What is set in the interactive panels of an answer goes into its message, and a panel that does not work goes back to its model; loaded after the page.
+    import('../messages/start-panels.js').then(({ startPanels }) => startPanels({ document, dataStore: runtimeAppDataStore, getActiveConversation, saveAppData, streamApiCall, normalizeConversationModel })).catch((error) => logger.warn?.('What is set in a panel is not kept.', error));
     const getConversations = () => liveConversationsBridge.getConversations();
     // The chart of the dashboard drawn last.
     let modelPieChart = null;

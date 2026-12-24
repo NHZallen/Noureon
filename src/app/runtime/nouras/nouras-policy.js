@@ -7,6 +7,7 @@ export const NOURAS_REQUEST_PURPOSE = Object.freeze({
   BACKGROUND_ATTACHMENT_TRANSLATION: 'background-attachment-translation',
   BACKGROUND_MEMORY: 'background-memory',
   BACKGROUND_SVG: 'background-svg',
+  BACKGROUND_PANEL: 'background-panel',
   VISION_CHECK: 'vision-check'
 });
 

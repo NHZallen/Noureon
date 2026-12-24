@@ -31,6 +31,7 @@ export function mergeAdjacentModelMessages(history) {
 }
 import { shouldInjectFileGuidance } from '../../ui/files/file-intent.js';
 import { decisionsFor, verdictOf } from '../decisions/decision-store.js';
+import { compactAppsForApi, panelNote } from '../../../shared/apps/app-history.js';
 import { conversationHasApp, mayWantApp } from '../../../shared/apps/app-intent.js';
 import { expandMessageLabels, stampMessageLabels } from '../messages/attachment-labels.js';
 
@@ -158,6 +159,8 @@ const getRuntimeLearningModeInstruction = async (config, includePrecedence) => {
 const NO_NOTES = Object.freeze({ systemText: '', slipText: '', noteIds: [], historyIds: [] });
 
 // The message as the model gets it, with the slip of the memory after what the person wrote: a copy, so the saved message never carries it.
+// What goes after the message besides: the slip of the memory, and what the newest panel of the conversation shows now.
+const slipOf = (notes, history) => [notes.slipText, panelNote(history)].filter(Boolean).join('\n\n');
 const withMemorySlip = (message, slipText) => ({ ...message, parts: [...(Array.isArray(message?.parts) ? message.parts : []), { text: `\n\n${slipText}` }] });
 
 const buildSystemInstruction = async ({
@@ -731,9 +734,8 @@ export function createStreamApiCall({
     // as text for the browser to hand over. Nothing is asked of a provider.
     if (requestOptions.describeOnly === true) {
       const conversation = requestOptions.conversation || getActiveConversation();
-      const historyForApi = mergeAdjacentModelMessages(researchReportsForApi(compactSandboxRunsForApi(compactFileHistoryForApi(
-        requestOptions.historyForApi || (conversation?.messages || []).slice(0, -1)
-      ))));
+      const givenHistory = requestOptions.historyForApi || (conversation?.messages || []).slice(0, -1);
+      const historyForApi = mergeAdjacentModelMessages(researchReportsForApi(compactSandboxRunsForApi(compactFileHistoryForApi(compactAppsForApi(givenHistory)))));
       const currentMessageForApi = requestOptions.currentMessageForApi || { role: 'user', parts };
       const { instruction: systemInstruction, notes } = await resolveSystemInstruction({ config: getConfig(), conversation, currentMessageForApi, historyForApi, requestOptions });
       // The slip goes to the server with the request (it adds it after the message); the use of the notes is recorded once, for the reply that is really made.
@@ -741,7 +743,7 @@ export function createStreamApiCall({
         void getNotesMemory()?.markUsed(notes.noteIds);
         recordUsed(conversation?.id, notes.noteIds);
       }
-      return { systemInstructionText: (systemInstruction?.parts || []).map((part) => part.text).filter(Boolean).join('\n\n'), ...(notes.slipText ? { memorySlipText: notes.slipText } : {}) };
+      return { systemInstructionText: (systemInstruction?.parts || []).map((part) => part.text).filter(Boolean).join('\n\n'), ...(slipOf(notes, givenHistory) ? { memorySlipText: slipOf(notes, givenHistory) } : {}) };
     }
     const activeConversation = getActiveConversation();
     const conversation = requestOptions.conversation || activeConversation || {
@@ -764,9 +766,8 @@ export function createStreamApiCall({
     // Each attachment of what the person sent is numbered and named for the model (attachment-labels.js): "[Image 2 of 3 in this message: beach.png]".
     // The numbers are made from the message as it was sent, before a file is read into text or left out, and put in front of what is left of it
     // only for the request: the guidance and the memory look at the text of the message without those lines (a line says "File").
-    const readHistory = await officeReader.expandMessages(stampMessageLabels(mergeAdjacentModelMessages(researchReportsForApi(compactSandboxRunsForApi(compactFileHistoryForApi(
-      requestOptions.historyForApi || (conversation.messages || []).slice(0, -1)
-    ))))), readableOptions);
+    const givenHistory = requestOptions.historyForApi || (conversation.messages || []).slice(0, -1);
+    const readHistory = await officeReader.expandMessages(stampMessageLabels(mergeAdjacentModelMessages(researchReportsForApi(compactSandboxRunsForApi(compactFileHistoryForApi(compactAppsForApi(givenHistory)))))), readableOptions);
     const [readCurrentMessage] = await officeReader.expandMessages(stampMessageLabels([requestOptions.currentMessageForApi || { role: 'user', parts }]), readableOptions);
     const historyForApi = expandMessageLabels(readHistory);
     let [currentMessageForApi] = expandMessageLabels([readCurrentMessage]);
@@ -779,7 +780,7 @@ export function createStreamApiCall({
     const config = getConfig();
     const { instruction: systemInstruction, notes } = await resolveSystemInstruction({ config, conversation, currentMessageForApi: readCurrentMessage, historyForApi: readHistory, requestOptions });
     // The slip of the memory goes after the message, in the copy of the request only (a reply the server makes is given its slip with the request).
-    const slipText = typeof requestOptions.systemInstructionText === 'string' ? requestOptions.memorySlipText : notes.slipText;
+    const slipText = typeof requestOptions.systemInstructionText === 'string' ? requestOptions.memorySlipText : slipOf(notes, givenHistory);
     if (typeof slipText === 'string' && slipText) currentMessageForApi = withMemorySlip(currentMessageForApi, slipText);
     if (notes.noteIds.length && !(requestOptions.toolTurns || []).length) {
       void getNotesMemory()?.markUsed(notes.noteIds);

@@ -37,7 +37,7 @@ A block is the body of a React component: first plain JavaScript, then JSX eleme
 - \`useTick((passed) => {…}, ms)\` runs again and again while it is on, \`null\` instead of ms stops it; \`passed\` is the time since the last one in ms. For countdowns, games, simulations, things that move (30 to 60 ms is smooth).
 - \`sound(hz, ms, after)\` plays a tone, \`say(text, 'fr-FR')\` speaks; only from a press or a tick.
 - \`<Button ask="…">\` says something to you in the person's name, with the state of the app in it (\`ask={\`我選了 \${seats.join('、')}，這位置好嗎？\`}\`): a good last button wherever your view on what they did is worth having. \`<Button copy={…}>\` copies.
-- What the person sets stays on this page only; nothing is saved elsewhere or sent to other apps, files or notifications, so never promise that.
+- What the person sets is kept with this chat and is there again when it is opened later, and you are told what the newest panel shows; nothing goes to other apps, files or notifications, so never promise that. Asked to change a panel, write its whole block again, beginning from the values it shows now.
 - What changes by the hour (weather, prices, news, scores, opening times) you do not know unless it was looked up for you: never make such numbers up, not as an example either; say so and offer what does work.
 - \`zoneHours('Asia/Taipei')\` gives hours ahead of UTC today.
 - There are no pictures from the web: name things in words, or draw them.

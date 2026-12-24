@@ -1,3 +1,5 @@
+import { panelsChangedAt } from '../../shared/apps/app-state.js';
+
 export function settleCloudUpload(state = {}, attemptedRevision, remoteUpdatedAt) {
   const complete = state.localRevision === attemptedRevision;
   return {
@@ -41,7 +43,8 @@ function conversationContentScore(conversation = {}) {
     messages.length,
     contentSize,
     conversation.isNaming ? 0 : 1,
-    Date.parse(conversation.lastUpdatedAt || conversation.createdAt || 0) || 0
+    Date.parse(conversation.lastUpdatedAt || conversation.createdAt || 0) || 0,
+    panelsChangedAt(conversation)
   ];
 }
 

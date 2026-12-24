@@ -150,6 +150,7 @@ test('what the visual check and the server leave on a message goes to the cloud 
           metadata: {
             visionCheck: { note: 'clean' },
             visionChecked: ['file-1'],
+            uiState: { v: 1, at: 5, panels: [{ code: 'x', kept: { cells: {} }, words: 'n: 2', at: 5 }] },
             serverError: { code: 'time_limit', message: 'The reply took too long.' },
             huge: 'x'.repeat(50),
             privateValue: 'must not sync'
@@ -164,7 +165,7 @@ test('what the visual check and the server leave on a message goes to the cloud 
     }
   });
   const decoded = decodeWorkspaceConversationShadow(encoded);
-  const kept = { visionCheck: { note: 'clean' }, visionChecked: ['file-1'], serverError: { code: 'time_limit', message: 'The reply took too long.' } };
+  const kept = { visionCheck: { note: 'clean' }, visionChecked: ['file-1'], serverError: { code: 'time_limit', message: 'The reply took too long.' }, uiState: { v: 1, at: 5, panels: [{ code: 'x', kept: { cells: {} }, words: 'n: 2', at: 5 }] } };
   assert.deepEqual(encoded.messages[0].metadata, kept);
   assert.deepEqual(decoded.conversations[0].messages[0].metadata, kept);
   assert.equal(JSON.stringify(encoded).includes('privateValue'), false);

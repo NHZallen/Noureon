@@ -5,6 +5,7 @@
 //
 // This module is loaded when a council is first held: most pages never hold one.
 
+import { compactAppsForApi } from '../../../shared/apps/app-history.js';
 import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
 import { getAvailableSkills, resolveInvokedSkills } from '../skill/skill-bridge.js';
 import { invokedSkillsInstruction, skillNamesOfParts } from '../../../data/skill-prompt.js';
@@ -114,7 +115,7 @@ export async function startCouncilRun({ getApiKeyForProvider, describeRequest, s
   const synthesis = councilSynthesisTools({ conversation, config, synthesizer, userParts });
   const { embeddingKey, ...projectFilesTools } = projectFiles?.snapshot || {};
   const historySourceIds = getHistorySourceIds();
-  const history = await withCloudFiles((conversation.messages || []).slice(0, -1).map((message) => ({ role: message.role, parts: message.parts })));
+  const history = await withCloudFiles(compactAppsForApi((conversation.messages || []).slice(0, -1)).map((message) => ({ role: message.role, parts: message.parts })));
   const spec = {
     protocol: protocol,
     kind: 'council',

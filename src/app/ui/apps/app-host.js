@@ -6,13 +6,14 @@
 // One the model is still writing grows in its place (`grow`): what there is of its program is drawn a few times a second with the same blocks. When it is whole the app goes on in
 // that very picture, so nothing jumps.
 
+import { panelState } from '../../../shared/apps/app-state.js';
 import { appWords } from '../../../shared/apps/app-words.js';
 import { createWaitingLine, tellStep } from '../waiting/waiting-line.js';
 import { getPageWords, stepAt } from './app-words-of-page.js';
 import { askInChat, canAskInChat } from './ask-in-chat.js';
 import { createTreeView } from './app-view.js';
 import { hush, playTone, sayAloud, wake } from './app-sound.js';
-import { calmMotion, el } from './blocks/dom.js';
+import { button, calmMotion, el } from './blocks/dom.js';
 import { createRoomClient } from './room/room-client.js';
 
 /** So many apps are kept whose answer is not on the page; the oldest are closed. */
@@ -22,6 +23,8 @@ const TOLD_MS = 5000;
 const RESTARTS = 3;
 /** The rest between two looks at an app that is being written; longer for one that takes long to draw. */
 const LOOK_MS = 240;
+/** The hand rests this long before what it has set is kept with the message. */
+const KEEP_MS = 400;
 
 /** The beginning of a program, without the marks that may be ending it: two places are of the same app when it is the same. */
 const beginning = (code) => code.replace(/\s*`*\s*$/, '').trimStart().slice(0, 160);
@@ -86,24 +89,55 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     if (wish.sound) playTone(wish.sound);
     if (wish.say) sayAloud(wish.say);
     if (wish.copy !== undefined) void copy(wish.copy);
-    if (wish.ask) askInChat(wish.ask);
+    if (wish.ask) void sayInChat(app, wish.ask);
     if (wish.note) tell(app, wish.note);
   };
 
-  const viewOf = (app) => (app.view ||= createTreeView(app.body, { press: (...args) => app.room?.press(...args), follow: (...args) => app.room?.follow(...args) || Promise.resolve(), copy, ask: askInChat, canAsk: canAskInChat(), words: words(), language: getLanguage() }));
+  // ---- what the person sets is kept with the message (runtime/messages/panel-states.js) ----
+  const messageOf = (app) => app.place?.closest?.('[data-message-index]') || null;
+  /** Only in the open chat of the person: a shared page has no box to write in, someone else's conversation is read in a sheet of its own. */
+  const canMend = (app) => canAskInChat(app.place) && Boolean(messageOf(app)?.__astraRenderedMessage);
+  const keep = async (app) => {
+    clearTimeout(app.keepTimer);
+    if (!app.room || !app.used) return;
+    const kept = await app.room.keep();
+    if (kept) app.kept = { kept }; // a worker that is lost gives nothing any more: its app goes on from here
+    const element = messageOf(app);
+    if (!kept || !element) return;
+    const detail = { element, code: app.code, kept, words: appWords(app.tree), done: false };
+    document.dispatchEvent(new CustomEvent('noureon:panel-kept', { detail }));
+    // A reply that is still being written is no message yet: it is kept when it is one (`settled`).
+    app.unkept = !detail.done;
+  };
+  const keepSoon = (app) => { app.unkept = true; clearTimeout(app.keepTimer); app.keepTimer = setTimeout(() => void keep(app), KEEP_MS); };
+  /** What the person does in an app: `how` is 'press' or 'follow' (room-client.js). */
+  const act = (app, how, args) => {
+    if (!app.room) return Promise.resolve();
+    app.used = true;
+    return app.room[how](...args).then(() => keepSoon(app));
+  };
+  /** The assistant is asked: it is told first what the panel shows now. */
+  const sayInChat = async (app, text) => { app.used = true; await keep(app); askInChat(text); };
+  // A clock or a game goes on by itself: where it stands is kept when the page is left.
+  document.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') apps.forEach((app) => { if (app.used && (app.unkept || app.moved)) { app.moved = false; void keep(app); } }); });
+
+  const viewOf = (app) => (app.view ||= createTreeView(app.body, { press: (...args) => act(app, 'press', args), follow: (...args) => act(app, 'follow', args), copy, ask: (text) => void sayInChat(app, text), canAsk: canAskInChat(app.place), words: words(), language: getLanguage() }));
 
   /** Gives an app a room and shows what it draws. Resolves with the app; its state is then 'open', 'empty' or 'failed'. */
   const open = async (app) => {
+    const before = app.kept || panelState(messageOf(app)?.__astraRenderedMessage?.metadata?.uiState, app.code);
     const result = await client.open(app.code, {
       language: getLanguage(),
-      onDraw: (tree) => { app.tree = tree; app.view.show(tree); },
+      kept: before?.kept || null,
+      onDraw: (tree) => { app.tree = tree; app.moved = true; app.view.show(tree); },
       onWish: (wish) => doWish(app, wish),
       onBreak: (lost) => { if (lost) void again(app); else { app.broke = true; tell(app, words().stopped); } },
       onWell: () => { if (app.broke) { app.broke = false; note(app, ''); } }
     });
     app.makes = result.makes || app.makes;
-    if (!result.ok) { app.state = result.empty ? 'empty' : 'failed'; app.needs = result.needs || []; if (!result.empty) logger.warn?.(`An interactive panel was not shown (${result.step}): ${result.message}`); return app; }
+    if (!result.ok) { app.state = result.empty ? 'empty' : 'failed'; app.needs = result.needs || []; if (!result.empty) { logger.warn?.(`An interactive panel was not shown (${result.step}): ${result.message}`); app.why = `${result.step === 'draw' ? '' : `${result.step}: `}${result.message}`; } return app; }
     app.room = result.room;
+    app.used ||= Boolean(before);
     app.tree = result.tree;
     viewOf(app).show(result.tree);
     app.line?.remove();
@@ -121,16 +155,17 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     if (app.state !== 'open') note(app, words().failed);
   };
   const blank = (code) => {
-    const app = { code, state: 'growing', body: el('div', 'aa-body'), room: null, view: null, tree: null, makes: [], restarts: 0, usedAt: now(), note: null, noteTimer: 0, line: null, looking: false, looked: '', follow: null, grew: false };
+    const app = { code, state: 'growing', body: el('div', 'aa-body'), room: null, view: null, tree: null, makes: [], restarts: 0, usedAt: now(), note: null, noteTimer: 0, line: null, looking: false, looked: '', follow: null, grew: false, used: false, unkept: false, moved: false, keepTimer: 0, kept: null, why: '', mending: false, gaveUp: false };
     app.body.answerApp = app;
     apps.add(app);
     return app;
   };
-  const make = (code) => {
+  const make = (code, place) => {
     // The one that was growing goes on as the app.
     const grown = [...apps].find((one) => one.state === 'growing' && !one.body.isConnected && beginning(code).startsWith(beginning(one.code)) && beginning(one.code));
     const app = grown || blank(code);
     app.code = code;
+    app.place = place;
     app.state = 'opening';
     if (app.line) tellStep(app.line, words().steps.check);
     const uses = { sound: /\bsound\s*\(/.test(code), speech: /\bsay\s*\(/.test(code) };
@@ -183,6 +218,7 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
 
   const close = (app) => {
     apps.delete(app);
+    clearTimeout(app.keepTimer);
     clearTimeout(app.noteTimer);
     sight?.unobserve(app.body);
     app.room?.close();
@@ -200,7 +236,70 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     if (app.state === 'open') { place.replaceChildren(app.body); return; }
     if (app.state === 'empty') { place.replaceChildren(); return; }
     if (app.needs?.length && !place.dataset.joined) { void join(place, app); return; }
-    place.replaceChildren(el('div', 'aa-app-note', words().failed));
+    if (app.mending) return;
+    // The reply is still being written: it is no message yet that something could be put right in. It comes by here again when it is (`settled`).
+    if (canAskInChat(place) && messageOf(app) && !messageOf(app).__astraRenderedMessage) { if (app.view) place.replaceChildren(app.body); return; }
+    if (app.gaveUp || panelState(messageOf(app)?.__astraRenderedMessage?.metadata?.uiState, app.code)?.failed || !mend(place, app)) showFailed(place, app);
+  };
+  /** A reply was written to its end and is a message from now on: `element` shows it. */
+  const settled = (element) => apps.forEach((app) => {
+    if (!element.contains?.(app.place)) return;
+    if (app.unkept) keepSoon(app);
+    if (app.state === 'failed') settle(app.place, app);
+  });
+  document.addEventListener?.('noureon:reply-settled', (event) => settled(event.target));
+
+  // ---- an app that does not work goes back to its model, once (runtime/messages/start-panels.js; nobody listens on a page that only shows a conversation) ----
+  const askToMend = (app, asked) => {
+    const element = messageOf(app);
+    if (!element) return null;
+    const detail = { element, code: app.code, why: app.why || 'it does not run', asked, mending: null };
+    document.dispatchEvent(new CustomEvent('noureon:panel-broken', { detail }));
+    return detail.mending;
+  };
+  /** Whether it is being put right now. What was there of it stays to be seen meanwhile; when there was nothing, words say what goes on. */
+  const mend = (place, app, asked = false) => {
+    const mending = askToMend(app, asked);
+    if (!mending) return false;
+    app.mending = true;
+    app.gaveUp = false;
+    if (app.view) { app.body.inert = true; place.replaceChildren(app.body); } else {
+      const line = createWaitingLine(document, words().making);
+      tellStep(line, words().steps.mend);
+      place.replaceChildren(line);
+    }
+    void mending.then(async (made) => {
+      const broken = { code: app.code, element: messageOf(app) };
+      if (made?.code) {
+        app.code = made.code;
+        await open(app);
+      }
+      app.mending = false;
+      const here = app.place?.isConnected ? app.place : place;
+      if (app.state === 'open') {
+        made.accept();
+        here.dataset.code = encodeURIComponent(app.code);
+        sight?.observe(app.body);
+      } else {
+        app.code = broken.code;
+        app.gaveUp = true;
+        if (made) document.dispatchEvent(new CustomEvent('noureon:panel-failed', { detail: broken }));
+      }
+      settle(here, app);
+    });
+    return true;
+  };
+  const showFailed = (place, app) => {
+    const box = el('div', 'aa-body');
+    const row = el('div', 'aa-row');
+    row.append(el('div', 'aa-app-note aa-words', words().failed));
+    if (canMend(app)) {
+      const again = button('aa-button', words().again);
+      again.onclick = () => { mend(place, app, true); };
+      row.append(again);
+    }
+    box.append(row);
+    place.replaceChildren(box);
   };
   // An app a model split over two blocks: the later one needs what the earlier one made. Both together stand where the later one is.
   const join = async (place, app) => {
@@ -222,10 +321,11 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
   };
   function fill(place, code) {
     // One that lost its place (the answer was drawn anew) goes on in this one. (One that is still growing becomes the app in `make`, also when its last bit was the whole program.)
-    const app = [...apps].find((one) => one.state !== 'growing' && one.code === code && (!one.body.isConnected || one.body.parentElement === place) && (!one.place?.isConnected || one.place === place)) || make(code);
+    const app = [...apps].find((one) => one.state !== 'growing' && one.code === code && (!one.body.isConnected || one.body.parentElement === place) && (!one.place?.isConnected || one.place === place)) || make(code, place);
     app.place = place;
     app.usedAt = now();
     place.answerApp = app;
+    if (app.unkept) keepSoon(app);
     if (app.state !== 'opening') { settle(place, app); return; }
     if (app.grew) place.replaceChildren(app.body);
     void app.ready.then(() => settle(place, app));

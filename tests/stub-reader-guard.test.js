@@ -10,6 +10,7 @@ import test from 'node:test';
 const audited = {
   'src/app/runtime/kernel/conversation-loader.js': 'the loader itself',
   'src/app/runtime/kernel/on-demand-loading.js': 'the loader\'s facade',
+  'src/app/runtime/messages/start-panels.js': 'looks for the message a panel on the page stands in: a conversation that was just left is still whole, a stub is passed over',
   'src/app/runtime/project-sharing/start-project-sharing.js': 'counts with messageCountOf; the other members\' chats come from the cloud, not from stubs',
   'src/app/runtime/projects/project-pieces.js': 'conversations with a video (flag) are brought in before the cuts',
   'src/app/runtime/share/start-shares.js': 'the conversation is read whole before the dialog opens',

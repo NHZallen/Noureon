@@ -151,3 +151,20 @@ test('the slip is also built for a reply with a tool round, and carried by every
   await streamApiCall([{ text: QUESTION }], () => {}, undefined, false, { toolTurns: [{ calls: [] }] });
   assert.match(lastUserText(requests), /<memory-context>/);
 });
+
+test('the interactive panels of a conversation: the newest goes whole with what it shows now after the message, an older one as one line; the server is given the same', async () => {
+  const { withPanelState } = await import('../../src/shared/apps/app-state.js');
+  const panel = (title) => `const [n, setN] = useState(4);\n<Card><Title>${title}</Title><Stepper label="People" value={n} onChange={setN} /></Card>\n`;
+  const answer = (title, words) => ({ role: 'model', parts: [{ text: `\`\`\`ui\n${panel(title)}\`\`\`` }], ...(words ? { metadata: { uiState: withPanelState(undefined, { code: panel(title), kept: {}, words }) } } : {}) });
+  const messages = [{ role: 'user', parts: [{ text: 'a' }] }, answer('Dinner', 'Dinner\nPeople: 6'), { role: 'user', parts: [{ text: 'b' }] }, answer('Boat', 'Boat\nPeople: 9'), { role: 'user', parts: [{ text: 'And with three?' }] }];
+  const { memory } = await loadedMemory();
+  const { streamApiCall, requests } = harness({ memory, conversation: { messages } });
+  await streamApiCall([{ text: 'And with three?' }], () => {});
+  const sent = body(requests).messages.filter((message) => message.role !== 'system');
+  assert.match(JSON.stringify(sent[1]), /An interactive panel was here\. What it showed: Dinner · People: 6/);
+  assert.match(JSON.stringify(sent[3]), /useState\(4\)[\s\S]*Boat/);
+  assert.match(lastUserText(requests), /And with three\?[\s\S]*shows now[\s\S]*Boat\nPeople: 9/);
+  const described = await streamApiCall([{ text: 'And with three?' }], () => {}, undefined, false, { describeOnly: true });
+  assert.match(described.memorySlipText, /Boat\nPeople: 9$/);
+  assert.doesNotMatch(described.systemInstructionText, /People: 9/, 'the instruction stays the same from message to message');
+});

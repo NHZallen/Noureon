@@ -127,3 +127,9 @@ test('a research that was not finished when shared is not copied (nobody runs it
   assert.equal(result.conversation.messages.length, 2);
   assert.equal(result.conversation.messages[1].parts[0].researchReport.title, 'R');
 });
+
+test('what was set in the interactive panels comes into the copy, nothing else of what a message keeps', async () => {
+  const uiState = { v: 1, at: 5, panels: [{ code: 'x', words: 'People: 3', at: 5 }] };
+  const result = await run({ read: async () => ({ mode: 'continue', ownerName: 'Ada', title: 'T', snapshot: { v: 1, title: 'T', messages: [{ role: 'user', parts: [{ text: 'a' }] }, { role: 'model', parts: [{ text: 'b' }], metadata: { uiState, memoryUsed: ['x'] } }] } }) });
+  assert.deepEqual(result.conversation.messages.map((message) => message.metadata), [undefined, { uiState }]);
+});

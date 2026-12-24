@@ -58,6 +58,12 @@ test('the server reads a conversation and its finished messages for the person i
   assert.equal(read.conversation.title, 'Strawberry cake');
   assert.deepEqual(read.messages.map((message) => message.parts[0].text), ['one', 'two', 'three']);
   assert.equal(typeof read.active_shares, 'number');
+  // What was set in the interactive panels comes along, and nothing else of what the messages keep.
+  await database.service.query(`update public.workspace_messages set metadata = '{"uiState":{"v":1,"at":5,"panels":[]},"memoryUsed":["note"]}'::jsonb where conversation_id = $1 and sequence = 1`, [conversationId]);
+  const [first, second] = (await database.service.query('select public.server_read_conversation_for_share($1, $2) as r', [ada, conversationId]))[0].r.messages;
+  assert.equal('ui_state' in first, false);
+  assert.deepEqual(second.ui_state, { v: 1, at: 5, panels: [] });
+  assert.doesNotMatch(JSON.stringify(second), /memoryUsed|note/);
   assert.equal((await database.service.query('select public.server_read_conversation_for_share($1, $2) as r', [bob, conversationId]))[0].r, null, 'a conversation of someone else is not given');
   assert.match((await A.error('select public.server_read_conversation_for_share($1, $2)', [ada, conversationId]))?.message || 'it worked', /permission denied/, 'a person cannot ask for it');
 });

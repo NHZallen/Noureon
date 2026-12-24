@@ -131,8 +131,9 @@ export function compileApp(text) {
     if (isElement(item.value)) return `${name}:${element(item.value)}`;
     return `${name}:${filledText(item.value.value, made)}`;
   };
-  const child = (node) => {
-    if (node.type === 'JSXText') { const words = wordsOf(node.value); return words.trim() ? JSON.stringify(words) : null; }
+  // `between`: the element has words in it, so a lone space (`{name} {count}`) is one of them.
+  const child = (node, between) => {
+    if (node.type === 'JSXText') { const words = wordsOf(node.value); return words.trim() || (between && words) ? JSON.stringify(words) : null; }
     if (node.type === 'JSXExpressionContainer') return node.expression.type === 'JSXEmptyExpression' ? null : write(node.expression);
     if (node.type === 'JSXSpreadChild') return write(node.expression);
     return element(node);
@@ -144,7 +145,8 @@ export function compileApp(text) {
     const widths = (opening?.attributes || []).filter((item) => item.name?.name === 'width');
     if (widths.length > 1) widths[1].name.name = 'strokeWidth';
     const props = (opening?.attributes || []).map(attribute);
-    const inner = node.children.map(child).filter(Boolean);
+    const between = node.children.some((one) => one.type === 'JSXExpressionContainer' || (one.type === 'JSXText' && one.value.trim()));
+    const inner = node.children.map((one) => child(one, between)).filter(Boolean);
     const type = made.has(given) ? given : JSON.stringify(OTHER_NAMES[given] || given);
     return `$h(${[type, `{${props.join(',')}}`, ...inner].join(',')})`;
   }

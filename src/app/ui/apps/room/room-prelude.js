@@ -24,9 +24,48 @@ function prelude() {
   // How many hours a place is ahead of UTC today, summer time included.
   const zoneHours = (zone) => $zoneHours(String(zone));
 
-  // `keepWords`: the program writes about NaN or Infinity itself (a lesson on JavaScript), so they stay.
-  globalThis.createRoom = function createRoom(program, { keepWords = false } = {}) {
-    const newFrame = () => ({ cells: [], kids: {}, seen: 0 });
+  // ---- what the person has set, as plain JSON and back ----
+  // `$` marks what JSON has no word for. What cannot be kept (a function, something of a class) throws, and its cell begins anew.
+  const pack = (value, deep = 0) => {
+    if (value === undefined) return { $: 'none' };
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : { $: 'number', v: String(value) };
+    if (typeof value !== 'object' || deep > 30) throw new TypeError('it cannot be kept');
+    const list = (items) => {
+      const out = items.map((item) => pack(item, deep + 1));
+      // A board is mostly the same few squares again and again: so many times this one.
+      const runs = [];
+      for (const item of out) { if (runs.length && item !== null && typeof item !== 'object' && runs[runs.length - 1][1] === item) runs[runs.length - 1][0] += 1; else runs.push([1, item]); }
+      return runs.length * 3 < out.length ? { $: 'runs', v: runs } : out;
+    };
+    if (Array.isArray(value)) return list(value);
+    if (value instanceof Date) return { $: 'date', v: value.getTime() };
+    if (value instanceof Set) return { $: 'set', v: list([...value]) };
+    if (value instanceof Map) return { $: 'map', v: [...value].map(([key, item]) => [pack(key, deep + 1), pack(item, deep + 1)]) };
+    const kind = Object.getPrototypeOf(value);
+    if (kind !== Object.prototype && kind !== null) throw new TypeError('it cannot be kept');
+    const entries = Object.keys(value).map((key) => [key, pack(value[key], deep + 1)]);
+    return '$' in value ? { $: 'object', v: entries } : Object.fromEntries(entries);
+  };
+  const unpack = (value) => {
+    if (value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(unpack);
+    switch (value.$) {
+      case undefined: return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, unpack(item)]));
+      case 'none': return undefined;
+      case 'number': return Number(value.v);
+      case 'runs': return value.v.flatMap(([times, item]) => Array.from({ length: times }, () => unpack(item)));
+      case 'date': return new Date(value.v);
+      case 'set': return new Set(unpack(value.v));
+      case 'map': return new Map(value.v.map(([key, item]) => [unpack(key), unpack(item)]));
+      case 'object': return Object.fromEntries(value.v.map(([key, item]) => [key, unpack(item)]));
+      default: throw new TypeError('it was not kept by this room');
+    }
+  };
+
+  // `keepWords`: the program writes about NaN or Infinity itself (a lesson on JavaScript), so they stay. `kept`: what an earlier room of the same program gave (`keep`).
+  globalThis.createRoom = function createRoom(program, { keepWords = false, kept = null } = {}) {
+    const newFrame = (path = '') => ({ path, cells: [], kids: {}, seen: 0 });
     const root = newFrame();
     let frame = root; // the component being drawn
     let at = 0; // which of its hooks is next
@@ -48,7 +87,10 @@ function prelude() {
     const useState = (first) => {
       const { cells } = frame;
       const place = at++;
-      if (!(place in cells)) cells[place] = { value: typeof first === 'function' ? first() : first };
+      if (!(place in cells)) {
+        const before = kept?.cells?.[frame.path];
+        cells[place] = { value: before && place in before ? unpack(before[place]) : typeof first === 'function' ? first() : first };
+      }
       const cell = cells[place];
       cell.set ||= (next) => { cell.value = typeof next === 'function' ? next(cell.value) : next; dirty = true; };
       return [cell.value, cell.set];
@@ -94,7 +136,8 @@ function prelude() {
       return waitCount;
     };
     const stopWait = (id) => { waits = waits.filter((one) => one.id !== id); };
-    const born = Date.now();
+    // The clock of the program goes on where it stood: what it measures from it is still so long ago.
+    const born = Date.now() - (Number(kept?.clock) || 0);
     const makeStore = () => {
       const kept = {};
       return {
@@ -133,7 +176,7 @@ function prelude() {
       counts[name] = (counts[name] || 0) + 1;
       const id = `${name}:${props.key ?? counts[name]}`;
       const [parent, place, seen] = [frame, at, counts];
-      frame = parent.kids[id] ||= newFrame();
+      frame = parent.kids[id] ||= newFrame(`${parent.path}/${id}`);
       frame.seen = turn;
       at = 0;
       counts = {};
@@ -224,7 +267,20 @@ function prelude() {
         wishes = [];
         return draw();
       },
-      wishes: () => wishes.splice(0)
+      wishes: () => wishes.splice(0),
+      /** All that is remembered: `{ clock, cells: { place of the component: { number of the hook: value } } }`. */
+      keep: () => {
+        const cells = {};
+        const walk = (one) => {
+          one.cells.forEach((cell, place) => {
+            if (!cell || !('value' in cell)) return;
+            try { (cells[one.path] ||= {})[place] = pack(cell.value); } catch { /* begins anew */ }
+          });
+          Object.values(one.kids).forEach(walk);
+        };
+        walk(root);
+        return { clock: Date.now() - born, cells };
+      }
     };
   };
 }

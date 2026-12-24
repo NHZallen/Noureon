@@ -1,3 +1,4 @@
+import { answerWords } from '../../../shared/apps/app-history.js';
 import { sandboxText } from '../sandbox/sandbox-texts.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { listableSources, stripCitationMarkers } from '../../../shared/run-record/citation-model.js';
@@ -14,7 +15,7 @@ import { attachDragDismiss } from '../../ui/motion/drag-dismiss.js';
 export function timelineSnippet(message, fallback) {
   const raw = (message?.parts || []).filter((part) => part.text).map((part) => part.text).join('\n');
   const { run, text } = liftSandboxRunBlock(raw);
-  const said = plainMarkdown(stripCitationMarkers(text, run?.sources)
+  const said = plainMarkdown(stripCitationMarkers(answerWords(text, message?.metadata?.uiState), run?.sources)
     .replace(/(`{3,})file[^\n]*\n[\s\S]*?(?:\1`*|$)/g, ' '));
   return said ? said.slice(0, 240) : fallback;
 }

@@ -31,11 +31,13 @@ export function createRoomClient({ createWorker = makeWorker, setTimer = setTime
    * Opens a room for the text of a `ui` block. Resolves with `{ ok: true, tree, live, makes, room }` or `{ ok: false, step, message, empty, needs, makes }`; never rejects.
    * `onDraw(tree)`, `onWish(wish)`, `onBreak()` and `onWell()` are called while it is used.
    */
-  function open(text, { language, onDraw = () => {}, onWish = () => {}, onBreak = () => {}, onWell = () => {} } = {}) {
+  function open(text, { language, kept = null, onDraw = () => {}, onWish = () => {}, onBreak = () => {}, onWell = () => {} } = {}) {
     count += 1;
     const key = `app-${count}`;
     return new Promise((resolve) => {
       const queue = [];
+      const keeping = [];
+      const tellKept = (kept) => keeping.splice(0).forEach((tell) => tell(kept));
       let sent = null;
       let presses = 0;
       let timer = 0;
@@ -74,13 +76,16 @@ export function createRoomClient({ createWorker = makeWorker, setTimer = setTime
         press: (to, ...args) => send(to, args, false),
         /** The same for something that keeps changing (a finger on a slider): only the newest value counts. */
         follow: (to, ...args) => send(to, args, true),
+        /** What the person has set by now, or null when it cannot be had. */
+        keep: () => new Promise((tell) => { if (!rooms.has(key)) { tell(null); return; } keeping.push(tell); if (keeping.length === 1) post({ type: 'keep', key }); }),
         pace: (slow) => { if (rooms.has(key)) post({ type: 'pace', key, slow }); },
-        close: () => { if (rooms.delete(key)) { clearTimer(timer); if (worker) post({ type: 'close', key }); } }
+        close: () => { tellKept(null); if (rooms.delete(key)) { clearTimer(timer); if (worker) post({ type: 'close', key }); } }
       };
 
       rooms.set(key, {
         take(message) {
           if (message.type === 'opened') { clearTimer(timer); opened = true; resolve({ ok: true, tree: message.tree, live: message.live, makes: message.makes, room }); post({ type: 'seen', key }); return; }
+          if (message.type === 'kept') { tellKept(message.kept); return; }
           if (message.type === 'failed') { clearTimer(timer); rooms.delete(key); resolve({ ok: false, step: message.step, message: message.message, empty: message.empty, needs: message.needs, makes: message.makes }); return; }
           if (message.tree) {
             // Whatever goes wrong while drawing, the press has its answer: or the app would stand still until the worker is taken for dead.
@@ -105,6 +110,7 @@ export function createRoomClient({ createWorker = makeWorker, setTimer = setTime
         lost() {
           rooms.delete(key);
           clearTimer(timer);
+          tellKept(null);
           if (!opened) resolve({ ok: false, step: 'load', message: 'the worker stopped', empty: false, needs: [], makes: [] });
           else onBreak(true);
           [sent, ...queue.splice(0)].forEach((one) => one?.done.forEach((tell) => tell()));
@@ -112,7 +118,7 @@ export function createRoomClient({ createWorker = makeWorker, setTimer = setTime
         }
       });
       watch(OPEN_MS);
-      try { post({ type: 'open', key, text, language }); } catch { lose(); }
+      try { post({ type: 'open', key, text, language, kept }); } catch { lose(); }
     });
   }
 

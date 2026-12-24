@@ -8,9 +8,12 @@ import { createMediaPreviewLifecycle } from '../messages/media-preview-lifecycle
 import { createUploadedFilePreviewLifecycle } from '../features/uploaded-file-preview-lifecycle.js';
 import { attachDragDismiss } from '../../ui/motion/drag-dismiss.js';
 import { playExit } from '../../ui/motion/exit-animation.js';
+import { answerWords } from '../../../shared/apps/app-history.js';
 
 const CHAT_IMAGE_MAX_SIZE = 1600;
 const CHAT_IMAGE_QUALITY = 0.78;
+/** What a message says, for the search: of an interactive panel its words, not its program. */
+const wordsOf = (message) => (Array.isArray(message?.parts) ? message.parts : []).map((part) => answerWords(part?.text, message.metadata?.uiState)).filter(Boolean);
 
 const requiredDependencies = [
     'document',
@@ -138,17 +141,16 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
                         foundKeywords.add(keywordLower);
                     }
                     conversationMessages.forEach((msg, msgIndex) => {
-                        (Array.isArray(msg.parts) ? msg.parts : []).forEach(part => {
-                            if (part.text && part.text.toLowerCase().includes(keywordLower)) {
+                        wordsOf(msg).forEach(text => {
+                            if (text.toLowerCase().includes(keywordLower)) {
                                 foundKeywords.add(keywordLower);
-                                const occurrences = countOccurrences(part.text.toLowerCase(), keywordLower);
+                                const occurrences = countOccurrences(text.toLowerCase(), keywordLower);
                                 totalScore += kw.weight * occurrences * 0.5;
                                 const recencyWeight = (msgIndex + 1) / totalMessages;
                                 totalScore += kw.weight * recencyWeight * 2;
                                 const roleWeight = msg.role === 'user' ? 1.5 : 1;
                                 totalScore += kw.weight * roleWeight;
                                 if (!bestSnippet) {
-                                    const text = part.text;
                                     const matchIndex = text.toLowerCase().indexOf(keywordLower);
                                     const start = Math.max(0, matchIndex - 40);
                                     const end = Math.min(text.length, matchIndex + kw.keyword.length + 40);
@@ -257,10 +259,9 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
                     }
                     if (searchIn.includes('content')) {
                         for (const msg of (Array.isArray(conversationMessages) ? conversationMessages : [])) {
-                            for (const part of (Array.isArray(msg.parts) ? msg.parts : [])) {
-                                if (part.text && part.text.toLowerCase().includes(lowerCaseQuery)) {
+                            for (const text of wordsOf(msg)) {
+                                if (text.toLowerCase().includes(lowerCaseQuery)) {
                                     matchFound = true;
-                                    const text = part.text;
                                     const matchIndex = text.toLowerCase().indexOf(lowerCaseQuery);
                                     const start = Math.max(0, matchIndex - 40);
                                     const end = Math.min(text.length, matchIndex + query.length + 40);

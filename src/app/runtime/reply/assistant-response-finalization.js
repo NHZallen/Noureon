@@ -39,7 +39,10 @@ async function enforceChosenTemplates(text, { deckDesign, documentDesign } = {})
 
 const rememberRenderedMessage = (targetElement, message) => {
   const messageElement = targetElement?.closest?.('[data-message-index]');
-  if (messageElement) messageElement.__astraRenderedMessage = message;
+  if (!messageElement) return;
+  messageElement.__astraRenderedMessage = message;
+  // Now the reply is a message: its panels keep what was set in them, and one that does not work is put right (ui/apps/app-host.js).
+  messageElement.dispatchEvent?.(new CustomEvent('noureon:reply-settled', { bubbles: true }));
 };
 
 // The text, then the files; the pictures a text model drew stand among the words where it drew them.

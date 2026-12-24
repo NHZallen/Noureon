@@ -18,7 +18,7 @@ const readOf = (overrides = {}) => ({
   active_shares: 0,
   messages: [
     { role: 'user', created_at: '2026-10-30T00:00:01.000Z', sequence: 0, parts: [{ text: 'How do I bake it?' }, { inlineData: { mimeType: 'image/png', name: 'cake.png', data: marker(HASH_A) } }] },
-    { role: 'model', created_at: '2026-10-30T00:00:02.000Z', sequence: 1, parts: [{ text: `${runBlock()}Bake it at 170 degrees.` }, { sandboxFile: { id: 'f1', name: 'recipe.docx', mimeType: 'application/octet-stream', size: 5, data: Buffer.from('hello').toString('base64') } }, { generatedImage: { id: 'g1', storageKey: 'x', blob: marker(HASH_A) } }] }
+    { role: 'model', created_at: '2026-10-30T00:00:02.000Z', sequence: 1, ui_state: { v: 1, at: 5, panels: [] }, parts: [{ text: `${runBlock()}Bake it at 170 degrees.` }, { sandboxFile: { id: 'f1', name: 'recipe.docx', mimeType: 'application/octet-stream', size: 5, data: Buffer.from('hello').toString('base64') } }, { generatedImage: { id: 'g1', storageKey: 'x', blob: marker(HASH_A) } }] }
   ],
   ...overrides
 });
@@ -77,6 +77,7 @@ test('a share is made: the snapshot has no memory, the files are copied once int
   const snapshot = finish.p_snapshot;
   assert.deepEqual([snapshot.v, snapshot.title, snapshot.modelName], [1, 'Strawberry cake', 'Gemini Helium']);
   assert.equal(snapshot.messages.length, 2);
+  assert.deepEqual(snapshot.messages.map((message) => message.metadata), [undefined, { uiState: { v: 1, at: 5, panels: [] } }], 'the panels begin as the person left them');
   const attachment = snapshot.messages[0].parts[1].inlineData.data.__astraSharedAsset;
   assert.deepEqual([attachment.path, attachment.mimeType, attachment.size], [`${create.p_share_id}/${HASH_A}`, 'image/png', 1000]);
   const kept = snapshot.messages[1].parts[1].sandboxFile.data.__astraSharedAsset;

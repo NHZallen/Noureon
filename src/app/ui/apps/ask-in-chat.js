@@ -4,8 +4,8 @@
 const box = () => document.getElementById('message-input');
 const form = () => document.getElementById('chat-form');
 
-/** Whether there is a chat here to say something to (a shared page has none). */
-export const canAskInChat = () => Boolean(box() && form());
+/** Whether there is a chat here to say something to: a shared page has none, and what is asked in the conversation of someone else would end up in one's own. */
+export const canAskInChat = (place) => Boolean(box() && form() && !place?.closest?.('.psh-viewer'));
 
 export function askInChat(text) {
   const [input, chat] = [box(), form()];
