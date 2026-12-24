@@ -35,8 +35,6 @@
 }
 @media (min-resolution: 2dppx) { :root .answer-app { --aa-hair: 0.5px; } }
 .answer-app[data-state="empty"] { display: none; }
-/* The words of an answer scroll sideways in a box of their own (chat-prose.css); a drawing that keeps its place at the top needs the chat itself to be what scrolls. */
-.model-message .prose:has(.answer-app) { overflow: visible; }
 .answer-app .aa-body { display: grid; gap: 1rem; }
 .answer-app .aa-body * { box-sizing: border-box; min-width: 0; }
 .answer-app .aa-body [hidden] { display: none !important; }

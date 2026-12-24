@@ -17,27 +17,13 @@ const PLACE = '.answer-app';
 const TOLD_MS = 5000;
 const RESTARTS = 3;
 
-/** How far the inside of what scrolls around a place begins below its edge: what sticks to the top would stand that much too low. */
-function insideOf(place) {
-  for (let node = place.parentElement; node && node !== document.body; node = node.parentElement) {
-    const style = getComputedStyle(node);
-    if (/auto|scroll/.test(style.overflowY)) return parseFloat(style.paddingTop) || 0;
-  }
-  return 0;
-}
-
-const keepTop = (body) => body.style.setProperty('--aa-top', `${-insideOf(body)}px`);
-
 export function createAppHost({ client = createRoomClient(), getLanguage = () => 'zh-TW', clipboard = () => globalThis.navigator?.clipboard, now = () => performance.now(), logger = console } = {}) {
   /** Every app there is, by its code: the same code may stand in several places. */
   const apps = new Set();
   const words = () => getAppTexts(getLanguage());
 
   const sight = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver((entries) => entries.forEach((entry) => {
-      entry.target.answerApp?.room?.pace(!entry.isIntersecting);
-      if (entry.isIntersecting) keepTop(entry.target);
-    }), { rootMargin: '200px' })
+    ? new IntersectionObserver((entries) => entries.forEach((entry) => entry.target.answerApp?.room?.pace(!entry.isIntersecting)), { rootMargin: '200px' })
     : null;
 
   const note = (app, text) => {
@@ -108,7 +94,7 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
   const settle = (place, app) => {
     if (place.answerApp !== app) return;
     place.dataset.state = app.state;
-    if (app.state === 'open') { place.replaceChildren(app.body); keepTop(app.body); return; }
+    if (app.state === 'open') { place.replaceChildren(app.body); return; }
     if (app.state === 'empty') { place.replaceChildren(); return; }
     if (app.needs?.length && !place.dataset.joined) { void join(place, app); return; }
     place.replaceChildren(el('div', 'aa-app-note', words().failed));

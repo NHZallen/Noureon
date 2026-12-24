@@ -100,12 +100,11 @@
 .answer-app .aa-chip { position: absolute; top: 121px; left: 0; padding: 0 0.5625rem; border-radius: 11px; background: var(--aa-ink); color: var(--aa-card); font-size: 0.75rem; font-weight: 500; line-height: 22px; white-space: nowrap; }
 
 /* ---- a drawing ---- */
-/* What changes stays in sight while it is being changed: never higher than about a third of the screen, and as the panel is scrolled the last drawing or chart keeps its place at
-   the top until the panel has gone by (`--aa-top`: how far the inside of the chat begins below its edge, app-host.js). */
+/* Never higher than about a third of the screen, so that what changes and what changes it are in sight together. The panel scrolls as one piece: nothing in it sticks to the top or
+   goes under something else (Allen, 2026-12-24); only a fold closes. */
 .answer-app .aa-draw { width: 100%; margin: 0; }
 .answer-app .aa-draw svg { display: block; width: 100%; height: auto; max-height: 34svh; margin-inline: auto; overflow: hidden; stroke: none; }
 .answer-app .aa-card:has(> .aa-draw ~ .aa-draw) > .aa-draw svg { max-height: 23svh; }
-.answer-app .aa-card > :is(.aa-draw, .aa-chart):not(:has(~ .aa-draw, ~ .aa-chart)), .answer-app .aa-card > .aa-stack > :is(.aa-draw, .aa-chart):not(:has(~ .aa-draw, ~ .aa-chart)) { position: sticky; z-index: 1; top: var(--aa-top, 0px); background: var(--aa-card); box-shadow: 0 0.5rem 0 var(--aa-card); }
 .answer-app .aa-draw figcaption { margin-top: 0.25rem; text-align: center; }
 .answer-app .aa-draw[data-filled] { overflow: hidden; border-radius: 0.875rem; }
 .answer-app .aa-draw[data-filled] figcaption { margin: 0; padding: 0.5rem; background: var(--aa-card); }

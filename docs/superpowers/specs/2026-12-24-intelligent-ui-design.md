@@ -264,7 +264,8 @@ Allen 在 iPhone 上問月相，面板不動，過一會兒出現「剛才那一
 
 - 給模型的說明加了「Its size」：一張圖、最高 200、拉桿放在圖下面、不重複同一個數字、更多的放進切換或收合。
 - 積木收緊：卡片間距、拉桿、每一列的高度；沒有名稱的長條不再多一行數字。
-- 圖最高約螢幕的三分之一；往下捲時，最後一張圖（或圖表）會停在對話的最上面，直到面板捲過去（`position: sticky`）。`.prose` 因此在有面板時不能自己捲動。
+- 圖最高約螢幕的三分之一。
+- 試過讓圖在捲動時停在最上面、其他東西捲到它底下，**Allen 不要**（同一天）：面板整塊一起捲，裡面不疊、不收，只有折疊元件（`Fold`）能收合。
 - 量到的：同一題（月相）從 600 到 760 px 降到 300 到 430 px；五種題目的中位數 490 px。
 
 **怎麼在 Safari 的引擎裡測**：`apt-get install webkit2gtk-driver`（MiniBrowser 加 WebKitWebDriver），把 `SVGGeometryElement.prototype.isPointInFill` 換成只收 `SVGPoint` 的版本來模擬舊版。這次 138 個回答都跑過，沒有錯誤。真的 iPhone 還是要 Allen 試。
