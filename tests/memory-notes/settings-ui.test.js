@@ -262,8 +262,7 @@ test('the card of the search by meaning: needs a key, shows what will be sent be
 
   keyed.answers.push(true);
   await keyed.click('Turn on…');
-  await tick();
-  await tick();
+  await until(() => /1\/1 pieces ready/.test(keyed.root().textContent));
   assert.equal(keyed.vectors.isEnabled(), true);
   assert.ok(keyed.memory.getStore().getSettings().vector.consentAt);
   assert.match(keyed.root().textContent, /1\/1 pieces ready \(Gemini\)/);
