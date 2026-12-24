@@ -1,0 +1,51 @@
+const friends = ['小安', '阿德', '小琪'];
+const [paid, setPaid] = useState([
+  { id: 1, who: '小安', what: '民宿', cost: 5400 },
+  { id: 2, who: '阿德', what: '租車加油', cost: 2850 },
+  { id: 3, who: '小琪', what: '晚餐', cost: 1680 }
+]);
+const edit = (id, change) => setPaid(paid.map((row) => row.id === id ? { ...row, ...change } : row));
+const total = paid.reduce((sum, row) => sum + row.cost, 0);
+const share = total / friends.length;
+const gave = (name) => paid.filter((row) => row.who === name).reduce((sum, row) => sum + row.cost, 0);
+const money = (value) => `${Math.round(value).toLocaleString('en-US')} 元`;
+
+const left = friends.map((name) => ({ name, owes: share - gave(name) }));
+const moves = [];
+while (moves.length < 9) {
+  const from = left.reduce((a, b) => b.owes > a.owes ? b : a);
+  const to = left.reduce((a, b) => b.owes < a.owes ? b : a);
+  const amount = Math.min(from.owes, -to.owes);
+  if (amount < 1) break;
+  moves.push({ from: from.name, to: to.name, amount });
+  from.owes -= amount;
+  to.owes += amount;
+}
+<Card>
+  {moves.length ? (
+    <Columns>
+      {moves.map((move) => <Big key={move.from + move.to} label={`${move.from}給${move.to}`} value={money(move.amount)} />)}
+    </Columns>
+  ) : <Big label="剛好打平" value="不用還" />}
+
+  <Divider />
+  <Heading aside={`共 ${money(total)}`}>花了什麼</Heading>
+  <Stack gap="small">
+    <List>
+      {paid.map((row) => (
+        <Row key={row.id} onRemove={() => setPaid(paid.filter((other) => other.id !== row.id))}>
+          <Select options={friends} value={row.who} onChange={(who) => edit(row.id, { who })} label="誰付的" />
+          <Field value={row.what} onChange={(what) => edit(row.id, { what })} label="項目" grow />
+          <Field type="number" value={row.cost} onChange={(cost) => edit(row.id, { cost })} label="金額" width={92} />
+        </Row>
+      ))}
+    </List>
+    <Button onClick={() => setPaid([...paid, { id: Date.now(), who: friends[paid.length % 3], what: '', cost: 0 }])}>加一筆</Button>
+  </Stack>
+
+  <Divider />
+  <Heading aside={`直線是每人該出的 ${money(share)}`}>誰先付了多少</Heading>
+  <Stack>
+    {friends.map((name) => <Bar key={name} label={name} value={gave(name)} max={Math.max(share, ...friends.map(gave)) * 1.05} mark={share} note={money(gave(name))} strong={gave(name) > share} />)}
+  </Stack>
+</Card>

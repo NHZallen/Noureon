@@ -1,0 +1,17 @@
+// node ask.mjs <out> [effort] [mode] [ids]: puts the questions to the model with the guide and keeps what it wrote
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { QUESTIONS as OLD, FRESH, IDEAS, HARD } from './questions.mjs'; const QUESTIONS = { ...OLD, ...FRESH, ...IDEAS, ...HARD };
+const [out = 'r1', effort = 'high', mode = 'default', ids = ''] = process.argv.slice(2);
+const guide = readFileSync('guide.md', 'utf8').replace('{{TODAY}}', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' })).replace('{{WHEN}}', JSON.parse(readFileSync('when.json', 'utf8'))[mode]);
+const system = `You are the assistant of a chat app. Answer in the language of the person (Traditional Chinese as used in Taiwan for Chinese). Be clear and short.\n\n${guide}`;
+mkdirSync(out, { recursive: true }); const list = ids === 'hard' ? Object.keys(HARD) : ids === 'ideas' ? Object.keys(IDEAS) : ids === 'fresh' ? Object.keys(FRESH) : ids === 'old' ? Object.keys(OLD) : ids ? ids.split(',') : Object.keys({ ...OLD, ...FRESH });
+const one = async (id) => { const start = Date.now(); let first = 0; let text = ''; let thought = 0; let usage = null; let finish = '';
+  for (let turn = 0; turn < 2; turn += 1) { try {
+    const r = await fetch('https://opencode.ai/inference/go/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', 'x-opencode-session': `ui-probe-${out}` }, body: JSON.stringify({ model: 'deepseek-v4.1-flash', stream: true, stream_options: { include_usage: true }, reasoning_effort: effort, messages: [{ role: 'system', content: system }, { role: 'user', content: QUESTIONS[id] }] }), signal: AbortSignal.timeout(170000) });
+    if (!r.ok) { console.log(id, r.status, (await r.text()).slice(0, 200)); await new Promise((d) => setTimeout(d, 3000)); continue; }
+    let rest = ''; for await (const bit of r.body.pipeThrough(new TextDecoderStream())) { rest += bit; const lines = rest.split('\n'); rest = lines.pop(); for (const line of lines) { if (!line.startsWith('data:') || line.includes('[DONE]')) continue; let d; try { d = JSON.parse(line.slice(5)); } catch { continue; } if (d.usage) usage = d.usage; const c = d.choices?.[0]; if (!c) continue; if (c.finish_reason) finish = c.finish_reason; if (c.delta?.reasoning_content) thought += c.delta.reasoning_content.length; if (c.delta?.content) { first ||= Date.now(); text += c.delta.content; } } }
+    break; } catch (error) { console.log(id, error.message); } }
+  const row = { id, ask: QUESTIONS[id], text, finish, ms: Date.now() - start, firstMs: first ? first - start : null, tokens: usage && { in: usage.prompt_tokens, out: usage.completion_tokens, think: usage.completion_tokens_details?.reasoning_tokens, cached: usage.prompt_tokens_details?.cached_tokens, cost: usage.opencode?.allowance } };
+  writeFileSync(`${out}/${id}.json`, JSON.stringify(row, null, 1)); return row; };
+const queue = [...list]; const rows = []; await Promise.all(Array.from({ length: 12 }, async () => { while (queue.length) rows.push(await one(queue.shift())); }));
+rows.sort((a, b) => list.indexOf(a.id) - list.indexOf(b.id)); rows.forEach((r) => console.log(r.id.padEnd(7), `${(r.text.match(/^```ui/gm) || []).length || '文字'}`, `${(r.ms / 1000).toFixed(1)}s 開口 ${((r.firstMs || 0) / 1000).toFixed(1)}s`, JSON.stringify(r.tokens), r.finish)); console.log('額度', rows.reduce((n, r) => n + (r.tokens?.cost || 0), 0).toFixed(5));

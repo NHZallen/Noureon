@@ -1,0 +1,19 @@
+const [guess, setGuess] = useState(null);
+<Card>
+  <Compare
+    items={[{ name: '台灣藍鵲', find: '台灣藍鵲' }, { name: '樹鵲', find: '樹鵲' }]}
+    rows={[
+      ['嘴', '紅色', '黑色'],
+      ['身體', '藍色，頭是黑的', '灰褐色'],
+      ['尾巴', '藍色，尖端白', '黑色'],
+      ['大小', '約 65 公分', '約 38 公分']
+    ]}
+  />
+  <Divider />
+  <Heading>換一個角度，這隻呢？</Heading>
+  <Photo find="樹鵲 背面" label="猜猜看" ratio="wide" />
+  <Columns min={120} gap="small">
+    {['台灣藍鵲', '樹鵲'].map((name) => <Tile key={name} onClick={() => setGuess(name)} disabled={guess !== null} good={guess !== null && name === '樹鵲'} wrong={guess === name && name !== '樹鵲'}>{name}</Tile>)}
+  </Columns>
+  {guess && <Text tone="muted">是樹鵲。嘴是黑的，身上沒有藍色。</Text>}
+</Card>

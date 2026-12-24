@@ -1,0 +1,15 @@
+const [price, setPrice] = useState(1500);
+const [rent, setRent] = useState(3.2);
+const rate = 0.022 / 12;
+const monthly = price * 0.8 * rate / (1 - (1 + rate) ** -360);
+let owed = price * 0.8, invested = price * 0.2, turn = 0;
+for (let year = 1; year <= 30 && !turn; year += 1) {
+  for (let month = 0; month < 12; month += 1) owed -= monthly - owed * rate;
+  invested = invested * 1.04 + monthly * 12 + price * 0.008 - rent * 12 * 1.02 ** (year - 1);
+  if (price * 1.02 ** year * 0.96 - owed > invested) turn = year;
+}
+<Card>
+  <Big label="買要比租划算，得住滿" value={turn ? `${turn} 年` : '超過 30 年'} accent />
+  <Slider label="房價" value={price} onChange={setPrice} min={600} max={4000} step={50} format={(v) => `${v.toLocaleString('en-US')} 萬`} />
+  <Slider label="同樣的房子，月租" value={rent} onChange={setRent} min={1} max={10} step={0.1} format={(v) => `${v.toFixed(1)} 萬`} />
+</Card>

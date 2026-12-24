@@ -1,0 +1,38 @@
+const words = [
+  ['bonjour', '你好', 'bɔ̃ʒuʁ', 'Bonjour, ça va ?', '你好，最近好嗎？'],
+  ['merci', '謝謝', 'mɛʁsi', 'Merci beaucoup !', '非常謝謝！'],
+  ['eau', '水', 'o', 'Un verre d’eau, s’il vous plaît.', '請給我一杯水。'],
+  ['gare', '火車站', 'ɡaʁ', 'La gare est à gauche.', '火車站在左邊。'],
+  ['demain', '明天', 'dəmɛ̃', 'À demain !', '明天見！']
+];
+const [round, setRound] = useState([0, 1, 2, 3, 4]);
+const [step, setStep] = useState(0);
+const [picked, setPicked] = useState(null);
+const [missed, setMissed] = useState([]);
+const now = round[step];
+const pick = (index) => {
+  setPicked(index);
+  if (index !== now) setMissed([...missed, now]);
+};
+const start = (list) => { setRound(list); setStep(0); setPicked(null); setMissed([]); };
+<Card>
+  <Steps total={round.length} value={step + (picked === null ? 0 : 1)} />
+  {step < round.length ? (
+    <Stack>
+      <Big align="center" value={words[now][0]} note={`[${words[now][2]}]`} />
+      <Columns min={120} gap="small">
+        {[0, 1, 2, 3].map((place) => (now + (place + now + 1) % 4) % 5).map((index) => (
+          <Tile key={index} onClick={() => pick(index)} disabled={picked !== null} good={picked !== null && index === now} wrong={picked === index && index !== now}>{words[index][1]}</Tile>
+        ))}
+      </Columns>
+      <Text align="center" tone={picked === null ? 'muted' : ''} lines={2}>{picked === null ? '是什麼意思？' : `${words[now][3]} ${words[now][4]}`}</Text>
+      <Button kind="primary" wide disabled={picked === null} onClick={() => { setStep(step + 1); setPicked(null); }}>{step === round.length - 1 ? '看結果' : '下一個'}</Button>
+    </Stack>
+  ) : (
+    <Stack>
+      <Big align="center" label="答對" value={`${round.length - missed.length} / ${round.length}`} />
+      {missed.length > 0 && <List>{missed.map((index) => <Item key={index} label={words[index][0]} value={words[index][1]} />)}</List>}
+      <Button kind="primary" wide onClick={() => start(missed.length ? missed : [0, 1, 2, 3, 4])}>{missed.length ? '再考答錯的' : '再考一次'}</Button>
+    </Stack>
+  )}
+</Card>

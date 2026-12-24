@@ -1,0 +1,17 @@
+<Card>
+  <Photo find="韋伯望遠鏡 主鏡" label="韋伯太空望遠鏡" ratio="wide" />
+  <Title note="NASA、ESA、CSA 合作">韋伯太空望遠鏡</Title>
+  <Columns>
+    <Big label="發射" value="2021 年" />
+    <Big label="主鏡直徑" value="6.5 公尺" />
+    <Big label="離地球" value="150 萬公里" />
+  </Columns>
+  <Divider />
+  <Heading>第一批照片</Heading>
+  <Columns min={120}>
+    <Media top find="韋伯 船底座星雲" title="宇宙懸崖" note="正在生出恆星的星雲" />
+    <Media top find="韋伯 SMACS 0723" title="第一張深空照" note="幾千個星系擠在一起" />
+    <Media top find="韋伯 南環星雲 近紅外" title="南環星雲" note="快死的恆星，用近紅外看" />
+    <Media top find="韋伯 南環星雲 中紅外" title="南環星雲" note="同一顆，用中紅外看" />
+  </Columns>
+</Card>

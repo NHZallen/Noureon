@@ -1,0 +1,9 @@
+const birds = [
+  ['黑冠麻鷺', '在草地上找蚯蚓，站著不動時像根木樁。', 1248],
+  ['夜鷺', '守在水池邊，常縮著脖子等魚靠近。', 803],
+  ['五色鳥', '一身翠綠，會在樹幹上鑿洞做巢。', 271],
+  ['鳳頭蒼鷹', '停在大樹的枝幹上，胸前有橫紋。', 151]
+];
+<List>
+  {birds.map(([name, text, seen]) => <Media key={name} find={name} title={name} note={`有 ${seen.toLocaleString('en-US')} 筆觀察紀錄`}>{text}</Media>)}
+</List>

@@ -1,0 +1,25 @@
+const [monthly, setMonthly] = useState(5000);
+const [span, setSpan] = useState(10);
+const [rate, setRate] = useState(7);
+const [at, setAt] = useState(null);
+const grow = (1 + rate / 100) ** (1 / 12) - 1;
+const years = Array.from({ length: span + 1 }, (_, year) => {
+  const paid = monthly * 12 * year;
+  return { label: year === 0 ? '現在' : String(year), paid, total: grow ? Math.round(monthly * ((1 + grow) ** (12 * year) - 1) / grow) : paid };
+});
+const now = years[Math.min(at ?? span, span)];
+const money = (value) => `${value.toLocaleString('en-US')} 元`;
+<Card>
+  <Big label={at ? `第 ${at} 年的資產` : at === 0 ? '現在的資產' : '預估期末資產'} value={money(now.total)} accent line="solid" />
+  <Columns>
+    <Big label="投入本金" value={money(now.paid)} line="dashed" />
+    <Big label="累積收益" value={money(now.total - now.paid)} accent />
+  </Columns>
+  <Share parts={[{ value: now.paid }, { value: now.total - now.paid, strong: true }]} />
+  <Chart data={years} series={[{ key: 'total', label: '資產', strong: true }, { key: 'paid', label: '本金' }]} unit="元" xUnit="年" onPoint={setAt} />
+  <Divider />
+  <Slider label="每月投入" value={monthly} onChange={setMonthly} min={1000} max={30000} step={1000} format={money} />
+  <Slider label="投資年限" value={span} onChange={setSpan} min={1} max={40} format={(value) => `${value} 年`} />
+  <Slider label="預估年化報酬率" value={rate} onChange={setRate} min={0} max={15} step={0.5} format={(value) => `${value}%`} />
+  <Text tone="muted" size="small">假設每月底投入，報酬持續再投入，沒算稅和手續費。</Text>
+</Card>

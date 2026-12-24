@@ -1,0 +1,47 @@
+const fresh = () => ({ prize: Math.floor(Math.random() * 3), pick: null, shown: null, done: null });
+const [game, setGame] = useState(fresh);
+const [mine, setMine] = useState({ change: [0, 0], stay: [0, 0] });
+const over = game.done !== null;
+const choose = (door) => {
+  if (game.pick === null) return setGame({ ...game, pick: door, shown: [0, 1, 2].find((other) => other !== door && other !== game.prize) });
+  const way = door === game.pick ? 'stay' : 'change';
+  setMine({ ...mine, [way]: [mine[way][0] + 1, mine[way][1] + (door === game.prize ? 1 : 0)] });
+  setGame({ ...game, done: door });
+};
+const [run, setRun] = useState(null);
+const simulate = () => {
+  let stay = 0;
+  const data = [];
+  for (let round = 1; round <= 1000; round += 1) {
+    if (Math.floor(Math.random() * 3) === Math.floor(Math.random() * 3)) stay += 1;
+    if (round % 10 === 0) data.push({ label: round.toLocaleString('en-US'), change: 100 - stay / round * 100, stay: stay / round * 100 });
+  }
+  setRun({ data, count: (run?.count ?? 0) + 1 });
+};
+<Card>
+  <Text size="large">{game.pick === null ? '一扇後面有車，選一扇。' : !over ? `${game.shown + 1} 號是羊。留 ${game.pick + 1} 號，還是換？` : game.done === game.prize ? '是車，你贏了。' : `是羊。車在 ${game.prize + 1} 號門。`}</Text>
+  <Columns min={80} gap="small">
+    {[0, 1, 2].map((door) => {
+      const open = door === game.shown || over;
+      return (
+        <Tile key={door} name={`${door + 1} 號門`} onClick={() => choose(door)} selected={(game.done ?? game.pick) === door} good={over && door === game.prize} disabled={open}>
+          <Draw width={90} height={124}>
+            <Path d="M9 120V10H81V120" stroke={open ? 'ink' : 'line'} width={2} />
+            {open ? <Path d="M9 10L29 20V112L9 120Z" fill="shade" /> : <Path d="M13 14H77V120H13Z" fill="line" />}
+            {!open && <Circle cx={68} cy={70} r={3} fill="page" />}
+            <Label x={open ? 55 : 45} y={open ? 74 : 56} anchor="middle" size={open ? 24 : 26}>{open ? (door === game.prize ? '車' : '羊') : door + 1}</Label>
+            <Line x1={2} y1={120} x2={88} y2={120} stroke={open ? 'ink' : 'line'} width={2} />
+          </Draw>
+        </Tile>
+      );
+    })}
+  </Columns>
+  <Row spread>
+    {over ? <Button onClick={() => setGame(fresh())}>再玩一次</Button> : <Text tone="muted" size="small">選好之後，主持人會打開另一扇有羊的門。</Text>}
+    <Text tone="muted" size="small">{['change', 'stay'].filter((way) => mine[way][0]).map((way) => `${way === 'stay' ? '沒換' : '換了'} ${mine[way][0]} 次，贏 ${mine[way][1]} 次`).join('　')}</Text>
+  </Row>
+  <Divider />
+  <Heading>讓電腦玩 1,000 次</Heading>
+  {run && <Chart data={run.data} series={[{ key: 'change', label: '每次都換，贏', strong: true }, { key: 'stay', label: '每次都不換，贏' }]} min={0} max={100} digits={1} unit="%" xUnit="次" play={run.count} />}
+  <Button kind={run ? '' : 'primary'} onClick={simulate}>{run ? '再跑一次' : '開始'}</Button>
+</Card>

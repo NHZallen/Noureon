@@ -1,0 +1,37 @@
+const [day, setDay] = useState(5);
+const angle = (day / 29.5) * 2 * Math.PI;
+const names = ['新月', '眉月', '上弦月', '盈凸月', '滿月', '虧凸月', '下弦月', '殘月'];
+const x = 80 + Math.cos(angle) * 54;
+const y = 80 - Math.sin(angle) * 54;
+const turn = (px, py) => setDay(Math.round(((Math.atan2(80 - py, px - 80) / (2 * Math.PI) + 1) % 1) * 59) / 2 % 29.5);
+const half = Math.abs(Math.cos(angle)) * 66;
+<Card>
+  <Scene>
+    <Columns min={124} gap="small">
+      <Draw width={160} height={160} label="抬頭看到的">
+        <Group clip={{ cx: 80, cy: 80, r: 60 }}>
+          <Circle cx={80} cy={80} r={60} fill="#e6e4de" />
+          {[[58, 56, 17], [84, 46, 11], [98, 62, 12], [50, 84, 12], [72, 104, 8], [106, 88, 6]].map(([cx, cy, r]) => <Circle key={cx} cx={cx} cy={cy} r={r} fill="#c4c1b8" soft={2.5} />)}
+          <Path x={80} y={80} flip={angle > Math.PI} fill="#141414f2" soft={1.6} d={`M0 -66A66 66 0 0 0 0 66A${half} 66 0 0 ${Math.cos(angle) > 0 ? 0 : 1} 0 -66Z`} />
+        </Group>
+      </Draw>
+      <Draw width={160} height={160} label="從上面看，拉月亮" onDrag={turn}>
+        <Circle cx={80} cy={80} r={54} stroke="line" width={1.5} />
+        <Line x1={80} y1={80} x2={x} y2={y} stroke="line" width={1.5} dash />
+        <Circle cx={80} cy={80} r={15} fill="shade" />
+        <Path d="M80 65A15 15 0 0 1 80 95Z" fill="muted" />
+        <Circle cx={x} cy={y} r={14} fill="page" />
+        <Circle cx={x} cy={y} r={10} fill="shade" />
+        <Path d={`M${x} ${y - 10}A10 10 0 0 1 ${x} ${y + 10}Z`} fill="#e6e4de" />
+        {[62, 80, 98].map((row) => <Path key={row} d={`M160 ${row}H149m4 -4l-4 4l4 4`} stroke="accent" width={2} />)}
+        <Label x={160} y={120} anchor="end" size={11} tone="muted">陽光</Label>
+      </Draw>
+    </Columns>
+  </Scene>
+  <Columns>
+    <Big label="這天是" value={names[Math.round((day / 29.5) * 8) % 8]} />
+    <Big label="亮的部分" value={`${Math.round((1 - Math.cos(angle)) * 50)}%`} />
+  </Columns>
+  <Slider label="新月後" value={day} onChange={setDay} min={0} max={29} step={0.5} format={(value) => `${value} 天`} />
+  <Text tone="muted">月亮永遠有一半被太陽照亮。它繞到不同位置，我們就從不同角度看那一半。</Text>
+</Card>

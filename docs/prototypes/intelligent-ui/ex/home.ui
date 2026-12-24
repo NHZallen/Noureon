@@ -1,0 +1,38 @@
+const [price, setPrice] = useState(1500);
+const [rent, setRent] = useState(3.2);
+const [rise, setRise] = useState(2);
+const [gain, setGain] = useState(4);
+
+const down = price * 0.2;
+const rate = 0.022 / 12;
+const monthly = price * 0.8 * rate / (1 - (1 + rate) ** -360);
+let owed = price * 0.8;
+let invested = down;
+const years = [{ label: '0', buy: Math.round(price * 0.96 - owed), rent: Math.round(down) }];
+for (let year = 1; year <= 30; year += 1) {
+  for (let month = 0; month < 12; month += 1) owed -= monthly - owed * rate;
+  const own = monthly * 12 + price * 0.008;
+  const lease = rent * 12 * 1.02 ** (year - 1);
+  invested = invested * (1 + gain / 100) + own - lease;
+  years.push({ label: String(year), buy: Math.round(price * (1 + rise / 100) ** year * 0.96 - owed), rent: Math.round(invested) });
+}
+const turn = years.findIndex((row) => row.buy > row.rent);
+<Card>
+  <Big label="買要比租划算，得住滿" value={turn < 0 ? '超過 30 年' : `${turn} 年`} accent note={turn < 0 ? '住 30 年，還是租的人手上錢比較多' : '從那年起，買的人賣掉房子後手上錢比較多'} />
+  <Chart data={years} series={[{ key: 'buy', label: '買，手上剩', strong: true }, { key: 'rent', label: '租，手上剩' }]} diff="差" mark={turn} unit="萬" xUnit="年" />
+  <Divider />
+  <Slider label="房價" value={price} onChange={setPrice} min={600} max={4000} step={50} format={(v) => `${v.toLocaleString('en-US')} 萬`} />
+  <Slider label="同樣的房子，月租" value={rent} onChange={setRent} min={1} max={10} step={0.1} format={(v) => `${v.toFixed(1)} 萬`} />
+  <Fold label="假設" note={`房價年漲 ${rise}%，投資年賺 ${gain}%`}>
+    <Slider label="房價每年漲" value={rise} onChange={setRise} min={-2} max={6} step={0.5} format={(v) => `${v}%`} />
+    <Slider label="投資每年賺" value={gain} onChange={setGain} min={0} max={10} step={0.5} format={(v) => `${v}%`} />
+    <List>
+      <Item label="頭期兩成" value={`${Math.round(down).toLocaleString('en-US')} 萬`} />
+      <Item label="房貸 30 年，利率 2.2%" value={`每月 ${monthly.toFixed(1)} 萬`} />
+      <Item label="稅和修繕，每年 0.8%" value={`${Math.round(price * 0.008)} 萬`} />
+      <Item label="賣房的費用" value="房價的 4%" />
+      <Item label="房租每年漲" value="2%" />
+    </List>
+    <Text tone="muted" size="small">租房的人把頭期和每年省下的錢拿去投資。買房的人那一年把房子賣掉、還清房貸。</Text>
+  </Fold>
+</Card>

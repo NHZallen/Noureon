@@ -1,0 +1,9 @@
+<Card>
+  <Media size="medium" find="韋伯望遠鏡 主鏡" title="韋伯太空望遠鏡" note="2021 年發射，主鏡 6.5 公尺" />
+  <Divider />
+  <Stack gap="small">
+    <Media size="small" find="韋伯 船底座星雲" title="宇宙懸崖" />
+    <Media size="small" find="韋伯 SMACS 0723" title="第一張深空照" />
+    <Media size="small" find="韋伯 南環星雲 近紅外" title="南環星雲" />
+  </Stack>
+</Card>

@@ -1,0 +1,9 @@
+const grow = 1.07 ** (1 / 12) - 1;
+const paid = 5000 * 12 * 10;
+const total = Math.round(5000 * ((1 + grow) ** 120 - 1) / grow);
+const money = (value) => `${value.toLocaleString('en-US')} 元`;
+<List>
+  <Item label="投入本金" value={money(paid)} />
+  <Item label="累積收益" value={money(total - paid)} />
+  <Item label="期末資產" value={money(total)} strong />
+</List>
