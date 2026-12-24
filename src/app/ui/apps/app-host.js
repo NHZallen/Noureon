@@ -221,8 +221,8 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     return all.slice(0, Math.max(0, all.indexOf(place)));
   };
   function fill(place, code) {
-    // One that lost its place (the answer was drawn anew) goes on in this one.
-    const app = [...apps].find((one) => one.code === code && (!one.body.isConnected || one.body.parentElement === place) && (!one.place?.isConnected || one.place === place)) || make(code);
+    // One that lost its place (the answer was drawn anew) goes on in this one. (One that is still growing becomes the app in `make`, also when its last bit was the whole program.)
+    const app = [...apps].find((one) => one.state !== 'growing' && one.code === code && (!one.body.isConnected || one.body.parentElement === place) && (!one.place?.isConnected || one.place === place)) || make(code);
     app.place = place;
     app.usedAt = now();
     place.answerApp = app;

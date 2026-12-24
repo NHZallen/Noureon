@@ -117,6 +117,10 @@ test('an app grows in its place and goes on in the same picture when it is whole
     assert.ok(!place.querySelector('.waiting-line'), 'no words about it once there is something to see');
     assert.equal(body.inert, true, 'nothing in it can be pressed yet');
 
+    // The last bit that came was the whole program, before the marks that end it.
+    host.grow(place, code);
+    await wait(300);
+
     // It is whole: the answer has a new place for it, the old one is gone.
     const final = document.createElement('div');
     final.className = 'answer-app';
