@@ -158,7 +158,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const record = (status, { downloads = status !== 'running' } = {}) => ({
     status,
     steps: downloads ? downloadSteps() : [],
-    elapsedMs: Math.max(0, now() - startedAt),
+    elapsedMs: now() - startedAt,
     ...(sources.length ? { sources } : {}),
     // (Of the pages in `sources`, this many were found in the messages before it: the row "Searched N sites" counts only its own, the answer's [n] cite them all.)
     ...(sources.length && sourceBase ? { sourcesBefore: Math.min(sourceBase, sources.length) } : {}),
@@ -896,7 +896,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     if (stepBase > 0) run.steps = run.steps.slice(stepBase);
     // The files the browser agent downloaded come after the steps of the code.
     run.steps.push(...downloadSteps());
-    run.elapsedMs = Math.max(0, now() - startedAt);
+    run.elapsedMs = now() - startedAt;
     if (stopped) run.status = RUN_STATUS.stopped;
     toolCalls = run.steps.length;
     // The end of the reply (keeping the files, listing them) must not throw away the work: when it fails, the words of the reply are

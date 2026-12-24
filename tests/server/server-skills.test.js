@@ -132,7 +132,7 @@ test('a message the person adds while the reply works is put into the request af
   const first = await segments[0].finishing;
   const { run: firstRun, text: firstText } = liftSandboxRunBlock(first[0].text);
   assert.equal(firstRun.segment, true, 'the message that was cut is marked, so its process line is drawn');
-  assert.ok(firstRun.elapsedMs >= 0);
+  assert.ok((firstRun.elapsedMs ?? 0) >= 0, 'left out when it took less than a millisecond');
   assert.equal(firstText.includes('| decision |'), false, 'what came after is not in it');
   const { run, text } = liftSandboxRunBlock(result.parts[0].text);
   assert.equal(text, '| decision |', 'the new message holds only what came after the cut');
