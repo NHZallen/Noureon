@@ -5,8 +5,11 @@
 
 import { MAX_RESULT_IMAGE_CHARS } from './tool-result.js';
 
-/** The most frames one look may ask for. */
-export const LOOK_FRAMES_MAX = 48;
+/**
+ * Not a choice, only what a request can carry (fifty sheets are about fifteen of its twenty megabytes): the model says how many frames it wants of a video, and every frame of a GIF goes with its message, on as many
+ * sheets as they need (Allen, 2026-12-24: as many as there may be pictures).
+ */
+export const LOOK_FRAMES_MAX = 1200;
 /** When the model does not say how many: about one a second, in these limits. */
 export const LOOK_FRAMES_DEFAULT = Object.freeze({ least: 9, most: 24 });
 /** The seconds a look covers when only its start is named. */
@@ -149,18 +152,32 @@ export function createLookPainter({ kit, toBase64, maxChars = MAX_RESULT_IMAGE_C
     picture: async (bytes, mimeType, area = null) => drawn(await kit.loadImage(bytes, mimeType), area, area ? 2 : 1),
     /** One frame as a picture of its own (`enlarge`: up to twice as large, for a part of one). */
     still: async (frame, { enlarge = false } = {}) => drawn(await drawableOf(frame), null, enlarge ? 2 : 1),
-    /** Frames ([{ data (bytes), mimeType }] or [{ rgba, width, height }], SHEET_FRAMES_MAX at most) on one sheet, read from left to right and down; `columns` says how many stand in a row. */
-    async sheet(frames) {
-      const pictures = await Promise.all(frames.map(drawableOf));
-      const { columns, rows, cellWidth, cellHeight } = sheetLayout(pictures.length, pictures[0].width, pictures[0].height);
+    /**
+     * A sheet for `count` frames of `width` by `height` (SHEET_FRAMES_MAX at most), read from left to right and down: `put(frame)` one after another ({ data (bytes), mimeType } or { rgba, width, height }), so that
+     * no more than one has to be in memory; `finish()` gives the picture, `columns` says how many stand in a row.
+     */
+    beginSheet(count, width, height) {
+      const { columns, rows, cellWidth, cellHeight } = sheetLayout(count, width, height);
       const surface = blank(columns * cellWidth + (columns - 1) * GAP, rows * cellHeight + (rows - 1) * GAP, 'black');
-      pictures.forEach((picture, index) => {
-        const x = (index % columns) * (cellWidth + GAP);
-        const y = Math.floor(index / columns) * (cellHeight + GAP);
-        surface.context.drawImage(picture, 0, 0, picture.width, picture.height, x, y, cellWidth, cellHeight);
-      });
-      const made = await finish(surface);
-      return made && { ...made, columns };
+      let index = 0;
+      return {
+        async put(frame) {
+          const picture = await drawableOf(frame);
+          surface.context.drawImage(picture, 0, 0, picture.width, picture.height, (index % columns) * (cellWidth + GAP), Math.floor(index / columns) * (cellHeight + GAP), cellWidth, cellHeight);
+          index += 1;
+        },
+        async finish() {
+          const made = await finish(surface);
+          return made && { ...made, columns };
+        }
+      };
+    },
+    /** The files of some frames ([{ data (bytes), mimeType }]) on one sheet. */
+    async sheet(frames) {
+      const first = await drawableOf(frames[0]);
+      const sheet = this.beginSheet(frames.length, first.width, first.height);
+      for (const frame of frames) await sheet.put(frame);
+      return sheet.finish();
     }
   };
 }

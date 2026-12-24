@@ -196,8 +196,8 @@ test('view_project_file gives pictures back as small copies (up to 4 in a call);
   assert.equal(loader.stepEvent({ name: 'view_project_file' }, 'en').key, 'projectFilesViewing');
 });
 
-test('the pictures of a reply are limited by how many there are and how big the small copies are together (every round sends the earlier ones again), never by the size of the originals', async () => {
-  const { PROJECT_VIEW_CHARS_MAX, PROJECT_VIEW_PICTURES_MAX, PROJECT_VIEW_PICTURES_PER_CALL } = await import('../src/data/project-files-tool.js');
+test('the pictures of a reply are limited by how big the small copies are together (every round sends the earlier ones again), never by how many there are or by the size of the originals', async () => {
+  const { PROJECT_VIEW_CHARS_MAX, PROJECT_VIEW_PICTURES_PER_CALL } = await import('../src/data/project-files-tool.js');
   // Sixteen pictures of 9 MB each: the originals together are far above any limit, the copies are small.
   const big = Array.from({ length: 16 }, (_, n) => ({ id: `b${n}`, name: `IMG_${n}.jpeg`, kind: 'image', size: 9 * MB, fileHash: String(n).padStart(64, '0'), attached: false }));
   const loader = createProjectFilesLoader({ entries: [], mediaEntries: big, canView: true, readText: async () => '', viewMedia: async () => ({ mimeType: 'image/jpeg', data: 'A'.repeat(200_000) }) });
@@ -212,10 +212,9 @@ test('the pictures of a reply are limited by how many there are and how big the 
   assert.equal(MAX_PROJECT_VIEW_CALLS, 16);
   assert.match(await loader.run({ name: 'view_project_file', args: { file: 'IMG_0.jpeg' } }), /The limit of 16 calls to look at files/);
   assert.equal(loader.tools.some((tool) => tool.name === 'view_project_file'), false, 'no more calls: the tool is not offered');
-  // The copies are what is counted: 6 MB of them in a reply, 24 pictures at most, 4 in a call.
+  // The copies are what is counted: 15 MB of them in a reply, 4 files named in a call.
   assert.equal(PROJECT_VIEW_PICTURES_PER_CALL, 4);
-  assert.equal(PROJECT_VIEW_PICTURES_MAX, 24);
-  assert.equal(PROJECT_VIEW_CHARS_MAX, 6_000_000);
+  assert.equal(PROJECT_VIEW_CHARS_MAX, 15_000_000);
   const heavy = createProjectFilesLoader({ entries: [], mediaEntries: big, canView: true, readText: async () => '', viewMedia: async () => ({ mimeType: 'image/jpeg', data: 'A'.repeat(390_000) }) });
   let got = 0;
   let last = '';
@@ -224,12 +223,12 @@ test('the pictures of a reply are limited by how many there are and how big the 
     if (typeof result === 'string') last = result; else got += result.images.length;
   }
   assert.equal(got, 12, '12 x 390 000 = 4.7 MB is under the limit');
-  const crowd = createProjectFilesLoader({ entries: [], mediaEntries: [...big, ...Array.from({ length: 20 }, (_, n) => ({ ...big[0], id: `c${n}`, name: `more_${n}.jpeg` }))], canView: true, readText: async () => '', viewMedia: async () => ({ mimeType: 'image/jpeg', data: 'A'.repeat(399_000) }) });
+  const crowd = createProjectFilesLoader({ entries: [], mediaEntries: [...big, ...Array.from({ length: 48 }, (_, n) => ({ ...big[0], id: `c${n}`, name: `more_${n}.jpeg` }))], canView: true, readText: async () => '', viewMedia: async () => ({ mimeType: 'image/jpeg', data: 'A'.repeat(399_000) }) });
   let total = 0;
   let stopped = '';
-  const crowdNames = [...big, ...Array.from({ length: 20 }, (_, n) => ({ name: `more_${n}.jpeg` }))].map((entry) => entry.name);
-  for (let n = 0; n < crowdNames.length && !stopped; n += 2) {
-    const result = await crowd.run({ name: 'view_project_file', args: { files: [crowdNames[n], crowdNames[n + 1]] } });
+  const crowdNames = [...big, ...Array.from({ length: 48 }, (_, n) => ({ name: `more_${n}.jpeg` }))].map((entry) => entry.name);
+  for (let n = 0; n < crowdNames.length && !stopped; n += 4) {
+    const result = await crowd.run({ name: 'view_project_file', args: { files: crowdNames.slice(n, n + 4) } });
     if (typeof result === 'string') stopped = result; else { total += result.images.length; if (/most one reply can carry|as many as one reply/.test(result.content)) stopped = result.content; }
   }
   assert.ok(total * 399_000 <= PROJECT_VIEW_CHARS_MAX, 'never above the limit of the copies');

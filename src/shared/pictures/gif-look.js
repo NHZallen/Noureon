@@ -1,9 +1,9 @@
 // How a model sees a GIF. The services take a GIF as a still (its first frame) or not at all, so a GIF is shown the way a video is to a model that sees pictures (data/media-look.js): its frames side by side
-// on one sheet, in order, with the second of each in words. Unlike a video it is short, so the sheet goes with the message (every frame of a GIF that has no more than a sheet holds, else frames spread
-// evenly over the whole), and the tool view_project_file shows more of them. One module for the page and the server: no window, no document, no browser storage; the canvas is given.
+// on sheets, in order, with the second of each in words. Unlike a video it is short, so the sheets go with the message: every frame, on as many sheets as they need (LOOK_FRAMES_MAX is only what a request can
+// carry). The tool view_project_file enlarges a part of them. One module for the page and the server: no window, no document, no browser storage; the canvas is given.
 
-import { gifFramesAt, gifTimes } from '../../app/runtime/images/gif-frames.js';
-import { SHEET_FRAMES_MAX, createLookPainter, timesOnSheet } from '../../data/media-look.js';
+import { gifFramesOf, gifTimes } from '../../app/runtime/images/gif-frames.js';
+import { LOOK_FRAMES_MAX, SHEET_FRAMES_MAX, createLookPainter, timesOnSheet } from '../../data/media-look.js';
 
 export const isGif = (mimeType) => /^image\/gif\b/i.test(String(mimeType || ''));
 
@@ -17,7 +17,7 @@ export function gifFrameNumbers({ starts, duration }, look = {}) {
   const first = at(from);
   const last = Math.max(first, look.to === null || look.to === undefined ? starts.length - 1 : at(to));
   const there = last - first + 1;
-  const count = Math.min(there, look.frames ?? SHEET_FRAMES_MAX);
+  const count = Math.min(there, look.frames ?? LOOK_FRAMES_MAX);
   return count <= 1 ? [first] : Array.from({ length: count }, (_, index) => first + Math.round((index * (there - 1)) / (count - 1)));
 }
 
@@ -41,31 +41,45 @@ function cut({ rgba, width, height }, area) {
 export async function lookAtGif({ bytes, painter, look = {}, times = gifTimes(bytes), ...options }) {
   if (!times) return null;
   const numbers = gifFrameNumbers(times, look);
-  const drawn = await gifFramesAt(bytes, numbers, options);
-  const frames = numbers.filter((number) => drawn.has(number)).map((number) => ({ ...cut({ rgba: drawn.get(number), width: times.width, height: times.height }, look.area), at: times.starts[number] }));
-  if (!frames.length) return null;
-  if (frames.length === 1) {
-    const made = await painter.still(frames[0], { enlarge: Boolean(look.area) });
-    return made ? [{ ...made, times: [frames[0].at] }] : null;
+  const size = Math.ceil(numbers.length / Math.ceil(numbers.length / SHEET_FRAMES_MAX));
+  const made = [];
+  let sheet = null;
+  let seconds = [];
+  const close = async () => {
+    const picture = sheet && await sheet.finish();
+    if (picture) made.push({ ...picture, times: seconds });
+    sheet = null;
+    seconds = [];
+  };
+  let count = 0;
+  // One frame at a time: a long GIF is hundreds of megabytes of pixels.
+  for await (const { number, rgba } of gifFramesOf(bytes, numbers, options)) {
+    const frame = cut({ rgba, width: times.width, height: times.height }, look.area);
+    if (numbers.length === 1) {
+      const alone = await painter.still(frame, { enlarge: Boolean(look.area) });
+      return alone ? [{ ...alone, times: [times.starts[number]] }] : null;
+    }
+    sheet ||= painter.beginSheet(Math.min(size, numbers.length - count), frame.width, frame.height);
+    await sheet.put(frame);
+    seconds.push(times.starts[number]);
+    count += 1;
+    if (seconds.length === size) await close();
   }
-  const sheets = [];
-  const size = Math.ceil(frames.length / Math.ceil(frames.length / SHEET_FRAMES_MAX));
-  for (let index = 0; index < frames.length; index += size) {
-    const group = frames.slice(index, index + size);
-    const made = await painter.sheet(group);
-    if (made) sheets.push({ ...made, times: group.map((frame) => frame.at) });
-  }
-  return sheets.length ? sheets : null;
+  await close();
+  return made.length ? made : null;
 }
 
-/** The words that go with the sheet of a GIF in a message. */
-export function gifNote(gif, sheet) {
+/** The words that go with the sheets of a GIF in a message. */
+export function gifNote(gif, sheets) {
   const seconds = gif.duration.toFixed(gif.duration < 10 ? 1 : 0);
-  const shown = sheet.times.length;
-  const all = shown === gif.starts.length;
-  // (What was too much to draw is not on the sheet.)
-  const cutShort = !all && sheet.times.at(-1) < gif.starts.at(-1);
-  return `A moving picture (GIF) of ${gif.starts.length} frames that lasts ${seconds} seconds and then begins again. ${all ? 'All its frames are' : `${shown} of its frames, ${cutShort ? `from its first ${sheet.times.at(-1).toFixed(1)} seconds` : 'spread over the whole of it'}, are`} on the picture that follows, side by side, to be read like a page: each row from left to right, then the next row (nothing is written on them). The second each one begins at: ${timesOnSheet(sheet.times, sheet.columns)}. The user sees one picture that moves: speak of it as that, not of a sheet or of frames.`;
+  const times = sheets.flatMap((sheet) => sheet.times);
+  const all = times.length === gif.starts.length;
+  // (What was too much to draw is not on the sheets.)
+  const cutShort = !all && times.at(-1) < gif.starts.at(-1);
+  const many = sheets.length > 1;
+  const where = many ? `on the ${sheets.length} pictures that follow, one after the other` : 'on the picture that follows';
+  const seen = sheets.map((sheet, index) => `${many ? `picture ${index + 1}: ` : ''}${timesOnSheet(sheet.times, sheet.columns)}`).join('. ');
+  return `A moving picture (GIF) of ${gif.starts.length} frames that lasts ${seconds} seconds and then begins again. ${all ? 'All its frames are' : `${times.length} of its frames, ${cutShort ? `from its first ${times.at(-1).toFixed(1)} seconds` : 'spread over the whole of it'}, are`} ${where}, side by side, to be read like a page: each row from left to right, then the next row (nothing is written on them). The second each one begins at: ${seen}. The user sees one picture that moves: speak of it as that, not of sheets or of frames.`;
 }
 
 const digest = async (text) => [...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -77,25 +91,31 @@ const toBase64 = (bytes) => {
 };
 
 /**
- * Puts the sheet of its frames in the place of each GIF of a request (the messages themselves keep the GIF). `getKit()` resolves the canvas for createLookPainter, or null when there is none (the GIF then goes as
- * it is). What was made is kept by the content of the file, the `keep` newest: every round of a reply sends the conversation again.
+ * Puts the sheets of its frames in the place of each GIF of a request (the messages themselves keep the GIF). `getKit()` resolves the canvas for createLookPainter, or null when there is none (the GIF then goes as
+ * it is). What was made is kept by the content of the file, the newest up to `keepChars`: every round of a reply sends the conversation again.
  */
-export function createGifReader({ getKit, keep = 24 }) {
+export function createGifReader({ getKit, keepChars = 40_000_000 }) {
   const made = new Map();
+  const sizes = new Map();
   const read = async (data) => {
     const bytes = fromBase64(data);
     const gif = gifTimes(bytes);
     const kit = gif && await getKit();
     if (!kit) return null;
     const sheets = await lookAtGif({ bytes, times: gif, painter: createLookPainter({ kit, toBase64 }) });
-    return sheets ? { gif, sheet: sheets[0] } : null;
+    return sheets ? { gif, sheets } : null;
   };
   const contentOf = async (data) => {
     const key = await digest(data);
     const found = made.get(key) || read(data).catch(() => null);
     made.delete(key);
     made.set(key, found);
-    if (made.size > keep) made.delete(made.keys().next().value);
+    sizes.set(key, ((await found)?.sheets || []).reduce((sum, sheet) => sum + sheet.data.length, 0));
+    for (const old of [...made.keys()]) {
+      if (old === key || [...made.keys()].reduce((sum, name) => sum + (sizes.get(name) || 0), 0) <= keepChars) break;
+      made.delete(old);
+      sizes.delete(old);
+    }
     return found;
   };
   const expandParts = async (parts) => {
@@ -104,12 +124,12 @@ export function createGifReader({ getKit, keep = 24 }) {
       const inline = part?.inlineData;
       const content = isGif(inline?.mimeType) && typeof inline.data === 'string' && inline.data ? await contentOf(inline.data) : null;
       if (!content) { out.push(part); continue; }
-      const { gif, sheet } = content;
+      const { gif, sheets } = content;
       // (A GIF of one frame is a picture like any other.)
       const moves = gif.starts.length > 1;
-      if (moves) out.push({ text: [inline.attachmentLabel ? `[${inline.attachmentLabel}]` : '', gifNote(gif, sheet)].filter(Boolean).join(' ') });
+      if (moves) out.push({ text: [inline.attachmentLabel ? `[${inline.attachmentLabel}]` : '', gifNote(gif, sheets)].filter(Boolean).join(' ') });
       const { attachmentLabel, ...rest } = inline;
-      out.push({ inlineData: { ...rest, mimeType: sheet.mimeType, data: sheet.data, ...(attachmentLabel && !moves ? { attachmentLabel } : {}) } });
+      for (const sheet of sheets) out.push({ inlineData: { ...rest, mimeType: sheet.mimeType, data: sheet.data, ...(attachmentLabel && !moves ? { attachmentLabel } : {}) } });
     }
     return out;
   };

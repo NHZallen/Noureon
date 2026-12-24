@@ -9,8 +9,8 @@ import test from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 import { createServerMediaViewer } from '../server/project-media-view.js';
-import { LOOK_FRAMES_MAX, areaOf, clockOf, framesAt, lookKey, lookOf, sheetLayout } from '../src/data/media-look.js';
-import { PROJECT_VIEW_FRAMES_MAX, createProjectFilesLoader } from '../src/data/project-files-tool.js';
+import { SHEET_FRAMES_MAX, areaOf, clockOf, framesAt, lookKey, lookOf, sheetLayout } from '../src/data/media-look.js';
+import { PROJECT_VIEW_CHARS_MAX, createProjectFilesLoader } from '../src/data/project-files-tool.js';
 
 let has = true;
 try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { has = false; }
@@ -23,7 +23,7 @@ test('the model says where and how closely: the whole video, a part, how many fr
   assert.deepEqual(framesAt(90, lookOf({ start: 20, end: 10, frames: 2 })), [12.5, 17.5], 'the wrong way round is understood');
   assert.deepEqual(framesAt(90, lookOf({ times: [30.04, 5, 5, 400] })), [5, 30, 89.9], 'in order, each once, none past the end');
   assert.deepEqual(framesAt(90, lookOf({ start: 200 })), [89.9], 'a start past the end');
-  assert.equal(framesAt(3600, lookOf({ frames: 500 })).length, LOOK_FRAMES_MAX);
+  assert.equal(framesAt(3600, lookOf({ frames: 500 })).length, 500, 'as many as it asks for');
   assert.equal(framesAt(90, lookOf({ start: 1, end: 1.5, frames: 40 })).length, 5, 'never more than ten a second');
   assert.deepEqual(framesAt(0, lookOf({})), [0]);
   assert.equal(lookKey(lookOf({ file: 'a', start: 3 })), lookKey(lookOf({ file: 'b', start: '3' })));
@@ -102,20 +102,20 @@ test('without the canvas a video is shown as a few single frames, and an enlarge
   assert.deepEqual(shown.map((picture) => picture.times), [[5], [15], [25], [35], [45], [55]]);
 });
 
-test('a reply that keeps looking comes to an end: the frames of its videos are counted over all its looks', async () => {
+test('a reply may look at as many frames as it asks for, on as many sheets as they need; only the size of them all together ends it', async () => {
+  const sheet = 'A'.repeat(390_000);
   const loader = createProjectFilesLoader({
     entries: [], mediaEntries: [{ id: 'v', name: 'v.mp4', kind: 'video', size: 1, fileHash: 'x', duration: 3600, attached: false }], canView: true, readText: async () => '',
-    viewMedia: async (_entry, look) => [{ mimeType: 'image/jpeg', data: 'QUJD', times: framesAt(3600, look) }]
+    viewMedia: async (_entry, look) => {
+      const times = framesAt(3600, look);
+      return Array.from({ length: Math.ceil(times.length / SHEET_FRAMES_MAX) }, (_, index) => ({ mimeType: 'image/jpeg', data: sheet, times: times.slice(index * SHEET_FRAMES_MAX, (index + 1) * SHEET_FRAMES_MAX), columns: 6 }));
+    }
   });
-  let frames = 0;
-  let last = '';
-  for (let n = 0; n < 16 && !last; n += 1) {
-    const result = await loader.run({ name: 'view_project_file', args: { file: 'v.mp4', start: n * 100, end: n * 100 + 90, frames: 48 } });
-    if (typeof result === 'string') last = result;
-    else frames += 48;
-  }
-  assert.equal(frames, PROJECT_VIEW_FRAMES_MAX);
-  assert.match(last, /the most one reply can carry/);
-  const again = await loader.run({ name: 'view_project_file', args: { file: 'v.mp4', start: 0, end: 90, frames: 48 } });
-  assert.match(again, /shown to you earlier/);
+  const look = (args) => loader.run({ name: 'view_project_file', args: { file: 'v.mp4', ...args } });
+  assert.equal((await look({ frames: 480 })).images.length, 20, 'twenty sheets in one look');
+  const rest = await look({ start: 0, end: 900, frames: 480 });
+  assert.equal(20 + rest.images.length, Math.floor(PROJECT_VIEW_CHARS_MAX / sheet.length));
+  assert.match(rest.content, /as many as one reply can carry/);
+  assert.match(await look({ start: 0, end: 900, frames: 480 }), /shown to you earlier/);
+  assert.equal(loader.stepEvent({ name: 'view_project_file' }, 'en').key, 'projectFilesViewing');
 });

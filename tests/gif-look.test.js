@@ -6,7 +6,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 import { createServerGifReader, createServerMediaViewer } from '../server/project-media-view.js';
 import { encodeGif } from '../src/app/runtime/images/gif-encode.js';
-import { gifFramesAt, gifTimes } from '../src/app/runtime/images/gif-frames.js';
+import { gifFramesOf, gifTimes } from '../src/app/runtime/images/gif-frames.js';
 import { createStreamApiCall } from '../src/app/runtime/reply/stream-api-call.js';
 import { timesOnSheet } from '../src/data/media-look.js';
 import { createProjectFilesLoader } from '../src/data/project-files-tool.js';
@@ -44,20 +44,22 @@ test('the times of a GIF are read without drawing it, however many frames it has
   assert.equal(gifTimes(gifOf(6).subarray(0, 700))?.starts.length > 0, true, 'what comes before the damage');
 });
 
-test('which frames are shown: all of a short one, spread over a long one, or the part that is asked for', () => {
+test('which frames are shown: all of them, or the part that is asked for', () => {
   const short = gifTimes(gifOf(6));
   assert.deepEqual(gifFrameNumbers(short), [0, 1, 2, 3, 4, 5]);
+  assert.equal(gifFrameNumbers(gifTimes(gifOf(200))).length, 200, 'however many there are');
   const long = gifTimes(gifOf(100));
-  const spread = gifFrameNumbers(long);
-  assert.equal(spread.length, 24);
-  assert.deepEqual([spread[0], spread.at(-1)], [0, 99], 'the first and the last are among them');
+  const spread = gifFrameNumbers(long, { frames: 10 });
+  assert.deepEqual([spread.length, spread[0], spread.at(-1)], [10, 0, 99], 'fewer when the model says so: the first and the last are among them');
+  assert.ok(gifFrameNumbers({ starts: Array.from({ length: 5000 }, (_, n) => n / 10), duration: 500 }).length < 5000, 'only what a request can carry');
   assert.deepEqual(gifFrameNumbers(long, { from: 2, to: 2.5 }), [20, 21, 22, 23, 24, 25]);
   assert.deepEqual(gifFrameNumbers(long, { times: [9.95, 0.31, 0.32] }), [3, 99]);
   assert.equal(gifFrameNumbers(long, { frames: 48 }).length, 48);
 });
 
 test('the drawing stops at the limit of the pixels, and a hole is white', async () => {
-  const drawn = await gifFramesAt(gifOf(10, { hole: 2 }), [0, 2, 9], { maxPixels: 40 * 30 * 5 });
+  const drawn = new Map();
+  for await (const { number, rgba } of gifFramesOf(gifOf(10, { hole: 2 }), [0, 2, 9], { maxPixels: 40 * 30 * 5 })) drawn.set(number, rgba);
   assert.deepEqual([...drawn.keys()], [0, 2]);
   assert.deepEqual([...drawn.get(2).slice(0, 4)], [255, 255, 255, 255]);
 });
@@ -81,6 +83,18 @@ test('a GIF of a request becomes the sheet of its frames with their seconds; the
   assert.deepEqual(await cellsOf(sheet.data, 2, 4), NAMES);
   const [again] = await reader.expandMessages([{ role: 'user', parts }]);
   assert.equal(again.parts[2].inlineData.data, sheet.data, 'the same every round, so the service can keep the conversation');
+});
+
+test('a GIF with more frames than a sheet holds comes on several, in order, each with its seconds', async () => {
+  const reader = createServerGifReader();
+  const [note, ...sheets] = await reader.expandParts([{ inlineData: { mimeType: 'image/gif', name: 'x.gif', data: base64(gifOf(30)) } }]);
+  assert.equal(sheets.length, 2);
+  assert.match(note.text, /All its frames are on the 2 pictures that follow, one after the other/);
+  assert.match(note.text, /picture 1: row 1: 0:00, 0:00\.1.*\. picture 2: row 1: 0:01\.5, 0:01\.6/);
+  const columns = note.text.match(/picture 1: row 1: ([^;]*);/)[1].split(', ').length;
+  const seen = [...await cellsOf(sheets[0].inlineData.data, columns, 15), ...await cellsOf(sheets[1].inlineData.data, columns, 15)];
+  assert.deepEqual(seen, Array.from({ length: 30 }, (_, number) => NAMES[number % 4]), 'no frame is missing or twice');
+  assert.equal((await reader.expandParts([{ inlineData: { mimeType: 'image/gif', data: base64(gifOf(200)) } }])).length, 10, 'nine sheets for two hundred frames, and the note');
 });
 
 test('a GIF that does not move is a picture; what cannot be read, and what is kept in the cloud, goes as it is', async () => {

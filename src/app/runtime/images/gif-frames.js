@@ -82,7 +82,8 @@ function lzwDecode(minCodeSize, bytes, size) {
 
 const readColors = (bytes, offset, count) => bytes.subarray(offset, offset + count * 3);
 
-const damaged = () => new Error('This GIF cannot be read.');
+const DAMAGED = 'This GIF cannot be read.';
+const damaged = () => new Error(DAMAGED);
 
 // The start of the file: { width, height, colors (those of the whole file, or null), offset (where the rest begins) }.
 function readHead(bytes) {
@@ -256,35 +257,34 @@ export function gifTimes(input) {
 const PIXELS_AT_A_TIME = 6_000_000;
 
 /**
- * Some of the frames of a GIF, as the person sees them: Map(number of the frame -> RGBA on white, a hole becomes white). Every frame before the last one asked for has to be drawn, so other work is let in between
- * (`pause()`), and no more than `maxPixels` are drawn (the frames after that are not in the map).
+ * Some of the frames of a GIF, one after another, as the person sees them: { number, rgba (on white: a hole becomes white) }. Every frame before one that is asked for has to be drawn, so other work is let in
+ * between (`pause()`), and no more than `maxPixels` are drawn (the frames after that do not come). `numbers` are in order.
  */
-export async function gifFramesAt(input, numbers, { maxPixels = 600_000_000, pause = () => new Promise((resolve) => { setTimeout(resolve, 0); }) } = {}) {
+export async function* gifFramesOf(input, numbers, { maxPixels = 600_000_000, pause = () => new Promise((resolve) => { setTimeout(resolve, 0); }) } = {}) {
   const wanted = new Set(numbers);
   const last = Math.max(...wanted);
-  const found = new Map();
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  let number = 0;
+  let drawn = 0;
+  let since = 0;
   try {
-    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     const head = readHead(bytes);
     const paint = createGifPainter(head.width, head.height);
-    let number = 0;
-    let drawn = 0;
-    let since = 0;
     for (const frame of framesOf(bytes, head)) {
       drawn += frame.width * frame.height;
       since += frame.width * frame.height;
-      if (number > last || drawn > maxPixels) break;
-      const rgba = paint(frame);
+      if (number > last || drawn > maxPixels) return;
+      const picture = paint(frame);
       if (wanted.has(number)) {
-        const kept = rgba.slice();
-        for (let at = 3; at < kept.length; at += 4) if (kept[at] === 0) kept.fill(255, at - 3, at + 1);
-        found.set(number, kept);
+        const rgba = picture.slice();
+        for (let at = 3; at < rgba.length; at += 4) if (rgba[at] === 0) rgba.fill(255, at - 3, at + 1);
+        yield { number, rgba };
       }
       number += 1;
       if (since >= PIXELS_AT_A_TIME) { since = 0; await pause(); }
     }
-  } catch {
-    // What was drawn so far is what there is.
+  } catch (error) {
+    // (A file that is damaged: what was drawn so far is what there is.)
+    if (error?.message !== DAMAGED) throw error;
   }
-  return found;
 }

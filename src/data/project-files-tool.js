@@ -8,7 +8,7 @@ import { createBm25Index } from '../app/runtime/memory-notes/bm25.js';
 import { terms } from '../app/runtime/memory-notes/tokenize.js';
 import { fuseRanks, textHash } from '../app/runtime/memory-notes/vector-math.js';
 import { mediaPieceHash, placeOfPiece, suffixInfo, suffixOfPieceId } from './project-media.js';
-import { LOOK_FRAMES_MAX, clockOf, lookKey, lookOf, timesOnSheet } from './media-look.js';
+import { clockOf, lookKey, lookOf, timesOnSheet } from './media-look.js';
 import { CHAT_VIDEO_PREFIX, pieceIdOf, sourceOfPieceId } from './project-piece-id.js';
 
 export { PIECE_PREFIX, pieceIdOf, sourceOfPieceId } from './project-piece-id.js';
@@ -47,7 +47,7 @@ export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
   name: 'view_project_file',
   description: [
     'Look at pictures, videos and scanned documents (of this project or of this conversation): what you ask for is shown to you with the answer. Use it when the question is about what such a file shows.',
-    `A video (or a GIF): you decide where and how closely. With only its name you see frames over the whole of it, about one a second (24 at most). "start" and "end" (seconds) choose a part, "frames" how many (up to ${LOOK_FRAMES_MAX}), or "times" the very seconds. The frames come together on one sheet, side by side, and you are told the second of each, so many frames cost little.`,
+    `A video (or a GIF): you decide where and how closely. With only its name you see frames over the whole of it, about one a second (24 at most). "start" and "end" (seconds) choose a part, "frames" how many (as many as the question needs: 16 to 48 are mostly enough, more when every movement counts), or "times" the very seconds. The frames come together on sheets, side by side (24 on each at most), and you are told the second of each, so many frames cost little.`,
     'For a long video, or to find when something appears, look coarsely first (the whole video, 16 to 32 frames), then closely where it matters (a short part with many frames). When the user asks for more detail or names a time, take more frames there.',
     '"area" shows only a part of the picture, cut from the original and much clearer: use it for small print, faces, numbers or anything you cannot make out. It works for a video (with "times"), a picture (also one that is already in front of you) and a page of a scan.',
     'A scanned document: give the "page". Give one name in "file", or up to 4 pictures in "files". What you were shown stays in front of you: do not ask for the same twice, and do not say that you looked unless the user asked.'
@@ -59,8 +59,8 @@ export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
       files: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 }, description: 'The names of up to 4 pictures to look at together (instead of "file").' },
       start: { type: 'number', minimum: 0, description: 'A video: the second to look from (30 seconds are looked at when there is no "end").' },
       end: { type: 'number', minimum: 0, description: 'A video: the second to look to.' },
-      frames: { type: 'integer', minimum: 1, maximum: LOOK_FRAMES_MAX, description: 'A video: how many frames, spread evenly over the part (about one a second when omitted, 24 at most).' },
-      times: { type: 'array', maxItems: LOOK_FRAMES_MAX, items: { type: 'number', minimum: 0 }, description: 'A video: the very seconds to look at, instead of "start", "end" and "frames". One second gives one large picture.' },
+      frames: { type: 'integer', minimum: 1, description: 'A video: how many frames, spread evenly over the part (about one a second, 24 at most, when you do not say).' },
+      times: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'A video: the very seconds to look at, instead of "start", "end" and "frames". One second gives one large picture.' },
       page: { type: 'integer', minimum: 1, description: 'A scanned document: the page to look at.' },
       area: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number', minimum: 0, maximum: 100 }, description: 'Only this part of the picture, enlarged from the original: [left, top, right, bottom] in percent of its width and height, for example [50, 0, 100, 40] for the upper right.' }
     }
@@ -72,16 +72,11 @@ const moves = (entry) => entry.kind === 'video' || (entry.kind === 'image' && /^
 
 /**
  * What one reply may look at with view_project_file. The model is shown small copies (a few hundred KB at most), and every round of the reply sends the pictures of the earlier rounds again, so what
- * counts is the size of the copies and how many there are, not the size of the originals: up to PROJECT_VIEW_PICTURES_PER_CALL a call, PROJECT_VIEW_PICTURES_MAX a reply, and
- * PROJECT_VIEW_CHARS_MAX characters (base64) of copies together.
+ * counts is the size of the copies together (PROJECT_VIEW_CHARS_MAX characters of base64: what fits in a request beside the message), not the size of the originals and not how many pictures or frames there are.
+ * Up to PROJECT_VIEW_PICTURES_PER_CALL files are named in a call.
  */
 export const PROJECT_VIEW_PICTURES_PER_CALL = 4;
-/** The most pictures one call may bring back (a sheet of frames of a video is one). */
-export const PROJECT_VIEW_IMAGES_PER_CALL = 8;
-export const PROJECT_VIEW_PICTURES_MAX = 24;
-export const PROJECT_VIEW_CHARS_MAX = 6_000_000;
-/** The frames of videos one reply may be shown, on all its sheets: what keeps a reply that looks again and again from going on for ever. */
-export const PROJECT_VIEW_FRAMES_MAX = 240;
+export const PROJECT_VIEW_CHARS_MAX = 15_000_000;
 export const MAX_PROJECT_FILE_CALLS = 14;
 /** The calls of view_project_file a reply may make (apart from the searches and reads above: the pictures have their own limits, PROJECT_VIEW_*). */
 export const MAX_PROJECT_VIEW_CALLS = 16;
@@ -223,9 +218,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
     return resolveMedia(name) || (near.length === 1 ? near[0] : null);
   };
   let viewCalls = 0;
-  let viewedCount = 0;
   let viewedChars = 0;
-  let viewedFrames = 0;
   const viewed = new Set();
 
   async function buildIndex() {
@@ -365,9 +358,6 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
       const wanted = moves(entry) ? { ...look, page: null } : { ...look, times: null, from: null, to: null, frames: null, page: entry.kind === 'scan' ? page : null };
       const key = `${entry.id}|${lookKey(wanted)}`;
       if (viewed.has(key)) { notes.push(`"${entry.name}"${entry.kind === 'scan' ? ` page ${page}` : ''}${part} was shown to you earlier in this reply.`); continue; }
-      if (moves(entry) && viewedFrames >= PROJECT_VIEW_FRAMES_MAX) { notes.push(`You have seen ${viewedFrames} frames of videos in this reply, the most one reply can carry. Answer with what you have, and say what you did not look at so that the person can ask again.`); break; }
-      if (viewedCount >= PROJECT_VIEW_PICTURES_MAX) { notes.push(`You have looked at ${viewedCount} pictures in this reply, the most one reply can carry: "${entry.name}" and the others still to look at are left. Answer with what you have, and say which are left so that the person can ask again.`); break; }
-      if (images.length >= PROJECT_VIEW_IMAGES_PER_CALL) { notes.push(`One call brings back at most ${PROJECT_VIEW_IMAGES_PER_CALL} pictures: ask again for "${entry.name}".`); break; }
       let shown = null;
       try {
         shown = await viewMedia(entry, wanted);
@@ -378,12 +368,10 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
       if (!list.length) { notes.push(`"${entry.name}" could not be shown now.`); continue; }
       let took = 0;
       for (const item of list) {
-        if (viewedChars + item.data.length > PROJECT_VIEW_CHARS_MAX || viewedCount >= PROJECT_VIEW_PICTURES_MAX) { notes.push(`The pictures of this reply are as many as one reply can carry: the rest of "${entry.name}" and the others still to look at are left. Answer with what you have, and say which are left so that the person can ask again.`); break; }
-        viewedCount += 1;
+        if (viewedChars + item.data.length > PROJECT_VIEW_CHARS_MAX) { notes.push(`The pictures of this reply are as many as one reply can carry: the rest of "${entry.name}" and the others still to look at are left. Answer with what you have, and say which are left so that the person can ask again.`); break; }
         viewedChars += item.data.length;
         took += 1;
         const times = Array.isArray(item.times) ? item.times : [];
-        viewedFrames += times.length;
         const where = times.length > 1 ? ` ${times.length} frames, ${timesOnSheet(times, item.columns)}` : times.length ? ` @${clockOf(times[0])}` : entry.kind === 'scan' ? ` p.${page}` : '';
         sheets ||= times.length > 1;
         const label = `${entry.name}${where}${part}`;
