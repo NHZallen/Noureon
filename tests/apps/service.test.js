@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createRoomClient } from '../../src/app/ui/apps/room/room-client.js';
+import { createPageWorker } from '../../src/app/ui/apps/room/room-in-page.js';
 import { createRoomService } from '../../src/app/ui/apps/room/room-service.js';
 import { find, loadEngine } from './helpers.js';
 
@@ -28,12 +29,18 @@ function together({ silent = false, logger = console } = {}) {
     time = end;
   };
   const workers = [];
+  const inPage = [];
   const client = createRoomClient({
+    createInPage: () => {
+      const rooms = createPageWorker({ load: async () => ({ startRooms: (post) => createRoomService({ loadEngine, post, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now }) }) });
+      inPage.push(rooms);
+      return rooms;
+    },
     createWorker: () => {
       const worker = { stopped: false, terminate() { this.stopped = true; } };
       // Only the clocks of the apps are the test's; the engine's own limit of time is the real one.
       const service = createRoomService({ loadEngine, post: (message) => { if (!worker.stopped && !silent) queueMicrotask(() => worker.onmessage({ data: structuredClone(message) })); }, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now });
-      worker.postMessage = (message) => { void service.take(structuredClone(message)); };
+      worker.postMessage = (message) => { if (!worker.stopped && !worker.dead) void service.take(structuredClone(message)); };
       workers.push(worker);
       return worker;
     },
@@ -44,7 +51,7 @@ function together({ silent = false, logger = console } = {}) {
   });
   /** The phone is put away: nothing runs, and the clock stands somewhere else when it wakes up. */
   const sleep = (ms) => { time += ms; };
-  return { client, pass, sleep, workers };
+  return { client, pass, sleep, workers, inPage };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -153,14 +160,14 @@ test('a picture the page cannot draw does not hold up the app', async () => {
   assert.equal(said.length, 2);
 });
 
-test('a worker that does not answer is stopped, and the next app gets a new one', async () => {
+test('a worker that never says a word is stopped, and the next app has its room in the page', async () => {
   const quiet = together({ silent: true });
   const opening = quiet.client.open('<Text>x</Text>');
   await quiet.pass(60_000);
   assert.equal((await opening).ok, false);
   assert.equal(quiet.workers[0].stopped, true);
   void quiet.client.open('<Text>y</Text>');
-  assert.equal(quiet.workers.length, 2);
+  assert.deepEqual([quiet.workers.length, quiet.inPage.length], [1, 1]);
 });
 
 test('a phone that was put away for an hour does not lose its apps', async () => {
@@ -188,4 +195,93 @@ test('a panel gives what was set in it, and opens with it again; what does not f
   assert.equal(find(other.tree, 'Big').p.value, '1', 'it begins as it was written');
   later.room.close();
   assert.equal(await later.room.keep(), null);
+});
+
+const counting = 'const [n, setN] = useState(1);\n<Card><Big value={n} /><Button onClick={() => setN(n + 1)}>+</Button></Card>';
+
+test('a worker the phone has stopped without a word is noticed at the first press, not after a long silence', async () => {
+  const page = together();
+  const broke = [];
+  const app = await page.client.open(counting, { onBreak: (lost) => broke.push(lost) });
+  await settle();
+  page.workers[0].dead = true;
+  let answer = null;
+  void app.room.press(find(app.tree, 'Button').p.onClick).then((value) => { answer = value; });
+  await page.pass(900);
+  assert.equal(answer, null);
+  await page.pass(300);
+  assert.equal(answer, false, 'the press had no answer');
+  assert.deepEqual(broke, [true]);
+  assert.equal(page.workers[0].stopped, true);
+  assert.equal(await app.room.press(find(app.tree, 'Button').p.onClick), false, 'and so has every later one in the room that is gone');
+});
+
+test('a page that is come back to asks the worker whether it is still there', async () => {
+  const page = together();
+  const broke = [];
+  await page.client.open(counting, { onBreak: (lost) => broke.push(lost) });
+  page.client.ping();
+  await page.pass(1000); // the worker is still busy with the first app at this look
+  await settle();
+  await page.pass(4000);
+  assert.deepEqual(broke, [], 'it is');
+  await settle();
+  page.workers[0].dead = true;
+  page.client.ping();
+  await page.pass(1200);
+  assert.deepEqual(broke, [true]);
+});
+
+test('a page that stood still itself does not take its worker for gone', async () => {
+  const page = together();
+  const app = await page.client.open(counting);
+  await settle();
+  const pressed = app.room.press(find(app.tree, 'Button').p.onClick);
+  page.sleep(8000); // the page was busy: its timer comes before the words of the worker that are waiting
+  await page.pass(500);
+  assert.equal(await pressed, true);
+  assert.equal(page.workers[0].stopped, false);
+});
+
+test('after a worker the phone has stopped the rooms are in the page; after one a program has stopped there is another worker', async () => {
+  const page = together();
+  const first = await page.client.open(counting);
+  await settle();
+  // It hears the press and does not come back from it.
+  page.workers[0].postMessage = () => page.workers[0].onmessage({ data: { type: 'heard' } });
+  void first.room.press(find(first.tree, 'Button').p.onClick);
+  await page.pass(8000);
+  assert.equal(page.workers[0].stopped, false, 'it may be at work');
+  await page.pass(6000);
+  assert.equal(page.workers[0].stopped, true);
+  const second = await page.client.open(counting);
+  assert.deepEqual([page.workers.length, page.inPage.length], [2, 0]);
+
+  await settle();
+  page.workers[1].dead = true;
+  void second.room.press(find(second.tree, 'Button').p.onClick);
+  await page.pass(1200);
+  let tree = null;
+  const app = await page.client.open(counting, { kept: { cells: { '': { 0: 6 } } }, onDraw: (next) => { tree = next; } });
+  assert.deepEqual([page.workers.length, page.inPage.length], [2, 1]);
+  assert.equal(find(app.tree, 'Big').p.value, 6);
+  assert.equal(await app.room.press(find(app.tree, 'Button').p.onClick), true);
+  assert.equal(find(tree, 'Big').p.value, 7);
+  page.client.stop();
+});
+
+test('an engine that cannot be loaded is told apart from a program that does not work', async () => {
+  const out = [];
+  const service = createRoomService({ loadEngine: async () => { throw new Error('offline'); }, post: (message) => out.push(message) });
+  await service.take({ type: 'open', key: 'a', text: counting, language: 'en' });
+  assert.deepEqual(out.map((one) => one.type), ['heard', 'failed', 'done']);
+  assert.equal(out[1].step, 'load');
+});
+
+test('what was pressed is found again in the picture of a new room, when it is the same picture', async () => {
+  const { sameCallback } = await import('../../src/app/ui/apps/room/room-replay.js');
+  const picture = (n, turn) => [{ t: 'Card', p: {}, c: [{ t: 'Button', p: { onClick: { call: 0, turn } }, c: [String(n)] }, { t: 'Button', p: { onClick: { call: 1, turn } }, c: ['x'] }] }];
+  assert.deepEqual(sameCallback({ call: 1, turn: 9 }, picture(6, 9), picture(6, 1)), { call: 1, turn: 1 });
+  assert.equal(sameCallback({ call: 1, turn: 9 }, picture(6, 9), picture(4, 1)), null);
+  assert.equal(sameCallback(undefined, picture(6, 9), picture(6, 1)), null);
 });

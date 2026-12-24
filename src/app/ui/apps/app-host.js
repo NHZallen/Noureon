@@ -15,12 +15,16 @@ import { createTreeView } from './app-view.js';
 import { hush, playTone, sayAloud, wake } from './app-sound.js';
 import { button, calmMotion, el } from './blocks/dom.js';
 import { createRoomClient } from './room/room-client.js';
+import { sameCallback } from './room/room-replay.js';
 
 /** So many apps are kept whose answer is not on the page; the oldest are closed. */
 const KEPT = 12;
 const PLACE = '.answer-app';
 const TOLD_MS = 5000;
 const RESTARTS = 3;
+/** An app whose engine could not be loaded is tried again so often, as long as it has not taken too long. */
+const LOADS = 3;
+const LOADS_MS = 50_000;
 /** The rest between two looks at an app that is being written; longer for one that takes long to draw. */
 const LOOK_MS = 240;
 /** The hand rests this long before what it has set is kept with the message. */
@@ -72,7 +76,7 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
   const words = () => getPageWords(getLanguage());
 
   const sight = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver((entries) => entries.forEach((entry) => entry.target.answerApp?.room?.pace(!entry.isIntersecting)), { rootMargin: '200px' })
+    ? new IntersectionObserver((entries) => entries.forEach((entry) => { const app = entry.target.answerApp; if (!app) return; app.slow = !entry.isIntersecting; app.room?.pace(app.slow); }), { rootMargin: '200px' })
     : null;
 
   const note = (app, text) => {
@@ -111,34 +115,60 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
   };
   const keepSoon = (app) => { app.unkept = true; clearTimeout(app.keepTimer); app.keepTimer = setTimeout(() => void keep(app), KEEP_MS); };
   /** What the person does in an app: `how` is 'press' or 'follow' (room-client.js). */
-  const act = (app, how, args) => {
-    if (!app.room) return Promise.resolve();
+  const act = async (app, how, args) => {
+    if (!app.room) return;
     app.used = true;
-    return app.room[how](...args).then(() => keepSoon(app));
+    const [to, ...more] = args;
+    const pressed = app.tree;
+    let answered = await app.room[how](to, ...more);
+    if (!answered) {
+      // Its room is gone (a phone stopped the worker): it gets a new one, and what was pressed is pressed there.
+      await revive(app);
+      const again = sameCallback(to, pressed, app.opened);
+      answered = Boolean(again) && await app.room[how](again, ...more);
+    }
+    if (answered) keepSoon(app); else tell(app, words().stopped);
   };
   /** The assistant is asked: it is told first what the panel shows now. */
   const sayInChat = async (app, text) => { app.used = true; await keep(app); askInChat(text); };
   // A clock or a game goes on by itself: where it stands is kept when the page is left.
-  document.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') apps.forEach((app) => { if (app.used && (app.unkept || app.moved)) { app.moved = false; void keep(app); } }); });
+  // When it is come back to, the worker is asked whether it is still there.
+  document.addEventListener?.('visibilitychange', () => { if (document.visibilityState !== 'hidden') client.ping?.(); else apps.forEach((app) => { if (app.used && (app.unkept || app.moved)) { app.moved = false; void keep(app); } }); });
+
+  globalThis.addEventListener?.('pageshow', () => client.ping?.());
 
   const viewOf = (app) => (app.view ||= createTreeView(app.body, { press: (...args) => act(app, 'press', args), follow: (...args) => act(app, 'follow', args), copy, ask: (text) => void sayInChat(app, text), canAsk: canAskInChat(app.place), words: words(), language: getLanguage() }));
 
   /** Gives an app a room and shows what it draws. Resolves with the app; its state is then 'open', 'empty' or 'failed'. */
   const open = async (app) => {
     const before = app.kept || panelState(messageOf(app)?.__astraRenderedMessage?.metadata?.uiState, app.code);
-    const result = await client.open(app.code, {
-      language: getLanguage(),
-      kept: before?.kept || null,
-      onDraw: (tree) => { app.tree = tree; app.moved = true; app.view.show(tree); },
-      onWish: (wish) => doWish(app, wish),
-      onBreak: (lost) => { if (lost) void again(app); else { app.broke = true; tell(app, words().stopped); } },
-      onWell: () => { if (app.broke) { app.broke = false; note(app, ''); } }
-    });
+    const began = now();
+    let result = null;
+    for (let tries = 1; !result || (result.step === 'load' && !result.ok && tries <= LOADS && now() - began < LOADS_MS); tries += 1) {
+      result = await client.open(app.code, {
+        language: getLanguage(),
+        kept: before?.kept || null,
+        onDraw: (tree) => { app.tree = tree; app.moved = true; app.view.show(tree); },
+        onWish: (wish) => doWish(app, wish),
+        onBreak: (lost) => { if (lost) void again(app); else { app.broke = true; tell(app, words().stopped); } },
+        onWell: () => { app.restarts = 0; if (app.broke) { app.broke = false; note(app, ''); } }
+      });
+    }
     app.makes = result.makes || app.makes;
-    if (!result.ok) { app.state = result.empty ? 'empty' : 'failed'; app.needs = result.needs || []; if (!result.empty) { logger.warn?.(`An interactive panel was not shown (${result.step}): ${result.message}`); app.why = `${result.step === 'draw' ? '' : `${result.step}: `}${result.message}`; } return app; }
+    if (!result.ok) {
+      // One that has been on the page stays there as it was; the next press tries again.
+      if (app.room) { logger.warn?.(`An interactive panel could not be opened again (${result.step}): ${result.message}`); return app; }
+      app.state = result.empty ? 'empty' : 'failed';
+      app.needs = result.needs || [];
+      app.unloaded = result.step === 'load';
+      if (!result.empty) { logger.warn?.(`An interactive panel was not shown (${result.step}): ${result.message}`); app.why = `${result.step === 'draw' ? '' : `${result.step}: `}${result.message}`; }
+      return app;
+    }
     app.room = result.room;
+    if (app.slow) app.room.pace(true);
     app.used ||= Boolean(before);
     app.tree = result.tree;
+    app.opened = result.tree;
     viewOf(app).show(result.tree);
     app.line?.remove();
     app.line = null;
@@ -147,15 +177,15 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     app.state = 'open';
     return app;
   };
-  // The worker was lost (a phone short of memory stops it): the app gets a new room, from its beginning. Not for ever.
+  // The worker was lost (a phone stops it without a word): the app gets a new room and goes on from what was kept. All who ask at the same time wait for the same one.
+  const revive = (app) => (app.reviving ||= (apps.has(app) ? open(app) : Promise.resolve()).finally(() => { app.reviving = null; }));
+  // By itself not for ever; a press always asks for it (`act`).
   const again = async (app) => {
     app.restarts += 1;
-    if (app.restarts > RESTARTS || !apps.has(app)) { note(app, words().failed); return; }
-    await open(app);
-    if (app.state !== 'open') note(app, words().failed);
+    if (app.restarts <= RESTARTS) await revive(app);
   };
   const blank = (code) => {
-    const app = { code, state: 'growing', body: el('div', 'aa-body'), room: null, view: null, tree: null, makes: [], restarts: 0, usedAt: now(), note: null, noteTimer: 0, line: null, looking: false, looked: '', follow: null, grew: false, used: false, unkept: false, moved: false, keepTimer: 0, kept: null, why: '', mending: false, gaveUp: false };
+    const app = { code, state: 'growing', body: el('div', 'aa-body'), room: null, view: null, tree: null, makes: [], restarts: 0, usedAt: now(), note: null, noteTimer: 0, line: null, looking: false, looked: '', follow: null, grew: false, used: false, unkept: false, moved: false, keepTimer: 0, kept: null, why: '', mending: false, gaveUp: false, slow: false, opened: null, reviving: null, unloaded: false };
     app.body.answerApp = app;
     apps.add(app);
     return app;
@@ -237,6 +267,8 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     if (app.state === 'empty') { place.replaceChildren(); return; }
     if (app.needs?.length && !place.dataset.joined) { void join(place, app); return; }
     if (app.mending) return;
+    // It was never tried: there is nothing wrong with its program, and nothing to ask the model for.
+    if (app.unloaded) { showFailed(place, app); return; }
     // The reply is still being written: it is no message yet that something could be put right in. It comes by here again when it is (`settled`).
     if (canAskInChat(place) && messageOf(app) && !messageOf(app).__astraRenderedMessage) { if (app.view) place.replaceChildren(app.body); return; }
     if (app.gaveUp || panelState(messageOf(app)?.__astraRenderedMessage?.metadata?.uiState, app.code)?.failed || !mend(place, app)) showFailed(place, app);
@@ -289,13 +321,22 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     });
     return true;
   };
+  /** Once more from the beginning, for an app whose engine could not be loaded. */
+  const load = (place, app) => {
+    app.state = 'opening';
+    app.unloaded = false;
+    app.view = null;
+    app.body.replaceChildren();
+    place.replaceChildren(createWaitingLine(document, words().making));
+    app.ready = open(app).then(() => { if (app.state === 'open') sight?.observe(app.body); settle(place, app); return app; });
+  };
   const showFailed = (place, app) => {
     const box = el('div', 'aa-body');
     const row = el('div', 'aa-row');
     row.append(el('div', 'aa-app-note aa-words', words().failed));
-    if (canMend(app)) {
+    if (app.unloaded || canMend(app)) {
       const again = button('aa-button', words().again);
-      again.onclick = () => { mend(place, app, true); };
+      again.onclick = () => { if (app.unloaded) load(place, app); else mend(place, app, true); };
       row.append(again);
     }
     box.append(row);

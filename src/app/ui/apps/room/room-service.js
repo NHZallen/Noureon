@@ -4,7 +4,8 @@
 // In:  { type: 'open', key, text, language, kept } · { type: 'press', key, id, to, args } · { type: 'seen', key } (the last picture is on the page) · { type: 'pace', key, slow } ·
 //      { type: 'close', key } · { type: 'keep', key } (gives what the person has set) · { type: 'draft', key, text, language } (a block that is still being written)
 // Out: { type: 'opened', key, tree, live } · { type: 'failed', key, step, message, empty, needs, makes } · { type: 'drawn', key, id, tree, wishes, live } · { type: 'broke', key, id, tree, message } ·
-//      { type: 'drafted', key, tree, name } · { type: 'kept', key, kept }
+//      { type: 'drafted', key, tree, name } · { type: 'kept', key, kept } · { type: 'gone', key } (there is no such room) · { type: 'heard' } and { type: 'done' } around every message, whatever it was ({ type: 'ping' } does nothing else):
+//      so the page knows a worker that is at work from one that is gone.
 
 import { compileApp } from './app-compiler.js';
 import { brokenWord, eachElement, tryApp } from './app-check.js';
@@ -86,9 +87,13 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
     // Only the beginning of an app, or what was left of a first try: nothing of it is ever shown.
     if (!app.draws) { failed('draw', 'the app draws nothing', true); return; }
     if (app.unknown.length) { failed('names', `${app.unknown.join(', ')} is not defined`); return; }
+    let openRoom;
+    try { engine ||= loadEngine(); openRoom = await engine; } catch (error) {
+      engine = null; // the engine itself did not load: the next app tries again
+      failed('load', String(error?.message || error));
+      return;
+    }
     try {
-      engine ||= loadEngine();
-      const openRoom = await engine;
       tryApp(() => openRoom(app, { language }), { written: writtenTexts(app.tree), now });
       // With what was set the last time. When that does not fit any more the app begins as it was written.
       let room = openRoom(app, { language, kept });
@@ -102,9 +107,9 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       keepClocks(one, true);
       post({ type: 'opened', key, tree, live: one.live, makes: [...outerNames(app.tree)] });
     } catch (error) {
-      if (!error.step) engine = null; // the engine itself did not load: the next app tries again
+      if (!error.step) engine = null; // whatever this was, the next app begins with a new engine
       close(key);
-      failed(error.step || 'load', error.message, /draws nothing/.test(error.message));
+      failed(error.step || 'run', error.message, /draws nothing/.test(error.message));
     }
   }
   /** How far a block is that is still being written: its first picture, or none yet, and the element the model is at. Nothing of it is tried and nothing is kept. */
@@ -135,18 +140,25 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
     one.room.end();
   }
 
+  async function work(message) {
+    if (message.type === 'open') { await open(message); return; }
+    if (message.type === 'draft') { await draft(message); return; }
+    const one = rooms.get(message.key);
+    if (message.type === 'close') { close(message.key); return; }
+    if (!one) { if (message.type === 'press') post({ type: 'gone', key: message.key }); return; }
+    if (message.type === 'press') use(one, message.id, () => one.room.call(message.to.call, message.to.turn, message.args || []));
+    else if (message.type === 'seen') one.unseen = 0;
+    else if (message.type === 'keep') { let kept = null; try { kept = one.room.keep(); } catch { /* nothing of it then */ } post({ type: 'kept', key: message.key, kept }); }
+    else if (message.type === 'pace' && one.slow !== Boolean(message.slow)) { one.slow = Boolean(message.slow); keepClocks(one, true); }
+  }
+
   return {
     async take(message) {
-      if (message.type === 'open') { await open(message); return; }
-      if (message.type === 'draft') { await draft(message); return; }
-      const one = rooms.get(message.key);
-      if (message.type === 'close') { close(message.key); return; }
-      if (!one) { if (message.type === 'press') post({ type: 'broke', key: message.key, id: message.id, tree: null, message: 'the room is closed' }); return; }
-      if (message.type === 'press') use(one, message.id, () => one.room.call(message.to.call, message.to.turn, message.args || []));
-      else if (message.type === 'seen') one.unseen = 0;
-      else if (message.type === 'keep') { let kept = null; try { kept = one.room.keep(); } catch { /* nothing of it then */ } post({ type: 'kept', key: message.key, kept }); }
-      else if (message.type === 'pace' && one.slow !== Boolean(message.slow)) { one.slow = Boolean(message.slow); keepClocks(one, true); }
+      post({ type: 'heard' });
+      try { await work(message); } finally { post({ type: 'done' }); }
     },
+    /** Closes every room. */
+    end: () => { for (const key of [...rooms.keys()]) close(key); },
     get open() { return rooms.size; }
   };
 }

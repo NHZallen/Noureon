@@ -145,6 +145,8 @@ function chunkName(id) {
   if (id.includes('/node_modules/@ffmpeg/')) return 'vendor-ffmpeg';
   // Formula typesetting for PDFs, loaded for documents with formulas.
   if (/\/node_modules\/(?:mathjax-full|mhchemparser|mj-context-menu|speech-rule-engine)\//.test(id)) return 'vendor-pdf-math';
+  // The closed rooms of the interactive panels live in a worker, which has its own copy; this one is loaded only when a phone has stopped it (ui/apps/room/room-in-page.js).
+  if (/\/node_modules\/(?:@jitl|quickjs-emscripten-core|acorn|acorn-jsx|@babel)\//.test(id)) return 'vendor-rooms';
   if (id.includes('marked') || id.includes('dompurify')) return 'vendor-markdown';
   return 'vendor';
 }

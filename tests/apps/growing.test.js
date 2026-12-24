@@ -11,7 +11,7 @@ import { find, loadEngine, openApp, samples } from './helpers.js';
 /** What the worker answers about a block that is still being written. */
 async function draft(text) {
   const told = [];
-  const service = createRoomService({ loadEngine, post: (message) => told.push(message) });
+  const service = createRoomService({ loadEngine, post: (message) => { if (message.type !== 'heard' && message.type !== 'done') told.push(message); } });
   await service.take({ type: 'draft', key: 'draft-1', text, language: 'en' });
   assert.equal(service.open, 0, 'no room is kept');
   assert.equal(told.length, 1);
