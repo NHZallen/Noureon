@@ -2,32 +2,24 @@
 // source chosen in Settings, and at the other one when that has none. Then our server looks which of the pictures are really there, and gives a link to it: the sites the pictures are
 // on never see the person. Loaded with the first picture.
 //
-// Tavily searches for pictures itself. TinyFish does not: there the pages are searched, and the picture each page names as its own (og:image) is taken, or one on the page whose file
-// is named after what is looked for (Zamioculcas_zamiifolia_2.jpg).
+// Tavily searches for pictures itself. TinyFish does not: there the pages are searched, and our server takes the picture each page names as its own, or one on it whose file is named
+// after what is looked for (server/page-pictures.js). Pages that let no server in are read by TinyFish, which takes several seconds: only when nothing else was found.
 
+import { isPictureAddress, isUnlikely, isWalled, namedAfter } from '../../../shared/apps/picture-choice.js';
 import { getSearchProvider } from '../kernel/search-provider.js';
 import { DEFAULT_SERVER_API_URL } from '../server-reply/server-url.js';
 
 const FIND_MS = 25_000;
 const MAX_CANDIDATES = 12;
-const PAGES = 6;
-/** Sites that show a stranger a wall or a picture of themselves, or that turn readers away: nothing comes of asking them. (Pictures with a name written across them are welcome: what counts is that there is one and that it fits.) */
-const WALLED = /(?:^|\.)(?:instagram|facebook|threads|tiktok|pinterest|x|twitter|linkedin|reddit|quora|amazon|ebay|aliexpress|etsy|walmart|homedepot)\.[a-z.]+$/i;
-/** What is seldom the picture itself (a logo, a card with the title of the page on it): it is tried last. */
-const SIGN = /(?:^|[/_.-])(?:logo|icon|favicon|sprite|avatar|banner|default|placeholder|ogp?|og-?image|opengraph|social|share|badge|button)s?(?:[/_.-]|\d|$)/i;
-
-const hostOf = (address) => { try { return new URL(address).hostname; } catch { return ''; } };
-const isPicture = (address) => /^https?:\/\//i.test(address || '') && !/\.svgz?(?:$|[?#])/i.test(address);
-
-/** An address that is only good for a while: the picture would be gone tomorrow. */
-const FOR_A_WHILE = /[?&](?:x-amz-[a-z-]+|signature|expires|oe|token)=/i;
+const PAGES = 9;
+/** So many are read by TinyFish when our server came home with nothing. */
+const READ = 6;
 
 /** One list out of several, without doubles, the unlikely ones last. */
 export function inOrder(candidates) {
   const seen = new Set();
-  const good = candidates.filter(({ url }) => isPicture(url) && !WALLED.test(hostOf(url)) && !seen.has(url) && seen.add(url));
-  const sign = (one) => FOR_A_WHILE.test(one.url) || SIGN.test(one.url.replace(/^https?:\/\/[^/]+/i, ''));
-  return [...good.filter((one) => !sign(one)), ...good.filter(sign)].slice(0, MAX_CANDIDATES);
+  const good = candidates.filter(({ url }) => isPictureAddress(url) && !isWalled(url) && !seen.has(url) && seen.add(url));
+  return [...good.filter((one) => !isUnlikely(one.url)), ...good.filter((one) => isUnlikely(one.url))].slice(0, MAX_CANDIDATES);
 }
 
 const addressOf = (image) => (typeof image === 'string' ? image : image?.url || '');
@@ -41,15 +33,6 @@ export function picturesOfTavily(data) {
     ...(Array.isArray(data?.images) ? data.images : []).map((image) => entry(image, pages.get(addressOf(image)))),
     ...results.flatMap((result) => (result?.images || []).slice(0, 2).map((image) => entry(image, result)))
   ];
-}
-
-/** Pictures of a page whose file name holds a good part of what is looked for (of "Zamioculcas zamiifolia potted plant", not `plant` alone). */
-function namedAfter(words, links) {
-  const wanted = words.toLowerCase().match(/[a-z]{4,}/g) || [];
-  const nameOf = (link) => { try { return decodeURIComponent(new URL(link).pathname.split('/').pop()).toLowerCase(); } catch { return ''; } };
-  const lettersOf = (list) => list.join('').length;
-  const hits = (Array.isArray(links) ? links : []).filter((link) => typeof link === 'string' && !/\.gif(?:$|\?)/i.test(link)).map((link) => [link, lettersOf(wanted.filter((word) => nameOf(link).includes(word)))]);
-  return hits.filter(([, letters]) => letters && letters >= lettersOf(wanted) * 0.3).sort((one, other) => other[1] - one[1]).slice(0, 2).map(([link]) => link);
 }
 
 /** What the pages in an answer of TinyFish's reader show: the picture each names as its own, then what is named after the words. */
@@ -68,13 +51,20 @@ export function createPictureFinder({ getConfig, getApiKeyForProvider, fetchImpl
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
   };
+  /** What our server finds of these: pictures, or pages it looks for a picture in. */
+  const choose = async (words, candidates, signal) => (candidates.length ? (await post(`${serverUrl}/v1/pictures`, { words, candidates }, signal)).picture || null : null);
+  const pagesOf = (found, most) => (Array.isArray(found?.results) ? found.results : []).filter((one) => /^https?:\/\//i.test(one?.url || '') && !isWalled(one.url) && !/\.pdf(?:$|[?#/])/i.test(one.url)).slice(0, most).map((one) => ({ page: one.url, title: one.title || '' }));
   const searches = {
-    tavily: async (words, key, signal) => picturesOfTavily(await post('/api/tavily-search', { query: words, topic: 'general', search_depth: 'basic', max_results: 5, include_images: true, include_image_descriptions: true, include_answer: false, include_raw_content: false, safe_search: true }, signal, key)),
+    tavily: async (words, key, signal) => {
+      const found = await post('/api/tavily-search', { query: words, topic: 'general', search_depth: 'basic', max_results: 5, include_images: true, include_image_descriptions: true, include_answer: false, include_raw_content: false, safe_search: true }, signal, key);
+      return choose(words, [...inOrder(picturesOfTavily(found)).slice(0, MAX_CANDIDATES - 3), ...pagesOf(found, 3)], signal);
+    },
     tinyfish: async (words, key, signal) => {
-      const found = await post('/api/tinyfish-search', { query: words, domain_type: 'web' }, signal, key);
-      const pages = (Array.isArray(found?.results) ? found.results : []).filter((one) => isPicture(one?.url) && !WALLED.test(hostOf(one.url))).slice(0, PAGES);
-      if (!pages.length) return [];
-      return picturesOfPages(await post('/api/tinyfish-fetch', { urls: pages.map((one) => one.url), page_metadata: true }, signal, key), pages, words);
+      const pages = pagesOf(await post('/api/tinyfish-search', { query: words, domain_type: 'web' }, signal, key), PAGES);
+      const picture = await choose(words, pages, signal);
+      if (picture || !pages.length) return picture;
+      const read = await post('/api/tinyfish-fetch', { urls: pages.slice(0, READ).map((one) => one.page), page_metadata: true }, signal, key);
+      return choose(words, inOrder(picturesOfPages(read, pages.map((one) => ({ url: one.page })), words)), signal);
     }
   };
 
@@ -88,8 +78,7 @@ export function createPictureFinder({ getConfig, getApiKeyForProvider, fetchImpl
       const key = getApiKeyForProvider(source);
       if (!key) continue;
       try {
-        const candidates = inOrder(await searches[source](words, key, signal));
-        const { picture = null } = candidates.length ? await post(`${serverUrl}/v1/pictures`, { candidates }, signal) : {};
+        const picture = await searches[source](words, key, signal);
         if (picture) return picture;
         looked = true;
       } catch (error) { failure = error; }

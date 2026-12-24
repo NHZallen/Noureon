@@ -19,6 +19,16 @@ export function eachElement(tree, visit) {
   }
 }
 
+/** What a block looks for on the web. */
+function findsIn(type, props) {
+  if (type === 'Photo') return [props.find ?? props.alt ?? props.label].filter(isWords);
+  if (type === 'Media') return [props.find].filter(isWords);
+  return type === 'Timeline' || type === 'Compare' ? (Array.isArray(props.items) ? props.items : []).map((item) => item?.find).filter(isWords) : [];
+}
+/** What the check itself typed into a field. */
+const TRIED = /\babc\b|\b999\b/;
+const isWords = (value) => typeof value === 'string' && Boolean(value.trim());
+
 /** The words of a picture the person can read. */
 function shownWords(tree) {
   const words = [];
@@ -78,7 +88,7 @@ export function brokenWord(tree, written = '') {
 
 /**
  * Tries an app. `open()` gives a fresh room with it. Throws an error with `step` (what was being done) when something breaks.
- * Resolves with what was learned: `{ tree, blocks }`, the first picture and the blocks it is made of.
+ * Resolves with what was learned: `{ tree, blocks, finds }`, the first picture, the blocks it is made of, and the words of every picture of the web that came by, those of the first picture first.
  */
 export function tryApp(open, { written = '', now = () => performance.now() } = {}) {
   const until = now() + CHECK_MS;
@@ -90,7 +100,8 @@ export function tryApp(open, { written = '', now = () => performance.now() } = {
     let shows = false;
     eachElement(first, (node) => { blocks.add(node.t); shows = true; });
     if (!shows && !first.some((node) => typeof node === 'string' && node.trim())) throw new Error('the app draws nothing');
-    const look = (tree) => { const word = brokenWord(tree, written); if (word) throw new Error(`the person sees "${word}"`); };
+    const finds = new Set();
+    const look = (tree) => { eachElement(tree, ({ t, p = {} }) => findsIn(t, p).forEach((words) => { if (!TRIED.test(words) || TRIED.test(written)) finds.add(words); })); const word = brokenWord(tree, written); if (word) throw new Error(`the person sees "${word}"`); };
     look(first);
     let tree = first;
     for (let turn = 0; turn < PRESSES && now() < until; turn += 1) {
@@ -111,7 +122,7 @@ export function tryApp(open, { written = '', now = () => performance.now() } = {
       for (const picture of pictures) if (picture) { tree = picture; look(picture); }
       if (!presses.length && !room.ticks().length) break;
     }
-    return { tree: first, blocks: [...blocks].filter((name) => BLOCK_NAMES.includes(name)) };
+    return { tree: first, blocks: [...blocks].filter((name) => BLOCK_NAMES.includes(name)), finds: [...finds] };
   } catch (error) {
     throw Object.assign(new Error(error.message), { step });
   } finally {

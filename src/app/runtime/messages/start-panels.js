@@ -89,40 +89,44 @@ export function startPanels({ document, dataStore, getActiveConversation, saveAp
     if (id) lookingFor.set(id, searches);
     return searches;
   };
+  /** The same words are looked for once on this page, whichever answer they stand in; an answer that is drawn anew under another element finds them here. */
+  const everywhere = new Map();
   let finder = null;
+  const search = (words, find) => {
+    const one = { over: false, picture: null, found: null };
+    finder ||= loadFinder().then(({ createPictureFinder }) => createPictureFinder({ getConfig, getApiKeyForProvider }));
+    one.found = finder.then((findPicture) => findPicture(String(find).replace(/\s+/g, ' ').trim().slice(0, 160))).then((picture) => Object.assign(one, { over: true, picture }).picture).catch((error) => {
+      // It could not be looked for: that is no answer, and it may be looked for again another time.
+      everywhere.delete(words);
+      logger.warn?.('A picture for a panel could not be looked for.', error);
+      return null;
+    });
+    return one;
+  };
   const keepPictures = (element) => {
     const found = find(element);
     if (!found || !looking.has(element)) return;
     const searches = searchesOf(element);
     let state = found.message.metadata?.uiState;
-    for (const [words, search] of searches) if (search.over && !pictureOf(state, words)) state = withPicture(state, words, search.picture, now());
+    for (const [words, one] of searches) if (one.over && !pictureOf(state, words)) state = withPicture(state, words, one.picture, now());
     if (state === found.message.metadata?.uiState) return;
     found.message.metadata = { ...(found.message.metadata || {}), uiState: state };
     if (element.__astraRenderedMessage !== found.message) element.__astraRenderedMessage.metadata = found.message.metadata;
     saveSoon();
   };
-  // `detail`: { element, find }. `detail.found` is then a promise of what there is ({ link, … }), or of null. Without a search key nothing is promised.
+  // `detail`: { element, find, look }. `detail.found` is then a promise of what there is ({ link, … }), or of null; `detail.none` says that there can be none (no search key, or enough
+  // has been looked for). With `look: false` only what is looked for already is told.
   const picture = ({ detail }) => {
     const words = findMark(detail.find);
     const source = [getSearchProvider(getConfig()), ...SEARCH_PROVIDERS].find((name) => getApiKeyForProvider(name));
-    if (!words || !source) return;
     const searches = searchesOf(detail.element);
     if (!searches.has(words)) {
       const looked = new Set([...searches.keys(), ...picturesLookedFor(detail.element.__astraRenderedMessage?.metadata?.uiState)]);
-      if (looked.size >= (source === 'tavily' ? MAX_PAID_PICTURES : MAX_PICTURES)) return;
-      const search = { over: false, picture: null, found: null };
-      finder ||= loadFinder().then(({ createPictureFinder }) => createPictureFinder({ getConfig, getApiKeyForProvider }));
-      search.found = finder.then((findPicture) => findPicture(String(detail.find).replace(/\s+/g, ' ').trim().slice(0, 160))).then((one) => {
-        Object.assign(search, { over: true, picture: one });
-        keepPictures(detail.element);
-        return one;
-      }).catch((error) => {
-        // It could not be looked for: that is no answer, and it may be looked for again another time.
-        searches.delete(words);
-        logger.warn?.('A picture for a panel could not be looked for.', error);
-        return null;
-      });
-      searches.set(words, search);
+      detail.none = !source || looked.size >= (source === 'tavily' ? MAX_PAID_PICTURES : MAX_PICTURES);
+      if (!words || detail.none || detail.look === false) return;
+      if (!everywhere.has(words)) everywhere.set(words, search(words, detail.find));
+      searches.set(words, everywhere.get(words));
+      void searches.get(words).found.then(() => { if (searches.get(words)?.over) keepPictures(detail.element); else searches.delete(words); });
     }
     detail.found = searches.get(words).found;
   };

@@ -54,29 +54,34 @@ function network(answers) {
 const keys = (given) => (provider) => given[provider] || '';
 
 test('the finder asks the chosen source with the key of the person, shows our server only addresses, and never the key', async () => {
-  const net = network({ '/api/tavily-search': { images: ['https://i.test/1.jpg'], results: [] }, '/v1/pictures': { picture } });
+  const net = network({ '/api/tavily-search': { images: ['https://i.test/1.jpg'], results: [{ url: 'https://p.test/', title: 'Gates' }] }, '/v1/pictures': { picture } });
   const find = createPictureFinder({ getConfig: () => ({}), getApiKeyForProvider: keys({ tavily: 'tv' }), ...net });
   assert.deepEqual(await find('red gate'), picture);
   const [search, look] = net.calls;
   assert.equal(search.key, 'Bearer tv');
   assert.deepEqual([search.body.query, search.body.include_images, search.body.safe_search, search.body.search_depth], ['red gate', true, true, 'basic']);
   assert.equal(look.key, undefined);
-  assert.deepEqual(look.body, { candidates: [{ url: 'https://i.test/1.jpg', page: '', title: '' }] });
+  assert.deepEqual(look.body, { words: 'red gate', candidates: [{ url: 'https://i.test/1.jpg', page: '', title: '' }, { page: 'https://p.test/', title: 'Gates' }] });
 });
 
-test('with TinyFish the pages are searched and then read; when it has none the other source is asked, if there is a key', async () => {
+test('with TinyFish the pages are searched and our server looks in them; only when it finds nothing they are read by TinyFish, and then the other source is asked, if there is a key', async () => {
   const answers = {
     '/api/tinyfish-search': { results: [{ url: 'https://www.pinterest.com/1' }, ...Array.from({ length: 9 }, (_one, i) => ({ url: `https://${i}.test/` }))] },
     '/api/tinyfish-fetch': ({ urls }) => ({ results: urls.map((url) => ({ url, page_metadata: { og: { image: [`${url}1.jpg`] } } })) }),
     '/api/tavily-search': { images: ['https://i.test/t.jpg'] },
-    '/v1/pictures': ({ candidates }) => ({ picture: candidates[0].url.includes('/t.jpg') ? picture : null })
+    '/v1/pictures': ({ candidates }) => ({ picture: candidates[0].url?.includes('/t.jpg') ? picture : null })
   };
   const net = network(answers);
   const config = () => ({ searchProvider: 'tinyfish' });
   assert.equal(await createPictureFinder({ getConfig: config, getApiKeyForProvider: keys({ tinyfish: 'tf' }), ...net })('red gate'), null, 'looked for, and there is none');
-  assert.deepEqual(net.calls.map((call) => call.url.replace('https://server.test', '')), ['/api/tinyfish-search', '/api/tinyfish-fetch', '/v1/pictures']);
-  assert.deepEqual(net.calls[1].body, { urls: ['https://0.test/', 'https://1.test/', 'https://2.test/', 'https://3.test/', 'https://4.test/', 'https://5.test/'], page_metadata: true });
+  assert.deepEqual(net.calls.map((call) => call.url.replace('https://server.test', '')), ['/api/tinyfish-search', '/v1/pictures', '/api/tinyfish-fetch', '/v1/pictures']);
+  assert.deepEqual(net.calls[1].body.candidates.slice(0, 2), [{ page: 'https://0.test/', title: '' }, { page: 'https://1.test/', title: '' }]);
+  assert.deepEqual(net.calls[2].body, { urls: ['https://0.test/', 'https://1.test/', 'https://2.test/', 'https://3.test/', 'https://4.test/', 'https://5.test/'], page_metadata: true });
   assert.deepEqual(await createPictureFinder({ getConfig: config, getApiKeyForProvider: keys({ tinyfish: 'tf', tavily: 'tv' }), ...net })('red gate'), picture);
+  answers['/v1/pictures'] = { picture };
+  net.calls.length = 0;
+  assert.deepEqual(await createPictureFinder({ getConfig: config, getApiKeyForProvider: keys({ tinyfish: 'tf' }), ...net })('red gate'), picture);
+  assert.equal(net.calls.length, 2, 'nothing is read by TinyFish when our server has found one');
 });
 
 test('what could not be looked for is an error and no answer', async () => {

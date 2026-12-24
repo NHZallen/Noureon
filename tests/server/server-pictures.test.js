@@ -6,6 +6,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { createApp } from '../../server/app.js';
 import { loadConfig } from '../../server/config.js';
 import { createLogger } from '../../server/log.js';
+import { picturesInPage } from '../../server/page-pictures.js';
 import { pictureSize } from '../../server/picture-size.js';
 import { PICTURE_LIMITS, createPictures } from '../../server/pictures.js';
 
@@ -34,6 +35,33 @@ async function withPictures(run, { sites = {}, secrets = ['secret-one'], limits 
   const ask = (candidates, headers = { Origin: ORIGIN }) => fetch(`${base}/v1/pictures`, { method: 'POST', headers, body: JSON.stringify({ candidates }) });
   try { await run({ base, ask, asked }); } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
 }
+
+test('the pictures of a page: the one it names as its own, then those named after the words, a card with a title last', () => {
+  const page = `<!doctype html><head><meta property="og:image" content="/img/cover.jpg?a=1&amp;b=2"><meta name="twitter:image" content="https://a.test/other.jpg"></head>
+    <img src="data:image/gif;base64,xx" data-src="/img/Zamioculcas_zamiifolia_3.jpg"><img src="/img/plant.jpg"><img srcset="/s/zamioculcas-300.jpg 300w, /s/zamioculcas-900.jpg 900w">`;
+  assert.deepEqual(picturesInPage(page, 'https://a.test/plants/zz', 'Zamioculcas zamiifolia potted plant'), ['https://a.test/img/cover.jpg?a=1&b=2', 'https://a.test/img/Zamioculcas_zamiifolia_3.jpg', 'https://a.test/s/zamioculcas-900.jpg']);
+  assert.deepEqual(picturesInPage('<meta content="https://a.test/og/title.png" property=og:image><img src="ragdoll-2.jpg">', 'https://a.test/cats/', 'Ragdoll cat'), ['https://a.test/cats/ragdoll-2.jpg', 'https://a.test/og/title.png']);
+  for (const none of ['', null, '<p>words</p>', '<meta property="og:image" content="javascript:alert(1)">', '<meta property="og:image" content="/x.svg">']) assert.deepEqual(picturesInPage(none, 'https://a.test/', 'x'), []);
+});
+
+test('a candidate that is a page: a picture of it is taken; a card with a title only when no page has better', async () => {
+  const sites = {
+    'https://card.test/': Buffer.from('<meta property="og:image" content="/og/title.jpg">'),
+    'https://card.test/og/title.jpg': await draw(1200, 630, 'jpeg'),
+    'https://dead.test/': Buffer.from('<meta property="og:image" content="/gone.jpg">'),
+    'https://good.test/cats': Buffer.from('<meta property="og:image" content="cat.jpg">'),
+    'https://good.test/cat.jpg': await draw(900, 600, 'jpeg')
+  };
+  await withPictures(async ({ ask, asked }) => {
+    const pages = ['https://card.test/', 'https://dead.test/', 'https://none.test/', 'https://good.test/cats'].map((page) => ({ page, title: page }));
+    const { picture } = await (await ask(pages)).json();
+    assert.deepEqual([picture.page, picture.title, picture.width], ['https://good.test/cats', 'https://good.test/cats', 900]);
+    assert.ok(asked.includes('https://good.test/cat.jpg'));
+    assert.equal((await (await ask(pages.slice(0, 3))).json()).picture.page, 'https://card.test/');
+    assert.equal((await (await ask([{ page: 'https://none.test/' }])).json()).picture, null);
+    assert.equal((await ask([{ page: 'ftp://none.test/' }, { title: 'x' }])).status, 400);
+  }, { sites });
+});
 
 test('the kind and the size of a picture are read from its first bytes', async () => {
   for (const [kind, type] of [['png', 'image/png'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp'], ['avif', 'image/avif']]) assert.deepEqual(pictureSize(await draw(640, 360, kind)), { type, width: 640, height: 360 }, kind);
@@ -134,7 +162,16 @@ test('a picture is held for a few minutes only, and so many are fetched at a tim
     time = PICTURE_LIMITS.heldMs + 1;
     assert.equal((await fetch(base + links[0])).status, 200);
     assert.equal(asked.length, 10);
-  }, { sites, limits: { ...PICTURE_LIMITS, atOnce: 2 }, now: () => time });
+  }, { sites, limits: { ...PICTURE_LIMITS, loads: 2 }, now: () => time });
+});
+
+test('slow ones are not waited for: three more are tried beside them', async () => {
+  const never = () => new Promise(() => {});
+  const sites = { 'https://a.test/1.jpg': never, 'https://a.test/2.jpg': never, 'https://a.test/3.jpg': never, 'https://a.test/4.jpg': await draw(800, 600, 'jpeg') };
+  await withPictures(async ({ ask }) => {
+    const { picture } = await (await ask(Object.keys(sites).map((url) => ({ url })))).json();
+    assert.equal(picture.page, 'https://a.test/4.jpg');
+  }, { sites, limits: { ...PICTURE_LIMITS, moreMs: 20, graceMs: 20 } });
 });
 
 test('the app has them, without an account, and does not write down whose picture was looked at', async () => {

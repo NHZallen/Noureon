@@ -11,6 +11,8 @@ const RATIOS = { square: 1, tall: 0.75, wide: 1.6 };
 const NEAR = 1.4;
 /** The words of a program that change while somebody types are looked for when they have rested. */
 const REST_MS = 700;
+/** A picture that comes sooner than this is waited for without a word. */
+const SHORT_MS = 120;
 const OPEN = { duration: 520, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
 const CLOSE = { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
 
@@ -40,6 +42,7 @@ export function photo(app, there = () => {}) {
 
   const stand = (state) => { dom.dataset.state = state; dom.hidden = state === 'none'; there(state !== 'none'); };
   const none = () => {
+    clearTimeout(timer);
     const before = frame.offsetHeight;
     const wasWaiting = Boolean(shape);
     shape = null;
@@ -51,6 +54,8 @@ export function photo(app, there = () => {}) {
   };
   const wait = () => {
     if (shape) return;
+    found = null;
+    form();
     shape = createWaitingShape(document);
     open.replaceChildren(shape);
     from.hidden = true;
@@ -62,16 +67,15 @@ export function photo(app, there = () => {}) {
     Object.entries({ asked, near: clamp(own, asked / NEAR, asked * NEAR), own: clamp(own, 0.7, 1.7) }).forEach(([name, value]) => dom.style.setProperty(`--${name}`, value.toFixed(3)));
   };
   const show = (one) => {
+    const mine = wanted;
     const image = el('img');
     image.alt = '';
     image.draggable = false;
-    image.decoding = 'async';
     image.width = one.width;
     image.height = one.height;
-    const mine = wanted;
-    image.onerror = () => { if (wanted === mine) none(); };
-    image.onload = () => {
-      if (wanted !== mine) return;
+    const put = () => {
+      if (wanted !== mine || image.parentNode) return;
+      clearTimeout(timer);
       const gone = shape;
       shape = null;
       found = one;
@@ -87,11 +91,14 @@ export function photo(app, there = () => {}) {
       from.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], OPEN);
       image.animate([{ clipPath: 'circle(12% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }], OPEN).onfinish = () => others.forEach((node) => node.remove());
     };
+    image.onerror = () => { if (wanted === mine) none(); };
+    image.onload = put;
     image.src = one.src;
+    // One that was fetched before (panel-images.js) is there at once. The one shown so far is of other words: it does not stay for long.
+    if (image.complete && image.naturalWidth) put(); else if (!shape) timer = setTimeout(() => { if (wanted === mine && !image.parentNode && dom.isConnected) wait(); }, SHORT_MS);
   };
-  const look = () => {
+  const take = (answer) => {
     const mine = wanted;
-    const answer = mine ? app.picture(mine) : null;
     if (!answer) { none(); return; }
     if (typeof answer.then !== 'function') { show(answer); return; }
     wait();
@@ -114,7 +121,11 @@ export function photo(app, there = () => {}) {
       const first = wanted === null;
       wanted = next;
       clearTimeout(timer);
-      if (first) look(); else timer = setTimeout(look, REST_MS);
+      const known = next ? app.picture(next, { look: first }) : null;
+      if (known !== undefined) { take(known); return; }
+      // Nobody has looked for these words: they may be changing under the hand of somebody who types.
+      if (found) wait();
+      timer = setTimeout(() => take(app.picture(next)), REST_MS);
     }
   };
 }

@@ -1,7 +1,8 @@
 // The pictures from the web in the interactive panels (docs/superpowers/specs/2026-12-24-intelligent-ui-design.md, §8 and §23). The page looks for them with the person's own search key; this
 // server only fetches the ones it is shown, so that the sites they are on see this server and not the person.
 //
-//   POST /v1/pictures  { candidates: [{ url, page, title }] }  the first of them that is really there, really a picture and large enough: { picture: { link, width, height, page, title } | null }
+//   POST /v1/pictures  { words, candidates: [{ url, page, title }] }  the first of them that is really there, really a picture and large enough: { picture: { link, width, height, page, title } | null }.
+//                      One without `url` is a page: a picture of it is looked for (page-pictures.js), with the `words` that are looked for.
 //   GET  <link>        that picture, made smaller. The link holds the address of the picture and a mark only this server can make: it is no way to fetch anything else.
 //
 // Nothing is kept: a picture that was just looked at waits a few minutes in memory for the page to come and get it. No account is asked for (accounts kept only on a device have panels
@@ -10,11 +11,13 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createRateLimiter } from './rate-limit.js';
+import { picturesInPage } from './page-pictures.js';
 import { pictureSize } from './picture-size.js';
+import { isUnlikely } from '../src/shared/apps/picture-choice.js';
 import { fetchPublic } from '../src/shared/net/public-fetch.js';
 
 export const PICTURE_LIMITS = Object.freeze({
-  asksPerMinute: 40,
+  asksPerMinute: 60,
   looksPerMinute: 400,
   candidates: 12,
   bodyBytes: 40_000,
@@ -26,10 +29,17 @@ export const PICTURE_LIMITS = Object.freeze({
   minLong: 320,
   longest: 3.2,
   oneMs: 6000,
+  pageMs: 3500,
+  /** The head of a page and what comes first in it. */
+  pageBytes: 400_000,
   graceMs: 900,
   allMs: 14_000,
-  atOnce: 8,
-  waiting: 60,
+  /** So long after the last ones three more are tried, whether those have answered or not. */
+  moreMs: 1100,
+  /** What is fetched and what is unpacked at the same time, for everybody together: a picture unpacked is large. */
+  loads: 32,
+  unpacks: 3,
+  waiting: 200,
   heldBytes: 40 * 1024 * 1024,
   heldMs: 5 * 60_000
 });
@@ -59,17 +69,20 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
   const asks = createRateLimiter({ limit: limits.asksPerMinute, windowMs: 60_000, now });
   const looks = createRateLimiter({ limit: limits.looksPerMinute, windowMs: 60_000, now });
 
-  // ---- so many at a time: each one unpacks a picture ----
-  let busy = 0;
-  const line = [];
-  const inTurn = async (work) => {
-    if (busy >= limits.atOnce) {
-      if (line.length >= limits.waiting) throw new Error('busy');
-      await new Promise((go) => { line.push(go); });
-    }
-    busy += 1;
-    try { return await work(); } finally { busy -= 1; line.shift()?.(); }
+  /** So many at a time, the others in a line. */
+  const turns = (most) => {
+    let busy = 0;
+    const line = [];
+    return async (work) => {
+      if (busy >= most) {
+        if (line.length >= limits.waiting) throw new Error('busy');
+        await new Promise((go) => { line.push(go); });
+      }
+      busy += 1;
+      try { return await work(); } finally { busy -= 1; line.shift()?.(); }
+    };
   };
+  const [toLoad, toUnpack] = [turns(limits.loads), turns(limits.unpacks)];
 
   // ---- what was just looked at, until the page comes for it ----
   const held = new Map();
@@ -85,35 +98,63 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
   const get = (address, signal) => {
     const there = held.get(address);
     if (there && there.until > now()) return Promise.resolve(there.picture);
-    return inTurn(async () => {
-      const { bytes } = await load(address, { accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', maxBytes: limits.maxBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.oneMs)]) });
+    return (async () => {
+      const { bytes } = await toLoad(() => load(address, { accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', maxBytes: limits.maxBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.oneMs)]) }));
       const size = pictureSize(bytes);
       if (!size) throw new Error('not a picture');
       const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
       if (short < limits.minSide || long < limits.minLong || long / short > limits.longest || size.width * size.height > limits.maxPixels) throw new Error('size');
-      const picture = await reduce(bytes);
+      const picture = await toUnpack(() => { signal.throwIfAborted(); return reduce(bytes); });
       hold(address, picture);
       return picture;
-    });
+    })();
   };
 
-  /** The first of the candidates, in their order, that can be had. Three at a time; when one is there the ones before it get a moment more, no longer. */
-  async function choose(candidates, signal) {
-    for (let start = 0; start < candidates.length && !signal.aborted; start += 3) {
-      const group = candidates.slice(start, start + 3);
-      const got = new Array(group.length);
-      const best = await new Promise((resolve) => {
-        let timer = null;
-        const look = (enough = false) => {
-          const at = got.findIndex((one) => one !== null && (one || !enough));
-          if (at < 0) resolve(-1); else if (got[at]) resolve(at);
-        };
-        group.forEach((one, i) => get(one.url, signal).then((picture) => { got[i] = picture; }, () => { got[i] = null; }).then(() => { if (got[i]) timer ??= setTimeout(() => look(true), limits.graceMs); look(); }));
-      });
-      if (best >= 0) return { candidate: group[best], picture: got[best] };
+  /** A candidate as `{ address, picture, page }`; an error when there is none. */
+  const look = async (one, words, signal) => {
+    if (one.url) return { address: one.url, picture: await get(one.url, signal), page: isAddress(one.page) ? one.page : one.url };
+    const { bytes, url } = await toLoad(() => load(one.page, { accept: 'text/html,application/xhtml+xml', maxBytes: limits.pageBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.pageMs)]) }));
+    for (const address of picturesInPage(bytes.toString('utf8'), url || one.page, words)) {
+      if (!isAddress(address)) continue;
+      try { return { address, picture: await get(address, signal), page: one.page }; } catch { /* the next one */ }
     }
-    return null;
-  }
+    throw new Error('no picture');
+  };
+
+  /**
+   * The first of the candidates, in their order, that can be had. Three are tried at once, another as soon as one of them has nothing, three more when they are slow. When one is there the
+   * ones before it get a moment more, no longer. A card with a title on it only when there is nothing else.
+   */
+  const choose = (candidates, words, signal) => new Promise((resolve) => {
+    const stop = new AbortController();
+    const either = AbortSignal.any([signal, stop.signal]);
+    const got = new Array(candidates.length);
+    let next = 0;
+    let running = 0;
+    let spare = null;
+    let grace = null;
+    const end = (found) => { clearTimeout(grace); clearInterval(more); resolve(found || null); stop.abort(); };
+    const settle = () => {
+      const at = got.findIndex(Boolean);
+      if (at >= 0 && !got.slice(0, at).includes(undefined)) end(got[at]);
+      else if (!running && (next >= candidates.length || signal.aborted)) end(got[at] || spare);
+    };
+    const start = () => {
+      if (next >= candidates.length || either.aborted) return;
+      const i = next;
+      next += 1;
+      running += 1;
+      const { title } = candidates[i];
+      look(candidates[i], words, either).then((found) => {
+        const better = !isUnlikely(found.address);
+        got[i] = better ? { ...found, title } : null;
+        if (better) grace ??= setTimeout(() => end(got.find(Boolean)), limits.graceMs); else spare ??= { ...found, title };
+      }, () => { got[i] = null; }).then(() => { running -= 1; if (!grace) start(); settle(); });
+    };
+    const three = () => { if (!grace) for (let i = 0; i < 3; i += 1) start(); };
+    const more = setInterval(three, limits.moreMs);
+    three();
+  });
 
   return async function pictures(request, response, { url, address, origin, corsHeaders, securityHeaders }) {
     if (!keys.length || !url.pathname.startsWith('/v1/pictures')) return 0;
@@ -140,12 +181,12 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
       }
       let body = null;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* below */ }
-      const candidates = (Array.isArray(body?.candidates) ? body.candidates : []).filter((one) => isAddress(one?.url)).slice(0, limits.candidates);
+      const candidates = (Array.isArray(body?.candidates) ? body.candidates : []).filter((one) => (one?.url ? isAddress(one.url) : isAddress(one?.page))).slice(0, limits.candidates);
       if (!candidates.length) return refuse(400, 'No addresses of pictures.');
-      const chosen = await choose(candidates, AbortSignal.any([gone.signal, AbortSignal.timeout(limits.allMs)]));
+      const chosen = await choose(candidates, String(body.words || '').slice(0, 200), AbortSignal.any([gone.signal, AbortSignal.timeout(limits.allMs)]));
       if (!chosen) return answer(200, { picture: null });
-      const { candidate, picture } = chosen;
-      return answer(200, { picture: { link: linkTo(candidate.url), width: picture.width, height: picture.height, page: isAddress(candidate.page) ? candidate.page : candidate.url, title: String(candidate.title || '').replace(/\s+/g, ' ').trim().slice(0, 200) } });
+      const { address: from, picture, page, title } = chosen;
+      return answer(200, { picture: { link: linkTo(from), width: picture.width, height: picture.height, page, title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 200) } });
     }
 
     const link = LINK.exec(url.pathname);

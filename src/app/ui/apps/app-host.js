@@ -6,8 +6,7 @@
 // One the model is still writing grows in its place (`grow`): what there is of its program is drawn a few times a second with the same blocks. When it is whole the app goes on in
 // that very picture, so nothing jumps.
 
-import { DEFAULT_SERVER_API_URL } from '../../runtime/server-reply/server-url.js';
-import { panelState, pictureOf } from '../../../shared/apps/app-state.js';
+import { panelState } from '../../../shared/apps/app-state.js';
 import { appWords } from '../../../shared/apps/app-words.js';
 import { createWaitingLine, tellStep } from '../waiting/waiting-line.js';
 import { getPageWords, stepAt } from './app-words-of-page.js';
@@ -15,6 +14,7 @@ import { askInChat, canAskInChat } from './ask-in-chat.js';
 import { createTreeView } from './app-view.js';
 import { hush, playTone, sayAloud, wake } from './app-sound.js';
 import { button, calmMotion, el } from './blocks/dom.js';
+import { createPanelImages } from './panel-images.js';
 import { createRoomClient } from './room/room-client.js';
 import { sameCallback } from './room/room-replay.js';
 
@@ -71,20 +71,13 @@ function growing(body, change, follow) {
   if (atEnd) keepAtEnd(follow, RISE_MS + 40);
 }
 
-const siteOf = (address) => { try { const { protocol, hostname } = new URL(address); return /^https?:$/.test(protocol) ? hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
-/** What was found as the blocks show it. It may come from a conversation somebody shared: only a link of our own server and a page of the web are taken. */
-export const asShown = (one) => {
-  const from = siteOf(one?.page);
-  return from && /^\/v1\/pictures\/[\w-]+\/[\w-]+$/.test(one.link || '') ? { src: `${DEFAULT_SERVER_API_URL}${one.link}`, page: one.page, from, title: String(one.title || ''), width: Math.max(1, Number(one.width) || 1), height: Math.max(1, Number(one.height) || 1) } : null;
-};
-
 export function createAppHost({ client = createRoomClient(), getLanguage = () => 'zh-TW', clipboard = () => globalThis.navigator?.clipboard, now = () => performance.now(), logger = console } = {}) {
   /** Every app there is, by its code: the same code may stand in several places. */
   const apps = new Set();
   const words = () => getPageWords(getLanguage());
 
   const sight = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver((entries) => entries.forEach((entry) => { const app = entry.target.answerApp; if (!app) return; app.slow = !entry.isIntersecting; app.room?.pace(app.slow); }), { rootMargin: '200px' })
+    ? new IntersectionObserver((entries) => entries.forEach((entry) => { const app = entry.target.answerApp; if (!app) return; app.slow = !entry.isIntersecting; app.room?.pace(app.slow); if (entry.isIntersecting) images.fetchAll(app); }), { rootMargin: '200px' })
     : null;
 
   const note = (app, text) => {
@@ -105,20 +98,9 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     if (wish.note) tell(app, wish.note);
   };
 
-  // ---- pictures from the web ----
-  /** A picture for these words: at once when the message has it, a promise while it is looked for (runtime/messages/start-panels.js), null when there is none and none can be looked for. */
-  const pictureFor = (app, find) => {
-    const element = messageOf(app);
-    const kept = pictureOf(element?.__astraRenderedMessage?.metadata?.uiState, find);
-    if (kept) return asShown(kept);
-    if (!element || !canAskInChat(app.place)) return null;
-    const detail = { element, find, found: null };
-    document.dispatchEvent(new CustomEvent('noureon:panel-picture', { detail }));
-    return detail.found ? detail.found.then(asShown) : null;
-  };
-
   // ---- what the person sets is kept with the message (runtime/messages/panel-states.js) ----
   const messageOf = (app) => app.place?.closest?.('[data-message-index]') || null;
+  const images = createPanelImages({ messageOf });
   /** Only in the open chat of the person: a shared page has no box to write in, someone else's conversation is read in a sheet of its own. */
   const canMend = (app) => canAskInChat(app.place) && Boolean(messageOf(app)?.__astraRenderedMessage);
   const keep = async (app) => {
@@ -157,7 +139,7 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
 
   globalThis.addEventListener?.('pageshow', () => client.ping?.());
 
-  const viewOf = (app) => (app.view ||= createTreeView(app.body, { press: (...args) => act(app, 'press', args), follow: (...args) => act(app, 'follow', args), copy, picture: (find) => pictureFor(app, find), ask: (text) => void sayInChat(app, text), canAsk: canAskInChat(app.place), words: words(), language: getLanguage() }));
+  const viewOf = (app) => (app.view ||= createTreeView(app.body, { press: (...args) => act(app, 'press', args), follow: (...args) => act(app, 'follow', args), copy, picture: (find, how) => images.pictureFor(app, find, how), ask: (text) => void sayInChat(app, text), canAsk: canAskInChat(app.place), words: words(), language: getLanguage() }));
 
   /** Gives an app a room and shows what it draws. Resolves with the app; its state is then 'open', 'empty' or 'failed'. */
   const open = async (app) => {
@@ -189,7 +171,10 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     app.used ||= Boolean(before);
     app.tree = result.tree;
     app.opened = result.tree;
+    images.whole(app, result.finds);
     viewOf(app).show(result.tree);
+    // One that was written just now has all of its pictures looked for at once; an old one when it comes on the screen.
+    if (app.grew || !sight) images.fetchAll(app);
     app.line?.remove();
     app.line = null;
     app.body.style.minHeight = '';
@@ -263,6 +248,7 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
     app.code = code;
     app.follow = follow;
     app.usedAt = now();
+    images.written(app);
     void look(app);
   };
 

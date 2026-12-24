@@ -753,6 +753,10 @@
       "note": "Reviewed 2026-12-24: plain text and objects in, plain text and objects out; no browser globals."
     },
     {
+      "path": "src/shared/apps/picture-choice.js",
+      "note": "Reviewed 2026-12-25: addresses in, addresses out; no browser globals (which picture of the web is likely the one asked for)."
+    },
+    {
       "path": "src/shared/apps/visual-replies.js",
       "note": "Reviewed 2026-12-24: no browser globals (the two values of the setting; docs/superpowers/specs/2026-12-24-intelligent-ui-design.md)."
     },

@@ -99,16 +99,17 @@ test('a block given where words go is drawn there; two of the same length share 
 });
 
 /** The host of the panels on a page with one answer whose message has this kept with it. */
-async function hosted(uiState, { box = '<form id="chat-form"><textarea id="message-input"></textarea></form>' } = {}) {
-  const dom = createDom(`${box}<div data-message-index="0" id="message"><div class="answer-app" data-code="${encodeURIComponent('<Photo find="red gate" />')}"></div></div>`);
+async function hosted(uiState, { code = '<Photo find="red gate" />', finds = ['red gate'], box = '<form id="chat-form"><textarea id="message-input"></textarea></form>' } = {}) {
+  const dom = createDom(`${box}<div data-message-index="0" id="message"><div class="answer-app" data-code="${encodeURIComponent(code)}"></div></div>`);
   const { createAppHost } = await import('../../src/app/ui/apps/app-host.js');
   const asked = [];
-  dom.document.addEventListener('noureon:panel-picture', ({ detail }) => { asked.push(detail.find); detail.found = Promise.resolve(null); });
+  dom.document.addEventListener('noureon:panel-picture', ({ detail }) => { if (detail.look && !asked.includes(detail.find)) asked.push(detail.find); if (asked.includes(detail.find)) detail.found = Promise.resolve(null); });
   dom.document.getElementById('message').__astraRenderedMessage = { id: 'm', metadata: { uiState } };
   const tree = [{ t: 'Photo', p: { find: 'red gate' }, c: [] }];
-  createAppHost({ client: { draft: async () => null, open: async () => ({ ok: true, tree, makes: [], room: { press: async () => {}, follow: async () => {}, keep: async () => null, pace() {}, close() {} } }) }, getLanguage: () => 'en', logger: {} }).hydrate(dom.document);
+  createAppHost({ client: { draft: async () => null, open: async () => ({ ok: true, tree, makes: [], finds, room: { press: async () => {}, follow: async () => {}, keep: async () => null, pace() {}, close() {} } }) }, getLanguage: () => 'en', logger: {} }).hydrate(dom.document);
   await wait(20);
-  return { ...dom, asked, photo: dom.document.querySelector('.aa-photo'), image: dom.document.querySelector('.aa-photo img') };
+  dom.document.querySelector('.aa-photo img')?.onload?.();
+  return { ...dom, cleanup: () => { dom.document.body.replaceChildren(); dom.cleanup(); }, asked, photo: dom.document.querySelector('.aa-photo'), image: dom.document.querySelector('.aa-photo img') };
 }
 
 test('what is kept with the message is shown without looking again, also on a shared page, where nothing is ever looked for', async () => {
@@ -128,8 +129,91 @@ test('what is kept with the message is shown without looking again, also on a sh
   own.cleanup();
 });
 
+test('what the other states of a panel show is looked for with the first one, not when it is pressed', async () => {
+  const code = "const cats = [['A', 'red gate'], ['B', 'blue gate']];\n<Photo find={cats[n][1]} />";
+  const page = await hosted(undefined, { code, finds: ['red gate', 'blue gate'] });
+  assert.deepEqual(page.asked, ['red gate', 'blue gate']);
+  page.cleanup();
+  const days = Array.from({ length: 30 }, (_one, i) => `moon day ${i}`);
+  const many = await hosted(undefined, { finds: ['red gate', ...days] });
+  assert.deepEqual(many.asked, ['red gate'], 'words the program puts together, one for every day of a slider, are not');
+  many.cleanup();
+});
+
+test('the check has seen every picture a panel can show; what it typed itself is none', async () => {
+  const code = `const cats = [['A', 'one'], ['B', 'two'], ['C', 'three']];
+const [n, setN] = useState(0);
+const [text, setText] = useState('');
+<Card><Photo find={cats[n][1]} /><Choice options={['A', 'B', 'C']} value={cats[n][0]} onChange={(v) => setN(cats.findIndex((c) => c[0] === v))} />
+<Media find="four" title="4" /><Timeline items={[{ time: '1', title: 'x', find: 'five' }]} /><Field label="x" value={text} onChange={setText} />{text && <Photo find={text} />}</Card>`;
+  const { tryApp } = await import('../../src/app/ui/apps/room/app-check.js');
+  const { compileApp } = await import('../../src/app/ui/apps/room/app-compiler.js');
+  const { loadEngine } = await import('./helpers.js');
+  const [engine, app] = [await loadEngine(), compileApp(code)];
+  const { finds } = tryApp(() => engine(app, { language: 'en' }));
+  assert.deepEqual(finds.slice(0, 3), ['one', 'four', 'five'], 'what is seen first comes first');
+  assert.deepEqual(finds.slice(3).sort(), ['three', 'two']);
+});
+
+test('while the model writes, words are looked for when they are written to their end', async () => {
+  const dom = createDom('<form id="chat-form"><textarea id="message-input"></textarea></form><div data-message-index="0" id="message"><div id="place"></div></div>');
+  try {
+    const { createPanelImages } = await import('../../src/app/ui/apps/panel-images.js');
+    const message = dom.document.getElementById('message');
+    const app = { state: 'growing', place: dom.document.getElementById('place'), code: '' };
+    const asked = [];
+    dom.document.addEventListener('noureon:panel-picture', ({ detail }) => { if (!detail.look) return; asked.push(detail.find); detail.found = Promise.resolve(null); });
+    const images = createPanelImages({ messageOf: () => message });
+    const write = (code) => { app.code = code; images.written(app); };
+    write("const a = [{ find: 'red ga");
+    const half = images.pictureFor(app, 'red ga');
+    let over = false;
+    void half.then(() => { over = true; });
+    await wait();
+    assert.deepEqual([asked, over], [[], false], 'it waits for its end');
+    write("const a = [{ find: 'red gate' }];\n<Photo find=\"blue gate\" /><Photo find={`gate ${n}`} /><Photo find=\"gre");
+    assert.deepEqual(asked, ['red gate', 'blue gate']);
+    write("const a = [{ find: 'red gate' }];\n<Photo find=\"blue gate\" /><Photo find={`gate ${n}`} /><Photo find=\"green gate\" />");
+    assert.deepEqual(asked, ['red gate', 'blue gate', 'green gate']);
+    app.state = 'opening';
+    app.code = "<Photo find={'red ga'} />";
+    images.whole(app, ['red ga']);
+    await wait();
+    assert.equal(over, true, 'nothing is left waiting when the panel is whole');
+  } finally { dom.cleanup(); }
+});
+
+test('another picture that was fetched before is there at once; one of other words never stays under the new ones', async () => {
+  const code = 'const [n, setN] = useState(0);\n<Card><Photo find={["a", "b"][n]} label={["A", "B"][n]} /><Button onClick={() => setN(1)}>on</Button></Card>';
+  const { document, cleanup } = createDom('<div id="here"></div>');
+  try {
+    const { createTreeView } = await import('../../src/app/ui/apps/app-view.js');
+    const make = document.createElement.bind(document);
+    let ready = true;
+    document.createElement = (name, ...more) => { const node = make(name, ...more); if (name === 'img') { Object.defineProperty(node, 'complete', { get: () => ready }); Object.defineProperty(node, 'naturalWidth', { get: () => (ready ? 5 : 0) }); } return node; };
+    const room = await openApp(code);
+    const root = document.getElementById('here');
+    const told = { a: { ...picture, src: 'https://server.test/a' }, b: { ...picture, src: 'https://server.test/b' } };
+    const view = createTreeView(root, { press() {}, follow: async () => {}, words: {}, language: 'en', picture: (find) => told[find] });
+    const first = room.draw();
+    view.show(first);
+    const shown = () => [...root.querySelectorAll('.aa-photo img')].map((one) => one.getAttribute('src').at(-1)).join();
+    assert.equal(shown(), 'a');
+    const { onClick } = find(first, 'Button').p;
+    view.show(room.call(onClick.call, onClick.turn, []));
+    assert.equal(shown(), 'b', 'without a rest');
+    ready = false;
+    told.a = undefined;
+    view.show(first);
+    assert.equal(shown(), '', 'nobody knows it yet: the one before goes');
+    assert.equal(root.querySelector('.aa-photo').dataset.state, 'waiting');
+    root.replaceChildren();
+    room.end();
+  } finally { cleanup(); }
+});
+
 test('a conversation somebody shared cannot bring in a picture of another server or a page that is none', async () => {
-  const { asShown } = await import('../../src/app/ui/apps/app-host.js');
+  const { asShown } = await import('../../src/app/ui/apps/panel-images.js');
   const good = { link: '/v1/pictures/mark/address', width: 5, height: 4, page: 'https://www.site.test/x', title: 'x' };
   assert.equal(asShown(good).from, 'site.test');
   assert.match(asShown(good).src, /^https:\/\/[^/]+\/v1\/pictures\/mark\/address$/);

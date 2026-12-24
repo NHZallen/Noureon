@@ -71,7 +71,7 @@ export function createRoomClient({ createWorker = makeWorker, createInPage = cre
   };
 
   /**
-   * Opens a room for the text of a `ui` block. Resolves with `{ ok: true, tree, live, makes, room }` or `{ ok: false, step, message, empty, needs, makes }`; never rejects.
+   * Opens a room for the text of a `ui` block. Resolves with `{ ok: true, tree, live, makes, finds, room }` or `{ ok: false, step, message, empty, needs, makes }`; never rejects.
    * `onDraw(tree)`, `onWish(wish)`, `onBreak()` and `onWell()` are called while it is used.
    */
   function open(text, { language, kept = null, onDraw = () => {}, onWish = () => {}, onBreak = () => {}, onWell = () => {} } = {}) {
@@ -130,7 +130,7 @@ export function createRoomClient({ createWorker = makeWorker, createInPage = cre
         live: false,
         take(message) {
           if (message.live !== undefined) this.live = Boolean(message.live);
-          if (message.type === 'opened') { clearTimer(timer); opened = true; resolve({ ok: true, tree: message.tree, live: message.live, makes: message.makes, room }); post({ type: 'seen', key }); return; }
+          if (message.type === 'opened') { clearTimer(timer); opened = true; resolve({ ok: true, tree: message.tree, live: message.live, makes: message.makes, finds: message.finds, room }); post({ type: 'seen', key }); return; }
           if (message.type === 'kept') { tellKept(message.kept); return; }
           if (message.type === 'gone') { this.lost(); return; }
           if (message.type === 'failed') { clearTimer(timer); rooms.delete(key); resolve({ ok: false, step: message.step, message: message.message, empty: message.empty, needs: message.needs, makes: message.makes }); return; }

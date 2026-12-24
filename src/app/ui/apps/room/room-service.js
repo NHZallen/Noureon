@@ -3,7 +3,7 @@
 //
 // In:  { type: 'open', key, text, language, kept } · { type: 'press', key, id, to, args } · { type: 'seen', key } (the last picture is on the page) · { type: 'pace', key, slow } ·
 //      { type: 'close', key } · { type: 'keep', key } (gives what the person has set) · { type: 'draft', key, text, language } (a block that is still being written)
-// Out: { type: 'opened', key, tree, live } · { type: 'failed', key, step, message, empty, needs, makes } · { type: 'drawn', key, id, tree, wishes, live } · { type: 'broke', key, id, tree, message } ·
+// Out: { type: 'opened', key, tree, live, makes, finds } · { type: 'failed', key, step, message, empty, needs, makes } · { type: 'drawn', key, id, tree, wishes, live } · { type: 'broke', key, id, tree, message } ·
 //      { type: 'drafted', key, tree, name } · { type: 'kept', key, kept } · { type: 'gone', key } (there is no such room) · { type: 'heard' } and { type: 'done' } around every message, whatever it was ({ type: 'ping' } does nothing else):
 //      so the page knows a worker that is at work from one that is gone.
 
@@ -94,7 +94,7 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       return;
     }
     try {
-      tryApp(() => openRoom(app, { language }), { written: writtenTexts(app.tree), now });
+      const { finds } = tryApp(() => openRoom(app, { language }), { written: writtenTexts(app.tree), now });
       // With what was set the last time. When that does not fit any more the app begins as it was written.
       let room = openRoom(app, { language, kept });
       let first = null;
@@ -105,7 +105,7 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       const tree = first || one.room.draw();
       one.room.wishes();
       keepClocks(one, true);
-      post({ type: 'opened', key, tree, live: one.live, makes: [...outerNames(app.tree)] });
+      post({ type: 'opened', key, tree, live: one.live, makes: [...outerNames(app.tree)], finds });
     } catch (error) {
       if (!error.step) engine = null; // whatever this was, the next app begins with a new engine
       close(key);

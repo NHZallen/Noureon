@@ -74,7 +74,8 @@
 .answer-app .aa-fold-clip { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-drawer) var(--ease-out); }
 .answer-app .aa-fold[data-open] > .aa-fold-clip { grid-template-rows: 1fr; }
 .answer-app .aa-fold-in { display: grid; gap: 1rem; min-height: 0; margin-inline: -0.75rem; padding-inline: 0.75rem; overflow: hidden; }
-.answer-app .aa-fold-in > :last-child { padding-bottom: 1rem; }
+/* Room under the last one, outside of it: a button keeps its words in its middle. */
+.answer-app .aa-fold-in::after { content: ""; }
 .answer-app .aa-box { position: relative; display: grid; transition: background 0.2s, transform 0.3s var(--aa-spring); }
 .answer-app .aa-box[data-row] { display: flex; }
 .answer-app .aa-box[data-soft] > * { --aa-soft: var(--aa-lifted); }
