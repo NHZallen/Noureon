@@ -7,6 +7,7 @@ import { renderModelCouncilMenuItem } from '../features/composer-menu-item.js';
 import { renderComposerToolIcon } from '../../composer-tool-icons.js';
 import { chipCloseButton } from '../features/composer-chip.js';
 import { syncInputIndicatorItems } from './input-indicator-sync.js';
+import { cameraOffered } from '../features/computer-camera.js';
 import { replySteering } from '../features/reply-steering.js';
 import { replySteeringText } from '../features/reply-steering-texts.js';
 import { drivePickerAvailable } from '../projects/drive-picker.js';
@@ -117,6 +118,8 @@ export function createSubmitInputComposer({
         firstSeparator.style.display = openRouterSupportsVision ? 'block' : 'none';
       }
     }
+    // A computer without a camera is not offered one.
+    if (cameraBtn && !cameraOffered(document)) cameraBtn.style.display = 'none';
   };
 
   const getCombinedRulesNotice = () => (i18n[getLiveConfig().uiLanguage] || {}).learningWithNouraNotice

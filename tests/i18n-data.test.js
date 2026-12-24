@@ -118,7 +118,6 @@ test('recent runtime UI strings stay covered by locale keys', async () => {
   const { default: i18n } = await importI18n('runtime-gaps');
   const requiredRuntimeKeys = [
     'back',
-    'closePreview',
     'download',
     'share',
     'p2pConnect',
@@ -160,7 +159,6 @@ test('recent runtime UI strings stay covered by locale keys', async () => {
 
   const sourceChecks = [
     ['src/app/runtime/settings/settings-mobile-shell-helper.js', /getSettingsText\('back'/],
-    ['src/app/runtime/messages/media-preview-lifecycle.js', /getText\('closePreview'/],
     ['src/app/runtime/features/app-bootstrap-composition.js', /getText\('p2pInvalidCode'/],
     ['src/app/runtime/features/received-data-lifecycle.js', /getText\('p2pReceivedAstrasSuccess'/],
     ['src/app/runtime/features/p2p-lifecycle.js', /getText\('p2pChooseRole'/],

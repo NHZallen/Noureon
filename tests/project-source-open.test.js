@@ -81,15 +81,3 @@ test('a text source is had as a .txt file', async () => {
   t.restore();
   await t.window.happyDOM.abort();
 });
-
-test('the viewer of pictures that a source opens in is in the language of the page: its words come from the page’s table, not from English', async () => {
-  const { openProjectMedia } = await import('../src/app/runtime/projects/project-media-viewer.js');
-  const window = new Window();
-  const table = { save: '儲存', share: '分享', closePreview: '關閉預覽' };
-  openProjectMedia({ document: window.document, language: 'zh-TW', media: { mimeType: 'image/png', data: 'AAAA', name: 'photo.png' }, getText: (key, fallback) => table[key] || fallback });
-  const box = window.document.querySelector('.media-lightbox');
-  assert.match(box.textContent, /儲存/);
-  assert.equal(box.querySelector('.media-lightbox-close').getAttribute('aria-label'), '關閉預覽');
-  assert.doesNotMatch(box.textContent, /Save/);
-  await window.happyDOM.abort();
-});

@@ -15,7 +15,7 @@
     
 }
 
-button,[role="button"],.btn-primary,.sidebar-item,.history-sidebar-item,.store-category-btn,.astras-store-card,.section-action-btn,.media-lightbox-action,#scroll-to-bottom-btn,#file-options-popover button,#attachment-menu .menu-item,#mobile-context-menu .menu-item {
+button,[role="button"],.btn-primary,.sidebar-item,.history-sidebar-item,.store-category-btn,.astras-store-card,.section-action-btn,#scroll-to-bottom-btn,#file-options-popover button,#attachment-menu .menu-item,#mobile-context-menu .menu-item {
     background-image: none !important;
     box-shadow: none !important;
     filter: none !important;

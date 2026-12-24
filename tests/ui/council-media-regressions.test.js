@@ -2,23 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readUiSource } from '../helpers/source-guards.js';
 
-test('media preview download and share icons stay white over dark media', () => {
+test('the play mark of a video stays white over dark media', () => {
   const css = readUiSource('src/styles/main.css');
-  const mediaPreviewLifecycle = readUiSource('src/app/runtime/messages/media-preview-lifecycle.js');
-
-  assert.match(css, /\.media-lightbox-action,\s*\.media-lightbox-action\s+svg,\s*\.media-lightbox-action\s+svg\s+\*[^{]*\{[^}]*color:\s*var\(--on-color\)\s!important;[^}]*stroke:\s*var\(--on-color\)\s!important;/s);
-  assert.match(css, /\.media-lightbox-action\s+svg\s*\{[^}]*fill:\s*none\s!important;/s);
-  assert.match(css, /\.media-lightbox-action\s+svg\s+\[fill\]:not\(\[fill="none"\]\)[^{]*\{[^}]*fill:\s*var\(--on-color\)\s!important;/s);
-  assert.match(css, /\.media-lightbox-close\s*\{[^}]*top:\s*1\.15rem;[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*background:\s*var\(--media-control-bg\);/s);
-  assert.match(css, /\.media-lightbox-close\s+svg\s*\{[^}]*display:\s*block;[^}]*width:\s*1\.5rem;[^}]*height:\s*1\.5rem;/s);
-  assert.match(css, /\.media-lightbox-close\s*\{[^}]*color:\s*var\(--on-color\);/s);
-  assert.match(css, /\.media-lightbox-close\s+svg\s*\{[^}]*stroke:\s*var\(--on-color\);/s);
-  assert.match(mediaPreviewLifecycle, /class="media-lightbox-close"[^>]*><svg[^>]*stroke="currentColor"/);
   assert.match(css, /\.message-media-play\s+svg\s+path\s*\{[^}]*fill:\s*var\(--on-color\);/s);
   assert.match(css, /\.message-media-thumb\.message-media-video\s*\{[^}]*background:\s*var\(--media-bg\);/s);
-  assert.match(mediaPreviewLifecycle, /class="media-lightbox-close"[^>]*><svg[^>]*aria-hidden="true"/);
-  assert.doesNotMatch(mediaPreviewLifecycle, /media-lightbox-close[^\n]*&times;/);
-  assert.match(css, /\.media-lightbox-toolbar\s*\{[\s\S]*top:\s*1\.15rem;/s);
 });
 
 test('the model picker is one panel with a bounded, quietly scrolling list and a stepped thinking slider', () => {

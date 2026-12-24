@@ -4,68 +4,46 @@
 // pictures is given the picture; another one is told in words which one it is. Where there is no message box (a shared page, the conversation of someone else) nobody answers.
 
 import { canAskInChat } from '../../ui/apps/ask-in-chat.js';
-import { cameraAvailable } from '../../ui/projects/camera-available.js';
+import { computerHasCamera, openComputerCamera } from '../features/computer-camera.js';
 import { readForChat } from '../images/chat-upload.js';
-import { MODELS, getCanonicalModelId, isCouncilEnabled, modelSupportsVision } from '../shell/model-registry.js';
+import { MODELS, getCanonicalModelId, isCouncilEnabled } from '../shell/model-registry.js';
 import { replySteering } from '../features/reply-steering.js';
-import { modelCanUseVideo } from './video-gate.js';
+import { whatIsTaken } from './video-gate.js';
 
-/** What the model of a conversation (or, in a council, one of its members) can be shown. */
-export function whatIsTaken(conversation) {
-  const ids = isCouncilEnabled(conversation) ? conversation.council.participantModelIds || [] : [conversation?.model];
-  const models = ids.map((id) => MODELS.find((model) => model.id === getCanonicalModelId(id))).filter(Boolean);
-  return { pictures: models.some(modelSupportsVision), videos: models.some((model) => model.outputModality !== 'image' && modelCanUseVideo(model)) };
-}
+/** The model of the conversation draws: what is said about a picture is how it should change. */
+const makesPictures = (conversation) => !isCouncilEnabled(conversation) && MODELS.find((model) => model.id === getCanonicalModelId(conversation?.model))?.outputModality === 'image';
 
-/** Which picture it is, for the model: the message only shows the picture. (Without the address of the page: an address in a message is a page to be read.) */
-const aboutPicture = ({ words, title, from }) => [words && `“${words}”`, title && title !== words && `title: ${title}`, from && `from ${from}`].filter(Boolean).join(', ');
+/** Which one it is, for the model: the message only shows the picture. (Without the address of the page: an address in a message is a page to be read.) */
+const aboutPicture = ({ words, title, from, name }) => [words && `“${words}”`, title && title !== words && `title: ${title}`, from && `from ${from}`, name && `file “${name}”`].filter(Boolean).join(', ');
+const nameOf = ({ words, title, from, name }) => [words || title || name, from].filter(Boolean).join(' · ');
 
-const nameOf = ({ words, title, from }) => [words || title, from].filter(Boolean).join(' · ');
-
-/** The message: `picture` is what the viewer shows, with its `file` ({ blob, name }) when the model sees pictures. */
-export async function questionAbout({ text, files, picture }, read = readForChat) {
+/** The message: `picture` is what the viewer shows, with its `file` ({ blob, name }) when the model sees pictures. `changes`: the model draws, so the words are the whole order for it. */
+export async function questionAbout({ text, files, picture }, read = readForChat, changes = false) {
   const about = aboutPicture(picture);
+  const kind = picture.video ? 'video' : 'picture';
   const shown = picture.file ? await read(picture.file.blob, { name: picture.file.name }).catch(() => null) : null;
+  const message = { userMessage: text, keepDraft: true, uploadedFiles: [...(shown ? [shown] : []), ...files], quoteReference: null };
+  if (changes) return message;
   return {
-    userMessage: text,
-    keepDraft: true,
-    uploadedFiles: [...(shown ? [shown] : []), ...files],
+    ...message,
     quoteReference: shown ? null : { text: nameOf(picture) },
-    context: shown ? `[The first attached picture is one from your earlier reply, which the person has opened and is asking about: ${about}]` : `[The person has opened a picture from your earlier reply and is asking about it. You cannot see it; this is what is known of it: ${about}]`
+    context: shown ? `[The first attached picture is one that is already in this conversation; the person has opened it and is asking about it: ${about}]` : `[The person has opened a ${kind} that is already in this conversation and is asking about it: ${about}. ${picture.video ? 'It is not attached again: look at it where it was sent.' : 'It is not attached here; if you cannot see it, go by what is known of it.'}]`
   };
 }
 
-/** The camera of a computer, in the dialog the projects have for it, over the viewer: `take(file)` is given the photo (or the video), `fail(words)` says why there is none. */
-async function openCamera({ document, getText, videos, take, fail }) {
-  // A dialog of its own: only that lies over the one of the viewer.
-  const host = document.createElement('dialog');
-  host.className = 'pv-camera';
-  try {
-    const [{ openCameraDialog }] = await Promise.all([import('../../ui/projects/project-camera.js'), import('../../../styles/projects.css')]);
-    document.body.append(host);
-    host.showModal();
-    const { close } = openCameraDialog({ document, root: host, text: getText, videos, onCapture: take, onError: () => fail(getText('pjCameraFailed')), onClose: () => host.remove() });
-    host.oncancel = (event) => { event.preventDefault(); close(); };
-  } catch { host.remove(); fail(getText('pjCameraFailed')); }
-}
-
 export function startAskingAboutPictures({ document, getActiveConversation, getText = (key) => key, read = readForChat }) {
-  // A computer without a camera is not offered one. (Asking which devices there are asks the person nothing.)
-  let hasCamera = false;
-  const devices = cameraAvailable(document) ? document.defaultView.navigator.mediaDevices : null;
-  const lookForCamera = () => { void Promise.resolve(devices?.enumerateDevices?.()).then((list) => { hasCamera = Boolean(list?.some(({ kind }) => kind === 'videoinput')); }).catch(() => {}); };
-  lookForCamera();
-  devices?.addEventListener?.('devicechange', lookForCamera);
   const answer = ({ detail }) => {
     const conversation = getActiveConversation();
-    if (!conversation || conversation.archived || !canAskInChat(detail.place)) return;
+    // (Only of what stands in the conversation: not of a file that is not sent yet, of a project, or of a conversation that was deleted.)
+    if (!conversation || conversation.archived || !canAskInChat(detail.place) || !detail.place?.closest?.('#message-list')) return;
     const takes = whatIsTaken(conversation);
     detail.asking = {
       takes,
+      changes: makesPictures(conversation),
       read: (file) => read(file),
-      camera: hasCamera ? ({ take, fail }) => openCamera({ document, getText, videos: takes.videos, take, fail }) : null,
+      camera: computerHasCamera() ? ({ take, fail }) => openComputerCamera({ document, getText, videos: takes.videos, take, fail }) : null,
       send: async (question) => {
-        const message = await questionAbout(question, read);
+        const message = await questionAbout(question, read, detail.asking.changes);
         // Into a reply that is being made only words can go: they say which picture is meant.
         const text = [nameOf(question.picture), question.text].filter(Boolean).join('\n');
         await replySteering.offer({
@@ -81,5 +59,5 @@ export function startAskingAboutPictures({ document, getActiveConversation, getT
     };
   };
   document.addEventListener('noureon:viewer-asks', answer);
-  return () => { document.removeEventListener('noureon:viewer-asks', answer); devices?.removeEventListener?.('devicechange', lookForCamera); };
+  return () => document.removeEventListener('noureon:viewer-asks', answer);
 }

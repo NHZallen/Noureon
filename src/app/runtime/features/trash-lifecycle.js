@@ -48,12 +48,9 @@ export function createTrashLifecycle({
   } = createMediaPreviewLifecycle({
     document,
     navigator,
-    fetch,
     File,
-    escapeHTML,
     getInlineMediaSrc,
-    getUiLanguage,
-    getText: (key, fallback) => getTexts()?.[key] || fallback
+    getUiLanguage
   });
   const trashConversationViewRenderer = createConversationViewRenderer({
     document,

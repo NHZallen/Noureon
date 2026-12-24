@@ -74,12 +74,9 @@ export function createGeneratedImageInteractions({
   attachAnnotatedImage,
   getUiLanguage = () => 'zh-TW',
   navigator = globalThis.navigator,
-  fetchImpl = globalThis.fetch,
   FileCtor = globalThis.File,
-  escapeHTML = value => String(value ?? ''),
-  getText = (_key, fallback) => fallback,
   logWarn = (...args) => console.warn(...args),
-  // The editor's and the preview's stylesheet loads the first time one opens, not with the page; they open plain if it cannot load.
+  // The editor's stylesheet loads the first time one opens, not with the page; they open plain if it cannot load.
   loadStyles = () => import('../../../styles/generated-image-editor.css')
 }) {
   let stylesLoaded = null;
@@ -87,21 +84,14 @@ export function createGeneratedImageInteractions({
     stylesLoaded = null;
     logWarn('Loading the image editor styles failed:', error);
   });
-  const previewLifecycle = openPreview ? null : createMediaPreviewLifecycle({
-      document,
-      navigator,
-      fetch: fetchImpl,
-      File: FileCtor,
-      escapeHTML,
-      getInlineMediaSrc: item => item.src,
-      getUiLanguage,
-      getText,
-      logWarn
-    });
-  const preview = openPreview || ((media, sourceElement = null) => {
-    previewLifecycle.openMediaPreview(media, sourceElement);
-    document.querySelector('.media-lightbox')?.classList.add('generated-image-lightbox');
-  });
+  const preview = openPreview || createMediaPreviewLifecycle({
+    document,
+    navigator,
+    File: FileCtor,
+    getInlineMediaSrc: item => item.src,
+    getUiLanguage,
+    logWarn
+  }).openMediaPreview;
   const closeExistingEditor = () => document.querySelector('.generated-image-editor')?.remove();
 
   const openEditor = async (descriptor, sourceElement = null) => {
@@ -540,13 +530,15 @@ export function createGeneratedImageInteractions({
       root.querySelectorAll(`[data-generated-image-preview="${descriptor.id}"]`).forEach(button => {
         button.addEventListener('click', async event => {
           event.stopPropagation();
-          const [src] = await Promise.all([getImageDataUrl(descriptor), ensureStyles()]);
-          const sourceElement = root.querySelector(`[data-generated-image-id="${descriptor.id}"]`) || event.currentTarget;
-          if (src) preview({
-            src,
-            mimeType: descriptor.mediaType || 'image/png',
-            name: downloadNameOf(descriptor, sourceElement)
-          }, sourceElement);
+          const pressed = event.currentTarget;
+          // The pictures of one reply lie beside each other.
+          const among = (await Promise.all(descriptors.map(async (one) => {
+            const element = root.querySelector(`[data-generated-image-id="${one.id}"]`) || (one === descriptor ? pressed : null);
+            const src = element && await getImageDataUrl(one).catch(() => '');
+            return src ? { one, element, media: { src, mimeType: one.mediaType || 'image/png', name: downloadNameOf(one, element) } } : null;
+          }))).filter(Boolean);
+          const mine = among.find(({ one }) => one === descriptor);
+          if (mine) void preview(mine.media, mine.element, among.map(({ media, element }) => ({ media, element })));
         });
       });
       // A GIF has the speed button (1×, 0.5×, 2×) on its card.

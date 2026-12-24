@@ -178,9 +178,7 @@ export function createConversationActions({
     } = createArchivedMediaPreviewLifecycle({
         document,
         navigator,
-        fetch,
         File,
-        escapeHTML,
         getInlineMediaSrc: getArchivedInlineMediaSrc,
         getUiLanguage: () => runtimeConfigAccess.getUiLanguage()
     });

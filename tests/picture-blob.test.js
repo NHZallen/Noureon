@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createDom } from './behaviours/helpers/create-dom.js';
-import { createMediaPreviewLifecycle } from '../src/app/runtime/messages/media-preview-lifecycle.js';
 import { dataUrlToBlob, saveWithShareSheet } from '../src/app/runtime/images/picture-blob.js';
 
 // The save, share and edit buttons of a picture: the page's policy refuses `fetch` of a data address (vercel.json: connect-src has no `data:`), so a picture is decoded, never fetched.
@@ -35,24 +33,4 @@ test('on an iPhone or iPad a save goes to the share sheet; anywhere else the lin
   assert.equal(saveWithShareSheet({ blob, name: 'a.gif', navigator: phone('iPhone', { canShare: () => false }) }), false, 'a sheet that cannot take a file');
   assert.equal(saveWithShareSheet({ blob, name: 'a.gif', navigator: phone('iPhone', { share: undefined }) }), false);
   assert.equal(saveWithShareSheet({ blob: null, name: 'a.gif', navigator: phone('iPhone') }), false);
-});
-
-test('the preview shares the picture without fetching it, and has no Share button where nothing can be shared', async () => {
-  const { window, document, cleanup } = createDom('<div></div>');
-  try {
-    const shared = [];
-    const make = (navigator) => createMediaPreviewLifecycle({
-      document, navigator, fetch: () => { throw new Error('a data address must not be fetched'); }, File: window.File, escapeHTML: (v) => String(v ?? ''), getInlineMediaSrc: (item) => item.src, getUiLanguage: () => 'en', logWarn: () => {}
-    });
-    make({ userAgent: 'x', share: async (data) => { shared.push(data); }, canShare: () => true }).openMediaPreview({ src: PNG, mimeType: 'image/png', name: 'a.png' });
-    document.querySelector('.media-lightbox-share').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(shared.length, 1);
-    assert.equal(shared[0].files[0].name, 'a.png');
-    document.querySelector('.media-lightbox').remove();
-    make({ userAgent: 'x' }).openMediaPreview({ src: PNG, mimeType: 'image/png', name: 'a.png' });
-    assert.equal(document.querySelector('.media-lightbox-share'), null, 'no sharing here, so no button that does nothing');
-  } finally {
-    cleanup();
-  }
 });

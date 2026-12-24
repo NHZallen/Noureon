@@ -74,10 +74,7 @@ export function createGeneratedImageRuntimeLoader({
                     },
                     getUiLanguage,
                     navigator,
-                    fetchImpl: fetch,
                     FileCtor: File,
-                    escapeHTML,
-                    getText,
                     logWarn: (...args) => console.warn(...args)
                 });
                 return { assetStore, interactions, responseLifecycle };

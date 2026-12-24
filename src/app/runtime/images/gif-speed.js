@@ -26,7 +26,8 @@ export function openSpeedMenu({ document, anchor, current = 1, label = '', onPic
   if (label) menu.setAttribute('aria-label', label);
   menu.innerHTML = SPEEDS.map((speed) => `<button type="button" role="menuitemradio" aria-checked="${speed === current}" data-speed="${speed}"><span>${speedLabel(speed)}</span><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></button>`).join('');
   void ensureStyles();
-  document.body.appendChild(menu);
+  // (In a dialog, or it would lie under it.)
+  (anchor.closest?.('dialog') || document.body).appendChild(menu);
   const box = anchor.getBoundingClientRect();
   const view = document.defaultView;
   const room = view.innerHeight - box.bottom;
@@ -40,7 +41,7 @@ export function openSpeedMenu({ document, anchor, current = 1, label = '', onPic
   };
   // A press on the button itself is left to its own click (it closes the menu there); a press anywhere else closes it.
   const onOutside = (event) => { if (!menu.contains(event.target) && !anchor.contains(event.target)) close(); };
-  const onKey = (event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } };
+  const onKey = (event) => { if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); close(); } };
   menu.addEventListener('click', (event) => {
     const item = event.target.closest('[data-speed]');
     if (!item) return;

@@ -127,7 +127,7 @@ export function openProjectConversation({ document, root, text, texts = {}, lang
   }
   const renderModelText = renderMarkdown || createMarkdownRenderingHelpers({ marked, sanitizer: DOMPurify, DOMParser: win.DOMParser, getKatex, loadKatex, getUiLanguage: () => language, getText: (key, fallback) => texts[key] || fallback, logger: console }).renderMarkdownWithFormulas;
   const mediaRenderer = createMediaAttachmentRenderer({ escapeHTML, getUiLanguage: () => language });
-  const previews = createMediaPreviewLifecycle({ document, navigator: win.navigator, fetch: win.fetch?.bind(win), File: win.File, escapeHTML, getInlineMediaSrc: mediaRenderer.getInlineMediaSrc, getUiLanguage: () => language, getText: (key, fallback) => texts[key] || fallback });
+  const previews = createMediaPreviewLifecycle({ document, navigator: win.navigator, File: win.File, getInlineMediaSrc: mediaRenderer.getInlineMediaSrc, getUiLanguage: () => language });
   let current = chat;
   let go = null;
   // The pictures and files of the people of the project are in their cloud storage: the server gives each one to a member (loadAsset), and the messages are drawn again as they come.

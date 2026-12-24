@@ -19,7 +19,7 @@ const CHANGE = { duration: 240, easing: 'ease' };
 const CLOSE = { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
 
 let viewer = null;
-const loadViewer = () => (viewer ||= Promise.all([import('../../viewer/picture-viewer.js'), import('../../viewer/picture-viewer.css')]).then(([module]) => module).catch((error) => { viewer = null; throw error; }));
+const loadViewer = () => (viewer ||= Promise.all([import('../../viewer/picture-viewer.js'), import('../../viewer/picture-viewer.css').catch(() => {})]).then(([module]) => module).catch((error) => { viewer = null; throw error; }));
 
 /** `there(shown)` is told whether there is a picture (or one is being looked for). */
 export function photo(app, there = () => {}) {

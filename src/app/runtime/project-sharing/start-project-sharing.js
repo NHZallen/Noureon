@@ -442,7 +442,7 @@ export function startProjectSharing({ document, window = globalThis.window, conf
     const opener = createSourceOpener({
       document, language: () => configAccess.getUiLanguage(), text, notify: (message, type = 'success') => showNotification(message, type),
       loadFile: ({ source }) => sharedFile(session.projectId, source),
-      openMedia: (media, trigger) => { void import('../projects/project-media-viewer.js').then(({ openProjectMedia }) => openProjectMedia({ document, language: configAccess.getUiLanguage(), media, trigger, getText: (key, fallback) => (i18n[configAccess.getUiLanguage()] || i18n['zh-TW'] || {})[key] || fallback })); }
+      openMedia: (media, trigger) => { void import('../projects/project-media-viewer.js').then(({ openProjectMedia }) => openProjectMedia({ document, language: configAccess.getUiLanguage(), media, trigger })); }
     });
     const named = (name) => { const wanted = String(name || '').trim().toLowerCase(); return (session.info?.project?.sources || []).find((item) => [item.title, item.file?.name].some((value) => String(value || '').trim().toLowerCase() === wanted)) || null; };
     const withSource = (name, run) => { const source = named(name); if (!source) { showNotification(text('pjSourceOpenFailed'), 'error'); return false; } return run({ id: session.projectId }, source); };

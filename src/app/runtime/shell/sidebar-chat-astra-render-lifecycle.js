@@ -54,7 +54,6 @@ export function createSidebarChatAstraRenderLifecycle(dependencies = {}) {
     window,
     document,
     navigator,
-    fetch,
     File,
     elements: ALL_ELEMENTS,
     // Functions made after this lifecycle by shell.js, called once the page runs.
@@ -431,12 +430,9 @@ export function createSidebarChatAstraRenderLifecycle(dependencies = {}) {
   } = createMessageMediaPreviewLifecycle({
     document,
     navigator,
-    fetch,
     File,
-    escapeHTML,
     getInlineMediaSrc: getMessageInlineMediaSrc,
-    getUiLanguage: () => getConfig().uiLanguage,
-    getText: (key, fallback) => i18n[getConfig().uiLanguage]?.[key] || fallback
+    getUiLanguage: () => getConfig().uiLanguage
   });
 
   const temporaryChatLifecycle = typeof document.addEventListener === 'function'

@@ -20,7 +20,6 @@
   "tests/legacy-password.test.js": 1,
   "tests/legal-texts.test.js": 1,
   "tests/media-attachment-renderer.test.js": 1,
-  "tests/media-preview-lifecycle.test.js": 1,
   "tests/message-list-lifecycle.test.js": 1,
   "tests/message-markup-renderer.test.js": 1,
   "tests/message-type-icon.test.js": 1,

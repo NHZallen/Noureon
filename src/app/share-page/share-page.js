@@ -87,7 +87,7 @@ export async function initializeSharePage({ window, document, supabase = getSupa
     getText: (key, fallback) => i18n[language]?.[key] || fallback, logger: console
   }).renderMarkdownWithFormulas;
   const mediaRenderer = createMediaAttachmentRenderer({ escapeHTML, getUiLanguage: () => language });
-  const previews = createMediaPreviewLifecycle({ document, navigator: window.navigator, fetch: fetchImpl, File: window.File, escapeHTML, getInlineMediaSrc: mediaRenderer.getInlineMediaSrc, getUiLanguage: () => language });
+  const previews = createMediaPreviewLifecycle({ document, navigator: window.navigator, File: window.File, getInlineMediaSrc: mediaRenderer.getInlineMediaSrc, getUiLanguage: () => language });
   // A picture a model drew is read from the public bucket straight into the <img>.
   const bindGeneratedImageAssets = async (messageElement, assets) => {
     for (const asset of assets) {

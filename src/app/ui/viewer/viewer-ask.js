@@ -9,13 +9,14 @@ const TOUCH = '(hover: none), (pointer: coarse)';
  * `takes`: { pictures, videos }. `read(file)`: a chosen file as the chat sends it. `camera({ take, fail })`: the camera of a computer, when it has one (a phone opens its own from the choice
  * of a file). `send({ text, files })`: it goes out.
  */
-export function createAskBox({ takes, read, camera, send, words }) {
+export function createAskBox({ takes, read, camera, send, words, placeholder = words.ask }) {
   const dom = make('form', 'pv-ask');
   const shelf = make('div', 'pv-files');
   const line = make('div', 'pv-line');
   const text = make('textarea', 'pv-text');
-  Object.assign(text, { rows: 1, placeholder: words.ask, enterKeyHint: 'send' });
-  text.setAttribute('aria-label', words.ask);
+  Object.assign(text, { rows: 1, enterKeyHint: 'send' });
+  const about = (words) => { text.placeholder = words; text.setAttribute('aria-label', words); };
+  about(placeholder);
   const go = press('pv-send', words.send, 'send', 2.8);
   go.type = 'submit';
   line.append(text, go);
@@ -112,7 +113,8 @@ export function createAskBox({ takes, read, camera, send, words }) {
     shut,
     typing: () => document.activeElement === text,
     rest: () => text.blur(),
-    fit: grow,
+    /** What the box says while it is empty. */
+    about,
     end: () => files.forEach((one) => URL.revokeObjectURL(one.link))
   };
 }

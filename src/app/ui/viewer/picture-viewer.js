@@ -1,6 +1,7 @@
-// A picture by itself, on black: it grows out of its place in the page and goes back into it (viewer-motion.js). Above it the site it is from (a press opens that page) and the button that saves
-// it; below it our own message box, to ask about it in the conversation it stands in (viewer-ask.js). The other pictures lie beside it, a swipe away. Two fingers, two taps or a double click
-// bring it nearer, a pull up or down puts it back. Loaded, with its styles, with the first picture somebody opens (ui/apps/blocks/photo.js).
+// A picture, a GIF or a video by itself, on black: every one in the app is looked at here (those of messages, files and projects: runtime/messages/media-preview-lifecycle.js; those the model made:
+// runtime/images/; those of a panel: ui/apps/blocks/photo.js). It grows out of its place in the page and goes back into it (viewer-motion.js). Above it the buttons that share and save it, and for a
+// picture from the web the site it is from (a press opens that page); below it our own message box, to ask about it in the conversation it stands in (viewer-ask.js). The others of its place lie
+// beside it, a swipe away. Two fingers, two taps or a double click bring a picture nearer, a pull up or down puts it back. Loaded, with its styles, with the first one somebody opens.
 
 import { accentForDarkTheme, getTextColorForBackground } from '../../../utils/color-contrast.js';
 import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
@@ -16,15 +17,19 @@ const FAR = Object.freeze({ s: 1, x: 0, y: 0 });
 const NEAREST = 5;
 /** A small picture is not blown up more than this. */
 const MOST = 1.6;
-/** The picture is unpacked before it moves (it is there already, small); one that takes longer is not waited for. */
+/** It is unpacked before it moves (it is there already, small); one that takes longer is not waited for. */
 const UNPACK_MS = 240;
+const VIDEO_MS = 600;
+const isVideo = (one) => /^video\//i.test(one.type || '');
+const isDrawing = (one) => /svg/i.test(one.type || '');
 
 /**
- * `pictures`: [{ src, width, height, words, title, from (its site), page, place }]; `place` is the element of the page it stands in. `at`: the one that was pressed.
- * What is asked about a picture is the business of the page: it answers the event `noureon:viewer-asks` ({ place }) with `detail.asking` = { takes, read(file), camera({ take, fail }) or null, send({ text, files, picture }) }.
- * Where nobody answers (a shared page, the conversation of someone else) there is no box.
+ * `pictures`: [{ src, width, height, place }], `place` being the element of the page it stands in; one from the web also has { words, title, from (its site), page }, one of the person's own or
+ * of the model { name, type, share }: its file name, its kind, and whether it may be shared. `at`: the one that was pressed. `gifSpeed`: the name of the button for the speed of a GIF.
+ * What is asked about it is the business of the page: it answers the event `noureon:viewer-asks` ({ place }) with `detail.asking` = { takes, changes, read(file), camera({ take, fail }) or null,
+ * send({ text, files, picture }) }. Where nobody answers (a shared page, the conversation of someone else, a file that is not sent yet) there is no box.
  */
-export async function openPictures({ pictures, at = 0, language }) {
+export async function openPictures({ pictures, at = 0, language, gifSpeed = '', navigator: nav = globalThis.navigator, FileCtor = globalThis.File }) {
   if (!pictures.length || document.querySelector('.pv')) return;
   const words = getViewerWords(language || document.documentElement.lang);
   const calm = calmMotion() || document.documentElement.dataset.motion === 'reduced';
@@ -36,15 +41,26 @@ export async function openPictures({ pictures, at = 0, language }) {
   const veil = make('div', 'pv-veil');
   const seen = make('div', 'pv-seen');
   const track = make('div', 'pv-track');
+  /** What moves: a box with the picture in it, and what lies on the picture. */
   const images = pictures.map((one) => {
-    const [slide, room, image] = [make('div', 'pv-slide'), make('div', 'pv-room'), make('img')];
-    Object.assign(image, { src: one.src, alt: one.words || one.title || '', draggable: false });
-    image.style.setProperty('--form', (one.width / one.height).toFixed(5));
-    image.style.setProperty('--most', `${Math.round(one.width * MOST)}px`);
-    room.append(image);
+    const [slide, room, shot, seenThing] = [make('div', 'pv-slide'), make('div', 'pv-room'), make('div', 'pv-shot'), make(isVideo(one) ? 'video' : 'img')];
+    const form = (width, height) => {
+      if (!width || !height) return;
+      shot.style.setProperty('--form', (width / height).toFixed(5));
+      shot.style.setProperty('--most', isDrawing(one) || isVideo(one) ? '100cqw' : `${Math.round(width * MOST)}px`);
+    };
+    const small = one.place?.querySelector?.('img, video') || one.place;
+    form(one.width || small?.naturalWidth || small?.videoWidth || 1, one.height || small?.naturalHeight || small?.videoHeight || 1);
+    if (isVideo(one)) {
+      Object.assign(seenThing, { controls: true, playsInline: true, preload: 'auto', onloadedmetadata: () => form(seenThing.videoWidth, seenThing.videoHeight) });
+      seenThing.setAttribute('aria-label', one.name || '');
+    } else Object.assign(seenThing, { alt: one.words || one.title || one.name || '', draggable: false, onload: () => { if (!one.width) form(seenThing.naturalWidth, seenThing.naturalHeight); } });
+    seenThing.src = one.src;
+    shot.append(seenThing);
+    room.append(shot);
     slide.append(room);
     track.append(slide);
-    return image;
+    return shot;
   });
   const bar = make('div', 'pv-bar');
   const close = press('pv-round pv-close', words.close, 'close');
@@ -52,8 +68,10 @@ export async function openPictures({ pictures, at = 0, language }) {
   Object.assign(about, { target: '_blank', rel: 'noopener noreferrer' });
   const [site, title] = [make('span', 'pv-site'), make('span', 'pv-title')];
   about.append(site, title);
-  const save = press('pv-round pv-save', words.download, 'save');
-  bar.append(close, about, save);
+  const [share, save] = [press('pv-round pv-share', words.share, 'share'), press('pv-round pv-save', words.download, 'save')];
+  const tools = make('div', 'pv-tools');
+  tools.append(share, save);
+  bar.append(close, about, tools);
   const [back, on] = [['back', words.previous, -1], ['on', words.next, 1]].map(([name, label, way]) => { const node = press('pv-round pv-turn', label, name); node.dataset.way = name; node.onclick = () => go(now + way); return node; });
   const foot = make('div', 'pv-foot');
   seen.append(track, bar, back, on, foot);
@@ -63,7 +81,7 @@ export async function openPictures({ pictures, at = 0, language }) {
   const shown = document.documentElement.dataset.theme === 'dark' ? accent : accentForDarkTheme(accent);
   if (shown) { dom.style.setProperty('--pv-accent', shown); dom.style.setProperty('--pv-on-accent', getTextColorForBackground(shown)); }
 
-  const files = pictures.map(createPictureFile);
+  const files = pictures.map((one) => createPictureFile(one, { navigator: nav, FileCtor }));
   const asks = new CustomEvent('noureon:viewer-asks', { bubbles: true, detail: { place: pictures[now].place } });
   (pictures[now].place?.isConnected ? pictures[now].place : document).dispatchEvent(asks);
   const { asking } = asks.detail;
@@ -73,9 +91,10 @@ export async function openPictures({ pictures, at = 0, language }) {
     camera: asking.camera,
     words,
     send: async ({ text, files: added }) => {
-      const file = asking.takes.pictures ? await files[now].ready().catch(() => null) : null;
+      const one = pictures[now];
+      const file = asking.takes.pictures && !isVideo(one) ? await files[now].ready().catch(() => null) : null;
       leave('gone');
-      await asking.send({ text, files: added, picture: { ...pictures[now], file } });
+      await asking.send({ text, files: added, picture: { ...one, video: isVideo(one), file } });
     }
   });
   if (box) foot.append(box.dom);
@@ -101,18 +120,22 @@ export async function openPictures({ pictures, at = 0, language }) {
     }
     title.textContent = one.title || one.words || '';
     title.hidden = !title.textContent;
-    dom.setAttribute('aria-label', one.words || title.textContent);
+    share.hidden = !one.share || typeof nav.share !== 'function';
+    box?.about(isVideo(one) ? words.askVideo : asking.changes ? words.change : words.ask);
+    dom.setAttribute('aria-label', one.words || title.textContent || one.name || '');
     back.disabled = now === 0;
     on.disabled = now === pictures.length - 1;
   };
   let making = 0;
-  const settle = () => { clearTimeout(making); making = setTimeout(() => { void files[now].ready().catch(() => {}); }, 300); };
+  // (One of the person's own is there in full already: it is made into a file when a button is pressed down.)
+  const settle = () => { clearTimeout(making); if (!pictures[now].name) making = setTimeout(() => { void files[now].ready().catch(() => {}); }, 300); };
   const go = (to, smooth = true) => track.scrollTo({ left: clamp(to, 0, pictures.length - 1) * track.clientWidth, behavior: smooth && !calm ? 'smooth' : 'instant' });
   track.addEventListener('scroll', () => {
     const next = Math.round(track.scrollLeft / track.clientWidth);
     if (next === now || !pictures[next] || leaving || !track.clientWidth) return;
     near = { ...FAR };
     put(images[now]);
+    images[now].querySelector('video')?.pause();
     now = next;
     tell();
     settle();
@@ -166,6 +189,7 @@ export async function openPictures({ pictures, at = 0, language }) {
     watch.disconnect();
     clearTimeout(making);
     box?.end();
+    images.forEach((shot) => { const video = shot.querySelector('video'); if (video) { video.pause(); video.removeAttribute('src'); video.load(); } });
     if (dom.open) dom.close();
     dom.remove();
   };
@@ -175,6 +199,7 @@ export async function openPictures({ pictures, at = 0, language }) {
     leaving = true;
     box?.rest();
     const image = images[now];
+    image.querySelector('video')?.pause();
     const { place } = pictures[now];
     const from = asItStands(image);
     const dark = Number(getComputedStyle(veil).opacity);
@@ -188,18 +213,20 @@ export async function openPictures({ pictures, at = 0, language }) {
     last.finished.catch(() => {}).then(() => {
       gone();
       // What stood on the small picture (its source, its tick) comes back over it.
-      if (end) for (const node of place.children) if (!node.querySelector('img')) node.animate({ opacity: [0, getComputedStyle(node).opacity] }, { duration: 160, easing: 'ease-out' });
+      if (end) for (const node of place.children) if (!node.matches('img, video') && !node.querySelector('img, video')) node.animate({ opacity: [0, getComputedStyle(node).opacity] }, { duration: 160, easing: 'ease-out' });
     });
   }
   close.onclick = () => leave();
-  save.onpointerdown = () => { void files[now].ready().catch(() => {}); };
+  for (const node of [save, share]) node.onpointerdown = () => { void files[now].ready().catch(() => {}); };
   save.onclick = () => { void files[now].save(); };
+  // (Closing the sheet without choosing anything is no mistake.)
+  share.onclick = () => { void files[now].share().catch((error) => { if (error?.name !== 'AbortError') console.warn('Sharing did not work.', error); }); };
   dom.oncancel = (event) => { event.preventDefault(); if (!box?.shut()) leave(); };
   // (Pressed twice, Escape closes a dialog without asking.)
   dom.onclose = () => { if (!leaving) { leaving = true; gone(); } };
   dom.onkeydown = (event) => {
     const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!way || box?.typing()) return;
+    if (!way || box?.typing() || event.target.tagName === 'VIDEO') return;
     event.preventDefault();
     go(now + way);
   };
@@ -245,9 +272,9 @@ export async function openPictures({ pictures, at = 0, language }) {
     seen.classList.remove('is-pulled');
   };
   track.onpointerdown = (event) => {
-    if (event.button || leaving) return;
+    if (event.button || leaving || event.target.closest('button')) return;
     fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (fingers.size === 2) { if (pulled) letGo(); hold = { pinch: spread(), s: near.s }; } else if (fingers.size === 1) hold = { x: event.clientX, y: event.clientY, t: event.timeStamp, from: { ...near }, way: '', typing: box?.typing() };
+    if (fingers.size === 2) { if (pulled) letGo(); hold = isVideo(pictures[now]) ? null : { pinch: spread(), s: near.s }; } else if (fingers.size === 1) hold = { x: event.clientX, y: event.clientY, t: event.timeStamp, from: { ...near }, way: '', typing: box?.typing() };
   };
   track.onpointermove = (event) => {
     if (!fingers.has(event.pointerId) || !hold || leaving) return;
@@ -279,10 +306,11 @@ export async function openPictures({ pictures, at = 0, language }) {
       return;
     }
     if (way || event.type !== 'pointerup') return;
-    const onPicture = event.target.tagName === 'IMG';
+    const onPicture = event.target.closest('.pv-shot');
     // Beside the picture: first the keyboard goes, then (with a mouse) the picture.
     if (typing) { box.rest(); return; }
     if (!onPicture) { if (event.pointerType === 'mouse') leave(); return; }
+    if (isVideo(pictures[now])) return;
     if (tapped && event.timeStamp - tapped.t < 320 && Math.hypot(event.clientX - tapped.x, event.clientY - tapped.y) < 30) {
       tapped = null;
       zoom(near.s > 1 ? 1 : 2.5, event.clientX, event.clientY, 280);
@@ -291,10 +319,13 @@ export async function openPictures({ pictures, at = 0, language }) {
   track.onpointerup = lift;
   track.onpointercancel = lift;
   // Two fingers on the pad of a computer.
-  track.addEventListener('wheel', (event) => { if (!event.ctrlKey) return; event.preventDefault(); zoom(clamp(near.s * Math.exp(-event.deltaY / 100), 1, NEAREST), event.clientX, event.clientY); }, { passive: false });
+  track.addEventListener('wheel', (event) => { if (!event.ctrlKey || isVideo(pictures[now])) return; event.preventDefault(); zoom(clamp(near.s * Math.exp(-event.deltaY / 100), 1, NEAREST), event.clientX, event.clientY); }, { passive: false });
 
   // ---- there it is ----
-  await Promise.race([images[now].decode().catch(() => {}), new Promise((done) => { setTimeout(done, UNPACK_MS); })]);
+  const first = images[now].firstChild;
+  const video = isVideo(pictures[now]);
+  const unpacked = video ? new Promise((done) => { if (first.readyState > 1) done(); else first.addEventListener('loadeddata', done, { once: true }); }) : first.decode().catch(() => {});
+  await Promise.race([unpacked, new Promise((done) => { setTimeout(done, video ? VIDEO_MS : UNPACK_MS); })]);
   if (document.querySelector('.pv')) return;
   document.body.append(dom);
   dom.showModal();
@@ -307,4 +338,13 @@ export async function openPictures({ pictures, at = 0, language }) {
   watch.observe(foot);
   enter();
   settle();
+  if (video) void first.play()?.catch?.(() => {});
+  pictures.forEach((one, index) => {
+    if (!/gif/i.test(one.type || '')) return;
+    void import('../../runtime/images/gif-speed.js').then(({ attachGifSpeed }) => attachGifSpeed({
+      document, host: images[index], image: images[index].firstChild, getSource: async () => one.src, label: gifSpeed,
+      // Saved and shared it has the speed that was chosen.
+      onRetimed: (blob) => files[index].instead(blob)
+    }));
+  });
 }

@@ -46,7 +46,6 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
         window,
         document,
         navigator,
-        fetch,
         File,
         FileReaderCtor = globalThis.FileReader,
         ImageCtor = globalThis.Image,
@@ -74,12 +73,9 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
     const { openMediaPreview: openSearchMediaPreview } = createMediaPreviewLifecycle({
         document,
         navigator,
-        fetch,
         File,
-        escapeHTML,
         getInlineMediaSrc: getSearchInlineMediaSrc,
-        getUiLanguage: () => getConfig().uiLanguage,
-        getText: (key, fallback) => i18n[getConfig().uiLanguage]?.[key] || fallback
+        getUiLanguage: () => getConfig().uiLanguage
     });
 
     const getText = (key, fallback = '') => i18n[getConfig().uiLanguage]?.[key] || fallback;

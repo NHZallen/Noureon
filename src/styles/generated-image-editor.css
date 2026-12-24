@@ -400,36 +400,6 @@
         width: 2.05rem;
         height: 2.05rem;
     }
-
-    .generated-image-lightbox .media-lightbox-toolbar {
-        top: 1.15rem;
-        height: 2.5rem;
-        right: 1.2rem;
-        bottom: auto;
-        left: auto;
-        flex-direction: row;
-        gap: 1rem;
-    }
-
-    .generated-image-lightbox .media-lightbox-close {
-        left: 1.2rem;
-        right: auto;
-    }
-
-    .generated-image-lightbox .media-lightbox-action {
-        flex-direction: row;
-    }
-
-    .generated-image-lightbox .media-lightbox-action span {
-        display: none;
-    }
-}
-
-.generated-image-lightbox .media-lightbox img,
-.generated-image-lightbox .media-lightbox video,
-.generated-image-lightbox .media-lightbox-stage img,
-.generated-image-lightbox .media-lightbox-stage video {
-    border-radius: 0;
 }
 
 /* A GIF is edited frame by frame: a strip of the frames (the play button, then one small picture for each; the one on the screen has a frame around it, the ones that have marks a red dot) between the picture and

@@ -21,3 +21,10 @@ export function videoRefusal(conversation, files, language) {
   if (model?.outputModality === 'image') return '';
   return modelCanUseVideo(model) ? '' : getRuntimeText(language, 'videoNotSeen').replace('{model}', model.name);
 }
+
+/** What the model of a conversation (or, in a council, one of its members) can be shown. */
+export function whatIsTaken(conversation) {
+  const ids = isCouncilEnabled(conversation) ? conversation.council.participantModelIds || [] : [conversation?.model];
+  const models = ids.map((id) => MODELS.find((model) => model.id === getCanonicalModelId(id))).filter(Boolean);
+  return { pictures: models.some(modelSupportsVision), videos: models.some((model) => model.outputModality !== 'image' && modelCanUseVideo(model)) };
+}

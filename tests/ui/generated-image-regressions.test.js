@@ -298,8 +298,7 @@ const editorHtml = `
       <label class="generated-image-editor-size"><span class="generated-image-editor-size-preview"></span><input type="range"></label>
       <button class="generated-image-editor-eraser"><svg></svg></button>
     </footer>
-  </div>
-  <div class="generated-image-lightbox"><div class="media-lightbox-stage"><img></div></div>`;
+  </div>`;
 
 test('the editor is a black full screen with white controls, the picture square-cornered and the brush cursor sized by the brush', () => {
   for (const width of [1200, 400]) {
@@ -320,7 +319,6 @@ test('the editor is a black full screen with white controls, the picture square-
       }
       assert.equal(page.computed('.generated-image-editor-stage').overflow, 'hidden');
       assert.equal(page.computed('.generated-image-editor-photo').borderTopLeftRadius, '0px');
-      assert.equal(page.computed('.generated-image-lightbox .media-lightbox-stage img').borderTopLeftRadius, '0px');
       assert.equal(page.computed('.generated-image-editor-brush-cursor').width, '30px');
     } finally {
       page.window.close();

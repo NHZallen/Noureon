@@ -14,7 +14,6 @@
   "src/app/runtime/images/generated-image-interactions.js": 1,
   "src/app/runtime/images/image-generation-response-lifecycle.js": 1,
   "src/app/runtime/messages/conversation-view-renderer.js": 1,
-  "src/app/runtime/messages/media-preview-lifecycle.js": 1,
   "src/app/runtime/messages/message-editing-lifecycle.js": 2,
   "src/app/runtime/messages/message-list-lifecycle.js": 1,
   "src/app/runtime/projects/start-projects.js": 1,

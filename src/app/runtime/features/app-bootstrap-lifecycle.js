@@ -16,6 +16,8 @@ import { bindMessageListActions } from './message-list-actions.js';
 import { bindComposerInput } from './composer-input-bindings.js';
 import { bindFeedbackForms } from './feedback-forms.js';
 import { modelGeneratesImages } from '../shell/model-registry.js';
+import { computerHasCamera, openComputerCamera, watchCamera } from './computer-camera.js';
+import { whatIsTaken } from '../messages/video-gate.js';
 import { createDriveUpload } from './drive-upload.js';
 import { installPlusSheet } from './plus-sheet-entry.js';
 
@@ -233,8 +235,15 @@ export function createAppBootstrapLifecycle({
         // Code blocks in messages and file previews get VS Code colours.
         installCodeHighlighting({ document, window });
         bindMessageListActions({ window, document, elements: ALL_ELEMENTS, i18n, config, getConfig, getActiveConversation, copyTextToClipboard, showNotification, startMessageEditing, logger });
+        watchCamera({ document, onChange: () => updateFunctionButtonsState() });
         ALL_ELEMENTS.cameraBtn.addEventListener('click', () => {
             ALL_ELEMENTS.fileOptionsPopover.classList.remove('visible');
+            // A computer only shows its files for the choice below: there the page opens the camera itself.
+            if (computerHasCamera()) {
+                const getText = (key) => i18n[getConfig().uiLanguage]?.[key] || key;
+                void openComputerCamera({ document, getText, videos: whatIsTaken(getActiveConversation()).videos, take: (file) => handleFileSelection({ target: { files: [file], value: '' } }), fail: (words) => showNotification(words, 'error') });
+                return;
+            }
             ALL_ELEMENTS.imageVideoInput.value = '';
             ALL_ELEMENTS.imageVideoInput.setAttribute('capture','environment');
             ALL_ELEMENTS.imageVideoInput.click();

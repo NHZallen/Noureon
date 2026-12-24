@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { questionAbout, startAskingAboutPictures, whatIsTaken } from '../src/app/runtime/messages/ask-about-picture.js';
+import { cameraOffered, watchCamera } from '../src/app/runtime/features/computer-camera.js';
+import { questionAbout, startAskingAboutPictures } from '../src/app/runtime/messages/ask-about-picture.js';
+import { whatIsTaken } from '../src/app/runtime/messages/video-gate.js';
 import { createSubmitInputPreparationLifecycle } from '../src/app/runtime/features/submit-input-preparation-lifecycle.js';
 import { LARGE, overPlace, seenPart } from '../src/app/ui/viewer/viewer-motion.js';
 import { getViewerWords } from '../src/app/ui/viewer/viewer-words.js';
@@ -62,7 +64,7 @@ test('a model that sees pictures is given the picture first and told which one i
   assert.ok(!seen.context.includes('://'), 'an address in a message is a page to be read');
   const told = await questionAbout({ text: 'Which kind?', files: [], picture: { ...PICTURE, file: null } }, read);
   assert.deepEqual([told.uploadedFiles, told.quoteReference.text], [[], 'A cat · site.test']);
-  assert.match(told.context, /You cannot see it/);
+  assert.match(told.context, /if you cannot see it, go by what is known/);
   const broken = await questionAbout({ text: 'x', files: [], picture: { ...PICTURE, file: { blob: 'xx', name: 'n' } } }, async () => { throw new Error('unreadable'); });
   assert.equal(broken.quoteReference.text, 'A cat · site.test');
 });
@@ -78,9 +80,9 @@ test('what the model is told about the picture goes with the message and is not 
   assert.deepEqual([userParts[0], userParts[1].text, userParts[2].inlineData.name], [{ text: '[about it]', quoteContext: true }, 'Which kind?', 'A cat.jpg']);
 });
 
-/** The page with one picture in it, opened. `chat`: there is a message box here. */
-async function opened(look, { chat = true, model = 'gemini-4-neon', inside = '' } = {}) {
-  const { window, document, cleanup } = createDom(`${chat ? '<form id="chat-form"><div id="message-input"></div></form>' : ''}<div class="${inside}"><div id="place"><img></div></div>`);
+/** A page the viewer can open in: what the test page lacks stands in for it. */
+async function stage(html, look) {
+  const { window, document, cleanup } = createDom(html);
   const before = Object.fromEntries(['getComputedStyle', 'ResizeObserver', 'fetch', 'innerWidth', 'innerHeight'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   Object.assign(globalThis, { getComputedStyle: window.getComputedStyle.bind(window), ResizeObserver: class { observe() {} disconnect() {} }, fetch: async () => { throw new Error('no net'); }, innerWidth: 393, innerHeight: 852 });
   const done = { finished: Promise.resolve(), cancel() {} };
@@ -88,19 +90,33 @@ async function opened(look, { chat = true, model = 'gemini-4-neon', inside = '' 
   window.Element.prototype.getAnimations = () => [];
   window.Element.prototype.scrollTo = () => {};
   window.HTMLImageElement.prototype.decode = async () => {};
-  const sent = [];
-  document.addEventListener('noureon:send-message', ({ detail }) => sent.push(detail));
-  const stop = startAskingAboutPictures({ document, getActiveConversation: () => ({ id: 'c', model }), read: async (file) => ({ name: file.name }) });
+  Object.assign(window.HTMLMediaElement.prototype, { play: async () => {}, pause() {}, load() {} });
   try {
-    const { openPictures } = await import('../src/app/ui/viewer/picture-viewer.js');
-    await openPictures({ pictures: [{ ...PICTURE, place: document.getElementById('place') }], language: 'en' });
-    await look({ document, sent, view: document.querySelector('.pv'), place: document.getElementById('place') });
+    await look({ window, document, place: document.getElementById('place'), view: () => document.querySelector('.pv') });
   } finally {
-    stop();
     for (const [name, had] of Object.entries(before)) { if (had) Object.defineProperty(globalThis, name, had); else delete globalThis[name]; }
     cleanup();
   }
 }
+
+/** The page with one picture in it, opened. `chat`: there is a message box here. */
+const opened = (look, { chat = true, model = 'gemini-4-neon', inside = '', list = 'message-list', picture = PICTURE, ...more } = {}) => stage(`${chat ? '<form id="chat-form"><div id="message-input"></div></form>' : ''}<div id="${list}" class="${inside}"><div id="place"><img></div></div>`, async ({ window, document, place, view }) => {
+  const sent = [];
+  document.addEventListener('noureon:send-message', ({ detail }) => sent.push(detail));
+  const stop = startAskingAboutPictures({ document, getActiveConversation: () => ({ id: 'c', model }), read: async (file, { name } = {}) => ({ name: name || file.name }) });
+  try {
+    const { openPictures } = await import('../src/app/ui/viewer/picture-viewer.js');
+    await openPictures({ pictures: [{ ...picture, place }], language: 'en', ...more });
+    await look({ window, document, sent, view: view(), place });
+  } finally { stop(); }
+});
+const ask = async (view, words) => {
+  const text = view.querySelector('.pv-text');
+  text.value = words;
+  text.oninput();
+  view.querySelector('.pv-ask').onsubmit({ preventDefault() {} });
+  await wait(20);
+};
 
 test('the viewer: the site above opens the page, the picture has left its place; a question goes out in the conversation and the viewer is gone', async () => {
   await opened(async ({ document, sent, view, place }) => {
@@ -109,15 +125,59 @@ test('the viewer: the site above opens the page, the picture has left its place;
     assert.equal(view.querySelector('.pv-save').getAttribute('aria-label'), 'Download');
     assert.equal(place.style.visibility, 'hidden');
     assert.deepEqual([...view.querySelectorAll('.pv-way')].map((one) => one.textContent), ['Picture', 'Video']);
-    const [text, form] = [view.querySelector('.pv-text'), view.querySelector('.pv-ask')];
     assert.equal(view.querySelector('.pv-send').disabled, true, 'nothing to send yet');
-    text.value = 'Which kind?';
-    text.oninput();
-    form.onsubmit({ preventDefault() {} });
-    await wait(20);
+    assert.equal(view.querySelector('.pv-share').hidden, true, 'a picture from the web is not shared');
+    await ask(view, 'Which kind?');
     assert.deepEqual(sent.map((one) => [one.userMessage, one.quoteReference.text]), [['Which kind?', 'A cat · site.test']], 'the picture could not be read here: it is named');
     assert.equal(document.querySelector('.pv'), null);
     assert.equal(place.style.visibility, '');
+  });
+});
+
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const OWN = { src: PNG, name: 'mine.png', type: 'image/png', share: true };
+
+test('a picture of the person or of the model: no site above it, Share and Download at the right; it is shared and asked about as the file it is', async () => {
+  const shared = [];
+  const nav = { userAgent: 'x', canShare: () => true, share: async (what) => { shared.push(what); } };
+  await opened(async ({ view, sent }) => {
+    assert.equal(view.querySelector('.pv-about').hidden, true);
+    assert.deepEqual([...view.querySelectorAll('.pv-tools button')].map((one) => [one.getAttribute('aria-label'), one.hidden, one.textContent]), [['Share', false, ''], ['Download', false, '']]);
+    view.querySelector('.pv-share').click();
+    await wait();
+    assert.deepEqual([Object.keys(shared[0]), shared[0].files[0].name, shared[0].files[0].type], [['files'], 'mine.png', 'image/png'], 'only the file: words beside it would be put into the message');
+    await ask(view, 'Which kind?');
+    assert.deepEqual([sent[0].uploadedFiles.map((one) => one.name), sent[0].quoteReference], [['mine.png'], null]);
+    assert.match(sent[0].context, /file “mine\.png”/);
+  }, { picture: OWN, navigator: nav });
+  await opened(async ({ view }) => { assert.equal(view.querySelector('.pv-share').hidden, true, 'a browser that cannot share has no button that does nothing'); }, { picture: OWN, navigator: { userAgent: 'x' } });
+});
+
+test('a model that draws is told how the picture should change, in the words of the person alone', async () => {
+  await opened(async ({ view, sent }) => {
+    assert.equal(view.querySelector('.pv-text').placeholder, 'How should this picture change?');
+    await ask(view, 'Make the sky red');
+    assert.deepEqual([sent[0].userMessage, sent[0].context, sent[0].quoteReference], ['Make the sky red', undefined, null]);
+  }, { picture: OWN, model: 'google/gemini-nano-banana-3' });
+});
+
+test('a video plays with its own controls and is asked about by its name: it is in the conversation already and not sent again', async () => {
+  await opened(async ({ view, sent }) => {
+    const video = view.querySelector('.pv-shot video');
+    assert.deepEqual([video.controls, video.getAttribute('src')], [true, 'data:video/mp4;base64,AAAA']);
+    assert.equal(view.querySelector('.pv-text').placeholder, 'Ask about this video');
+    await ask(view, 'What happens?');
+    assert.deepEqual([sent[0].uploadedFiles, sent[0].quoteReference.text], [[], 'clip.mp4']);
+    assert.match(sent[0].context, /opened a video.*look at it where it was sent/);
+  }, { picture: { src: 'data:video/mp4;base64,AAAA', name: 'clip.mp4', type: 'video/mp4', share: true } });
+});
+
+test('a picture of a project opens in the same viewer, in the language of the page', async () => {
+  const { openProjectMedia } = await import('../src/app/runtime/projects/project-media-viewer.js');
+  await stage('<div class="pj"><button id="place"></button></div>', async ({ document, place, view }) => {
+    await openProjectMedia({ document, language: 'zh-TW', media: { mimeType: 'image/png', data: 'AAAA', name: 'photo.png' }, trigger: place });
+    assert.equal(view().querySelector('.pv-close').getAttribute('aria-label'), '關閉');
+    assert.equal(view().querySelector('.pv-ask'), null);
   });
 });
 
@@ -125,19 +185,21 @@ test('no "+" for a model that takes neither; no box on a shared page or in the c
   await opened(async ({ view }) => { assert.ok(view.querySelector('.pv-text')); assert.equal(view.querySelector('.pv-add'), null); }, { model: 'opencode-go/glm-5.3' });
   await opened(async ({ view }) => { assert.equal(view.querySelector('.pv-ask'), null); view.querySelector('.pv-close').click(); await wait(); }, { chat: false });
   await opened(async ({ view }) => { assert.equal(view.querySelector('.pv-ask'), null); }, { inside: 'psh-viewer' });
+  await opened(async ({ view }) => { assert.equal(view.querySelector('.pv-ask'), null, 'a file that waits in the message box is not sent yet'); }, { list: 'elsewhere' });
 });
 
 test('a computer with a camera is offered it, one without is not; what it takes lies in the box, and why it could not is said there', async () => {
-  const { window, document, cleanup } = createDom('<form id="chat-form"><div id="message-input"></div></form>');
+  const { window, document, cleanup } = createDom('<form id="chat-form"><div id="message-input"></div></form><div id="message-list"></div>');
   try {
     window.matchMedia = (query) => ({ matches: /pointer: fine/.test(query) });
     const ask = async (kinds) => {
       Object.defineProperty(window.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => { throw new Error('denied'); }, enumerateDevices: async () => kinds.map((kind) => ({ kind })) } });
-      const stop = startAskingAboutPictures({ document, getActiveConversation: () => ({ id: 'c', model: 'gemini-4-neon' }) });
+      const stop = [watchCamera({ document }), startAskingAboutPictures({ document, getActiveConversation: () => ({ id: 'c', model: 'gemini-4-neon' }) })];
       await wait();
-      const event = new CustomEvent('noureon:viewer-asks', { detail: { place: document.body } });
+      assert.equal(cameraOffered(document), kinds.includes('videoinput'));
+      const event = new CustomEvent('noureon:viewer-asks', { detail: { place: document.getElementById('message-list') } });
       document.dispatchEvent(event);
-      stop();
+      stop.forEach((end) => end());
       return event.detail.asking.camera;
     };
     assert.equal(await ask(['audioinput']), null);
