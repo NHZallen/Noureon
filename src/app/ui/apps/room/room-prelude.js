@@ -141,6 +141,7 @@ function prelude() {
     };
     const element = (type, given, ...children) => {
       const props = given || {};
+      if (type === 'Fragment') return flat(children);
       if (typeof type === 'function') return component(type, props, children);
       const out = {};
       for (const key in props) if (typeof props[key] !== 'function') out[key] = props[key]; else if (key !== 'format') out[key] = { call: calls.push(props[key]) - 1, turn };

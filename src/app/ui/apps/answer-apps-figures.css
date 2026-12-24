@@ -108,8 +108,8 @@
 .answer-app .aa-draw figcaption { margin-top: 0.25rem; text-align: center; }
 .answer-app .aa-draw[data-filled] { overflow: hidden; border-radius: 0.875rem; }
 .answer-app .aa-draw[data-filled] figcaption { margin: 0; padding: 0.5rem; background: var(--aa-card); }
-.answer-app .aa-draw :is(g, rect, circle, path, polygon) { transform-box: view-box; }
-.answer-app .aa-draw :is(rect, circle, path, polygon) { transition: fill 0.2s; }
+.answer-app .aa-draw :is(g, rect, circle, ellipse, path, polygon, polyline) { transform-box: view-box; }
+.answer-app .aa-draw :is(rect, circle, ellipse, path, polygon) { transition: fill 0.2s; }
 .answer-app .aa-draw text { font-family: inherit; }
 .answer-app .aa-draw .aa-grab { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .answer-app .aa-draw .aa-grab[data-held] { cursor: grabbing; }

@@ -14,7 +14,7 @@ export const BLOCK_NAMES = Object.freeze([
   'Title', 'Heading', 'Text', 'Big', 'Badge', 'Icon', 'Item', 'List', 'Table', 'Timeline', 'Points',
   'Button', 'Tile', 'Choice', 'Select', 'Slider', 'Stepper', 'Field', 'Check', 'Calendar', 'Order',
   'Chart', 'Bar', 'Ring', 'Share', 'Steps',
-  'Draw', 'Group', 'Circle', 'Rect', 'Line', 'Path', 'Poly', 'Label',
+  'Draw', 'Group', 'Circle', 'Ellipse', 'Rect', 'Line', 'Path', 'Poly', 'Polyline', 'Label',
   'Photo', 'Media', 'Gallery', 'Compare', 'Inline'
 ]);
 
@@ -22,8 +22,8 @@ export const BLOCK_NAMES = Object.freeze([
 const OTHER_NAMES = Object.freeze({
   Progress: 'Bar', ProgressBar: 'Bar', Rectangle: 'Rect', Polygon: 'Poly', Image: 'Photo', Img: 'Photo', Input: 'Field', TextField: 'Field', Textarea: 'Field', Tabs: 'Choice',
   Segmented: 'Choice', Tag: 'Badge', Chip: 'Badge', Section: 'Stack', Column: 'Stack', Scene: 'Card', Flex: 'Box', Container: 'Box', Panel: 'Box', View: 'Box', Paragraph: 'Text',
-  Checkbox: 'Check', Toggle: 'Check', Switch: 'Check', Dropdown: 'Select', Accordion: 'Fold', Separator: 'Divider', Svg: 'Draw', Fragment: 'Stack',
-  svg: 'Draw', g: 'Group', rect: 'Rect', circle: 'Circle', path: 'Path', line: 'Line', polygon: 'Poly', button: 'Button', div: 'Stack', section: 'Stack', p: 'Text', h1: 'Title',
+  Checkbox: 'Check', Toggle: 'Check', Switch: 'Check', Dropdown: 'Select', Accordion: 'Fold', Separator: 'Divider', Svg: 'Draw',
+  svg: 'Draw', g: 'Group', rect: 'Rect', circle: 'Circle', path: 'Path', line: 'Line', polygon: 'Poly', polyline: 'Polyline', ellipse: 'Ellipse', text: 'Label', button: 'Button', div: 'Stack', section: 'Stack', p: 'Text', h1: 'Title',
   h2: 'Heading', h3: 'Heading', hr: 'Divider', img: 'Photo', input: 'Field', textarea: 'Field', select: 'Select', ul: 'List', ol: 'List', li: 'Text'
 });
 
@@ -139,7 +139,7 @@ export function compileApp(text) {
   };
   function element(node) {
     const opening = node.openingElement;
-    const given = opening ? tagName(opening.name) : 'Stack';
+    const given = opening ? tagName(opening.name) : 'Fragment'; // room-prelude.js: only what is in it, no block of its own
     // Written twice on a shape, the second width means the line around it.
     const widths = (opening?.attributes || []).filter((item) => item.name?.name === 'width');
     if (widths.length > 1) widths[1].name.name = 'strokeWidth';

@@ -129,3 +129,11 @@ test('what models really wrote runs, and everything in it can be pressed', async
     });
   }
 });
+
+test('an empty mark <>…</> is only what is in it, wherever it stands', async () => {
+  const drawn = async (code) => { const room = await openApp(code); const tree = room.draw(); room.end(); return tree; };
+  const [card] = await drawn('const Sea = () => <><Rect width={9} height={9} /><Circle r={3} /></>;\nconst View = [Sea][0];\n<Card><Draw width={100} height={50}><View /></Draw><Row><><Text>a</Text><Text>b</Text></></Row></Card>');
+  assert.deepEqual(find([card], 'Draw').c.map((node) => node.t), ['Rect', 'Circle']);
+  assert.deepEqual(find([card], 'Row').c.map((node) => node.t), ['Text', 'Text']);
+  assert.deepEqual((await drawn('<>\n  <Title>x</Title>\n  <React.Fragment>y</React.Fragment>\n</>')).map((node) => node.t || node), ['Title', 'y']);
+});

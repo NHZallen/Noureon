@@ -6,6 +6,7 @@ import { calmMotion, clamp, drag, el, fill, flag, newId, num, pressable, steerab
 
 const PATH = /^[\sMmLlHhVvCcSsQqTtAaZz\d.,eE+-]*$/;
 const QUIET = ['ink', 'muted'];
+const SHAPES = 'text,rect,circle,ellipse,path,polygon,polyline,line';
 // Colours of surfaces: words in one of them cannot be read on the panel, and only by luck on something else.
 const SURFACES = ['soft', 'line', 'shade', 'page'];
 /** What `settle` has to know of a shape: the colour it lays under others, and which of its own colours are the page's ink. */
@@ -42,7 +43,7 @@ const pointIn = (svg, x, y) => {
 
 // Ink is light at night. Where it lies on something that has a colour of its own (white paper, a sand wall) it turns to what can be read there.
 function settle(svg, paper) {
-  const all = [...svg.querySelectorAll('text,rect,circle,path,polygon,line')].filter((node) => facts.has(node));
+  const all = [...svg.querySelectorAll(SHAPES)].filter((node) => facts.has(node));
   const inked = all.filter((node) => facts.get(node).inks.length);
   if (!inked.length || all.length * inked.length > 9000) return;
   const grounds = all.filter((node) => facts.get(node).ground).reverse();
@@ -97,6 +98,10 @@ function draw(app) {
     [...svg.children].forEach((node) => { if (node !== gone) node.animate([{ opacity: 0 }, {}], { duration: 420, easing: 'ease-out' }); });
     gone.firstElementChild.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 340, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' }).onfinish = () => gone.remove();
   };
+  // A browser that cannot tell what lies under what: the ink stays the page's own.
+  const ink = () => { try { settle(svg, paper); } catch { /* it can still be read almost everywhere */ } };
+  // No picture, no empty frame; unless it is a sheet to draw on.
+  const hideWhenEmpty = () => { dom.hidden = !p.awaited && !p.fill && !p.onDrag && !p.onMove && !svg.querySelector(SHAPES); };
   const [wide, high] = [() => num(p.width, 320) || 320, () => num(p.height, 200) || 200];
   // The words of a drawing keep their size however large it stands.
   const fit = () => { if (svg.clientWidth) svg.style.setProperty('--k', Math.max(wide() / svg.clientWidth, svg.clientHeight ? high() / svg.clientHeight : 0)); };
@@ -123,7 +128,7 @@ function draw(app) {
       steerable(svg, p.onMove ? (way) => app.press(p.onMove, way) : null);
       if (p.onDrag && !dragged) { dragged = true; svg.classList.add('aa-grab'); drag(svg, { move: at, free: true }); }
     },
-    done: () => { wait(); centreLabels(svg, wide()); if (svg.isConnected) settle(svg, paper); else queueMicrotask(() => { if (svg.isConnected) settle(svg, paper); }); }
+    done: () => { wait(); hideWhenEmpty(); centreLabels(svg, wide()); if (svg.isConnected) ink(); else queueMicrotask(() => { if (svg.isConnected) ink(); }); }
   };
 }
 
@@ -164,11 +169,17 @@ function label() {
   };
 }
 
+function corners(node, p) {
+  const points = Array.isArray(p.points) ? p.points.flat(2) : String(p.points || '').split(/[\s,]+/);
+  node.setAttribute('points', points.map((one) => num(typeof one === 'object' ? NaN : one)).join(' '));
+}
+
 export const DRAW_BLOCKS = {
   Draw: draw,
   Group: group,
   Label: label,
   Circle: shape('circle', numbers('cx', 'cy', 'r')),
+  Ellipse: shape('ellipse', numbers('cx', 'cy', 'rx', 'ry')),
   Line: shape('line', numbers('x1', 'y1', 'x2', 'y2')),
   Rect: shape('rect', (node, p) => {
     numbers('x', 'y')(node, p);
@@ -180,8 +191,6 @@ export const DRAW_BLOCKS = {
     node.setAttribute('d', PATH.test(p.d || '') ? p.d || '' : '');
     node.setAttribute('transform', `translate(${num(p.x)} ${num(p.y)})${p.flip ? ' scale(-1 1)' : ''}`);
   }),
-  Poly: shape('polygon', (node, p) => {
-    const points = Array.isArray(p.points) ? p.points.flat(2) : String(p.points || '').split(/[\s,]+/);
-    node.setAttribute('points', points.map((one) => num(typeof one === 'object' ? NaN : one)).join(' '));
-  })
+  Poly: shape('polygon', corners),
+  Polyline: shape('polyline', corners)
 };

@@ -33,7 +33,7 @@ const TEXTS = Object.freeze({
 /** What a model is doing when it is at an element, by the name of the element. One that only holds others says nothing new. */
 const STEP_OF = Object.freeze({
   Title: 'title', Heading: 'title', Text: 'words', Badge: 'words', Points: 'words', Timeline: 'words', Icon: 'words', Compare: 'table', Table: 'table',
-  Draw: 'drawing', Group: 'drawing', Circle: 'drawing', Rect: 'drawing', Line: 'drawing', Path: 'drawing', Poly: 'drawing', Label: 'drawing', Chart: 'chart',
+  Draw: 'drawing', Group: 'drawing', Circle: 'drawing', Ellipse: 'drawing', Rect: 'drawing', Line: 'drawing', Path: 'drawing', Poly: 'drawing', Polyline: 'drawing', Label: 'drawing', Chart: 'chart',
   Slider: 'slider', Stepper: 'options', Choice: 'options', Select: 'options', Field: 'options', Check: 'options', Calendar: 'options', Order: 'options',
   Big: 'figures', Item: 'figures', Bar: 'figures', Ring: 'figures', Share: 'figures', Steps: 'figures', Button: 'buttons', Tile: 'buttons', Grid: 'board', Cell: 'board',
   Photo: 'pictures', Media: 'pictures', Gallery: 'pictures'
