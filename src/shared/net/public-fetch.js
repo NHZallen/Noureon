@@ -124,6 +124,12 @@ export function fetchPinned(url, { pinned, headers = {}, signal } = {}) {
   });
 }
 
+const BROWSER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+/** Wikipedia and its sisters ask a server to say who it is and turn away one that speaks like a browser (their User-Agent policy). */
+const OURSELVES = 'NoureonBot/1.0 (+https://noureon.com)';
+const WIKIMEDIA = /(?:^|\.)(?:wikipedia|wikimedia|wiktionary|wikivoyage|wikidata|wikisource|mediawiki)\.org$/i;
+export const isWikimedia = (address) => { try { return WIKIMEDIA.test(new URL(address).hostname); } catch { return false; } };
+
 /** One fetch that follows redirects itself, so every stop is checked: a public site cannot send this server inward. */
 export async function fetchPublic(url, { accept, maxBytes, signal }) {
   let current = new URL(url);
@@ -135,7 +141,7 @@ export async function fetchPublic(url, { accept, maxBytes, signal }) {
       pinned,
       redirect: 'manual',
       signal,
-      headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' }
+      headers: { Accept: accept, 'User-Agent': isWikimedia(current) ? OURSELVES : BROWSER, ...(accept.startsWith('image/') ? {} : { 'Accept-Encoding': 'gzip, br' }) }
     });
     if (response.status >= 300 && response.status < 400 && response.headers.get('location')) {
       current = new URL(response.headers.get('location'), current);

@@ -14,7 +14,7 @@ import { createRateLimiter } from './rate-limit.js';
 import { picturesInPage } from './page-pictures.js';
 import { pictureSize } from './picture-size.js';
 import { isUnlikely } from '../src/shared/apps/picture-choice.js';
-import { fetchPublic } from '../src/shared/net/public-fetch.js';
+import { fetchPublic, isWikimedia } from '../src/shared/net/public-fetch.js';
 
 export const PICTURE_LIMITS = Object.freeze({
   asksPerMinute: 60,
@@ -38,6 +38,8 @@ export const PICTURE_LIMITS = Object.freeze({
   moreMs: 1100,
   /** What is fetched and what is unpacked at the same time, for everybody together: a picture unpacked is large. */
   loads: 32,
+  /** What Wikipedia and its sisters ask for (their robot policy). */
+  wikiLoads: 2,
   unpacks: 3,
   waiting: 200,
   heldBytes: 40 * 1024 * 1024,
@@ -82,7 +84,8 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
       try { return await work(); } finally { busy -= 1; line.shift()?.(); }
     };
   };
-  const [toLoad, toUnpack] = [turns(limits.loads), turns(limits.unpacks)];
+  const [others, wiki, toUnpack] = [turns(limits.loads), turns(limits.wikiLoads), turns(limits.unpacks)];
+  const fetched = (address, options) => (isWikimedia(address) ? wiki : others)(() => load(address, options()));
 
   // ---- what was just looked at, until the page comes for it ----
   const held = new Map();
@@ -99,7 +102,7 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
     const there = held.get(address);
     if (there && there.until > now()) return Promise.resolve(there.picture);
     return (async () => {
-      const { bytes } = await toLoad(() => load(address, { accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', maxBytes: limits.maxBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.oneMs)]) }));
+      const { bytes } = await fetched(address, () => ({ accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', maxBytes: limits.maxBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.oneMs)]) }));
       const size = pictureSize(bytes);
       if (!size) throw new Error('not a picture');
       const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
@@ -113,7 +116,7 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
   /** A candidate as `{ address, picture, page }`; an error when there is none. */
   const look = async (one, words, signal) => {
     if (one.url) return { address: one.url, picture: await get(one.url, signal), page: isAddress(one.page) ? one.page : one.url };
-    const { bytes, url } = await toLoad(() => load(one.page, { accept: 'text/html,application/xhtml+xml', maxBytes: limits.pageBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.pageMs)]) }));
+    const { bytes, url } = await fetched(one.page, () => ({ accept: 'text/html,application/xhtml+xml', maxBytes: limits.pageBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.pageMs)]) }));
     for (const address of picturesInPage(bytes.toString('utf8'), url || one.page, words)) {
       if (!isAddress(address)) continue;
       try { return { address, picture: await get(address, signal), page: one.page }; } catch { /* the next one */ }

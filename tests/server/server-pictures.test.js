@@ -9,6 +9,7 @@ import { createLogger } from '../../server/log.js';
 import { picturesInPage } from '../../server/page-pictures.js';
 import { pictureSize } from '../../server/picture-size.js';
 import { PICTURE_LIMITS, createPictures } from '../../server/pictures.js';
+import { fetchPublic, siteIconDeps } from '../../src/shared/net/public-fetch.js';
 
 // The pictures from the web in the interactive panels (server/pictures.js): the first candidate that is really a picture is chosen, its link can only be made here, and nothing else can be fetched with it.
 
@@ -163,6 +164,24 @@ test('a picture is held for a few minutes only, and so many are fetched at a tim
     assert.equal((await fetch(base + links[0])).status, 200);
     assert.equal(asked.length, 10);
   }, { sites, limits: { ...PICTURE_LIMITS, loads: 2 }, now: () => time });
+});
+
+test('Wikipedia is told who asks and is asked for two things at a time; a page is asked for packed', async () => {
+  const saved = { ...siteIconDeps };
+  const sent = [];
+  siteIconDeps.lookup = async () => [{ address: '93.184.216.34', family: 4 }];
+  siteIconDeps.fetch = async (url, { headers }) => { sent.push([url.hostname, headers['User-Agent'].split('/')[0], headers['Accept-Encoding']]); return new Response('x'); };
+  try {
+    for (const address of ['https://en.wikipedia.org/wiki/Quenelle', 'https://notwikipedia.org/', 'https://a.test/']) await fetchPublic(address, { accept: 'text/html', maxBytes: 9 });
+    await fetchPublic('https://upload.wikimedia.org/1.jpg', { accept: 'image/*', maxBytes: 9 });
+  } finally { Object.assign(siteIconDeps, saved); }
+  assert.deepEqual(sent, [['en.wikipedia.org', 'NoureonBot', 'gzip, br'], ['notwikipedia.org', 'Mozilla', 'gzip, br'], ['a.test', 'Mozilla', 'gzip, br'], ['upload.wikimedia.org', 'NoureonBot', undefined]]);
+  let open = 0;
+  let most = 0;
+  const small = await draw(800, 600, 'jpeg');
+  const sites = Object.fromEntries(Array.from({ length: 6 }, (_none, i) => [`https://upload.wikimedia.org/${i}.jpg`, async () => { open += 1; most = Math.max(most, open); await new Promise((resolve) => setTimeout(resolve, 5)); open -= 1; return small; }]));
+  await withPictures(async ({ ask }) => { await Promise.all(Object.keys(sites).map(async (url) => (await ask([{ url }])).json())); }, { sites });
+  assert.equal(most, 2);
 });
 
 test('slow ones are not waited for: three more are tried beside them', async () => {
