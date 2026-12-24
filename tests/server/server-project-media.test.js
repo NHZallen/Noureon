@@ -101,7 +101,7 @@ test('the model looks at a video as closely as it likes: the frames of a part co
   assert.deepEqual(loaded, [HASH_V, HASH_V]);
   const shown = JSON.stringify(requests[1].messages);
   assert.equal((shown.match(/data:image\/jpeg;base64,/g) || []).length, 1, 'five frames, one picture');
-  assert.match(shown, /talk\.mp4 5 frames at 0:21, 0:23, 0:25, 0:27, 0:29/);
+  assert.match(shown, /talk\.mp4 5 frames, row 1: 0:21; row 2: 0:23; row 3: 0:25; row 4: 0:27; row 5: 0:29/);
   assert.match(JSON.stringify(requests[2].messages), /talk\.mp4 @0:25\.5 \(the part from 0% to 50% of its width and 0% to 50% of its height\)/);
 });
 

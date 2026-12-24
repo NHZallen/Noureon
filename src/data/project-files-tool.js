@@ -47,7 +47,7 @@ export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
   name: 'view_project_file',
   description: [
     'Look at pictures, videos and scanned documents (of this project or of this conversation): what you ask for is shown to you with the answer. Use it when the question is about what such a file shows.',
-    `A video: you decide where and how closely. With only its name you see 9 frames over the whole of it. "start" and "end" (seconds) choose a part, "frames" how many (up to ${LOOK_FRAMES_MAX}), or "times" the very seconds. The frames come together on one sheet, each with its second written on it, so many frames cost little.`,
+    `A video: you decide where and how closely. With only its name you see frames over the whole of it, about one a second (24 at most). "start" and "end" (seconds) choose a part, "frames" how many (up to ${LOOK_FRAMES_MAX}), or "times" the very seconds. The frames come together on one sheet, side by side, and you are told the second of each, so many frames cost little.`,
     'For a long video, or to find when something appears, look coarsely first (the whole video, 16 to 32 frames), then closely where it matters (a short part with many frames). When the user asks for more detail or names a time, take more frames there.',
     '"area" shows only a part of the picture, cut from the original and much clearer: use it for small print, faces, numbers or anything you cannot make out. It works for a video (with "times"), a picture (also one that is already in front of you) and a page of a scan.',
     'A scanned document: give the "page". Give one name in "file", or up to 4 pictures in "files". What you were shown stays in front of you: do not ask for the same twice, and do not say that you looked unless the user asked.'
@@ -59,13 +59,16 @@ export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
       files: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 200 }, description: 'The names of up to 4 pictures to look at together (instead of "file").' },
       start: { type: 'number', minimum: 0, description: 'A video: the second to look from (30 seconds are looked at when there is no "end").' },
       end: { type: 'number', minimum: 0, description: 'A video: the second to look to.' },
-      frames: { type: 'integer', minimum: 1, maximum: LOOK_FRAMES_MAX, description: 'A video: how many frames, spread evenly over the part (9 when omitted).' },
+      frames: { type: 'integer', minimum: 1, maximum: LOOK_FRAMES_MAX, description: 'A video: how many frames, spread evenly over the part (about one a second when omitted, 24 at most).' },
       times: { type: 'array', maxItems: LOOK_FRAMES_MAX, items: { type: 'number', minimum: 0 }, description: 'A video: the very seconds to look at, instead of "start", "end" and "frames". One second gives one large picture.' },
       page: { type: 'integer', minimum: 1, description: 'A scanned document: the page to look at.' },
       area: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number', minimum: 0, maximum: 100 }, description: 'Only this part of the picture, enlarged from the original: [left, top, right, bottom] in percent of its width and height, for example [50, 0, 100, 40] for the upper right.' }
     }
   })
 });
+
+/** The seconds of the frames of a sheet, as they stand on it: "row 1: 0:00, 0:01; row 2: 0:02, 0:03". */
+const rowsOf = (times, columns = times.length) => Array.from({ length: Math.ceil(times.length / columns) }, (_, row) => `row ${row + 1}: ${times.slice(row * columns, (row + 1) * columns).map(clockOf).join(', ')}`).join('; ');
 
 /**
  * What one reply may look at with view_project_file. The model is shown small copies (a few hundred KB at most), and every round of the reply sends the pictures of the earlier rounds again, so what
@@ -380,7 +383,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
         took += 1;
         const times = Array.isArray(item.times) ? item.times : [];
         viewedFrames += times.length;
-        const where = times.length > 1 ? ` ${times.length} frames at ${times.map(clockOf).join(', ')}` : times.length ? ` @${clockOf(times[0])}` : entry.kind === 'scan' ? ` p.${page}` : '';
+        const where = times.length > 1 ? ` ${times.length} frames, ${rowsOf(times, item.columns)}` : times.length ? ` @${clockOf(times[0])}` : entry.kind === 'scan' ? ` p.${page}` : '';
         sheets ||= times.length > 1;
         const label = `${entry.name}${where}${part}`;
         images.push({ label, mimeType: item.mimeType, data: item.data });
@@ -392,7 +395,7 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
     lastOutcome = { key: 'projectFilesViewing', count: images.length };
     if (!images.length) return notes.join(' ');
     onUsed?.({ files: [...new Set(names)] });
-    return { content: [`${images.length === 1 ? 'The picture follows' : 'The pictures follow, in this order'}: ${images.map((image) => `"${image.label}"`).join(', ')}.`, ...(sheets ? ['The frames of a sheet are read from left to right, then down; the second of each is written at its lower left.'] : []), ...notes].join(' '), images };
+    return { content: [`${images.length === 1 ? 'The picture follows' : 'The pictures follow, in this order'}: ${images.map((image) => `"${image.label}"`).join(', ')}.`, ...(sheets ? ['A sheet of frames is read like a page: each row from left to right, then the next row. The second of every frame is in the list above, row by row; nothing is written on the frames.'] : []), ...notes].join(' '), images };
   }
 
   async function read(call) {

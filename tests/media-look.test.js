@@ -16,7 +16,8 @@ let has = true;
 try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { has = false; }
 
 test('the model says where and how closely: the whole video, a part, how many frames, or the very seconds', () => {
-  assert.deepEqual(framesAt(90, lookOf({})), [5, 15, 25, 35, 45, 55, 65, 75, 85], 'nine over the whole when nothing is said');
+  assert.deepEqual([5, 15, 90, 3600].map((seconds) => framesAt(seconds, lookOf({})).length), [9, 15, 24, 24], 'about one a second over the whole when nothing is said, on one sheet');
+  assert.deepEqual(framesAt(90, lookOf({ frames: 9 })), [5, 15, 25, 35, 45, 55, 65, 75, 85]);
   assert.deepEqual(framesAt(90, lookOf({ start: 10, end: 20, frames: 5 })), [11, 13, 15, 17, 19]);
   assert.deepEqual(framesAt(90, lookOf({ at: 40, frames: 3 })), [45, 55, 65], 'only a start: thirty seconds from it');
   assert.deepEqual(framesAt(90, lookOf({ start: 20, end: 10, frames: 2 })), [12.5, 17.5], 'the wrong way round is understood');
@@ -59,11 +60,13 @@ test('a video of three colours: a sheet shows them in order, one second is one l
     const entry = { kind: 'video', name: 'v.mp4', mimeType: 'video/mp4', fileHash: 'x' };
     const [sheet, ...more] = await view(entry, lookOf({ frames: 3 }));
     assert.equal(more.length, 0);
-    assert.deepEqual(sheet.times, [1, 3, 5]);
+    assert.deepEqual([sheet.times, sheet.columns], [[1, 3, 5], sheetLayout(3, 1280, 720).columns]);
     const seen = await decode(sheet);
     const { columns, rows } = sheetLayout(3, 1280, 720);
     const colours = sheet.times.map((_, index) => seen.at(((index % columns) + 0.5) / columns, (Math.floor(index / columns) + 0.5) / rows));
     assert.deepEqual(colours, ['blue', 'yellow', 'red']);
+    // Nothing is written on a frame: its lower left corner, where the second used to stand, is the picture too.
+    assert.deepEqual(sheet.times.map((_, index) => seen.at(((index % columns) + 0.02) / columns, (Math.floor(index / columns) + 0.96) / rows)), ['blue', 'yellow', 'red']);
     const [one] = await view(entry, lookOf({ times: [3] }));
     const large = await decode(one);
     assert.deepEqual([large.width, large.height, large.at(0.5, 0.5), large.at(0.955, 0.08)], [1280, 720, 'yellow', 'red']);
@@ -72,7 +75,7 @@ test('a video of three colours: a sheet shows them in order, one second is one l
     assert.equal(close.width, 256, 'a small part is drawn twice as large');
     assert.deepEqual([close.at(0.6, 0.4), close.at(0.05, 0.9)], ['red', 'yellow']);
     const many = await view(entry, lookOf({ frames: 40 }));
-    assert.deepEqual(many.map((picture) => picture.times.length), [14, 14, 12], 'more than sixteen go on more sheets');
+    assert.deepEqual(many.map((picture) => picture.times.length), [20, 20], 'more than twenty-four go on more sheets');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

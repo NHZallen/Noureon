@@ -1,29 +1,30 @@
 // How the model of a reply looks at a video, a picture or a page of a scan (view_project_file; docs/superpowers/specs/2026-12-23-bug-fix-and-relay-plan.md, §2.1): it says where and how closely, and is
-// shown pictures. Many frames of a video are put together on one sheet, each with its second written on it, so that a long look costs one picture and not twenty; and a part of a picture can be asked for
+// shown pictures. Many frames of a video are put together on one sheet, side by side with nothing written on them (it would cover the picture; the model is told the second of each in words), so that a long look costs one picture and not twenty; and a part of a picture can be asked for
 // again, cut from the original (not from the small copy) so that small print can be read. One module for the page and the server, so both show the same: what differs is given to it (an ffmpeg, a canvas,
 // a PDF reader). Pure: no window, no document, no browser storage.
 
 import { MAX_RESULT_IMAGE_CHARS } from './tool-result.js';
 
-/** The most frames one look may ask for, and how many are shown when the model does not say. */
+/** The most frames one look may ask for. */
 export const LOOK_FRAMES_MAX = 48;
-export const LOOK_FRAMES_DEFAULT = 9;
+/** When the model does not say how many: about one a second, in these limits. */
+export const LOOK_FRAMES_DEFAULT = Object.freeze({ least: 9, most: 24 });
 /** The seconds a look covers when only its start is named. */
 export const LOOK_SPAN = 30;
 /** The frames on one sheet at most: more would be too small to see anything in. */
-export const SHEET_FRAMES_MAX = 16;
+export const SHEET_FRAMES_MAX = 24;
 /** The longest side of a sheet and of a single picture (the models make a larger one small again). */
 export const SHEET_SIDE = 1536;
 export const PICTURE_SIDE = 1280;
 const FRAME_SIDE = 768;
-const GAP = 4;
+const GAP = 2;
 const QUALITIES = Object.freeze([0.82, 0.7, 0.55, 0.4]);
 
 const isGiven = (value) => value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && !value.length);
 const numberOf = (value) => (isGiven(value) && Number.isFinite(Number(value)) ? Number(value) : null);
 const tenth = (value) => Math.round(value * 10) / 10;
 
-/** "1:05", "1:05.5" or "1:02:03": a second as it is written on a frame (a tenth when it is not whole). */
+/** "1:05", "1:05.5" or "1:02:03": a second as the model is told it (a tenth when it is not whole). */
 export function clockOf(seconds) {
   const tenths = Math.max(0, Math.round((Number(seconds) || 0) * 10));
   const whole = Math.floor(tenths / 10);
@@ -76,7 +77,8 @@ export function framesAt(duration, look = {}) {
   const span = to - from;
   if (span <= 0) return [tenth(from)];
   // Not more than ten a second: they would be the same picture.
-  const count = Math.min(look.frames ?? LOOK_FRAMES_DEFAULT, Math.max(1, Math.floor(span * 10)));
+  const usual = Math.min(LOOK_FRAMES_DEFAULT.most, Math.max(LOOK_FRAMES_DEFAULT.least, Math.round(span)));
+  const count = Math.min(look.frames ?? usual, Math.max(1, Math.floor(span * 10)));
   return [...new Set(Array.from({ length: count }, (_, index) => tenth(Math.min(last || from, from + (span * (index + 0.5)) / count))))];
 }
 
@@ -90,25 +92,6 @@ export function sheetLayout(count, width, height, side = SHEET_SIDE) {
     if (!best || worth > best.worth + 1e-9) best = { columns, rows, scale, worth };
   }
   return { columns: best.columns, rows: best.rows, cellWidth: Math.max(1, Math.floor(width * best.scale)), cellHeight: Math.max(1, Math.floor(height * best.scale)) };
-}
-
-// The digits drawn as dots (3 by 5): the server may have no font, and both places write the same.
-const GLYPHS = Object.freeze({
-  0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'], 3: ['111', '001', '111', '001', '111'], 4: ['101', '101', '111', '001', '001'],
-  5: ['111', '100', '111', '001', '111'], 6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'], 8: ['111', '101', '111', '101', '111'], 9: ['111', '101', '111', '001', '111'],
-  ':': ['0', '1', '0', '1', '0'], '.': ['0', '0', '0', '0', '1']
-});
-function drawClock(context, text, x, bottom, dot) {
-  const glyphs = [...text].map((character) => GLYPHS[character]).filter(Boolean);
-  const width = glyphs.reduce((sum, glyph) => sum + glyph[0].length + 1, 1) * dot;
-  context.fillStyle = 'black';
-  context.fillRect(x, bottom - 7 * dot, width, 7 * dot);
-  context.fillStyle = 'white';
-  let left = x + dot;
-  for (const glyph of glyphs) {
-    glyph.forEach((row, line) => [...row].forEach((on, column) => { if (on === '1') context.fillRect(left + column * dot, bottom - (6 - line) * dot, dot, dot); }));
-    left += (glyph[0].length + 1) * dot;
-  }
 }
 
 /**
@@ -146,25 +129,24 @@ export function createLookPainter({ kit, toBase64, maxChars = MAX_RESULT_IMAGE_C
       }
       return null;
     },
-    /** Frames ([{ at, data (bytes), mimeType }], SHEET_FRAMES_MAX at most) on one sheet, read from left to right and down, each with its second at its lower left. */
+    /** Frames ([{ data (bytes), mimeType }], SHEET_FRAMES_MAX at most) on one sheet, read from left to right and down; `columns` says how many stand in a row. */
     async sheet(frames) {
       const pictures = await Promise.all(frames.map((frame) => kit.loadImage(frame.data, frame.mimeType)));
       const { columns, rows, cellWidth, cellHeight } = sheetLayout(pictures.length, pictures[0].width, pictures[0].height);
       const surface = blank(columns * cellWidth + (columns - 1) * GAP, rows * cellHeight + (rows - 1) * GAP, 'black');
-      const dot = Math.max(3, Math.round(Math.min(cellWidth, cellHeight) / 90));
       pictures.forEach((picture, index) => {
         const x = (index % columns) * (cellWidth + GAP);
         const y = Math.floor(index / columns) * (cellHeight + GAP);
         surface.context.drawImage(picture, 0, 0, picture.width, picture.height, x, y, cellWidth, cellHeight);
-        drawClock(surface.context, clockOf(frames[index].at), x, y + cellHeight, dot);
       });
-      return finish(surface);
+      const made = await finish(surface);
+      return made && { ...made, columns };
     }
   };
 }
 
 /**
- * `look(entry, { bytes (Uint8Array), mimeType, name }, look)` resolves the pictures the model is shown: [{ mimeType, data (base64), times? (the seconds on it), page? }], or null for a file that cannot be
+ * `look(entry, { bytes (Uint8Array), mimeType, name }, look)` resolves the pictures the model is shown: [{ mimeType, data (base64), times? (the seconds of its frames), columns? (how many of them in a row), page? }], or null for a file that cannot be
  * looked at. `openMedia({ data, name, mime })` opens a video (createMediaToolbox), `openPdf(bytes)` a scan (openPdfPages). `parallel`: frames taken at the same time (one on a page).
  */
 export function createLooker({ painter, openMedia, openPdf, toBase64, parallel = 1 }) {
