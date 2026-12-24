@@ -182,12 +182,18 @@ function prelude() {
       counts = {};
       try { return type({ ...props, children: children.length > 1 ? children : children[0] }); } finally { frame = parent; at = place; counts = seen; }
     };
+    // `<Row label="Shedding" value={<Bar … />} />`: a block given where words go is drawn with what stands inside of its owner.
+    const isBlock = (one) => (Array.isArray(one) ? one.some(isBlock) : Boolean(one) && typeof one === 'object' && 't' in one && 'c' in one);
+    const WORDS = ['label', 'title', 'text', 'value', 'note', 'aside'];
     const element = (type, given, ...children) => {
+      const inside = typeof type === 'string' && type !== 'Fragment' && given ? WORDS.filter((key) => isBlock(given[key])) : [];
+      if (inside.length) return element(type === 'Item' ? 'Row' : type, Object.fromEntries(Object.entries(given).filter(([key]) => !inside.includes(key))), ...inside.map((key) => given[key]), ...children);
       const props = given || {};
       if (type === 'Fragment') return flat(children);
       if (typeof type === 'function') return component(type, props, children);
       const out = {};
-      for (const key in props) if (typeof props[key] !== 'function') out[key] = props[key]; else if (key !== 'format') out[key] = { call: calls.push(props[key]) - 1, turn };
+      // (`onClick` without anything, the way the guide lists what a block takes, is no press.)
+      for (const key in props) if (typeof props[key] !== 'function') { if (!/^on[A-Z]/.test(key)) out[key] = props[key]; } else if (key !== 'format') out[key] = { call: calls.push(props[key]) - 1, turn };
       // The `format` of a slider is asked for the value shown now: the tree carries words only.
       if (typeof props.format === 'function') out.shown = String(props.format(props.value));
       for (const key of ['value', 'note', 'shown', 'aside', 'label']) if (typeof out[key] === 'string') out[key] = tidy(out[key]);

@@ -59,7 +59,11 @@ test('the guide: always there and always the same by default, short for a person
   assert.ok(short.length < 300);
   const wanted = getVisualReplyGuidance({ mode: 'concise', today, useful: true });
   assert.ok(wanted.startsWith(short) && wanted.includes('one, small and to the point'));
-  assert.doesNotMatch(usual, /<(?:Photo|Media|Gallery)/, 'no pictures until they can be looked up');
+  assert.doesNotMatch(usual, /<(?:Photo|Media|Gallery)/, 'no pictures for a person without a search key');
+  assert.match(usual, /There are no pictures from the web/);
+  const pictured = getVisualReplyGuidance({ mode: 'default', today, pictures: true });
+  assert.match(pictured, /<Photo find=/);
+  assert.doesNotMatch(pictured, /There are no pictures from the web/);
   const [example] = findApps(usual);
   assert.deepEqual(compileApp(example.code).unknown, [], 'the example in it is a good one');
 });

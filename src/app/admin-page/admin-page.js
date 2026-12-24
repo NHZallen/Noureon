@@ -14,13 +14,10 @@ import { drawShareReports } from '../share-page/share-admin-page.js';
 import { drawBrowserAdmin } from '../browser-admin/browser-admin-page.js';
 import { registerServerRequest } from '../runtime/cli/cli-server-bridge.js';
 import * as browserClient from '../runtime/browser-agent/browser-agent-client.js';
+import { DEFAULT_SERVER_API_URL } from '../runtime/server-reply/server-url.js';
 import { adminPageText } from './admin-texts.js';
 
 const supported = (value) => (['zh-TW', 'en', 'fr', 'ru', 'es'].includes(value) ? value : '');
-const resolveServerApiUrl = (value) => {
-  const text = String(value ?? '').trim().replace(/\/+$/, '');
-  return /^https:\/\/[^\s/]+$/.test(text) ? text : 'https://api.noureon.com';
-};
 const el = (document, tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -28,7 +25,7 @@ const el = (document, tag, className, text) => {
   return node;
 };
 
-export async function initializeAdminPage({ window, document, supabase = getSupabaseClient(), fetchImpl = (...args) => globalThis.fetch(...args), baseUrl = resolveServerApiUrl(import.meta.env?.VITE_SERVER_API_URL), serverClient = browserClient } = {}) {
+export async function initializeAdminPage({ window, document, supabase = getSupabaseClient(), fetchImpl = (...args) => globalThis.fetch(...args), baseUrl = DEFAULT_SERVER_API_URL, serverClient = browserClient } = {}) {
   // Nothing of this page is built until the account is known to be one of the people in charge: anyone else gets what an address that is not there gets, so the page cannot be found by asking.
   const hide = async () => { await showPlatformNotFound({ window, document, fetchImpl }); return { handled: true, admin: false }; };
   if (!supabase) return hide();

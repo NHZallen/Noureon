@@ -3,6 +3,7 @@
 import { tone, inkOn } from './colours.js';
 import { clamp, counter, el, fill, flag, headline, num, swatch } from './dom.js';
 import { picture } from './icons.js';
+import { photo } from './photo.js';
 
 const still = (make) => () => { const dom = make(); return { dom, slot: dom, set: () => {} }; };
 
@@ -105,7 +106,7 @@ export const TEXT_BLOCKS = {
     };
   },
   // Where the times are clock times, the distance between two of them on the page is the time between them.
-  Timeline: () => {
+  Timeline: (app) => {
     const dom = el('div', 'aa-time');
     let rows = [];
     const minutes = (text) => { const found = /^(\d{1,2}):(\d{2})$/.exec(String(text)); return found ? found[1] * 60 + Number(found[2]) : null; };
@@ -114,7 +115,7 @@ export const TEXT_BLOCKS = {
       const [when, words, title, note] = [counter('aa-when'), el('div'), el('div', 'aa-moment-title'), el('div', 'aa-note')];
       words.append(title, note);
       row.append(when.dom, el('i'), words);
-      return { row, when, title, note };
+      return { row, when, title, note, photo: null };
     };
     return {
       dom,
@@ -128,6 +129,9 @@ export const TEXT_BLOCKS = {
         if (rows.length !== items.length) { rows = items.map(make); dom.replaceChildren(...rows.map((one) => one.row)); }
         items.forEach((item, i) => {
           const { row, when, title, note } = rows[i];
+          // A stop may have its picture, small beside its words.
+          if (item?.find && !rows[i].photo) { rows[i].photo = photo(app, (shown) => flag(row, 'pictured', shown)); row.append(rows[i].photo.dom); }
+          rows[i].photo?.set({ find: item?.find ?? '', alt: item?.title ?? item?.label, words: false, ratio: 'square' });
           const gap = known ? 14 + ((at[i + 1] - at[i]) / longest) * 40 : 20;
           when.set(item?.time);
           title.textContent = item?.title ?? item?.label ?? '';

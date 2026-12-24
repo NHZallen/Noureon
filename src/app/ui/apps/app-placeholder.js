@@ -13,7 +13,7 @@ const writing = new WeakMap();
 /** Loads the apps and lets them fill the places of the page, now and later. */
 export function loadApps({ getLanguage } = {}) {
   if (typeof document === 'undefined') return null;
-  loading ||= Promise.all([import('./app-host.js'), import('./answer-apps.css').catch(() => {}), import('./answer-apps-figures.css').catch(() => {})]).then(([module]) => {
+  loading ||= Promise.all([import('./app-host.js'), import('./answer-apps.css').catch(() => {}), import('./answer-apps-figures.css').catch(() => {}), import('./answer-apps-pictures.css').catch(() => {})]).then(([module]) => {
     host = module.createAppHost({ getLanguage });
     host.watch(document.body);
     for (const place of document.querySelectorAll('.answer-app[data-growing]')) host.grow(place, ...(writing.get(place) || ['']));

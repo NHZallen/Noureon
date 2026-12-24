@@ -1,59 +1,94 @@
-// The blocks with pictures from the web. Looking them up comes with a later step (docs/superpowers/specs/2026-12-24-intelligent-ui-design.md, §8 and §14): until then, and always
-// for a person without a search key, there is no picture and no empty frame either; the words that came with it, and what can be pressed, stay.
+// The blocks with pictures from the web (docs/superpowers/specs/2026-12-24-intelligent-ui-design.md, §8 and §23). Without a picture the words that came with it, and what can be
+// pressed, stay.
 
-import { button, el, fill, flag, num, pressable } from './dom.js';
+import { button, chosenMark, clamp, el, fill, flag, mark, MARKS, num, pressable } from './dom.js';
+import { photo } from './photo.js';
 
 const wordsOf = (p) => p.title ?? p.label ?? p.name ?? '';
 
 export const PICTURE_BLOCKS = {
-  // Something to press is still something to press: it shows its name instead of the picture.
+  // Something to press is still something to press: without a picture it shows its name instead.
   Photo: (app) => {
-    const dom = button('aa-tile');
+    const dom = el('div', 'aa-photo-place');
+    const tile = button('aa-tile');
     let p = {};
-    dom.onclick = () => app.press(p.onClick);
+    let there = false;
+    const settle = () => { tile.hidden = there || !p.onClick; dom.hidden = !there && !p.onClick; };
+    const picture = photo(app, (shown) => { there = shown; settle(); });
+    tile.onclick = () => app.press(p.onClick);
+    dom.append(picture.dom, tile);
     return {
       dom,
       set: (props) => {
         p = props;
-        dom.hidden = !p.onClick;
-        dom.textContent = p.label || p.find || '';
-        dom.setAttribute('aria-pressed', String(Boolean(p.selected)));
+        tile.textContent = p.label || p.alt || p.find || '';
+        tile.setAttribute('aria-pressed', String(Boolean(p.selected)));
+        picture.set(p);
+        settle();
       }
     };
   },
   Media: (app) => {
     const dom = el('div', 'aa-media');
+    const said = el('div', 'aa-media-words');
     const [title, text, note] = [el('div', 'aa-media-title'), el('div'), el('div', 'aa-note')];
-    dom.append(title, text, note);
+    const picture = photo(app, (shown) => flag(dom, 'pictured', shown));
+    said.append(title, text, note);
+    dom.append(picture.dom, said, chosenMark());
     return {
       dom,
       slot: text,
       set: (p) => {
+        const size = ['small', 'medium'].includes(p.size) ? p.size : '';
+        picture.set({ find: p.find ?? '', alt: wordsOf(p), words: false, ratio: size ? 'square' : p.ratio });
         fill(title, wordsOf(p));
         fill(note, p.note);
+        dom.dataset.size = size;
+        flag(dom, 'top', p.top);
         flag(dom, 'pick', p.onClick);
         pressable(dom, p.onClick ? () => app.press(p.onClick) : null);
         if (p.onClick) dom.setAttribute('aria-pressed', String(Boolean(p.selected)));
       }
     };
   },
-  Gallery: () => { const dom = el('div', 'aa-gallery'); return { dom, slot: dom, set: () => {}, done: () => { dom.hidden = [...dom.children].every((node) => node.hidden); } }; },
-  // Two or three things beside each other, line by line.
-  Compare: () => {
+  // A row to swipe through; with a mouse there are two arrows.
+  Gallery: (app) => {
+    const dom = el('div', 'aa-gallery');
+    const slot = el('div', 'aa-strip');
+    const [back, on] = [['back', app.words.previous], ['on', app.words.next]].map(([name, words]) => { const node = button('aa-turn'); node.dataset.way = name; node.append(mark(MARKS[name])); node.setAttribute('aria-label', words); return node; });
+    dom.append(slot, back, on);
+    const see = () => { back.hidden = slot.scrollLeft < 8; on.hidden = slot.scrollLeft > slot.scrollWidth - slot.clientWidth - 8; };
+    for (const kind of ['pointerdown', 'wheel', 'focusin']) dom.addEventListener(kind, () => flag(slot, 'touched', true), { passive: true });
+    const go = (way) => slot.scrollBy({ left: way * slot.clientWidth * 0.7, behavior: 'smooth' });
+    back.onclick = () => go(-1);
+    on.onclick = () => go(1);
+    slot.addEventListener('scroll', see, { passive: true });
+    new ResizeObserver(see).observe(slot);
+    return { dom, slot, set: (p) => { slot.style.setProperty('--each', p.each ? `${clamp(num(p.each), 56, 420)}px` : ''); }, done: see };
+  },
+  // Two or three things beside each other, line by line, a picture on top of each.
+  Compare: (app) => {
     const dom = el('div', 'aa-compare');
+    const tops = [];
     return {
       dom,
       set: (p) => {
-        const items = (Array.isArray(p.items) ? p.items : []).slice(0, 3);
+        const items = (Array.isArray(p.items) ? p.items : []).slice(0, 3).map((item) => (item && typeof item === 'object' ? item : { name: item }));
         const rows = Array.isArray(p.rows) ? p.rows : [];
+        const pictured = items.some((item) => item.find);
         dom.style.setProperty('--n', num(items.length, 1) || 1);
-        dom.replaceChildren(
-          ...items.map((item) => el('div', 'aa-compare-title', String(typeof item === 'object' ? wordsOf(item || {}) : item))),
+        tops.length = Math.min(tops.length, items.length);
+        // One without a picture keeps its column.
+        if (pictured) items.forEach((item, i) => { tops[i] ||= (() => { const place = el('div', 'aa-compare-top'); const picture = photo(app); place.append(picture.dom); return { place, picture }; })(); tops[i].picture.set({ find: item.find ?? '', alt: wordsOf(item), words: false, ratio: item.ratio }); });
+        const next = [
+          ...(pictured ? tops.map((one) => one.place) : []),
+          ...items.map((item) => el('div', 'aa-compare-title', String(wordsOf(item)))),
           ...rows.flatMap((row) => {
             const [name, ...values] = Array.isArray(row) ? row : [row?.label, ...(row?.values || [])];
             return [el('div', 'aa-compare-name', String(name ?? '')), ...items.map((_item, i) => el('div', '', String(values[i] ?? '')))];
           })
-        );
+        ];
+        dom.replaceChildren(...next);
       }
     };
   }

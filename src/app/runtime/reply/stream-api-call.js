@@ -1,3 +1,4 @@
+import { SEARCH_PROVIDERS } from '../kernel/search-provider.js';
 import { finishKindOf } from '../../../shared/run-record/reply-notice.js';
 import { recordUsed, toolsOffered } from '../memory-store/memory-trace.js';
 import { NOURAS_REQUEST_PURPOSE, resolveNourasInstructions, shouldApplyNouras } from '../nouras/nouras-policy.js';
@@ -141,12 +142,13 @@ const getRuntimeFileAuthoringGuidance = async ({ inputText, history, requestPurp
 
 // The small apps a model may put in an answer, and how much the person wants to see of them (Settings → Personalization, 「視覺化回覆」). With 'default' it is always the same text, so
 // the provider's cache of the conversation stays good; with 'concise' the long part comes when an app may be wanted, or when the conversation already has one.
-const getRuntimeVisualReplyGuidance = async ({ config, inputText, history, requestPurpose }) => {
+const getRuntimeVisualReplyGuidance = async ({ config, inputText, history, requestPurpose, getApiKeyForProvider }) => {
   if (!FILE_OUTPUT_PURPOSES.has(requestPurpose)) return '';
   const mode = config.visualReplies;
   const useful = mode === 'concise' && (conversationHasApp(history) || (verdictOf(decisionsFor(inputText), 'app') ?? mayWantApp(inputText)));
   const { getVisualReplyGuidance } = await import('../../../shared/apps/app-guidance.js');
-  return getVisualReplyGuidance({ mode, useful });
+  // Pictures from the web are looked for with the person's own search key (messages/panel-pictures.js): without one the model is told that there are none.
+  return getVisualReplyGuidance({ mode, useful, pictures: SEARCH_PROVIDERS.some((name) => Boolean(getApiKeyForProvider(name))) });
 };
 
 // Loaded on demand so the learning mode prose stays out of the main runtime chunk.
@@ -704,7 +706,8 @@ export function createStreamApiCall({
       documentDesign: conversation?.documentDesign
     });
     const visualReplyGuidance = instructionGiven || requestOptions.skipConversationSystemContext ? '' : await getRuntimeVisualReplyGuidance({
-      config, inputText: getMessageTextForGuidance(currentMessageForApi), history: historyForApi, requestPurpose: requestOptions.requestPurpose
+      config, inputText: getMessageTextForGuidance(currentMessageForApi), history: historyForApi, requestPurpose: requestOptions.requestPurpose,
+      getApiKeyForProvider
     });
     const instruction = instructionGiven
       ? appendInstructionText(requestOptions.systemInstructionText ? { parts: [{ text: requestOptions.systemInstructionText }] } : null, requestOptions.additionalSystemInstruction)

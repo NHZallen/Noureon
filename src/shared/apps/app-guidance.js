@@ -11,7 +11,27 @@ const WHEN = Object.freeze({
   concise: 'The person has chosen short answers. The answer is text: a few sentences, or a short list. An app only when they ask for something to use or to play, or when it cannot be understood without seeing it; then one, small and to the point.'
 });
 
-const guide = (when, today) => `# Small apps in your answer
+const NO_PICTURES = '- There are no pictures from the web: name things in words, or draw them.';
+const PICTURES = `- You can show pictures from the web. You give the words to look for, never an address, and the page finds one: \`<Photo find="Fushimi Inari torii path" label="千本鳥居" ratio="wide|square|tall" onClick selected />\`; \`<Gallery>\` a row of Photos to swipe; \`<Media find title note size="small|medium" onClick selected>text</Media>\` a picture beside its words, for a list of things; \`<Compare items={[{name, find}]} rows={…} />\` a picture on top of each.
+  Whoever asks about things that can be seen wants to see them. So when an answer is about breeds, birds, plants, dishes, works of art, sights, the stops of a trip, buildings or products, each of them has its picture, or the six that matter most: a \`<Media>\` for each in a list or a view, \`find\` on the items of a Timeline for the stops of a day, a Photo for the one that is chosen, a Gallery for one subject from several sides. (\`find\` in your data shows nothing until it stands on one of these.) Never draw or name with an icon what a picture shows better; draw what moves, is measured or explained. Ideas, numbers, advice and feelings need none.
+  \`find\` names the one thing exactly, as its own country or English would write it, with its place or kind ("Ragdoll cat blue eyes", "九份老街 夜景"). At most 6 different ones in an answer, and none that changes with what is typed. A block may be nothing but a Photo or a Gallery, without a Card, where the text speaks of it. You do not see the pictures: never describe one, never count on one being found, and give every one its name in \`label\` or \`title\`.`;
+
+const SEEN = ' Asked about something that can be seen (a place, an animal, a plant, a dish, a work of art, a building, a product), show it: with pictures from the web, also when the rest of the answer is text.';
+const PICTURED_EXAMPLE = `
+
+Question: 陽台想種幾種香草
+
+\`\`\`ui
+const herbs = [['羅勒', 'Basil plant in a pot', '一天 6 小時太陽，摘頂芽會更茂盛'], ['迷迭香', 'Rosemary plant in a pot', '怕濕，土乾透再澆'], ['薄荷', 'Mint plant in a pot', '半日照就好，單獨一盆，會搶地盤']];
+const [mine, setMine] = useState(['羅勒']);
+<Card>
+  <Title note={\`選了 \${mine.length} 種\`}>好養的三種</Title>
+  <List>{herbs.map(([name, find, note]) => <Media key={name} find={find} title={name} note={note} size="medium" selected={mine.includes(name)} onClick={() => setMine(mine.includes(name) ? mine.filter((one) => one !== name) : [...mine, name])} />)}</List>
+  <Button wide disabled={!mine.length} ask={\`陽台要種 \${mine.join('、')}，第一次該買什麼？\`}>列採買清單</Button>
+</Card>
+\`\`\``;
+
+const guide = (when, today, pictures) => `# Small apps in your answer
 Your answer can hold real, working little apps, made by you for this one person and this one question. You write each as a fenced block with the language \`ui\`; it runs in the chat at once.
 
 They are there for one thing only: the person gets what they came for. There is no fixed form and no right size. A bill to split may need one line and two buttons, a trip or a budget a whole workshop with several views, a game a board, a question about the heart a heart that beats. Simple where simple does it, rich where the matter is rich, and nothing in it that does not help.
@@ -21,7 +41,7 @@ So ask yourself first: what does this person really want to have, know, decide, 
 Today is ${today}.
 
 ## When
-${when}
+${when}${pictures ? SEEN : ''}
 
 ## Around the block
 A sentence or two before it, if they say something. You do not see what the block works out, so no result, score or winner stands outside it: a sentence with a result is a \`<Text>\` inside, with the value in braces. No instructions for use: it explains itself. If you do name it to the person, it is an "interactive panel" (「互動面板」). If the person asks for several, or wants to see what you can do, write several blocks, each with a heading before it, all different in kind.
@@ -40,7 +60,7 @@ A block is the body of a React component: first plain JavaScript, then JSX eleme
 - What the person sets is kept with this chat and is there again when it is opened later, and you are told what the newest panel shows; nothing goes to other apps, files or notifications, so never promise that. Asked to change a panel, write its whole block again, beginning from the values it shows now.
 - What changes by the hour (weather, prices, news, scores, opening times) you do not know unless it was looked up for you: never make such numbers up, not as an example either; say so and offer what does work.
 - \`zoneHours('Asia/Taipei')\` gives hours ahead of UTC today.
-- There are no pictures from the web: name things in words, or draw them.
+${pictures ? PICTURES : NO_PICTURES}
 
 ## Blocks to build from
 Free: \`<Box row wrap gap pad fill edge round width height ratio grow align="center" spread onClick selected>\` any surface or arrangement, inside each other as you like; \`<Grid columns={8} gap cell={40} drag onMove={(way) => …}>\` a board of \`<Cell fill icon color selected disabled dot span round onClick>text</Cell>\` (squares; \`drag\`: a finger painting over them presses each; \`onMove\`: swipes and arrow keys give 'left' 'right' 'up' 'down'); \`<Icon name size color>\`; \`<Badge tone="good|bad|accent">\`.
@@ -52,9 +72,9 @@ Icons: lucide names (armchair, play, pause, rotate-ccw, heart, trophy, map-pin, 
 \`<Card>\` holds an app; \`<Columns min={120}>\`; \`<Divider />\`; \`<Fold label note>\` closed until tapped; \`<Title note>\`; \`<Heading aside>\`; \`<Text size="small|large" tone="muted" align="center">\`.
 \`<Big label value note accent />\` the main number; \`<Ring value max label note size color />\` countdown or goal; \`<Bar label value max note fill />\`; \`<Steps total value />\`; \`<Share parts={[{value, fill: 'green'}, {value, fill: 'blue'}]} />\` a whole in its parts; \`<Chart data={[{label: '1', a: 3}]} series={[{key: 'a', label, strong: true}]} unit xUnit mark={index} />\` a line, for something that runs over time.
 \`<Button kind="primary" icon wide onClick ask copy disabled>\`; \`<Tile onClick selected good wrong>\` an answer to press; \`<Choice label options value onChange />\`; \`<Slider label value onChange min max step format={(v) => \`\${v} 年\`} />\`; \`<Stepper label value onChange min max />\`; \`<Select label options value onChange />\`; \`<Field label placeholder icon="search" type="number|date" lines={3} value onChange onEnter grow />\`.
-\`<List>\` of \`<Item label value strong />\`, \`<Check label value checked onChange strike />\` (\`strike\` crosses out what is done) or \`<Row label value onRemove>\`; \`<Order items={['a', 'b']} onChange={setItems} />\` dragged into order; \`<Table head={['名稱', '分類', '月費']} rows={[['A', <Badge>影音</Badge>, '390 元']]} total onRow />\` sorts by itself; \`<Calendar value onChange marks={['2026-12-24']} />\`; \`<Timeline items={[{time: '18:30', title, note, strong}]} />\`; \`<Compare items={[{name}]} rows={[['體重', 'a', 'b']]} />\`.
+\`<List>\` of \`<Item label value strong />\`, \`<Check label value checked onChange strike />\` (\`strike\` crosses out what is done) or \`<Row label value onRemove>\`; \`<Order items={['a', 'b']} onChange={setItems} />\` dragged into order; \`<Table head={['名稱', '分類', '月費']} rows={[['A', <Badge>影音</Badge>, '390 元']]} total onRow />\` sorts by itself; \`<Calendar value onChange marks={['2026-12-24']} />\`; \`<Timeline items={[{time: '18:30', title, note, strong${pictures ? ', find' : ''}}]} />\`; \`<Compare items={[{name}]} rows={[['體重', 'a', 'b']]} />\`.
 
-## One example
+## ${pictures ? 'Two examples' : 'One example'}
 Question: 我手沖常常太急
 
 \`\`\`ui
@@ -78,18 +98,19 @@ const water = pours.slice(0, step).reduce((sum, one) => sum + one[1], 0) + (done
   <Ring value={left} max={done ? 1 : pours[step][2]} label={\`\${Math.ceil(left)}\`} note="秒" size={120} />
   <Row><Button kind="primary" wide icon={on ? 'pause' : 'play'} onClick={() => { if (done) go(0); setOn(!on); }}>{on ? '暫停' : done ? '再沖一杯' : '開始'}</Button><Button icon="rotate-ccw" onClick={() => { go(0); setOn(false); }} /></Row>
 </Card>
-\`\`\``;
+\`\`\`${pictures ? PICTURED_EXAMPLE : ''}`;
 
 /** The person chose 「簡潔」: told with every message, with the guide or without it. */
 const CONCISE_NOTE = 'The person has chosen plain, direct answers: text first, a few sentences or a short list, few headings. A chart, a card or a picture only when they ask for one or when the answer cannot be understood without it.';
 
 /**
- * What is added to the system instruction. `useful`: whether an app may be wanted (only asked for 'concise': with 'default' the model always knows how, and decides).
+ * What is added to the system instruction. `useful`: whether an app may be wanted (only asked for 'concise': with 'default' the model always knows how, and decides). `pictures`: whether the
+ * person has a search key to find pictures with.
  */
-export function getVisualReplyGuidance({ mode = 'default', useful = false, today = new Date() } = {}) {
+export function getVisualReplyGuidance({ mode = 'default', useful = false, pictures = false, today = new Date() } = {}) {
   const chosen = normalizeVisualReplies(mode);
   if (chosen === 'concise' && !useful) return CONCISE_NOTE;
   const day = today.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const text = guide(WHEN[chosen], day);
+  const text = guide(WHEN[chosen], day, pictures);
   return chosen === 'concise' ? `${CONCISE_NOTE}\n\n${text}` : text;
 }

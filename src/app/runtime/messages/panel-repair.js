@@ -26,7 +26,7 @@ export async function askForRepair({ streamApiCall, modelInfo, question = '', co
     ignoreConversationWebSearch: true,
     skipMemoryContext: true,
     skipConversationSystemContext: true,
-    systemInstructionText: getVisualReplyGuidance({ mode: 'default' }),
+    systemInstructionText: getVisualReplyGuidance({ mode: 'default', pictures: /<(?:Photo|Media|Gallery)\b|\bfind\b/.test(code) }),
     requestPurpose: NOURAS_REQUEST_PURPOSE.BACKGROUND_PANEL
   });
   const next = (findApps(withAppMarks(text)).at(-1)?.code || /```[^\n]*\n([\s\S]*?)\n```/.exec(text)?.[1] || '').trim();

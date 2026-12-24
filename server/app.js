@@ -4,6 +4,7 @@ import { bearerToken, createTokenVerifier } from './auth.js';
 import { createLogger } from './log.js';
 import { ERROR_CODES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { createRateLimiter } from './rate-limit.js';
+import { createPictures } from './pictures.js';
 import { createRelay } from './relay.js';
 import { createMetrics, routeLabel } from './metrics.js';
 import { BODIES } from './route-bodies.js';
@@ -123,6 +124,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const browserLogins = createBrowserLoginRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
 
   const relay = createRelay({ fetchImpl, allowedOrigins: config.allowedOrigins, now });
+  const pictures = createPictures({ secrets: (config.encryptionKeys || []).map((one) => one.key), allowedOrigins: config.allowedOrigins, now });
 
   const corsHeaders = (origin) => (origin && config.allowedOrigins.includes(origin)
     ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, x-opencode-session', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '600' }
@@ -168,7 +170,8 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         status = 204;
         return;
       }
-      status = await relay(request, response, { url, address: clientAddress(request), origin, corsHeaders: corsHeaders(origin), securityHeaders: SECURITY_HEADERS });
+      const passing = { url, address: clientAddress(request), origin, corsHeaders: corsHeaders(origin), securityHeaders: SECURITY_HEADERS };
+      status = await relay(request, response, passing) || await pictures(request, response, passing);
       if (status) return;
       const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); } };
       if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext)) return;
@@ -692,7 +695,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
       }
     } finally {
       metrics.recordRequest({ route: routeLabel(request.method, url.pathname), status, ms: now() - began });
-      log('request', { route, status, ms: now() - began });
+      log('request', { route: url.pathname.startsWith('/v1/pictures/') ? routeLabel(request.method, url.pathname) : route, status, ms: now() - began });
     }
   };
 }

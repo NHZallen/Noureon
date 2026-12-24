@@ -115,14 +115,8 @@
 .answer-app .aa-draw .aa-grab[data-held] { cursor: grabbing; }
 .answer-app .aa-tile:has(.aa-draw) { padding: 0.75rem 0.5rem 0.5rem; }
 
-/* ---- things with a name and a picture (the pictures come later) ---- */
-.answer-app .aa-media { position: relative; display: grid; gap: 0.1875rem; }
-.answer-app .aa-media-title, .answer-app .aa-compare-title { font-weight: 500; }
-.answer-app .aa-media > div:empty { display: none; }
-.answer-app .aa-media[data-pick] { padding: 0.75rem 0.875rem; border-radius: 1rem; background: var(--aa-soft); }
-.answer-app .aa-list > .aa-media { padding-block: 0.75rem; }
-.answer-app .aa-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; }
+/* ---- things beside each other ---- */
 .answer-app .aa-compare { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0 0.75rem; }
-.answer-app .aa-compare-title { padding-bottom: 0.75rem; }
+.answer-app .aa-compare-title { padding-bottom: 0.75rem; font-weight: 500; }
 .answer-app .aa-compare-name { grid-column: 1 / -1; padding-top: 0.625rem; border-top: var(--aa-hair) solid var(--aa-rule); color: var(--aa-muted); font-size: 0.8125rem; }
 .answer-app .aa-compare-name ~ .aa-compare-name { margin-top: 0.625rem; }

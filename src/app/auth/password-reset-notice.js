@@ -4,14 +4,10 @@
 // token of the session the verification code just opened, before that session is ended. The mail has the time, the device and the place
 // (server/security-notices.js). It never holds anything up and never throws: the password is changed whether or not the mail goes.
 
-// The same place as runtime/server-reply/server-reply.js (not imported from it: that module is the whole reply machinery, and this page needs one call).
-const resolveServerApiUrl = (value) => {
-  const text = String(value ?? '').trim().replace(/\/+$/, '');
-  return /^https:\/\/[^\s/]+$/.test(text) ? text : 'https://api.noureon.com';
-};
+import { DEFAULT_SERVER_API_URL } from '../runtime/server-reply/server-url.js';
 
 /** Resolves true when the server took the request. `supabase`: the client whose session is the one the code opened. */
-export async function sendPasswordChangedNotice({ supabase, fetchImpl = (...args) => globalThis.fetch(...args), baseUrl = resolveServerApiUrl(import.meta.env?.VITE_SERVER_API_URL), timeoutMs = 4000 } = {}) {
+export async function sendPasswordChangedNotice({ supabase, fetchImpl = (...args) => globalThis.fetch(...args), baseUrl = DEFAULT_SERVER_API_URL, timeoutMs = 4000 } = {}) {
   try {
     const { data, error } = await supabase.auth.getSession();
     const token = error ? '' : data?.session?.access_token || '';

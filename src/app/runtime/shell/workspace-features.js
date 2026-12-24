@@ -32,8 +32,8 @@ export function createWorkspaceFeatures({
     logger = console
 }) {
     const getConfig = () => runtimeConfigAccess.getConfig();
-    // What is set in the interactive panels of an answer goes into its message, and a panel that does not work goes back to its model; loaded after the page.
-    import('../messages/start-panels.js').then(({ startPanels }) => startPanels({ document, dataStore: runtimeAppDataStore, getActiveConversation, saveAppData, streamApiCall, normalizeConversationModel })).catch((error) => logger.warn?.('What is set in a panel is not kept.', error));
+    // What is set in the interactive panels of an answer goes into its message, and a panel that does not work goes back to its model; its pictures are looked for with the person's search key. Loaded after the page.
+    import('../messages/start-panels.js').then(({ startPanels }) => startPanels({ document, dataStore: runtimeAppDataStore, getActiveConversation, saveAppData, streamApiCall, normalizeConversationModel, getConfig, getApiKeyForProvider })).catch((error) => logger.warn?.('What is set in a panel is not kept.', error));
     const getConversations = () => liveConversationsBridge.getConversations();
     // The chart of the dashboard drawn last.
     let modelPieChart = null;

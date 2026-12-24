@@ -53,6 +53,9 @@ export const mark = (path) => {
 };
 export const MARKS = Object.freeze({ cross: 'M5 5l8 8M13 5l-8 8', less: 'M4.5 9h9', more: 'M4.5 9h9M9 4.5v9', back: 'M11 4.5L6.5 9l4.5 4.5', on: 'M7 4.5L11.5 9 7 13.5', down: 'M5 7.2l4 4 4-4', tick: 'M4.6 9.4l2.9 2.9 5.9-6.4' });
 
+/** The little tick on what is chosen: no frame around a picture. */
+export const chosenMark = () => { const node = el('i', 'aa-chosen'); node.append(mark(MARKS.tick)); return node; };
+
 /** A value that is told as it changes. `units`: what it counts stands small beside the figure. */
 export function counter(className = '', units = false) {
   const dom = el('span', `aa-num ${className}`.trim());

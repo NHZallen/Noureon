@@ -7,7 +7,8 @@ const MAX_SERIES = 400;
 
 /** `POST /v1/runs/3f2e…/stop` -> `POST /v1/runs/:id/stop`: ids, hashes and numbers do not make a new line of the picture each. */
 export function routeLabel(method, pathname) {
-  const shape = String(pathname || '/')
+  // The link of a picture (pictures.js) holds the address of what somebody looked at.
+  const shape = String(pathname || '/').replace(/^(\/v1\/pictures\/).+$/, '$1:link')
     .split('/')
     .map((part) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(part) || /^[0-9a-f]{24,}$/i.test(part) || /^\d+$/.test(part) ? ':id' : part.slice(0, 40)))
     .join('/')

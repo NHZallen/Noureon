@@ -1,0 +1,102 @@
+/* The pictures from the web in an interactive panel, by themselves, beside words and in a row, and one of them over the whole screen (blocks/photo.js, picture-blocks.js,
+   picture-viewer.js). While a picture is looked for the waiting shape stands in its place: no grey box. The source stands in a corner on its own solid ground. */
+
+.answer-app .aa-photo-place, .answer-app .aa-photo { display: grid; gap: 0.375rem; align-content: start; }
+.answer-app .aa-photo-frame { position: relative; container-type: inline-size; overflow: hidden; border-radius: 0.875rem; aspect-ratio: var(--near); transition: aspect-ratio 0.4s var(--ease-out); }
+.answer-app :is(.aa-cols, .aa-row, .aa-grid, .aa-media, .aa-compare, .aa-moment, .aa-tile) .aa-photo-frame { aspect-ratio: var(--asked); }
+.answer-app .aa-photo-open { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; }
+.answer-app .aa-photo-open > * { grid-area: 1 / 1; }
+.answer-app .aa-photo-open .waiting-shape { width: min(38%, 4.25rem); height: auto; aspect-ratio: 1; }
+.answer-app .aa-photo-open img { display: block; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 30%; -webkit-touch-callout: none; }
+.answer-app .aa-photo[data-state="there"]:not([data-pick]) .aa-photo-open { cursor: zoom-in; }
+.answer-app .aa-photo-words { color: var(--aa-ink); font-size: 0.8125rem; line-height: 1.5; }
+.answer-app .aa-photo[data-pick] .aa-photo-frame { transition: transform 0.3s var(--aa-spring); }
+.answer-app .aa-photo[data-pick] .aa-photo-frame:active { transform: scale(1.02); }
+/* What is chosen has a tick in the colour of the app; nothing is drawn around a picture. */
+.answer-app .aa-chosen { display: grid; flex: none; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; background: var(--aa-accent); opacity: 0; scale: 0.7; pointer-events: none; transition: opacity 0.16s var(--ease-out), scale 0.24s var(--aa-spring); }
+.answer-app .aa-chosen .aa-mark { color: var(--aa-on-accent); stroke-width: 2; }
+.answer-app .aa-photo .aa-chosen { position: absolute; top: 0.5rem; right: 0.5rem; }
+.answer-app .aa-photo[data-chosen] .aa-chosen, .answer-app .aa-media[aria-pressed="true"] > .aa-chosen { opacity: 1; scale: 1; }
+.answer-app .aa-photo-place > .aa-tile[aria-pressed="true"] { background: var(--aa-accent); color: var(--aa-on-accent); }
+.answer-app .aa-photo-place > .aa-tile[aria-pressed="true"]::after { display: none; }
+.answer-app .aa-photo[data-chosen] .aa-photo-words { font-weight: 500; }
+.answer-app .aa-photo-from { position: absolute; bottom: 0.5rem; left: 0.5rem; max-width: calc(100% - 1rem); padding: 0 0.5625rem; overflow: hidden; border-radius: 0.75rem; background: color-mix(in srgb, var(--on-color) 18%, var(--media-black)); color: var(--on-color); font-size: 0.75rem; font-weight: 500; line-height: 1.5rem; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.answer-app .aa-photo-from::after { content: ""; position: absolute; inset: -0.5rem; }
+@container (max-width: 119px) { .answer-app .aa-photo-from { display: none; } }
+
+/* ---- beside words ---- */
+.answer-app .aa-media { position: relative; display: grid; gap: 0.75rem; align-items: start; }
+.answer-app .aa-media-title { font-weight: 500; }
+.answer-app .aa-media-words { display: grid; gap: 0.1875rem; }
+.answer-app .aa-media-words > div:empty { display: none; }
+.answer-app .aa-media[data-pictured] { grid-template-columns: 8.75rem minmax(0, 1fr); }
+.answer-app .aa-media[data-pictured][data-size="medium"] { grid-template-columns: 6.25rem minmax(0, 1fr); align-items: center; }
+.answer-app .aa-media[data-pictured][data-size="small"] { grid-template-columns: 3.5rem minmax(0, 1fr); align-items: center; }
+.answer-app .aa-media[data-size="small"] .aa-photo-frame { border-radius: 0.75rem; }
+.answer-app .aa-media[data-pictured][data-top] { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.answer-app .aa-media > .aa-chosen { position: absolute; top: 50%; right: 0.75rem; translate: 0 -50%; }
+.answer-app .aa-media[data-pick][data-top] > .aa-chosen { top: 1.125rem; right: 1.125rem; translate: none; }
+.answer-app .aa-media:not([data-pick]) > .aa-chosen { display: none; }
+.answer-app .aa-media[data-pick]:not([data-top]) { padding-inline-end: 2.75rem; }
+.answer-app .aa-media[data-pick] { padding: 0.625rem; border-radius: 1rem; background: var(--aa-soft); }
+.answer-app .aa-media[data-pick] .aa-photo-frame { border-radius: 0.625rem; }
+.answer-app .aa-list > .aa-media { padding-block: 0.75rem; }
+/* What is pressed is a field of its own, not a line of the list. */
+.answer-app .aa-list:has(> .aa-media[data-pick]) { gap: 0.5rem; }
+.answer-app .aa-list > .aa-media[data-pick] { padding-block: 0.625rem; border-top: 0; }
+.answer-app .aa-moment[data-pictured] { grid-template-columns: var(--when, 46px) 9px minmax(0, 1fr) 4.5rem; padding-bottom: max(var(--gap), 0.75rem); }
+.answer-app .aa-moment .aa-photo-frame { border-radius: 0.75rem; }
+/* In something that is pressed as a whole the picture is only seen. */
+.answer-app :is(.aa-tile, .aa-touch) .aa-photo-frame { pointer-events: none; }
+.answer-app .aa-tile .aa-photo-place { width: 100%; }
+
+/* ---- a row to swipe through: to the edges of the card it is in ---- */
+.answer-app .aa-gallery { position: relative; margin-inline: calc(-1 * var(--edge, 0px)); }
+.answer-app .aa-card > .aa-gallery { --edge: 1rem; }
+.answer-app .aa-gallery:not(:has(> .aa-strip > :not([hidden]))) { display: none; }
+.answer-app .aa-strip { display: flex; gap: 0.5rem; padding-inline: var(--edge, 0px); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--edge, 0px); scrollbar-width: none; }
+/* Only from the first touch on: before it a picture that comes later than the next one would leave the row standing at that next one. */
+.answer-app .aa-strip[data-touched] { scroll-snap-type: x proximity; }
+.answer-app .aa-strip::-webkit-scrollbar { display: none; }
+/* Pictures all have the same height and each its own form. */
+.answer-app .aa-strip > * { flex: 0 0 min(var(--each, 11.75rem), 76vw); min-width: 0; scroll-snap-align: start; }
+.answer-app .aa-strip > .aa-photo-place { flex: none; }
+.answer-app .aa-strip > .aa-photo-place > .aa-photo { width: min(var(--each, 11.75rem) * var(--own), 76vw); transition: width 0.4s var(--ease-out); }
+/* One without a picture among others that have one: its name, as high as they are. */
+.answer-app .aa-strip:has(.aa-photo:not([hidden])) > .aa-photo-place > .aa-tile { width: 7.5rem; height: min(var(--each, 11.75rem), 17rem); }
+.answer-app .aa-strip > .aa-photo-place .aa-photo-frame { height: min(var(--each, 11.75rem), 17rem); aspect-ratio: auto; }
+/* One picture alone fills the row. */
+.answer-app .aa-strip:not(:has(> :not([hidden]) ~ :not([hidden]))) > * { flex: 0 0 100%; }
+.answer-app .aa-strip:not(:has(> :not([hidden]) ~ :not([hidden]))) .aa-photo { width: 100%; }
+.answer-app .aa-strip:not(:has(> :not([hidden]) ~ :not([hidden]))) .aa-photo-frame { height: auto; aspect-ratio: var(--near); }
+.answer-app .aa-turn { position: absolute; top: calc(50% - 1.25rem); display: none; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--aa-raised); color: var(--aa-ink); box-shadow: var(--shadow-sm, none); }
+.answer-app .aa-turn[data-way="back"] { left: 0.75rem; }
+.answer-app .aa-turn[data-way="on"] { right: 0.75rem; }
+@media (hover: hover) and (pointer: fine) { .answer-app .aa-turn { display: grid; } }
+
+.answer-app .aa-compare-top { padding-bottom: 0.5rem; }
+
+/* ---- over the whole screen: black in both themes, like every picture of the app that is looked at by itself ---- */
+.aa-view { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0; outline: none; background: var(--media-black); color: var(--on-color); font: inherit; color-scheme: dark; --aa-view-ground: color-mix(in srgb, var(--on-color) 16%, var(--media-black)); --aa-view-quiet: color-mix(in srgb, var(--on-color) 66%, var(--media-black)); }
+.aa-view[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) 4.5rem; }
+.aa-view::backdrop { background: none; }
+.aa-view button { margin: 0; padding: 0; border: 0; color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.aa-view :focus-visible { outline: 2px solid var(--on-color); outline-offset: 3px; }
+.aa-view .aa-mark { width: 1.125rem; height: 1.125rem; color: var(--on-color); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.aa-view-bar { position: relative; z-index: 1; display: flex; align-items: center; gap: 0.75rem; padding: max(0.875rem, env(safe-area-inset-top, 0px)) 1rem 0.75rem; }
+.aa-view-close, .aa-view-turn { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--aa-view-ground); }
+.aa-view-about { flex: 1; min-width: 0; color: var(--aa-view-quiet); font-size: 0.8125rem; line-height: 1.45; white-space: nowrap; }
+.aa-view-about > div { overflow: hidden; text-overflow: ellipsis; }
+.aa-view-about .aa-view-title { color: var(--on-color); font-size: 1rem; font-weight: 500; }
+.aa-view-page { flex: none; padding: 0 1rem; border-radius: 1.375rem; background: var(--on-color); color: var(--media-black); font-size: 1rem; font-weight: 500; line-height: 2.75rem; text-decoration: none; }
+.aa-view-track { display: flex; overflow: auto hidden; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; cursor: zoom-in; }
+.aa-view-track::-webkit-scrollbar { display: none; }
+.aa-view-track[data-near] { overflow: hidden; touch-action: none; cursor: grab; }
+.aa-view-slide { display: grid; flex: 0 0 100%; place-items: center; min-height: 0; scroll-snap-align: center; scroll-snap-stop: always; }
+.aa-view-slide img { width: 100%; max-width: none; height: 100%; min-height: 0; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+.aa-view-count { justify-self: center; padding-top: 0.875rem; color: var(--aa-view-quiet); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.aa-view-turn { position: absolute; top: calc(50% - 1.375rem); }
+.aa-view-turn[data-way="back"] { left: 1rem; }
+.aa-view-turn[data-way="on"] { right: 1rem; }
+.aa-view-turn:disabled { visibility: hidden; }
+@media not all and (hover: hover) and (pointer: fine) { .aa-view-turn { display: none; } }

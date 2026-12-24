@@ -755,6 +755,10 @@
     {
       "path": "src/shared/apps/visual-replies.js",
       "note": "Reviewed 2026-12-24: no browser globals (the two values of the setting; docs/superpowers/specs/2026-12-24-intelligent-ui-design.md)."
+    },
+    {
+      "path": "src/shared/net/public-fetch.js",
+      "note": "Reviewed 2026-12-25: Node only, no browser globals (a fetch that reaches public sites alone, for the pictures of the interactive panels; the web host uses it for site icons)."
     }
   ]
 }

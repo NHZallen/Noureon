@@ -8,6 +8,7 @@ import { sendMarks } from '../reply/send-marks.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { pictureOffsets } from '../../../data/picture-interleave.js';
 import { serverReplyText } from './server-reply-texts.js';
+import { DEFAULT_SERVER_API_URL, resolveServerApiUrl } from './server-url.js';
 import { readRunStream } from './server-stream.js';
 import { netPolicyForRun } from '../cli/net-state.js';
 import { browserAsked } from './browser-switch.js';
@@ -15,13 +16,8 @@ import { takeTrace } from '../memory-store/memory-trace.js';
 import { imageGenerationForReply } from '../tool-models/image-generation-request.js';
 import { buildTitleSummaryPrompt } from '../settings/settings-title-summary-helpers.js';
 
+export { DEFAULT_SERVER_API_URL, resolveServerApiUrl };
 export const SERVER_PROTOCOL_VERSION = 4;
-// Where the server is: api.noureon.com, or the one of the test site (staging) when its build sets VITE_SERVER_API_URL (docs/superpowers/specs/2026-10-11-staging-design.md).
-export const resolveServerApiUrl = (value) => {
-  const text = String(value ?? '').trim().replace(/\/+$/, '');
-  return /^https:\/\/[^\s/]+$/.test(text) ? text : 'https://api.noureon.com';
-};
-export const DEFAULT_SERVER_API_URL = resolveServerApiUrl(import.meta.env?.VITE_SERVER_API_URL);
 // The server's limit on a request is 25 MB; a request is kept well under it, and a larger one is made in the browser instead.
 const MAX_REQUEST_CHARS = 20 * 1024 * 1024;
 // How long the server is given to take a reply (the request and its files have to arrive within it), before the reply is made here.

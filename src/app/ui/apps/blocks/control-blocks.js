@@ -68,9 +68,10 @@ function choice(app) {
         box.style.setProperty('--n', count || 1);
         box.replaceChildren(thumb, ...names.map((_name, i) => { const node = button(); node.onclick = () => app.press(p.onChange, optionValue(p.options[i])); return node; }));
       }
-      const room = names.reduce((sum, name) => sum + 24 + textWidth(name), 0);
-      const longest = Math.max(0, ...names.map((name) => [...name].length));
-      flag(box, 'long', room > (p.label ? 250 : 316) || longest * names.length > 21);
+      // Each has the same width, so the longest one says how wide the capsule is.
+      const wide = names.length * (18 + Math.max(0, ...names.map((name) => textWidth(name)))) + 6;
+      box.style.setProperty('--wide', `${wide}px`);
+      flag(box, 'long', wide > (p.label ? 250 : 312));
       const now = p.options.findIndex((one) => sameOption(one, p.value));
       thumb.hidden = now < 0;
       thumb.style.transform = `translateX(${Math.max(0, now) * 100}%)`;

@@ -1,11 +1,15 @@
 // What a person has set in the interactive panels of a message, kept with the message (`metadata.uiState`, docs/superpowers/specs/2026-12-24-intelligent-ui-design.md, §7):
 // `{ v: 1, at, panels: [{ code, kept, words, failed, at }] }`. `code` is the mark of the program (a changed program begins anew), `kept` what its room gave (room-prelude.js), `words` what
 // the panel said then: the model reads those, and so does everything that cannot open a panel. `failed`: it did not
-// work and asking the model again did not help.
+// work and asking the model again did not help. Beside them `pictures: [{ find, link, width, height, page, title }]`: what was found on the web for the words a program gave (`find`), so that it
+// is the same picture on every device and in a shared conversation, and is never looked for twice; one without a `link` was looked for and not found.
 
 const WORDS_CHARS = 4000;
 /** More than this is not worth carrying about (a picture drawn square by square with all its steps back). */
 const KEPT_CHARS = 60_000;
+/** So many pictures one answer may look for (fewer where each search costs something: start-panels.js). */
+export const MAX_PICTURES = 12;
+const FIND_CHARS = 160;
 
 /** The mark of a program. Spaces and the dashes that markdown writes in another way do not count. */
 export function codeMark(code = '') {
@@ -16,6 +20,21 @@ export function codeMark(code = '') {
 
 const panelsOf = (state) => (state?.v === 1 && Array.isArray(state.panels) ? state.panels.filter((one) => one && typeof one === 'object') : []);
 
+const picturesOf = (state) => (state?.v === 1 && Array.isArray(state.pictures) ? state.pictures.filter((one) => one && typeof one.find === 'string') : []);
+/** The words of a search for a picture as they are compared. */
+export const findMark = (find) => String(find ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, FIND_CHARS);
+/** What was found for these words: an entry (without a `link`: nothing), or null when they were not looked for yet. */
+export const pictureOf = (state, find) => picturesOf(state).find((one) => one.find === findMark(find)) || null;
+/** The words the message has looked for. */
+export const picturesLookedFor = (state) => picturesOf(state).map((one) => one.find);
+/** The state of a message with what one search found (`picture`, or null). */
+export function withPicture(state, find, picture, at = Date.now()) {
+  const mark = findMark(find);
+  const { link, width, height, page, title } = picture || {};
+  const entry = { find: mark, ...(link ? { link, width, height, page, ...(title ? { title } : {}) } : {}) };
+  return { v: 1, at, panels: panelsOf(state), pictures: [...picturesOf(state).filter((one) => one.find !== mark), entry].slice(-MAX_PICTURES) };
+}
+
 /** What is kept of the panel with this program: `{ kept, words, failed, at }`, or null. */
 export const panelState = (state, code) => panelsOf(state).find((one) => one.code === codeMark(code)) || null;
 
@@ -25,7 +44,8 @@ export function withPanelState(state, { code, kept, words = '', failed = false, 
   const there = new Set(codes.map(codeMark));
   const fits = kept && JSON.stringify(kept).length <= KEPT_CHARS;
   const others = panelsOf(state).filter((one) => one.code !== mark && there.has(one.code));
-  return { v: 1, at, panels: [...others, { code: mark, ...(fits ? { kept } : {}), words: String(words).slice(0, WORDS_CHARS), ...(failed ? { failed: true } : {}), at }] };
+  const pictures = picturesOf(state);
+  return { v: 1, at, ...(pictures.length ? { pictures } : {}), panels: [...others, { code: mark, ...(fits ? { kept } : {}), words: String(words).slice(0, WORDS_CHARS), ...(failed ? { failed: true } : {}), at }] };
 }
 
 /** When something was last set in a conversation: of two copies that are alike in all else, the later one is right. */
