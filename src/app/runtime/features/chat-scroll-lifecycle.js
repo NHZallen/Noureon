@@ -58,6 +58,7 @@ export function createChatScrollLifecycle({ elements: ALL_ELEMENTS, requestAnima
         chatContainer.addEventListener('scroll', scheduleScrollButtonUpdate, { passive: true });
         chatContainer.addEventListener('wheel', scheduleScrollButtonUpdate, { passive: true });
         chatContainer.addEventListener('touchend', scheduleScrollButtonUpdate, { passive: true });
+        chatContainer.addEventListener('chatroomchange', () => { sendAnchor.refresh(); scheduleScrollButtonUpdate(); });
         updateScrollButtonVisibility();
         // Opening another chat or a new one swaps the messages without a scroll event when the old scroll position
         // no longer exists, so the button would stay up over a chat that has nothing below it. Watch the content

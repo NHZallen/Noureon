@@ -52,6 +52,8 @@ export const sendAnchor = {
   },
   /** The room that is kept now (px): the button that goes to the end of the chat goes to the end of the messages, not of the room. */
   room: () => state.shown,
+  /** What the chat shows has changed without a change of its size (the keyboard of a phone came or went: keyboard-motion.js). */
+  refresh: () => { if (state.anchor) update(); },
   /**
    * The message just sent: its bubble goes to the top, with the room for the reply below it. A message the person adds to a reply that is being made is the same (its bubble is the
    * pending one, and the message it becomes takes over without the chat moving: `scroll: false`).

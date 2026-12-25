@@ -72,3 +72,23 @@ test('a message that takes over from one the chat is held at is anchored without
   assert.equal(frames.length, 0);
   assert.deepEqual(scrolls, [], 'and nothing is scrolled');
 });
+
+test('the keyboard of a phone takes part of what the chat shows without a change of its size: the room is counted again when it is told so', () => {
+  const { anchor, messageList } = setup();
+  const before = globalThis.getComputedStyle;
+  let pad = 0;
+  globalThis.getComputedStyle = () => ({ scrollPaddingTop: `${pad}px` });
+  try {
+    sendAnchor.anchorTo(anchor);
+    assert.equal(messageList.style.values.get('--send-room'), `${700 + MIN_ROOM}px`);
+    pad = 336;
+    sendAnchor.refresh();
+    assert.equal(messageList.style.values.get('--send-room'), `${364 + MIN_ROOM}px`);
+    sendAnchor.release();
+    sendAnchor.refresh();
+    assert.equal(messageList.style.values.has('--send-room'), false, 'with no message held at the top there is nothing to count');
+  } finally {
+    if (before) globalThis.getComputedStyle = before;
+    else delete globalThis.getComputedStyle;
+  }
+});

@@ -41,7 +41,7 @@ test('the app is told where the seen area ends, and that stays the same whether 
 });
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
-const CHAT = '<div id="app-container"><main id="chat-workspace"><header></header><div id="chat-container"><div id="message-list"><p id="before"></p><input id="field"></div></div><div id="input-bar-container"><div id="box" contenteditable="true"></div></div></main></div><div id="panel"><input id="other"></div>';
+const CHAT = '<div id="app-container"><main id="chat-workspace"><header></header><div id="chat-container"><div id="message-list"><input id="field"><p id="before"></p></div></div><div id="input-bar-container"><div id="box" contenteditable="true"></div></div></main></div><div id="panel"><input id="other"></div>';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** An iPhone as measured in Allen's recordings: the page is 700 high, the keyboard takes 300 of it, the phone slides the page by itself, and a rect is where a thing stands on the screen. */
@@ -63,15 +63,19 @@ const phone = (userAgent = IPHONE) => {
   Object.defineProperty(chat, 'scrollHeight', { configurable: true, get: () => 5000 });
   const rect = (id, y) => { at(id).getBoundingClientRect = () => ({ top: y() - t.window.scrollY, left: 0, width: 390, height: 20 }); at(id).animate = (frames) => { t.glides.push([id, frames[0].transform]); return { cancel() {} }; }; };
   rect('input-bar-container', () => end() - 100);
-  rect('message-list', () => 50 - top);
-  rect('field', () => 50 - top + t.above);
+  const room = () => Number.parseFloat(at('message-list').style.marginTop) || 0;
+  rect('message-list', () => 50 + room() - top);
+  rect('field', () => 50 + room() - top + t.above);
   rect('chat-container', () => 50);
   t.document.elementFromPoint = () => at('before');
-  rect('before', () => 50 - top + 10);
+  // The end of the messages: far down in a long chat; a test may make it short.
+  t.end = 4000;
+  at('before').getBoundingClientRect = () => ({ top: 60 + room() - top - t.window.scrollY, bottom: 50 + room() - top - t.window.scrollY + t.end, height: 20 });
   t.field = at('field');
   t.box = at('box');
   t.chat = chat;
   t.screen = (id) => at(id).getBoundingClientRect().top;
+  t.room = () => at('message-list').style.marginTop;
   t.keyboard = (up) => { t.viewport.height = up ? 400 : 700; t.listeners.resize(); };
   t.typing = () => t.root.hasAttribute('data-typing');
   t.dispose = installViewportLock(t.window, t.document);
@@ -127,47 +131,89 @@ test('the text of the chat stays where it is when something above gets another h
   t.dispose();
 });
 
-test('the box of the chat: when the slide rests the app ends above the keyboard and the page is put back in one go, with the text where it was; then it glides down', async () => {
+test("the chat's own box: nothing is given another size or place either, however long the keyboard stays: the phone carries the box up and down (Allen's recording of 14:21)", async () => {
   const t = phone();
   t.box.focus();
   t.keyboard(true);
   t.slide(120);
   t.slide(300);
+  await wait(450);
   const text = t.screen('message-list');
   const box = t.screen('input-bar-container');
-  assert.deepEqual([value(t, '--vv-page-bottom'), t.asked.length], ['700px', 0], 'not while it moves');
-  await wait(450);
-  assert.deepEqual(t.asked, [0]);
-  assert.equal(value(t, '--vv-page-bottom'), '400px');
-  assert.equal(t.screen('message-list'), text, 'the text has not moved on the screen');
-  assert.equal(t.screen('input-bar-container'), box, 'nor the box');
-  assert.deepEqual(t.glides, []);
-
+  await wait(400);
+  assert.deepEqual([value(t, '--vv-page-bottom'), t.asked, t.glides, t.screen('message-list'), t.screen('input-bar-container')], ['700px', [], [], text, box]);
+  assert.equal(value(t, '--vv-bottom'), '700px', 'nothing is written on <html> for it: the whole page would look at its styles again');
   t.box.blur();
-  await wait(20);
-  assert.equal(value(t, '--vv-page-bottom'), '700px', 'as soon as it is left, before the phone tells the height');
-  assert.equal(t.typing(), false, 'the page stands at its top: fixed again at once');
-  assert.deepEqual(t.glides, [['input-bar-container', 'translateY(-300px)']]);
+  t.slide(0);
   t.keyboard(false);
   t.keyboard(true);
   await wait(60);
   t.keyboard(false);
   await wait(450);
-  assert.deepEqual([value(t, '--vv-page-bottom'), t.glides.length, t.typing()], ['700px', 1, false]);
+  assert.deepEqual([value(t, '--vv-page-bottom'), t.asked, t.glides, t.typing()], ['700px', [], [], false]);
   t.dispose();
 });
 
-test('from the box to a field in the chat with the keyboard up: the app is out of the way, and the page is left to the phone', async () => {
+test('the top of the chat, slid above the screen, can be scrolled into view while the keyboard is up; the text does not move for it, and the room is gone afterwards', async () => {
+  const t = phone();
+  const told = [];
+  t.chat.addEventListener('chatroomchange', () => told.push(t.room()));
+  t.box.focus();
+  t.keyboard(true);
+  t.slide(300);
+  const text = t.screen('before');
+  assert.equal(t.room(), '', 'not while it moves');
+  await wait(450);
+  assert.deepEqual([t.room(), t.chat.scrollTop, t.screen('before'), t.glides], ['300px', 1100, text, []]);
+  assert.match(t.chat.style.scrollPaddingTop, /^300px$/, 'a message just sent stops below what is slid away');
+  t.chat.scrollTop = 0;
+  assert.equal(t.screen('before'), 60, 'the first message, below the top of the screen');
+  t.chat.scrollTop = 1100;
+  t.box.blur();
+  await wait(20);
+  assert.equal(t.room(), '300px', 'it waits until nothing moves');
+  t.slide(0);
+  t.keyboard(false);
+  await wait(450);
+  assert.deepEqual([t.room(), t.chat.style.scrollPaddingTop, t.chat.scrollTop, t.screen('before'), t.glides], ['', '', 800, text + 300, []]);
+  assert.deepEqual(told, ['300px', '']);
+  t.dispose();
+});
+
+test('a chat too short to be seen above the keyboard comes down into view, and is back at its own place as soon as the box is left', async () => {
+  const t = phone();
+  t.end = 120;
+  t.chat.scrollTop = 6;
+  const text = t.screen('before');
+  t.box.focus();
+  t.keyboard(true);
+  t.slide(300);
+  assert.ok(t.screen('before') < 0, 'slid away');
+  await wait(450);
+  assert.equal(t.screen('before'), text);
+  assert.deepEqual(t.glides, [['message-list', 'translateY(-300px)']]);
+  t.box.blur();
+  await wait(20);
+  assert.deepEqual([t.room(), t.chat.scrollTop], ['', 6], 'while the page still slides');
+  assert.equal(t.glides.length, 2, 'its messages come in again');
+  t.slide(0);
+  t.keyboard(false);
+  await wait(450);
+  assert.equal(t.screen('before'), text);
+  assert.equal(t.glides.length, 2);
+  t.dispose();
+});
+
+test('from the box to a field in the chat with the keyboard up: the page is left to the phone', async () => {
   const t = phone();
   t.box.focus();
   t.keyboard(true);
   t.slide(300);
   await wait(450);
   t.field.focus();
-  assert.equal(value(t, '--vv-page-bottom'), '700px');
   t.slide(150);
   await wait(450);
-  assert.deepEqual(t.asked, [0], 'only for the box');
+  assert.deepEqual([t.asked, value(t, '--vv-page-bottom')], [[], '700px']);
   t.dispose();
 });
 
@@ -181,17 +227,18 @@ test('a panel laid over the chat looks after itself: the app stays fixed, and is
   t.dispose();
 });
 
-test('a phone that keeps pulling at the page is let be after the second time; a page left slid when the keyboard has gone is put back; another height that lasts is no keyboard', async () => {
+test('a page left slid when the keyboard has gone is put back, twice at most; another height that lasts is no keyboard', async () => {
   const t = phone();
   t.box.focus();
   t.keyboard(true);
-  for (let i = 0; i < 4; i += 1) { t.slide(14); await wait(400); }
-  assert.equal(t.asked.length, 2);
+  t.slide(300);
+  await wait(450);
   t.box.blur();
   t.keyboard(false);
-  await wait(450);
-  assert.equal(t.asked.length, 3);
-  await wait(300);
+  for (let i = 0; i < 4; i += 1) { t.slide(14); await wait(400); }
+  assert.deepEqual(t.asked, [0, 0]);
+  t.slide(0);
+  await wait(400);
   assert.equal(t.typing(), false);
   // A window made lower (an iPad): believed after a moment.
   t.window.innerHeight = 400;
