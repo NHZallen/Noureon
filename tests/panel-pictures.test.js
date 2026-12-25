@@ -135,9 +135,19 @@ test('pictures are kept beside what was set, twelve at most, and "there is none"
   for (let i = 0; i < 20; i += 1) state = withPicture(state, `n${i}`, another(), 8);
   assert.equal(picturesLookedFor(state).length, 12);
   // One sign for three sights, as it is in messages from before: none of them has a picture, so each is looked for anew.
-  const old = { v: 1, at: 1, pictures: [{ find: '台北101', ...picture }, { find: '龍山寺', ...picture }, { find: '故宮', ...numbered(1) }, { find: 'x' }, { find: 'y' }] };
+  const old = { v: 1, at: 1, pictures: [{ find: '台北101', ...picture }, { find: '龍山寺', ...picture }, { find: '故宮', ...numbered(1) }, { find: 'x', looked: true }, { find: 'y', looked: true }] };
   assert.deepEqual(picturesLookedFor(old), ['故宮', 'x', 'y']);
   assert.equal(pictureOf(old, '龍山寺'), null);
+});
+
+test('what was kept before pictures were looked at is looked for once more when it is nothing or the sign of a site', () => {
+  const at = (address) => ({ link: `/v1/pictures/mark/${Buffer.from(address).toString('base64url')}`, width: 800, height: 600, page: 'https://a.test/' });
+  const sign = at('https://www.taiwan.net.tw/att/ogimg.jpg');
+  const old = { v: 1, at: 1, pictures: [{ find: '台北101', ...sign }, { find: '士林夜市' }, { find: '龍山寺', ...at('https://a.test/temple.jpg?a=1') }, { find: 'logo of taiwan', ...at('https://b.test/logo.png') }] };
+  assert.deepEqual(picturesLookedFor(old), ['龍山寺', 'logo of taiwan'], 'a photo stays, and so does a logo that was asked for');
+  // Once is enough: what is found now stays, whatever it is called.
+  const now = withPicture(withPicture(old, '台北101', sign), '士林夜市', null);
+  assert.deepEqual(picturesLookedFor(now), ['龍山寺', 'logo of taiwan', '台北101', '士林夜市']);
 });
 
 /** A chat with one answer; `message: false` while it is still being written. */
