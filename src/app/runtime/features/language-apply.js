@@ -8,6 +8,8 @@ export function createLanguageApply({
     renderAstras, renderInputIndicators, renderCouncilControls, renderStore, renderTrash
 }) {
     let lastAppliedLanguage = null;
+    // (Words that are there already are left alone: written again they had the phone work out the whole page anew, at every opening of the settings and every switch that was pressed.)
+    const put = (el, property, words) => { if (words && el[property] !== words) el[property] = words; };
     const applyLanguage = (lang) => {
         const resolvedLanguage = i18n[lang] ? lang : 'zh-TW';
         // The words of a language the page has not loaded yet (the text tables are cut by language, NOU-17) come first; the page stays in the language it shows meanwhile.
@@ -20,31 +22,14 @@ export function createLanguageApply({
         // Kept for the next start: the page that shows while the app loads (and the one for a failed start) is written in it.
         try { localStorage.setItem('noureon_ui_language', resolvedLanguage); } catch { /* storage refused */ }
         const translations = i18n[resolvedLanguage];
-        document.documentElement.lang = resolvedLanguage;
-        document.documentElement.dir = 'ltr';
-        document.querySelectorAll('[data-lang-key]').forEach(el => {
-            const key = el.dataset.langKey;
-            if (translations[key]) {
-                el.textContent = translations[key];
-            }
-        });
-        document.querySelectorAll('[data-lang-key-placeholder]').forEach(el => {
-            const key = el.dataset.langKeyPlaceholder;
-            if (translations[key]) {
-                el.placeholder = translations[key];
-            }
-        });
-        document.querySelectorAll('[data-lang-key-title]').forEach(el => {
-            const key = el.dataset.langKeyTitle;
-            if (translations[key]) {
-                el.title = translations[key];
-            }
-        });
+        put(document.documentElement, 'lang', resolvedLanguage);
+        put(document.documentElement, 'dir', 'ltr');
+        document.querySelectorAll('[data-lang-key]').forEach(el => put(el, 'textContent', translations[el.dataset.langKey]));
+        document.querySelectorAll('[data-lang-key-placeholder]').forEach(el => put(el, 'placeholder', translations[el.dataset.langKeyPlaceholder]));
+        document.querySelectorAll('[data-lang-key-title]').forEach(el => put(el, 'title', translations[el.dataset.langKeyTitle]));
         document.querySelectorAll('[data-lang-key-aria]').forEach(el => {
-            const key = el.dataset.langKeyAria;
-            if (translations[key]) {
-                el.setAttribute('aria-label', translations[key]);
-            }
+            const words = translations[el.dataset.langKeyAria];
+            if (words && el.getAttribute('aria-label') !== words) el.setAttribute('aria-label', words);
         });
         const replyLanguageLabels = {
             'zh-TW': translations.languageNameZhTW || 'Traditional Chinese',
@@ -53,17 +38,11 @@ export function createLanguageApply({
             ru: translations.languageNameRu || 'Russian',
             es: translations.languageNameEs || 'Spanish'
         };
-        ALL_ELEMENTS.aiLanguageSelect?.querySelectorAll('option').forEach(option => {
-            if (replyLanguageLabels[option.value]) {
-                option.textContent = replyLanguageLabels[option.value];
-            }
-        });
+        ALL_ELEMENTS.aiLanguageSelect?.querySelectorAll('option').forEach(option => put(option, 'textContent', replyLanguageLabels[option.value]));
         document.querySelectorAll('#settings-nav .settings-nav-item[data-section]').forEach(item => {
             const section = document.getElementById(`${item.dataset.section}-section`);
             const sectionTitleKey = item.dataset.langKey;
-            if (section && translations[sectionTitleKey]) {
-                section.dataset.sectionTitle = translations[sectionTitleKey];
-            }
+            if (section) put(section.dataset, 'sectionTitle', translations[sectionTitleKey]);
         });
         const mobileSettingsTitle = document.getElementById('settings-mobile-title');
         // The page open now (on a phone it is the one the list opened, which the desktop menu does not know), else the item the menu marks.
@@ -73,13 +52,13 @@ export function createLanguageApply({
         if (mobileSettingsTitle && activeSettingsItem) {
             const activeTitleKey = activeSettingsItem.dataset.langKey;
             const showsSectionTitle = ALL_ELEMENTS.settingsModal?.classList.contains('settings-mobile-detail-open');
-            mobileSettingsTitle.textContent = (showsSectionTitle && translations[activeTitleKey]) || translations.settings || 'Settings';
+            put(mobileSettingsTitle, 'textContent', (showsSectionTitle && translations[activeTitleKey]) || translations.settings || 'Settings');
         }
         if(ALL_ELEMENTS.loginLangLabel) {
-            ALL_ELEMENTS.loginLangLabel.textContent = translations.currentLanguageName || '繁體中文';
+            put(ALL_ELEMENTS.loginLangLabel, 'textContent', translations.currentLanguageName || '繁體中文');
         }
         updateInputState();
-        document.documentElement.lang = lang;
+        put(document.documentElement, 'lang', lang);
         // Noura names are localized when the list is built, not through data-lang-key, so the
         // sidebar and the active-Noura chip keep the old language until they are rebuilt.
         // Guarded so repeated applyLanguage calls with the same language stay free.

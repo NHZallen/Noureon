@@ -624,7 +624,6 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             renderTrash: (...args) => renderTrash(...args),
             renderModelSwitcher,
             renderChat: (...args) => renderChat(...args),
-            renderStore: (...args) => renderStore(...args),
             updateApiKeyWarningBadge: (...args) => updateApiKeyWarningBadge(...args),
             applyUiTheme: (...args) => applyUiTheme(...args),
             applyLanguage: (...args) => applyLanguage(...args),
@@ -852,7 +851,7 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             closeAllPopovers, copyTextToClipboard
         } = workspaceFeatures;
         const {
-            setupTimeAnalysis, applyUiTheme, renderUiColorOptions, openStore, closeStore, renderStore,
+            setupTimeAnalysis, applyUiTheme, renderUiColorOptions, openStore, closeStore,
             openAvatarEditor, handleAvatarUpload, handleConfirmAvatarCrop, cancelAvatarCrop, applyLanguage, showMobileContextMenu,
             showMobileContextMenuForFolder, showMobileContextMenuForAstras, setupScrollToBottomButton, checkAndShowLatestUpdate,
             setupMessageIntersectionObserver, disconnectMessageObserver, isAutoScrolling, renderTrash,

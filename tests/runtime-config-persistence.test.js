@@ -211,15 +211,16 @@ test('saving the settings changes the config, then saves it, before the page fol
 
   assert.equal(languageWhenSaved, 'en');
   assert.deepEqual(steps(), [
-    'applyUiTheme', 'saveConfig', 'applyLanguage', 'renderModelSwitcher', 'renderStore',
+    'applyUiTheme', 'saveConfig', 'applyLanguage', 'renderModelSwitcher',
     'toggleModal', 'updateApiKeyWarningBadge', 'notification'
   ]);
-  assert.equal(calls[5][1], dependencies.elements.settingsModal);
-  assert.equal(calls[5][2], false);
+  assert.equal(calls[4][1], dependencies.elements.settingsModal);
+  assert.equal(calls[4][2], false);
 
   calls.length = 0;
   await lifecycle.saveSettings({ close: false, notify: false });
-  assert.deepEqual(steps(), ['applyUiTheme', 'saveConfig', 'applyLanguage', 'renderModelSwitcher', 'renderStore', 'updateApiKeyWarningBadge']);
+  // (The words of the page are written again only for another language.)
+  assert.deepEqual(steps(), ['applyUiTheme', 'saveConfig', 'renderModelSwitcher', 'updateApiKeyWarningBadge']);
 });
 
 test('a change in the settings dialog saves the settings quietly: at once, after typing, or after a colour pick', async () => {

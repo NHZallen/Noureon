@@ -6,7 +6,8 @@ import {
 import { tryHandleSettingsBack } from './settings-section-back.js';
 import { mountCardPages } from './settings-card-pages.js';
 
-const SETTINGS_MOBILE_VIEW_TRANSITION_MS = 280;
+// (As long as the way back takes: settings-motion.css.)
+const SETTINGS_MOBILE_VIEW_TRANSITION_MS = 400;
 
 const requiredDependencies = [
   'window',

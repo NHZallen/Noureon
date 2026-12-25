@@ -148,7 +148,7 @@ test('toggleModal preserves open, transition close, fallback, and missing-elemen
     harness.functions.toggleModal(modal, false);
     assert.equal(harness.document.body.classList.contains('modal-open'), false);
     assert.equal(modal.classList.contains('visible'), false);
-    assert.equal(harness.timers.at(-1).delay, 350);
+    assert.equal(harness.timers.at(-1).delay, 450);
 
     modal.dispatchEvent(new harness.window.Event('transitionend'));
     assert.equal(modal.classList.contains('hidden'), true);

@@ -30,8 +30,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     if (cut > 0) name.textContent = name.textContent.slice(0, cut);
   };
 
-  // The box shows its two rows, with what was chosen, after the list has gone and with the keyboard down, until something else on the page is pressed.
-  // (The keyboard does not come back by itself: an iPhone raises it only for a press, and one raised by the press that closes the list carried the list up with the page.)
+  // The box shows its two rows, with what was chosen, while the list is over it and the keyboard is down, until something else on the page is pressed or the box is typed in again.
   const box = (container) => container.closest('.input-wrapper');
   const holdRows = (container) => {
     const wrapper = box(container);
@@ -126,8 +125,8 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       current.api = openModelSheet({
         document, mount: container, body: current.body,
         label: modelPickerText(getLanguage(), 'modelPicker'), doneLabel: modelPickerText(getLanguage(), 'done'),
-        // (A council is a way to ask that was just chosen, as the search is: what comes next is to write, whether the list was closed by its button, by a pull or by a press beside it.)
-        typesNext: () => sheet === current && Boolean(container.querySelector('#model-picker-btn.is-council')) && typeInComposer(document),
+        // (What comes after a model or a council was chosen is to write, whether the list was closed by its button, by a pull or by a press beside it: Allen, 2026-12-26.)
+        typesNext: () => sheet === current && typeInComposer(document),
         onClose: () => {
           if (sheet !== current) return;
           sheet = null;

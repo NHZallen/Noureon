@@ -136,7 +136,6 @@ export function createSettingsAuthProviderLifecycle(dependencies = {}) {
         renderUiColorOptions,
         renderTrash,
         renderModelSwitcher,
-        renderStore,
         updateApiKeyWarningBadge,
         applyUiTheme,
         applyLanguage,
@@ -316,9 +315,9 @@ export function createSettingsAuthProviderLifecycle(dependencies = {}) {
         window, document, console, elements: ALL_ELEMENTS, getCurrentUser: session.getCurrentUser,
         runtimeStorageAdapter, models: MODELS, i18n, config,
         getSettingsText, getTavilySearchDepth, getApiKeyForProvider, saveConfig, showNotification, showCustomPrompt, showCustomDialog,
-        showCustomConfirm, toggleModal, applyUiTheme, applyLanguage, renderModelSwitcher, renderStore, renderTrash, renderUiColorOptions,
+        showCustomConfirm, toggleModal, applyUiTheme, applyLanguage, renderModelSwitcher, renderTrash, renderUiColorOptions,
         updateThemeButtons: (...args) => updateThemeButtons(...args), updateApiKeyWarningBadge, updateInputState, ensureSettingsMobileShell,
-        renderSettingsMobileList, bindDesktopSettingsSections, activateDefaultDesktopSettingsSection, syncSettingsSectionForViewport,
+        renderSettingsMobileList, showSettingsMobileList, bindDesktopSettingsSections, activateDefaultDesktopSettingsSection, syncSettingsSectionForViewport,
         ensureCouncilTranslatorSettingsControls, prepareApiKeyInputsForSettings, persistApiKeyInputIntents, syncSearchProviderControls,
         renderTranslatorModelPickers
     });

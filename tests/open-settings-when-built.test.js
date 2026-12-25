@@ -77,30 +77,46 @@ test('it can be built at once, and is built only once', async () => {
   assert.equal(built, 1);
 });
 
-test('the app: loaded soon, built with the menu, opened at a press, and never built again behind a person who has opened it', async () => {
+test('the app: loaded soon, opened at a press, and never built ahead again behind a person who has opened it', async () => {
   const { createSettingsOpener } = await import('../src/app/runtime/features/open-settings-when-built.js');
-  const make = () => {
+  const make = (phone = false) => {
     const calls = [];
     const timers = [];
+    const listening = new Set();
+    const modal = { addEventListener: (type, listener) => listening.add(listener), removeEventListener: (type, listener) => listening.delete(listener) };
+    let ahead;
     const opener = createSettingsOpener({
       setup: (options) => { calls.push(options ? Object.keys(options)[0] : 'setup'); },
       show: () => calls.push('show'),
+      modal,
+      isPhone: () => phone,
       schedule: (callback, ms) => timers.push({ callback, ms }),
-      idle: ({ setup }) => setup
+      idle: ({ setup }) => { ahead = setup; }
     });
-    return { calls, timers, opener };
+    return { calls, timers, opener, ahead: () => ahead(), press: () => [...listening].forEach((listener) => listener()), listening };
   };
   const calm = make();
+  assert.equal(calm.timers[0].ms, 700);
   calm.timers[0].callback();
-  calm.opener.menuOpens();
-  assert.deepEqual(calm.timers.map((timer) => timer.ms), [700, 380]);
-  calm.timers[1].callback();
+  calm.ahead();
   await calm.opener.open();
   assert.deepEqual(calm.calls, ['loadOnly', 'keepOpen', 'setup', 'show']);
-  // The button is pressed before the menu has come in: what was planned is not done over the open page.
   const quick = make();
-  quick.opener.menuOpens();
   await quick.opener.open(() => quick.calls.push('a section'));
   quick.timers.forEach((timer) => timer.callback());
+  quick.ahead();
   assert.deepEqual(quick.calls, ['setup', 'a section']);
+
+  // On a phone: the list in the press itself, and what stands behind it once the page has come in, or as a section is pressed; once.
+  const phone = make(true);
+  phone.opener.open();
+  assert.deepEqual(phone.calls, ['listOnly', 'show']);
+  phone.press();
+  assert.deepEqual(phone.calls, ['listOnly', 'show', 'keepOpen']);
+  phone.timers.at(-1).callback();
+  assert.deepEqual([phone.calls.length, phone.listening.size], [3, 0]);
+  // One that opens at a section has it built first.
+  const section = make(true);
+  await section.opener.open(() => section.calls.push('a section'));
+  assert.deepEqual(section.calls, ['setup', 'a section']);
 });

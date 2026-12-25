@@ -118,6 +118,10 @@ const documentedImportantUsage = {
     max: 137,
     category: 'required: mobile override'
   },
+  'src/styles/settings-motion.css': {
+    max: 6,
+    category: 'required: mobile override'
+  },
   'src/styles/settings-output-translator.css': {
     max: 61,
     category: 'required: regression override / legacy compatibility'

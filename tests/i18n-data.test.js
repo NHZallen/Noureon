@@ -166,7 +166,7 @@ test('recent runtime UI strings stay covered by locale keys', async () => {
     ['src/app/runtime/features/astra-store-lifecycle.js', /astrasCategoryProductivity/],
     ['src/app/runtime/features/language-apply.js', /translations\.languageNameZhTW/],
     ['src/app/runtime/features/language-apply.js', /settings-mobile-title/],
-    ['src/app/runtime/features/language-apply.js', /section\.dataset\.sectionTitle\s*=\s*translations\[sectionTitleKey\]/],
+    ['src/app/runtime/features/language-apply.js', /put\(section\.dataset, 'sectionTitle', translations\[sectionTitleKey\]\)/],
     ['src/styles/settings-desktop.css', /content:\s*attr\(data-section-title\)/]
   ];
 

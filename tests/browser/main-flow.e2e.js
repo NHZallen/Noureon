@@ -166,6 +166,40 @@ test('on a phone the page opens, the menu opens, and the composer is within the 
     assert.ok(overflow <= 0, `the page does not scroll sideways (${overflow}px)`);
     await page.click('#menu-toggle-btn');
     await page.waitForSelector('#new-chat-btn', { state: 'visible' });
+    // The settings come in the press itself, whole and with their close button, and not a second time when what stands behind the list is built.
+    await page.waitForTimeout(400);
+    const rise = await page.evaluate(async () => {
+      const seen = [];
+      const card = document.querySelector('#settings-modal > div');
+      const began = performance.now();
+      document.querySelector('#settings-btn').click();
+      while (performance.now() - began < 1400) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const shown = getComputedStyle(card).visibility === 'visible' && Number(getComputedStyle(card).opacity) > 0.5;
+        if (shown) seen.push({ at: performance.now() - began, top: card.getBoundingClientRect().top });
+      }
+      return { rows: document.querySelectorAll('#settings-mobile-list [data-section]').length, first: seen[0].at, from: seen[0].top, back: seen.some((one, index) => index && one.top > seen[index - 1].top + 1), last: seen.at(-1).top };
+    });
+    assert.ok(rise.rows > 8 && rise.first < 400 && rise.from > 300 && !rise.back && rise.last === 0, `it comes from below, once: ${JSON.stringify(rise)}`);
+    // A section is pushed in over the list and goes back; then everything goes the way it came, the menu too, and is seen going.
+    await page.click('#settings-mobile-list [data-section="personalization"]');
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => document.querySelector('#ui-language-select').closest('.settings-section').getBoundingClientRect().left < 40), true);
+    await page.click('#settings-mobile-back-btn');
+    await page.waitForTimeout(600);
+    await page.click('#close-settings-btn');
+    await page.waitForFunction(() => document.querySelector('#settings-modal').classList.contains('hidden'));
+    const menu = await page.evaluate(async () => {
+      const sidebar = document.querySelector('#sidebar');
+      const places = [];
+      document.querySelector('#sidebar-overlay').click();
+      for (let picture = 0; picture < 30; picture += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (getComputedStyle(sidebar).visibility === 'visible') places.push(Math.round(sidebar.getBoundingClientRect().left));
+      }
+      return new Set(places).size;
+    });
+    assert.ok(menu > 5, `the menu is seen on its way out: ${menu} places`);
     assert.deepEqual(problems, []);
   } finally {
     await context.close();

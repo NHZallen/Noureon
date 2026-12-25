@@ -1,0 +1,70 @@
+/* important-audit: required: mobile override - the window of the settings is a plain page on a phone, over the pale and blurred ground every dialog has. */
+/* How the settings of a phone move (docs/superpowers/specs/2026-12-25-phone-model-picker-design.md, sixth round). They come up from below and go down again as one opaque page: they used to fade in while
+   they rose, and the names in the left menu were read through them. A section is pushed in from the right over the list, which gives way a little to the left, and goes back the way it came (as in the
+   settings of an iPhone). Only places are moved, never sizes. */
+@media (max-width: 768px) {
+    #settings-modal {
+        opacity: 1;
+        background: transparent !important;
+        /* (Put away when it is out of sight.) */
+        transition: visibility 0s linear 0.36s;
+    }
+    #settings-modal.visible { transition: none; }
+
+    #settings-modal > div {
+        transform: translateY(100%);
+        transition: transform 0.36s var(--ease-drawer);
+        will-change: transform;
+    }
+    /* (The way up is played by ui/motion/page-rise.js.) */
+    #settings-modal.visible > div {
+        transform: none;
+        transition: none;
+    }
+    /* A layer of its own from the start: WebKit drew the close button under the list until the page had come up. */
+    #settings-modal > div > .p-4.bg-\[var\(--sidebar-bg\)\].border-t { will-change: transform; }
+
+    #settings-modal #settings-mobile-list,
+    #settings-modal .flex-1.p-6.overflow-y-auto {
+        position: absolute !important;
+        inset: 0 !important;
+        display: block !important;
+        min-height: 0 !important;
+        transition: transform 0.4s var(--ease-drawer), visibility 0s;
+        will-change: transform;
+    }
+    #settings-modal #settings-mobile-list {
+        z-index: 1;
+        transform: none;
+        overscroll-behavior: contain;
+    }
+    #settings-modal .flex-1.p-6.overflow-y-auto {
+        z-index: 2;
+        transform: translateX(100%);
+        visibility: hidden;
+        box-shadow: -1px 0 0 var(--border-color);
+        overscroll-behavior: contain;
+        transition-delay: 0s, 0.4s;
+    }
+    #settings-modal.settings-mobile-detail-open #settings-mobile-list {
+        display: block !important;
+        transform: translateX(-28%);
+        pointer-events: none;
+    }
+    #settings-modal.settings-mobile-detail-open .flex-1.p-6.overflow-y-auto {
+        transform: none;
+        visibility: visible;
+        transition-delay: 0s, 0s;
+    }
+    #settings-modal.settings-mobile-returning #settings-mobile-list {
+        transform: none;
+        pointer-events: auto;
+    }
+    #settings-modal.settings-mobile-returning .flex-1.p-6.overflow-y-auto {
+        transform: translateX(100%);
+        pointer-events: none;
+    }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+    #settings-modal > div, #settings-modal #settings-mobile-list, #settings-modal .flex-1.p-6.overflow-y-auto { transition: none; }
+}

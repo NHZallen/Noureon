@@ -163,8 +163,6 @@
     line-height: inherit;
     vertical-align: baseline;
     white-space: nowrap;
-    /* (With the space after it, about half a Chinese character: that space alone is a quarter of one, and the words seemed to stick to the tag.) */
-    margin-right: 0.25rem;
     user-select: text;
     -webkit-user-select: text;
 }
@@ -195,8 +193,10 @@
     object-fit: contain;
 }
 
+/* (A real space, deleted like one, and as wide as half a Chinese character: a plain one is a quarter, and the words seemed to stick to the tag.) */
 #message-input .composer-inline-mode-separator {
     white-space: pre;
+    word-spacing: 0.25rem;
     user-select: text;
     -webkit-user-select: text;
 }

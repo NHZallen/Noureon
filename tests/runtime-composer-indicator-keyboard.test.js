@@ -242,7 +242,7 @@ test('the caret has a place after a tag, which is part of no text and goes with 
   editor.value = '';
   assert.equal(last().data, '\u200b', 'also after a message was sent');
 
-  // On a phone one press takes the tag, and the box is empty again.
+  // The first press takes the space after the tag (one press too many does not take the function), the next one the tag, and the box is empty again.
   window.matchMedia = (query) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} });
   document.getElementById('close-search-btn-input').addEventListener('click', () => document.getElementById('search-indicator').remove());
   const selection = document.getSelection();
@@ -251,8 +251,15 @@ test('the caret has a place after a tag, which is part of no text and goes with 
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
-  const event = new window.KeyboardEvent('keydown', { key: 'Backspace', cancelable: true });
-  assert.equal(removeLastComposerIndicatorOnDelete({ event, messageInput: editor, inputIndicatorContainer }), true);
+  const press = () => removeLastComposerIndicatorOnDelete({ event: new window.KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }), messageInput: editor, inputIndicatorContainer });
+  assert.equal(press(), true);
+  assert.deepEqual([...editor.childNodes].map((node) => (node.nodeType === 3 ? node.data : node.className)), ['composer-inline-mode-token', '\u200b']);
+  assert.ok(document.getElementById('search-indicator'), 'the function is still on');
+  // (Said by a keyboard that does not name its keys.)
+  const before = Object.assign(new window.Event('beforeinput', { bubbles: true, cancelable: true }), { inputType: 'deleteContentBackward' });
+  editor.dispatchEvent(before);
+  assert.equal(before.defaultPrevented, true);
+  assert.equal(document.getElementById('search-indicator'), null);
   assert.equal(editor.childNodes.length, 0);
   assert.equal(editor.value, '');
   window.close();

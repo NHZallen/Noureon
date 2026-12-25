@@ -38,19 +38,37 @@ export async function openWhenBuilt({ setup, show, waitMs = 500, schedule = (cal
   show();
 }
 
+/** How long the page takes to come up on a phone (ui/motion/page-rise.js), and a little. */
+const SLIDE_MS = 520;
+
 /**
- * Both together, for the app: what the settings are made from is loaded soon after the page is there; the page itself is built when nothing else is done, or behind the left menu once that has come in
- * (their button is in it). Once a person has opened them they are not built ahead any more: that put new fields in the place of the one that is typed in.
+ * Both together, for the app: what the settings are made from is loaded soon after the page is there, and the page itself is built when nothing else is done. Once a person has opened them they are not
+ * built ahead any more: that put new fields in the place of the one that is typed in.
+ *
+ * On a phone (`isPhone`) a press on their button shows the list of the sections at once, which needs nothing built, and what stands behind it is filled in when the page has come in, or as a section is
+ * pressed: a phone worked for more than half a second after the press before anything was seen (measured 2026-12-26). `modal`: the element of the settings; `rise()` moves it in.
  */
-export function createSettingsOpener({ setup, show, schedule = (callback, ms) => setTimeout(callback, ms), idle = prepareWhenIdle }) {
+export function createSettingsOpener({ setup, show, modal = null, isPhone = () => false, rise = () => {}, schedule = (callback, ms) => setTimeout(callback, ms), idle = prepareWhenIdle }) {
   let opened = false;
-  const build = idle({ setup: () => (opened ? null : setup({ keepOpen: true })) });
+  idle({ setup: () => (opened ? null : setup({ keepOpen: true })) });
   schedule(() => { if (!opened) setup({ loadOnly: true }); }, 700);
+  const fillBehind = () => {
+    let filled = false;
+    const fill = () => {
+      if (filled) return;
+      filled = true;
+      modal.removeEventListener('click', fill, true);
+      setup({ keepOpen: true });
+    };
+    // (Before the press reaches the row of the section.)
+    modal.addEventListener('click', fill, true);
+    schedule(fill, SLIDE_MS);
+  };
   return {
-    menuOpens: () => { schedule(build, 380); },
     open: (shown = show) => {
       opened = true;
-      return openWhenBuilt({ setup, show: shown });
+      if (!modal || shown !== show || !isPhone()) return openWhenBuilt({ setup, show: shown });
+      return openWhenBuilt({ setup: () => setup({ listOnly: true }), show: () => { show(); rise(); fillBehind(); } });
     }
   };
 }

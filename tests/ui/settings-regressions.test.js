@@ -61,10 +61,10 @@ test('mobile settings cover the viewport before drilling into category details',
   assert.match(css, /@media\s*\(max-width:\s*768px\)[^{]*\{[\s\S]*#settings-modal\s+#settings-mobile-list[^{]*\{[^}]*display:\s*block\s*!important;/s);
   assert.match(css, /#settings-modal\.settings-mobile-detail-open\s+#settings-mobile-header[^{]*\{[^}]*position:\s*absolute\s*!important;[^}]*background:\s*[^;]+?\s*!important;[^}]*backdrop-filter:\s*blur\(20px\)\s+saturate\(1\.15\);[^}]*pointer-events:\s*none;/s);
   assert.match(css, /#settings-modal\s+#settings-mobile-list[^{]*\{[^}]*inset:\s*0\s*!important;/s);
-  assert.match(css, /#settings-modal\.settings-mobile-detail-open\s+#settings-mobile-list[^{]*\{[^}]*transform:\s*translateX\(-100%\)\s*!important;/s);
-  assert.match(css, /#settings-modal\s+\.flex-1\.p-6\.overflow-y-auto[^{]*\{[^}]*transform:\s*translateX\(100%\)\s*!important;/s);
-  assert.match(css, /#settings-modal\.settings-mobile-detail-open\s+\.flex-1\.p-6\.overflow-y-auto[^{]*\{[^}]*transform:\s*translateX\(0\)\s*!important;/s);
-  assert.match(css, /#settings-modal\.settings-mobile-returning\s+\.flex-1\.p-6\.overflow-y-auto[^{]*\{[^}]*transform:\s*translateX\(100%\)\s*!important;/s);
+  assert.match(css, /#settings-modal\.settings-mobile-detail-open\s+#settings-mobile-list[^{]*\{[^}]*transform:\s*translateX\(-28%\);/s);
+  assert.match(css, /#settings-modal\s+\.flex-1\.p-6\.overflow-y-auto[^{]*\{[^}]*transform:\s*translateX\(100%\);/s);
+  assert.match(css, /#settings-modal\.settings-mobile-detail-open\s+\.flex-1\.p-6\.overflow-y-auto[^{]*\{[^}]*transform:\s*none;/s);
+  assert.match(css, /#settings-modal\.settings-mobile-returning\s+\.flex-1\.p-6\.overflow-y-auto[^{]*\{[^}]*transform:\s*translateX\(100%\);/s);
   assert.match(css, /#settings-modal:not\(\.settings-mobile-detail-open\)\s+\.settings-section[^{]*\{[^}]*display:\s*none\s*!important;/s);
   assert.match(css, /#settings-modal\.settings-mobile-detail-open\s+\.settings-section[^{]*\{[^}]*display:\s*none\s*!important;/s);
   assert.match(css, /#settings-modal\s*>\s*div\s*>\s*\.p-4\.bg-\\\[var\\\(--sidebar-bg\\\)\\\]\.border-t[^{]*\{[^}]*transition:[^}]*opacity\s+0\.34s\s+ease-in-out[^}]*transform\s+0\.34s\s+ease-in-out/s);
@@ -107,15 +107,16 @@ test('app typography uses restrained GPT-like system weights and mobile settings
   assert.match(css, /#settings-mobile-title[^{]*\{[^}]*font-weight:\s*var\(--astra-font-semibold\)\s*!important;/s);
   assert.match(css, /\.settings-mobile-row-icon\s+svg,\s*\.settings-mobile-row-icon\s+svg\s+\*[^{]*\{[^}]*stroke-width:\s*1\.65\s*!important;/s);
   assert.match(css, /#settings-mobile-back-btn\s+svg,\s*#settings-mobile-back-btn\s+svg\s+\*[^{]*\{[^}]*stroke-width:\s*2\s!important;/s);
-  assert.match(css, /#settings-modal\s*>\s*div[^{]*\{[^}]*transition:\s*transform\s+0\.32s\s+var\(--ease-out\)/s);
-  assert.match(css, /#settings-modal:not\(\.visible\)\s*>\s*div[^{]*\{[^}]*transform:\s*translateY\(100%\)\s*!important;/s);
-  assert.match(css, /#settings-modal\.visible\s*>\s*div[^{]*\{[^}]*transform:\s*translateY\(0\)\s*!important;/s);
+  // They come up and go down as one opaque page (settings-motion.css).
+  assert.match(css, /#settings-modal\s*>\s*div\s*\{\s*transform:\s*translateY\(100%\);\s*transition:\s*transform\s+0\.36s\s+var\(--ease-drawer\)/s);
+  assert.match(css, /#settings-modal\.visible\s*>\s*div\s*\{\s*transform:\s*none;\s*transition:\s*none;/s);
+  assert.doesNotMatch(css, /#settings-modal\.visible\s*\{[^}]*background:\s*var\(--surface-muted\)/s);
 });
 
 test('settings modal CSS surface selectors are mapped before extraction', () => {
   const settingsOnlySelectors = [
     ['#settings-modal', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']],
-    ['#settings-modal > div', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']],
+    ['#settings-modal > div', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/settings-motion.css']],
     ['#settings-modal nav', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css']],
     ['#settings-nav', ['src/styles/settings-desktop.css']],
     ['.settings-sidebar', ['src/styles/regression-overrides.css']],
@@ -141,7 +142,7 @@ test('desktop settings nav and section selectors are scoped to the desktop setti
     ['#settings-modal .settings-section', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']],
     ['#settings-modal .settings-section.active', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css']],
     ['#settings-modal .settings-section.active::before', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css']],
-    ['#settings-modal .flex-1.p-6.overflow-y-auto', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']]
+    ['#settings-modal .flex-1.p-6.overflow-y-auto', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css', 'src/styles/settings-motion.css']]
   ];
 
   for (const [selector, expectedFiles] of desktopSelectors) {
@@ -168,8 +169,8 @@ test('desktop settings nav and section selectors are scoped to the desktop setti
 
 test('mobile settings CSS surface is explicitly mapped before extraction', () => {
   const mobileSelectors = [
-    ['#settings-modal.visible', ['src/styles/settings-mobile.css', 'src/styles/typography.css']],
-    ['#settings-modal .flex-1.p-6.overflow-y-auto', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']],
+    ['#settings-modal.visible', ['src/styles/settings-mobile.css', 'src/styles/settings-motion.css']],
+    ['#settings-modal .flex-1.p-6.overflow-y-auto', ['src/styles/settings-desktop.css', 'src/styles/settings-mobile.css', 'src/styles/settings-motion.css']],
     ['#settings-mobile-header', ['src/styles/settings-mobile.css']],
     ['#settings-mobile-list', ['src/styles/settings-mobile.css', 'src/styles/typography.css']],
     ['#settings-mobile-title', ['src/styles/settings-mobile.css', 'src/styles/typography.css']],
@@ -231,8 +232,8 @@ test('provider-adjacent and desktop-adjacent risky selectors remain classified a
   const settingsDangerCss = readUiSource('src/styles/settings-danger.css');
 
   assertSelectorHits('#settings-modal', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']);
-  assertSelectorHits('#settings-modal > div', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']);
-  assertSelectorHits('#settings-modal.visible', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/typography.css']);
+  assertSelectorHits('#settings-modal > div', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/settings-motion.css']);
+  assertSelectorHits('#settings-modal.visible', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/settings-motion.css']);
   assertSelectorHits('.modal input', ['src/styles/settings.css', 'src/styles/personalization.css']);
   assertSelectorHits('.modal select', ['src/styles/settings.css', 'src/styles/personalization.css']);
   assertSelectorHits('#settings-modal input[type="radio"]', ['src/styles/settings.css']);

@@ -523,7 +523,8 @@ export function createMemoryNotesSettings({
     // Drawn again, the page keeps where it was: the row of the categories slid sideways and the settings scrolled (the row used to start over at "All" at every tap).
     const same = drawnView === state.view;
     const chipsLeft = container.querySelector('.mn-chips')?.scrollLeft || 0;
-    const scroller = scrollParentOf(container);
+    // (Only where it is on the screen: asked of a page that is not shown, it had the whole of the settings worked out each time they were opened.)
+    const scroller = container.closest('.settings-section')?.classList.contains('active') === false ? null : scrollParentOf(container);
     const scrolled = scroller ? scroller.scrollTop : 0;
     container.replaceChildren(...(state.view === 'manage' && store()?.isLoaded() ? [] : [renderMasterCard()]));
     const live = store();

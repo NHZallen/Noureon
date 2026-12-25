@@ -3,6 +3,7 @@ import { createAppBootstrapComposition } from './app-bootstrap-composition.js';
 import { createStoreNavigationLifecycle } from './store-navigation-lifecycle.js';
 import { createP2PLifecycle } from './p2p-lifecycle.js';
 import { createSettingsOpener } from './open-settings-when-built.js';
+import { riseFromBelow } from '../../ui/motion/page-rise.js';
 import { installFileCardInteractions } from '../../ui/files/file-card-interactions.js';
 import { fitPopoverToViewport, fitPopoverWhileOpen } from '../../ui/dom/fit-popover-to-viewport.js';
 import { collectSandboxInputs, setSandboxFileHooks } from '../../../shared/sandbox/sandbox-files.js';
@@ -140,9 +141,12 @@ export function createAppBootstrapLifecycle({
         setupScrollToBottomButton();
         updateDisplayedVersion();
         checkAndShowLatestUpdate();
-        const settings = createSettingsOpener({ setup: resolveEventsSetupSettingsModal, show: () => toggleModal(ALL_ELEMENTS.settingsModal, true), schedule: scheduleTimeout });
+        const settings = createSettingsOpener({
+            setup: resolveEventsSetupSettingsModal, show: () => toggleModal(ALL_ELEMENTS.settingsModal, true), modal: ALL_ELEMENTS.settingsModal, isPhone: isMobileSettingsViewport, schedule: scheduleTimeout,
+            // (In the picture that shows them: `toggleModal` waits for it.)
+            rise: () => window.requestAnimationFrame(() => riseFromBelow(window, ALL_ELEMENTS.settingsModal.firstElementChild))
+        });
         ALL_ELEMENTS.menuToggleBtn.addEventListener('click', () => toggleSidebar());
-        ALL_ELEMENTS.menuToggleBtn.addEventListener('click', settings.menuOpens);
         ALL_ELEMENTS.sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
         ALL_ELEMENTS.sidebarOverlay.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
         ALL_ELEMENTS.newChatBtn.addEventListener('click', () => startNewChat());

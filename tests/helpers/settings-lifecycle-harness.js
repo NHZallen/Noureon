@@ -233,7 +233,6 @@ export const createDependencies = (overrides = {}) => {
     renderTrash: () => calls.push('renderTrash'),
     renderModelSwitcher: () => calls.push('renderModelSwitcher'),
     renderChat: () => calls.push('renderChat'),
-    renderStore: () => calls.push('renderStore'),
     updateApiKeyWarningBadge: () => calls.push('updateApiKeyWarningBadge'),
     applyUiTheme: () => calls.push('applyUiTheme'),
     applyLanguage: () => calls.push('applyLanguage'),

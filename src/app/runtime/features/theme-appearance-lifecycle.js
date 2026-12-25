@@ -27,17 +27,19 @@ export function createThemeAppearanceLifecycle(dependencies = {}) {
 
     const applyUiTheme = () => {
         const root = document.documentElement;
+        // (Set only when it is another one: a colour written on the root has every element of the page look at its styles again, and a saved setting of any kind comes through here.)
+        const paint = (name, value) => { if (root.style.getPropertyValue?.(name) !== value) root.style.setProperty(name, value); };
         // The light or the dark theme first (the accent below follows it).
         const theme = colorScheme.apply(getConfig().colorScheme);
         const chosen = getConfig().uiTheme.mode === 'custom' ? getConfig().uiTheme.customColor : null;
         const primaryBg = chosen ? (theme === 'dark' ? accentForDarkTheme(chosen) : chosen) : DEFAULT_ACCENT[theme];
-        root.style.setProperty('--button-primary-bg', primaryBg);
-        root.style.setProperty('--button-primary-text', getThemeTextColorForBackground(primaryBg));
+        paint('--button-primary-bg', primaryBg);
+        paint('--button-primary-text', getThemeTextColorForBackground(primaryBg));
         root.style.removeProperty('--button-primary-bg-override');
         // The message bubble: the one of the chosen accent (or worked out from a colour of the person's own), see utils/accent-bubble.js.
         const bubble = bubbleColorsFor(chosen || UI_THEME_COLORS.default, theme, UI_THEME_COLORS);
-        root.style.setProperty('--user-bubble-bg', bubble.bg);
-        root.style.setProperty('--user-bubble-text', bubble.text);
+        paint('--user-bubble-bg', bubble.bg);
+        paint('--user-bubble-text', bubble.text);
         // The page of a shared conversation puts the same colours on itself (utils/accent-mirror.js).
         rememberAccent({ theme, primary: primaryBg, primaryText: getThemeTextColorForBackground(primaryBg), bubbleBg: bubble.bg, bubbleText: bubble.text });
         shownTheme = theme;
@@ -192,7 +194,12 @@ export function createThemeAppearanceLifecycle(dependencies = {}) {
         uiColorOptions.replaceChildren(button, menu);
         renderButton();
         // A change of theme (the choice in the settings, or the device) repaints the dots and the names (black or white).
+        let paintedFor = '';
         refreshColorChoices = () => {
+            // (Only for another theme, language or colour: a saved setting of any kind comes through here.)
+            const now = [shownTheme, getConfig().uiLanguage, uiColorOptions.dataset.mode, uiColorOptions.dataset.color].join(' ');
+            if (now === paintedFor) return;
+            paintedFor = now;
             menu.querySelectorAll('.color-option').forEach((option) => {
                 const id = option.dataset.choice;
                 if (id === CUSTOM_CHOICE) return;

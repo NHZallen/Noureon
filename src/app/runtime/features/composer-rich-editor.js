@@ -96,6 +96,9 @@ const displayText = (editor) => serializeComposerDisplaySegments(editor)
 function setCaret(editor, document, node, offset) {
     const selection = document.getSelection?.();
     if (!selection) return;
+    // (Before the place of the caret is in it: WebKit draws none between a tag and that.)
+    const place = node === editor ? editor.childNodes[offset] : null;
+    if (isNothing(place) && place.data) [node, offset] = [place, place.data.length];
     const range = document.createRange();
     range.setStart(node, offset);
     range.collapse(true);
@@ -198,6 +201,7 @@ function chipTypedAddress(editor, document) {
 }
 
 function updateEditableState(editor, disabled) {
+    if (editor.getAttribute('aria-disabled') === String(disabled) && editor.getAttribute('contenteditable') === (disabled ? 'false' : 'plaintext-only')) return;
     editor.setAttribute('aria-disabled', String(disabled));
     editor.setAttribute('contenteditable', disabled ? 'false' : 'plaintext-only');
     editor.classList.toggle('is-disabled', disabled);
@@ -321,6 +325,10 @@ export function initializeComposerRichEditor({
         }
     });
     editor.addEventListener('compositionend', caretAfterTags);
+    // (A keyboard that does not say which key it was, as those of Android: the same steps, and not the character of the caret's place, which nobody sees go.)
+    editor.addEventListener('beforeinput', (event) => {
+        if (event.inputType === 'deleteContentBackward') removeInlineComposerTokenOnDelete({ event: { key: 'Backspace', isComposing: event.isComposing, preventDefault: () => event.preventDefault() }, editor, inputIndicatorContainer });
+    });
     editor.addEventListener('paste', (event) => {
         const plainText = event.clipboardData?.getData('text/plain');
         if (plainText == null) return;
@@ -472,13 +480,8 @@ export function removeInlineComposerTokenOnDelete({ event, editor, inputIndicato
     }
 
     const direction = event.key === 'Backspace' ? -1 : 1;
-    let adjacent = adjacentNode(editor, range, direction);
-    // On a phone a tag goes with one press: nothing was seen to happen at the first, which took only the space after it.
-    if (direction < 0 && isSeparator(adjacent) && isToken(adjacent.previousSibling) && isTouched(editor.ownerDocument.defaultView)) {
-        const space = adjacent;
-        adjacent = space.previousSibling;
-        space.remove();
-    }
+    const adjacent = adjacentNode(editor, range, direction);
+    // (The first press takes the space after a tag, the next one the tag: one press too many while words are deleted does not take the function with them. Allen, 2026-12-26.)
     if (isSeparator(adjacent)) {
         event.preventDefault();
         const parent = adjacent.parentNode;

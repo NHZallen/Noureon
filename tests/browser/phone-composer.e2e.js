@@ -147,9 +147,9 @@ test('the list comes after the keyboard has gone, and leaves the box open on wha
   await page.tap('.mp-sheet-done');
   await page.waitForTimeout(700);
   assert.equal(await page.locator('.bs-root').count(), 0);
-  assert.notEqual(await page.evaluate(() => document.activeElement.id), 'message-input', 'no keyboard is raised');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'message-input', 'what comes next is to write: the keyboard comes back');
   assert.equal(await page.locator('#model-picker-btn').isVisible(), true, 'what was chosen is seen');
-  await page.mouse.click(200, 300);
+  await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(500);
   assert.equal(await page.locator('#model-picker-btn').isVisible(), false, 'until something else is pressed');
 });
@@ -185,7 +185,11 @@ test('a tool chosen from the "+" stands in the line of the text with the box ope
   await page.waitForTimeout(500);
   assert.equal((await phoneBox()).height, chosen.height, 'the keyboard may go: the box keeps its two rows');
   await page.tap('#message-input');
+  // The space after it goes first, as a space does.
+  const space = () => page.evaluate(() => document.querySelector('#message-input .composer-inline-mode-separator')?.getBoundingClientRect().width || 0);
+  assert.ok(await space() > 7, `it is seen: ${await space()}`);
   await page.keyboard.press('Backspace');
+  assert.deepEqual([(await phoneBox()).tags.length, await space()], [1, 0]);
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(300);
   assert.deepEqual((await phoneBox()).tags, []);
@@ -228,8 +232,9 @@ test('a council chosen in the list is followed by writing, and its notice waits 
 });
 
 test('the council of the "+" opens its list, and what comes next is to write however the list is closed', { timeout: 60_000 }, async () => {
-  // (The council of the test before goes with one press of the delete key.)
+  // (The council of the test before goes: the space, then the tag.)
   await page.evaluate(() => document.querySelector('#message-input').focus());
+  await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(400);
   assert.deepEqual((await phoneBox()).tags, []);

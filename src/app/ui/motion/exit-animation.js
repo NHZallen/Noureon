@@ -8,7 +8,8 @@ export function playExit(element, keyframes, { duration = 300, easing = 'cubic-b
   if (!view || typeof element.animate !== 'function') return false;
   if (view.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches || doc.documentElement.classList.contains('is-instant')) return false;
   try {
-    element.animate(keyframes, { duration, easing, fill: 'none' });
+    // (Seen until it has gone: the state it is in already hides it, and the left menu of a phone was gone at the first picture. Allen's recording, 2026-12-26.)
+    element.animate(keyframes.map((frame) => ({ visibility: 'visible', ...frame })), { duration, easing, fill: 'none' });
     return true;
   } catch {
     return false;

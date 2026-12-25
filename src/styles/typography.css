@@ -103,20 +103,6 @@ samp,
         stroke-width: 2 !important;
     }
 
-    #settings-modal > div {
-        transform: translateY(100%) !important;
-        transition: transform 0.32s var(--ease-out), box-shadow 0.32s ease !important;
-        will-change: transform;
-    }
-
-    #settings-modal.visible > div {
-        transform: translateY(0) !important;
-    }
-
-    #settings-modal:not(.visible) > div {
-        transform: translateY(100%) !important;
-    }
-
     #settings-modal .settings-mobile-group-title {
         font-weight: var(--astra-font-medium) !important;
     }
@@ -166,55 +152,6 @@ samp,
 
     #settings-modal .flex.flex-1.overflow-hidden {
         position: relative !important;
-    }
-
-    #settings-modal #settings-mobile-list,
-    #settings-modal .flex-1.p-6.overflow-y-auto {
-        position: absolute !important;
-        inset: 0 !important;
-        display: block !important;
-        min-height: 0 !important;
-        transition:
-            transform 0.28s var(--ease-out),
-            opacity 0.2s ease !important;
-        will-change: transform;
-    }
-
-    #settings-modal #settings-mobile-list {
-        transform: translateX(0) !important;
-        opacity: 1 !important;
-        pointer-events: auto !important;
-    }
-
-    #settings-modal .flex-1.p-6.overflow-y-auto {
-        transform: translateX(100%) !important;
-        opacity: 0 !important;
-        pointer-events: none !important;
-    }
-
-    #settings-modal.settings-mobile-detail-open #settings-mobile-list {
-        display: block !important;
-        transform: translateX(-100%) !important;
-        opacity: 0 !important;
-        pointer-events: none !important;
-    }
-
-    #settings-modal.settings-mobile-detail-open .flex-1.p-6.overflow-y-auto {
-        transform: translateX(0) !important;
-        opacity: 1 !important;
-        pointer-events: auto !important;
-    }
-
-    #settings-modal.settings-mobile-returning #settings-mobile-list {
-        transform: translateX(0) !important;
-        opacity: 1 !important;
-        pointer-events: auto !important;
-    }
-
-    #settings-modal.settings-mobile-returning .flex-1.p-6.overflow-y-auto {
-        transform: translateX(100%) !important;
-        opacity: 0 !important;
-        pointer-events: none !important;
     }
 
     #settings-modal.settings-mobile-detail-open .settings-section.active > h3 {

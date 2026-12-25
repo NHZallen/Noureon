@@ -8,8 +8,8 @@ import { ensureAutoWebSearchSettingsControl as ensureAutoWebSearchControl, ensur
 export function createSettingsModalLifecycle({
     window, document, console, elements: ALL_ELEMENTS, getCurrentUser, runtimeStorageAdapter, models: MODELS, i18n, config,
     getSettingsText, getTavilySearchDepth, getApiKeyForProvider, saveConfig, showNotification, showCustomPrompt, showCustomDialog,
-    showCustomConfirm, toggleModal, applyUiTheme, applyLanguage, renderModelSwitcher, renderStore, renderTrash, renderUiColorOptions,
-    updateThemeButtons, updateApiKeyWarningBadge, updateInputState, ensureSettingsMobileShell, renderSettingsMobileList,
+    showCustomConfirm, toggleModal, applyUiTheme, applyLanguage, renderModelSwitcher, renderTrash, renderUiColorOptions,
+    updateThemeButtons, updateApiKeyWarningBadge, updateInputState, ensureSettingsMobileShell, renderSettingsMobileList, showSettingsMobileList,
     bindDesktopSettingsSections, activateDefaultDesktopSettingsSection, syncSettingsSectionForViewport,
     ensureCouncilTranslatorSettingsControls, prepareApiKeyInputsForSettings, persistApiKeyInputIntents, syncSearchProviderControls,
     renderTranslatorModelPickers
@@ -86,13 +86,19 @@ export function createSettingsModalLifecycle({
     let partsFilled = Promise.resolve();
     // The dialog's stylesheets load with it (styles/settings-dialog.css), not with the page.
     let settingsStyles;
-    const loadSettingsStyles = () => settingsStyles ||= import('../../../styles/settings-dialog.css').catch((error) => {
+    let styled = false;
+    const loadSettingsStyles = () => settingsStyles ||= import('../../../styles/settings-dialog.css').then(() => { styled = true; }, (error) => {
         settingsStyles = null;
         console.warn('Loading the styles of the settings failed.', error);
     });
     // `keepOpen`: the page is only built ahead (when the page is idle), not opened: a section the person has chosen on the phone meanwhile stays open.
     // `loadOnly`: the modules and styles it is built from are loaded, nothing more.
-    const setupSettingsModal = ({ keepOpen = false, loadOnly = false } = {}) => {
+    // `listOnly`: the list of the sections of a phone, which is what is seen first; nothing is to be waited for once the styles are there.
+    const setupSettingsModal = ({ keepOpen = false, loadOnly = false, listOnly = false } = {}) => {
+        if (listOnly) {
+            showSettingsMobileList({ animate: false });
+            return styled ? null : loadSettingsStyles();
+        }
         if (loadOnly) return Promise.all([loadSettingsStyles(), loadDialogParts(), loadSyncVaultControls()]).catch(() => null);
         const stylesReady = loadSettingsStyles();
         ensureSettingsMobileShell();
@@ -145,6 +151,7 @@ export function createSettingsModalLifecycle({
         return Promise.all([built, partsFilled, stylesReady]).then(([controls]) => controls).catch(() => null);
     };
     const saveSettings = async ({ close = true, notify = true } = {}) => {
+        const { uiLanguage: shownLanguage } = config;
         await persistApiKeyInputIntents();
         // The toggles of the loaded parts are read from the dialog: they are filled first.
         await partsFilled.catch(() => {});
@@ -174,9 +181,9 @@ export function createSettingsModalLifecycle({
         Object.assign(config.uiTheme, collectedSettings.uiTheme);
         applyUiTheme();
         await saveConfig();
-        applyLanguage(config.uiLanguage);
+        // (The words and what is made of them only in another language: every switch that was pressed had the whole page written again, the store too.)
+        if (config.uiLanguage !== shownLanguage) applyLanguage(config.uiLanguage);
         renderModelSwitcher();
-        renderStore();
         if (close) {
             toggleModal(ALL_ELEMENTS.settingsModal, false);
         }

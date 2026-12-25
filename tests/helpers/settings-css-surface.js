@@ -6,6 +6,7 @@ import { collectCssSelectorHits, readUiSource } from './source-guards.js';
 export const settingsSurfaceCssFiles = [
   'src/styles/settings.css',
   'src/styles/settings-mobile.css',
+  'src/styles/settings-motion.css',
   'src/styles/settings-api-keys.css',
   'src/styles/settings-output-translator.css',
   'src/styles/settings-theme-bubble.css',

@@ -51,14 +51,16 @@ export function createDialogNotificationLifecycle({
       }
       modalElement.classList.remove('visible');
       const closeState = {};
-      const onTransitionEnd = () => {
+      const onTransitionEnd = (event) => {
         if (modalCloseStates.get(modalElement) !== closeState) return;
+        // (The end of the dialog's own way out: the button that was pressed ends its press sooner, and cut the slide of the settings short.)
+        if (event && event.target !== modalElement) return;
         modalElement.classList.add('hidden');
         cancelPendingModalClose(modalElement);
       };
       closeState.onTransitionEnd = onTransitionEnd;
       modalElement.addEventListener('transitionend', onTransitionEnd);
-      closeState.timer = setTimeout(onTransitionEnd, 350);
+      closeState.timer = setTimeout(() => onTransitionEnd(), 450);
       modalCloseStates.set(modalElement, closeState);
     }
   };

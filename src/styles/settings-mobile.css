@@ -11,17 +11,10 @@
         -webkit-backdrop-filter: none !important;
     }
 
-    /* Going away, the page slides down (typography.css: 320 ms) over the chat, whole and not faded, and the window is put away when it has gone (the fade of 150 ms that every dialog has cut the slide short). The pale veil that settings.css gives the window has to go too, or it stays over the chat for the whole slide. */
-    #settings-modal:not(.visible) {
-        background: transparent !important;
-        transition: opacity 0s linear 320ms, visibility 0s linear 320ms;
-    }
-
     #settings-modal.visible {
         align-items: stretch !important;
         justify-content: center !important;
         padding: 0 !important;
-        background: var(--surface-muted) !important;
     }
 
     #settings-modal > div {
@@ -209,10 +202,6 @@
         height: 0 !important;
     }
 
-    #settings-modal.settings-mobile-detail-open #settings-mobile-list {
-        display: none !important;
-    }
-
     #settings-modal .settings-mobile-group {
         margin: 0 0 1.45rem;
     }
@@ -298,7 +287,6 @@
     }
 
     #settings-modal .flex-1.p-6.overflow-y-auto {
-        display: none !important;
         flex: 1 1 auto !important;
         min-height: 0 !important;
         width: 100% !important;
@@ -312,10 +300,6 @@
         display: none !important;
         width: 0 !important;
         height: 0 !important;
-    }
-
-    #settings-modal.settings-mobile-detail-open .flex-1.p-6.overflow-y-auto {
-        display: block !important;
     }
 
     #settings-modal:not(.settings-mobile-detail-open) .settings-section {

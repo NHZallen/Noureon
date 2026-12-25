@@ -205,7 +205,7 @@ test('back button returns to the mobile list and clears active sections', () => 
   helper.openSettingsMobileSection('general');
   backButton.dispatch('click');
 
-  assert.deepEqual(calls, [['timeout', 280]]);
+  assert.deepEqual(calls, [['timeout', 400]]);
   assert.equal(settingsModal.classList.contains('settings-mobile-detail-open'), false);
   assert.equal(settingsModal.classList.contains('settings-mobile-returning'), false);
   assert.equal(sections.some((section) => section.classList.contains('active')), false);
@@ -228,7 +228,7 @@ test('helper exposes injected viewport and transition helpers without global lif
   const { helper } = createFixture();
 
   assert.equal(helper.isMobileSettingsViewport(), true);
-  assert.equal(helper.settingsMobileViewTransitionMs, 280);
+  assert.equal(helper.settingsMobileViewTransitionMs, 400);
   assert.equal(Array.isArray(helper.getSettingsMobileGroups()), true);
 });
 
