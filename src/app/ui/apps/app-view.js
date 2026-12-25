@@ -38,6 +38,8 @@ const drawnTypeOf = (item) => {
   const isWords = ['Text', 'Heading', 'Title', 'Badge', 'Inline'].includes(typeOf(item)) && !holdsShapes(item);
   return textIn(item).trim() && (isWords || item.c.every((one) => typeof one === 'string')) ? 'Label' : 'Group';
 };
+/** A picture whose name is the title right under it does not say it twice. */
+const saidBelow = (item, next) => item?.t === 'Photo' && ['Title', 'Heading'].includes(next?.t) && Boolean(item.p?.label) && textIn(next).trim() === String(item.p.label).trim();
 const isDrawing = (parent) => parent.namespaceURI === 'http://www.w3.org/2000/svg';
 
 /** `{ show(tree) }` for a place on the page. */
@@ -56,7 +58,7 @@ export function createTreeView(root, app) {
     const items = inside === 'Label' || inside === 'List' || drawing ? all : withLists(all);
     const left = new Map();
     for (const node of before) if (!node.gone) { const id = `${node.type}|${node.key}`; if (!left.has(id)) left.set(id, node); }
-    const next = items.map(({ item, at }) => {
+    const next = items.map(({ item, at }, index) => {
       const type = drawing ? drawnTypeOf(item) : typeOf(item);
       const key = item?.p?.key ?? `at${at}`;
       const id = `${type}|${key}`;
@@ -67,7 +69,7 @@ export function createTreeView(root, app) {
       if (type === TEXT) { if (node.dom.data !== item) node.dom.data = item; return node; }
       // One block that cannot be drawn (a browser without something it needs) leaves the others as they are.
       try {
-        node.set(item.p || {});
+        node.set(saidBelow(item, items[index + 1]?.item) ? { ...item.p, words: false } : item.p || {});
         if (node.slot) node.kids = patch(node.slot, node.kids, item.c || [], type);
         node.done?.();
       } catch (error) { console.error(`The block ${type} of an app could not be drawn.`, error); }

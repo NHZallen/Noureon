@@ -75,4 +75,25 @@
 .answer-app .aa-turn[data-way="on"] { right: 0.75rem; }
 @media (hover: hover) and (pointer: fine) { .answer-app .aa-turn { display: grid; } }
 
+/* ---- a panel as wide as the message box of a computer ---- */
+@media (min-width: 641px) {
+  /* A picture as wide as the panel is as low as a film (16:9) and never takes much more than half of what is seen: what it is there for stands under it. (Allen's screenshot of 25 December 2026: at 4:3 it
+     was all there was to see.) */
+  .answer-app { --tallest: max(15rem, 52svh); }
+  .answer-app .aa-photo-frame { width: 100%; max-height: var(--tallest); }
+  .answer-app .aa-photo-frame, .answer-app .aa-strip:not(:has(> :not([hidden]) ~ :not([hidden]))) .aa-photo-frame { aspect-ratio: max(var(--near), 16 / 9); }
+  .answer-app :is(.aa-stack, .aa-card, .aa-list) > .aa-media[data-top] .aa-photo-frame { aspect-ratio: max(var(--asked), 16 / 9); }
+}
+/* One at a time, with a mouse: the arrows lie on the edges of the picture. */
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+  .answer-app .aa-gallery[data-one] { --edge: 0px; container-type: inline-size; }
+  .answer-app .aa-gallery[data-one] > .aa-strip { --one: 1; scroll-snap-type: x mandatory; border-radius: 0.875rem; }
+  .answer-app .aa-gallery[data-one] > .aa-strip > .aa-photo-place { flex: 0 0 100%; scroll-snap-stop: always; }
+  .answer-app .aa-gallery[data-one] > .aa-strip > .aa-photo-place > .aa-photo { width: 100%; }
+  .answer-app .aa-gallery[data-one] > .aa-strip > .aa-photo-place .aa-photo-frame { height: auto; aspect-ratio: 16 / 9; }
+  .answer-app .aa-gallery[data-one] > .aa-turn { top: calc(min(100cqw * 9 / 16, var(--tallest)) / 2 - 1.125rem); width: 2.25rem; height: 2.25rem; border: 1px solid var(--aa-rule); background: var(--aa-card); }
+  .answer-app .aa-gallery[data-one] > .aa-turn[data-way="back"] { left: -1.125rem; }
+  .answer-app .aa-gallery[data-one] > .aa-turn[data-way="on"] { right: -1.125rem; }
+}
+
 .answer-app .aa-compare-top { padding-bottom: 0.5rem; }

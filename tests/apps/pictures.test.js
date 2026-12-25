@@ -120,6 +120,32 @@ test('a block given where words go is drawn there; two of the same length share 
   });
 });
 
+// Allen, 2026-12-25: on a computer several pictures stand there one at a time with arrows; one alone needs none, and what is chosen among is seen together.
+test('a gallery shows one picture at a time where there are several to look at; not for one alone, for pictures to choose from, or for a row of a given size', async () => {
+  const [a, b] = ['<Photo find="a" label="A" />', '<Photo find="b" label="B" />'];
+  for (const [code, one] of [
+    [`<Gallery>${a}${b}</Gallery>`, '1'], [`<Gallery>${a}</Gallery>`, undefined], [`<Gallery each={120}>${a}${b}</Gallery>`, undefined],
+    [`<Gallery>${a}<Photo find="b" onClick={() => {}} /></Gallery>`, undefined], [`<Gallery>${a}<Text>words</Text></Gallery>`, undefined]
+  ]) {
+    await drawn(code, () => picture, async ({ root, come }) => {
+      come();
+      const gallery = root.querySelector('.aa-gallery');
+      assert.equal(gallery.dataset.one, one, code);
+      if (!one) return;
+      assert.deepEqual([...gallery.querySelectorAll('.aa-turn')].map((node) => node.dataset.way), ['back', 'on']);
+    });
+  }
+});
+
+test('a picture whose name is the title right under it does not say it twice', async () => {
+  for (const [title, hidden] of [['The gate', true], ['Another', false]]) {
+    await drawn(`<Card><Photo find="gate" label="The gate" /><Title>${title}</Title></Card>`, () => picture, async ({ root, come }) => {
+      come();
+      assert.equal(root.querySelector('.aa-photo-words').hidden, hidden);
+    });
+  }
+});
+
 /** The host of the panels on a page with one answer whose message has this kept with it. */
 async function hosted(uiState, { code = '<Photo find="red gate" />', finds = ['red gate'], box = '<form id="chat-form"><textarea id="message-input"></textarea></form>' } = {}) {
   const dom = createDom(`${box}<div data-message-index="0" id="message"><div class="answer-app" data-code="${encodeURIComponent(code)}"></div></div>`);
