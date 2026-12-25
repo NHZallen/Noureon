@@ -3,7 +3,6 @@
 // notice of the latest update and the trash. Made once by the application shell (shell.js), which hands in what they use.
 
 import { createTrashLifecycle } from '../features/trash-lifecycle.js';
-import { createTimeAnalysisChart } from '../features/time-analysis-chart.js';
 import { createAstraStoreLifecycle } from '../features/astra-store-lifecycle.js';
 import { createLanguageApply } from '../features/language-apply.js';
 import { createChatScrollLifecycle } from '../features/chat-scroll-lifecycle.js';
@@ -51,7 +50,12 @@ export function createPageFeatures({
     });
     const applyUiTheme = (...args) => themeAppearanceLifecycle.applyUiTheme(...args);
     const renderUiColorOptions = (...args) => themeAppearanceLifecycle.renderUiColorOptions(...args);
-    const { setupTimeAnalysis, updateTimeDistributionChart } = createTimeAnalysisChart({ document, elements: ALL_ELEMENTS, getConversations, runtimeConfigAccess, i18n, Chart, loadChart });
+    // (Loaded when the dashboard is opened, the only place that shows it.)
+    let timeAnalysis = null;
+    const setupTimeAnalysis = () => {
+        timeAnalysis ||= import('../features/time-analysis-chart.js').then(({ createTimeAnalysisChart }) => createTimeAnalysisChart({ document, elements: ALL_ELEMENTS, getConversations, runtimeConfigAccess, i18n, Chart, loadChart }));
+        return timeAnalysis.then((chart) => chart.setupTimeAnalysis()).catch((error) => { timeAnalysis = null; console.error('The time analysis did not load.', error); });
+    };
     const {
         openStore,
         closeStore,
@@ -124,7 +128,6 @@ export function createPageFeatures({
     });
     return Object.freeze({
         setupTimeAnalysis,
-        updateTimeDistributionChart,
         applyUiTheme,
         renderUiColorOptions,
         openStore,

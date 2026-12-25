@@ -91,7 +91,9 @@ export function createSettingsModalLifecycle({
         console.warn('Loading the styles of the settings failed.', error);
     });
     // `keepOpen`: the page is only built ahead (when the page is idle), not opened: a section the person has chosen on the phone meanwhile stays open.
-    const setupSettingsModal = ({ keepOpen = false } = {}) => {
+    // `loadOnly`: the modules and styles it is built from are loaded, nothing more.
+    const setupSettingsModal = ({ keepOpen = false, loadOnly = false } = {}) => {
+        if (loadOnly) return Promise.all([loadSettingsStyles(), loadDialogParts(), loadSyncVaultControls()]).catch(() => null);
         const stylesReady = loadSettingsStyles();
         ensureSettingsMobileShell();
         ensureUserSettingsNavigationShell();

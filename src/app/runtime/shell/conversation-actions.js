@@ -66,9 +66,7 @@ export function createConversationActions({
             currentConversations.filter(c => !c.isTemporary || messageCountOf(c) > 0)
                 .filter(c => c.retentionMode !== 'ephemeral')
         );
-        if (cleanedConversations.length < oldTempChatCount) {
-             await saveAppData();
-        }
+        const dropped = cleanedConversations.length < oldTempChatCount;
         uploads.clearUploadedFiles();
         getQuoteInquiry()?.clearQuote();
         const newConv = createBaseConversation(getText('newChat'));
@@ -82,6 +80,8 @@ export function createConversationActions({
         }
         updateInputState();
         updateApiKeyWarningBadge();
+        // (Not waited for: the page binds its buttons after its first chat, and until a large workspace was written none of them did anything: Allen, 2026-12-26.)
+        if (dropped) Promise.resolve(saveAppData()).catch(error => console.error('Failed to save after an empty chat was dropped:', error));
     };
     let latestChatRequest = null;
     const loadChat = async (id) => {

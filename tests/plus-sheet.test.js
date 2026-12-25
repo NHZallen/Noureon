@@ -88,6 +88,17 @@ test('pressing a row presses the button of the old menu inside the same click, a
   assert.deepEqual(pressed, ['upload-file-btn', 'learning-mode-btn']);
 });
 
+test('what a press opens is not closed by the same press: it does not go on to the page, which closes every panel for a press beside it', () => {
+  const { document, ctx, pressed } = page();
+  let beside = 0;
+  document.addEventListener('click', (event) => { if (event.target.closest?.('.bs-root')) beside += 1; });
+  openPlusSheet(ctx);
+  [...document.querySelectorAll('.ps-row')].find((row) => row.textContent.includes('Council')).click();
+  openPlusSheet(ctx);
+  document.querySelectorAll('.ps-tile')[2].click();
+  assert.deepEqual([pressed, beside], [['model-council-menu-btn', 'upload-file-btn'], 0]);
+});
+
 test('on a touched screen the keyboard goes before the sheet rises, and is not raised again by the press that closes it', async () => {
   const { document, window, ctx } = page();
   window.matchMedia = (query) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} });

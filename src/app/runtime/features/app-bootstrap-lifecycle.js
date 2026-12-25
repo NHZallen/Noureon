@@ -2,7 +2,7 @@ import { installPopoverEscape } from './popover-escape.js';
 import { createAppBootstrapComposition } from './app-bootstrap-composition.js';
 import { createStoreNavigationLifecycle } from './store-navigation-lifecycle.js';
 import { createP2PLifecycle } from './p2p-lifecycle.js';
-import { openWhenBuilt, prepareWhenIdle } from './open-settings-when-built.js';
+import { createSettingsOpener } from './open-settings-when-built.js';
 import { installFileCardInteractions } from '../../ui/files/file-card-interactions.js';
 import { fitPopoverToViewport, fitPopoverWhileOpen } from '../../ui/dom/fit-popover-to-viewport.js';
 import { collectSandboxInputs, setSandboxFileHooks } from '../../../shared/sandbox/sandbox-files.js';
@@ -140,12 +140,14 @@ export function createAppBootstrapLifecycle({
         setupScrollToBottomButton();
         updateDisplayedVersion();
         checkAndShowLatestUpdate();
+        const settings = createSettingsOpener({ setup: resolveEventsSetupSettingsModal, show: () => toggleModal(ALL_ELEMENTS.settingsModal, true), schedule: scheduleTimeout });
         ALL_ELEMENTS.menuToggleBtn.addEventListener('click', () => toggleSidebar());
+        ALL_ELEMENTS.menuToggleBtn.addEventListener('click', settings.menuOpens);
         ALL_ELEMENTS.sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
         ALL_ELEMENTS.sidebarOverlay.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
         ALL_ELEMENTS.newChatBtn.addEventListener('click', () => startNewChat());
         ALL_ELEMENTS.newChatBtnHeader.addEventListener('click', () => startNewChat()); // ✨ 新增這一行
-        ALL_ELEMENTS.apiKeyWarningBadge.addEventListener('click', () => openWhenBuilt({ setup: resolveEventsSetupSettingsModal, show: () => {
+        ALL_ELEMENTS.apiKeyWarningBadge.addEventListener('click', () => settings.open(() => {
             toggleModal(ALL_ELEMENTS.settingsModal, true);
             if (isMobileSettingsViewport()) {
                 openSettingsMobileSection('model-management');
@@ -156,12 +158,11 @@ export function createAppBootstrapLifecycle({
             document.querySelector('.settings-nav-item[data-section="model-management"]').classList.add('active');
             document.querySelectorAll('.settings-section').forEach(s => s.classList.remove('active'));
             document.getElementById('model-management-section').classList.add('active');
-        } }));
+        }));
         const closeTrashView = () => toggleModal(ALL_ELEMENTS.trashViewModal, false);
         ALL_ELEMENTS.closeTrashViewModalBtn.addEventListener('click', closeTrashView);
         ALL_ELEMENTS.trashViewCloseBtn.addEventListener('click', closeTrashView);
-        ALL_ELEMENTS.settingsBtn.addEventListener('click', () => openWhenBuilt({ setup: resolveEventsSetupSettingsModal, show: () => toggleModal(ALL_ELEMENTS.settingsModal, true) }));
-        prepareWhenIdle({ setup: () => resolveEventsSetupSettingsModal({ keepOpen: true }) });
+        ALL_ELEMENTS.settingsBtn.addEventListener('click', () => settings.open());
         ALL_ELEMENTS.saveSettingsBtn?.remove();
         const scheduleInstantSettingsSave = (() => {
             let saveTimer = null;

@@ -25,3 +25,45 @@ export async function closeSettings(page) {
 export async function showChatList(page) {
   if (!(await isDesktop(page))) await page.click('#menu-toggle-btn');
 }
+
+const KEY_FIELD = '#openrouter-api-key-input-all';
+const TEST_KEY = 'sk-or-test-key';
+
+/** The key is written to the browser's database a moment after it is typed: a reload before that would lose it, as it would for anyone. */
+export const waitForStoredKey = (page, words = TEST_KEY) => page.waitForFunction(async (expected) => {
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open('ChatAppDB');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = reject;
+  });
+  try {
+    const store = db.transaction('keyValue').objectStore('keyValue');
+    const keys = await new Promise((resolve) => { const all = store.getAllKeys(); all.onsuccess = () => resolve(all.result); });
+    const key = keys.find((name) => String(name).startsWith('chatSensitiveConfig_v1_'));
+    if (!key) return false;
+    const value = await new Promise((resolve) => { const get = store.get(key); get.onsuccess = () => resolve(get.result); });
+    return String(value).includes(expected);
+  } finally {
+    db.close();
+  }
+}, words, { timeout: 10_000 });
+
+/** Types a key of OpenRouter in the settings of a computer, and leaves them when it is kept. */
+export async function saveKey(page, key = TEST_KEY) {
+  await openSettings(page);
+  await page.locator('#settings-nav [data-section="model-management"]').click();
+  await page.waitForFunction((field) => document.querySelector(field)?.dataset.apiKeyIntentBound === 'true', KEY_FIELD);
+  // Typed at once, while the page may still be being built.
+  await page.click(KEY_FIELD);
+  await page.locator(KEY_FIELD).pressSequentially(key, { delay: 10 });
+  await waitForStoredKey(page, key);
+  await closeSettings(page);
+}
+
+/** What the field of the key shows when the settings are opened again. */
+export async function shownKey(page) {
+  await openSettings(page);
+  const shown = await page.locator(KEY_FIELD).evaluate((field) => ({ state: field.dataset.apiKeyState, value: field.value }));
+  await closeSettings(page);
+  return shown;
+}

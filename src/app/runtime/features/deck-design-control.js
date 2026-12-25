@@ -10,8 +10,7 @@
 // when the pointer or a finger reaches the button, is drawn once and kept, and
 // on opening only brings its choices up to date.
 
-import { DESIGN_PRESET_IDS, getPresetText } from '../../../shared/files/design/design-presets.js';
-import { DOCUMENT_PRESET_IDS, getDocumentPresetText } from '../../../shared/files/design/document-presets.js';
+import { DESIGN_PRESET_NAMES, DOCUMENT_PRESET_NAMES, presetName } from '../../../shared/files/design/preset-names.js';
 import { getFileText } from '../../ui/files/file-texts.js';
 import { modelSupportsToolCalling } from '../shell/model-registry.js';
 import { describeFileModeState } from '../sandbox/file-mode.js';
@@ -19,8 +18,8 @@ import { browserSupportsSandbox } from '../sandbox/sandbox-protocol.js';
 
 export const DECK_DESIGN_AUTO = 'auto';
 
-export const normalizeDeckDesign = (value) => (DESIGN_PRESET_IDS.includes(value) ? value : DECK_DESIGN_AUTO);
-export const normalizeDocumentChoice = (value) => (DOCUMENT_PRESET_IDS.includes(value) ? value : DECK_DESIGN_AUTO);
+export const normalizeDeckDesign = (value) => (Object.keys(DESIGN_PRESET_NAMES).includes(value) ? value : DECK_DESIGN_AUTO);
+export const normalizeDocumentChoice = (value) => (Object.keys(DOCUMENT_PRESET_NAMES).includes(value) ? value : DECK_DESIGN_AUTO);
 const FIELDS = Object.freeze({ deck: 'deckDesign', document: 'documentDesign' });
 const currentChoices = (conversation) => ({
   deck: normalizeDeckDesign(conversation?.deckDesign),
@@ -242,8 +241,8 @@ export function createDeckDesignControl({
     const conversation = getActiveConversation();
     const choices = currentChoices(conversation);
     const auto = getFileText(language, 'deckDesignAuto');
-    const deckName = choices.deck === DECK_DESIGN_AUTO ? auto : getPresetText(choices.deck, language).name;
-    const documentName = choices.document === DECK_DESIGN_AUTO ? auto : getDocumentPresetText(choices.document, language).name;
+    const deckName = choices.deck === DECK_DESIGN_AUTO ? auto : presetName(DESIGN_PRESET_NAMES[choices.deck], language);
+    const documentName = choices.document === DECK_DESIGN_AUTO ? auto : presetName(DOCUMENT_PRESET_NAMES[choices.document], language);
     const button = control.querySelector('#deck-design-btn');
     const hidden = Boolean(conversation && isImageChat(conversation));
     control.style.display = hidden ? 'none' : 'inline-flex';

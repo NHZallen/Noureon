@@ -12,6 +12,8 @@ const isElement = (node) => node?.nodeType === 1;
 const isToken = (node) => isElement(node) && node.matches(TOKEN_SELECTOR);
 const isLink = (node) => isElement(node) && node.matches(LINK_SELECTOR);
 const isSeparator = (node) => isElement(node) && node.matches(SEPARATOR_SELECTOR);
+/** A text with nothing in it, or with the place of the caret only. */
+const isNothing = (node) => node?.nodeType === 3 && !withoutPlace(node.data);
 const containsNode = (editor, node) => node === editor || Boolean(node && editor.contains(node));
 const getTokenLabel = (token) => {
     const content = token.querySelector('.input-indicator-content')?.cloneNode(true);
@@ -111,21 +113,14 @@ function saveSelection(editor, document) {
     }
 }
 
+/** Where the next thing goes: at the caret, or where it was last when the box is not typed in (the selection of the page stays where it was then, whatever was put in since), or at the end. */
 function getInsertionRange(editor, document) {
     const selection = document.getSelection?.();
-    if (selection?.rangeCount) {
-        const range = selection.getRangeAt(0);
-        if (containsNode(editor, range.startContainer) && containsNode(editor, range.endContainer)) {
-            return range.cloneRange();
-        }
-    }
-    const savedRange = editor.__composerSavedRange;
-    if (
-        savedRange
-        && containsNode(editor, savedRange.startContainer)
-        && containsNode(editor, savedRange.endContainer)
-    ) return savedRange.cloneRange();
-
+    const now = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const last = editor.__composerSavedRange;
+    const found = (document.activeElement === editor ? [now, last] : [last, now])
+        .find((range) => range && containsNode(editor, range.startContainer) && containsNode(editor, range.endContainer));
+    if (found) return found.cloneRange();
     const range = document.createRange();
     range.selectNodeContents(editor);
     range.collapse(false);
@@ -148,6 +143,8 @@ function insertTokenAtCaret(editor, document, token, separator) {
     range.deleteContents();
     range.insertNode(separator);
     range.insertNode(token);
+    // (Put into a text they leave empty pieces of it around them, and nothing that looks beside a tag for its space, or before the caret for a tag, found them there.)
+    Array.from(editor.childNodes).forEach((node) => { if (node.nodeType === 3 && !node.data) node.remove(); });
     const place = keepCaretPlace(editor, document);
     const parent = place || separator.parentNode;
     const after = place ? place.data.length : Array.prototype.indexOf.call(parent.childNodes, separator) + 1;
@@ -245,14 +242,17 @@ export function initializeComposerRichEditor({
         const selection = place && document.activeElement === editor && document.getSelection?.();
         if (selection?.isCollapsed && selection.anchorNode === editor && editor.childNodes[selection.anchorOffset - 1] === place.previousSibling) setCaret(editor, document, place, place.data.length);
     };
-    // The words that ask stand on the form on a phone (mobile-composer-layout.css): it is told what they are, and the box is told when they are to be seen. (Told, not left to the styles: WebKit
-    // goes on showing what a `:has(:empty)` put there when the box has got its first word.)
+    // The words that ask stand beside the editor on a phone (mobile-composer-layout.css), and the box is told when they are to be seen. (Told, not left to the styles: WebKit goes on showing what a
+    // `:has(:empty)` put there when the box has got its first word.) They are an element, so that the words that are seen are the ones that move (ui/composer/box-lines.js).
     const form = editor.closest?.('#chat-form');
     const asking = editor.closest?.('.input-wrapper') || form;
+    const ask = form && Object.assign(document.createElement('span'), { className: 'composer-ask' });
+    ask?.setAttribute('aria-hidden', 'true');
+    ask && form.prepend(ask);
     const askOnForm = () => {
         if (!form) return;
         const words = editor.dataset.placeholder || '';
-        if (form.dataset.placeholder !== words) form.dataset.placeholder = words;
+        if (ask.textContent !== words) ask.textContent = words;
         asking.toggleAttribute('data-asks', !editor.firstChild && !disabled);
     };
     Object.defineProperties(editor, {
@@ -314,8 +314,10 @@ export function initializeComposerRichEditor({
             editor.replaceChildren();
             setCaret(editor, document, editor, 0);
         } else {
+            // (`inputType`: done by the person, not told by the page.)
+            if (event?.inputType && !event.isComposing) switchOffWhatWent(editor, inputIndicatorContainer);
             if (!event?.isComposing) caretAfterTags();
-            saveSelection(editor, document);
+            if (document.activeElement === editor) saveSelection(editor, document);
         }
     });
     editor.addEventListener('compositionend', caretAfterTags);
@@ -366,6 +368,7 @@ export function syncComposerInlineModeTokens({
     const activeIds = new Set(activeIndicatorIds);
     let changed = false;
 
+    editor.__placedModes = activeIds;
     editor.querySelectorAll(TOKEN_SELECTOR).forEach((token) => {
         if (activeIds.has(token.dataset.indicatorId)) return;
         const separator = token.nextSibling?.matches?.(SEPARATOR_SELECTOR) ? token.nextSibling : null;
@@ -409,6 +412,18 @@ export function syncComposerInlineModeTokens({
     return changed;
 }
 
+/** The function of a tag that was taken out of the box is switched off (by the button of the row the tags are made from), once. */
+const switchOff = (editor, inputIndicatorContainer, indicatorId) => {
+    if (editor.__placedModes && !editor.__placedModes.delete(indicatorId)) return;
+    inputIndicatorContainer?.querySelector(`#${indicatorId} button[id^="close-"]`)?.click();
+};
+
+/** After something was deleted by the phone itself: a tag that went with it is a function that is not wanted any more. (It came back with the next one that was chosen: Allen, 2026-12-26.) */
+function switchOffWhatWent(editor, inputIndicatorContainer) {
+    const there = new Set(Array.from(editor.querySelectorAll(TOKEN_SELECTOR), (token) => token.dataset.indicatorId));
+    for (const id of [...(editor.__placedModes || [])]) if (!there.has(id)) switchOff(editor, inputIndicatorContainer, id);
+}
+
 function adjacentNode(editor, range, direction) {
     let node = range.startContainer;
     let offset = range.startOffset;
@@ -417,11 +432,14 @@ function adjacentNode(editor, range, direction) {
         if (withoutPlace(direction < 0 ? node.data.slice(0, offset) : node.data.slice(offset))) return null;
     } else {
         const childIndex = direction < 0 ? offset - 1 : offset;
-        if (node.childNodes[childIndex]) return node.childNodes[childIndex];
+        let child = node.childNodes[childIndex];
+        while (isNothing(child)) child = direction < 0 ? child.previousSibling : child.nextSibling;
+        if (child) return child;
     }
 
     while (node && node !== editor) {
-        const sibling = direction < 0 ? node.previousSibling : node.nextSibling;
+        let sibling = direction < 0 ? node.previousSibling : node.nextSibling;
+        while (isNothing(sibling)) sibling = direction < 0 ? sibling.previousSibling : sibling.nextSibling;
         if (sibling) return sibling;
         node = node.parentNode;
     }
@@ -448,9 +466,7 @@ export function removeInlineComposerTokenOnDelete({ event, editor, inputIndicato
         range.collapse(true);
         selection.removeAllRanges();
         selection.addRange(range);
-        indicatorIds.forEach((indicatorId) => inputIndicatorContainer
-            ?.querySelector(`#${indicatorId} button[id^="close-"]`)
-            ?.click());
+        indicatorIds.forEach((indicatorId) => switchOff(editor, inputIndicatorContainer, indicatorId));
         dispatchComposerInput(editor);
         return true;
     }
@@ -493,9 +509,7 @@ export function removeInlineComposerTokenOnDelete({ event, editor, inputIndicato
     }
     adjacent.remove();
     setCaret(editor, editor.ownerDocument, parent, Math.max(0, offset));
-    inputIndicatorContainer
-        ?.querySelector(`#${indicatorId} button[id^="close-"]`)
-        ?.click();
+    switchOff(editor, inputIndicatorContainer, indicatorId);
     dispatchComposerInput(editor);
     return true;
 }

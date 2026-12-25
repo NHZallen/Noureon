@@ -10,6 +10,7 @@
 // pull on it moves the card (up makes it larger, as iOS sheets do); at the large height the body scrolls and the handle moves the card.
 // A sheet that cannot grow (`expandable: false`) scrolls its body at every height and only closes.
 
+import { playOnceShown } from '../motion/once-shown.js';
 import { dropKeyboard, whenKeyboardGone } from '../motion/phone-slide.js';
 import { MEDIUM_FRACTION, decideRelease, geometry, resist, springPath, springStep, velocityOf } from './sheet-physics.js';
 
@@ -22,7 +23,7 @@ export const closeBottomSheet = () => current?.close();
 // A sheet that is asked for while another is open takes its place at once (no slide out for the one that goes).
 const replaceCurrent = () => current?.dispose();
 
-export function createBottomSheet({ document, parts, handles = [], body, label = '', expandable = true, closable = true, cap = MEDIUM_FRACTION, initial = 'medium', zIndex = 0, mount = null, onClose = () => {} }) {
+export function createBottomSheet({ document, parts, handles = [], body, label = '', expandable = true, closable = true, cap = MEDIUM_FRACTION, initial = 'medium', zIndex = 0, mount = null, typesNext = () => false, onClose = () => {} }) {
   replaceCurrent();
   const win = document.defaultView;
   // (Nothing rises over a keyboard: it goes first, see below.)
@@ -146,7 +147,9 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
       done();
     };
     mine.animations[0].finished.then(over, () => {});
-    win.setTimeout(over, path.duration + 150);
+    win.setTimeout(over, path.duration + 600);
+    // (One that comes may have to wait for the page to be shown; one that goes is under way at once.)
+    if (to < stops.screen) playOnceShown(win, mine.animations, () => playing === mine);
   };
 
   // Moves the card to a stop with the spring (it jumps there with reduced motion).
@@ -190,6 +193,8 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   const close = (velocity = 0, quick = false) => {
     if (closed) return;
     closed = true;
+    // (`typesNext`: what is typed in next has been given the focus, in the press or the pull that closes the sheet: it gets out of the way of the page, which slides up with the keyboard.)
+    if (typesNext()) quick = true;
     win.removeEventListener('keydown', onKey, true);
     win.removeEventListener('resize', onResize);
     document.documentElement.classList.remove('source-sheet-open');

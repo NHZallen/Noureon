@@ -126,8 +126,8 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       current.api = openModelSheet({
         document, mount: container, body: current.body,
         label: modelPickerText(getLanguage(), 'modelPicker'), doneLabel: modelPickerText(getLanguage(), 'done'),
-        // (A council is a way to ask that was just chosen, as the search is: what comes next is to write.)
-        onDone: () => Boolean(container.querySelector('#model-picker-btn.is-council')) && typeInComposer(document),
+        // (A council is a way to ask that was just chosen, as the search is: what comes next is to write, whether the list was closed by its button, by a pull or by a press beside it.)
+        typesNext: () => sheet === current && Boolean(container.querySelector('#model-picker-btn.is-council')) && typeInComposer(document),
         onClose: () => {
           if (sheet !== current) return;
           sheet = null;

@@ -72,6 +72,9 @@ export function openPlusSheet(ctx) {
   let pulled = false;
   let building = 0;
 
+  // (What a press opens is not closed by the same press: on its way up the page it is one beside every panel that is open, and the list of the council was taken for closed as soon as it was there.)
+  const pressed = (button, act) => button.addEventListener('click', (event) => { event.stopPropagation(); act(); });
+
   // What was chosen is followed by writing: the box is typed in again within the press (an iPhone raises its keyboard for nothing else) and the sheet gets out of the way of the page, which slides up
   // with the keyboard. `writes`: 'now' for a tool that is turned on, 'after' for what opens the phone's chooser of files.
   const press = (button, { keepFocus = false, writes = '' } = {}) => {
@@ -91,7 +94,7 @@ export function openPlusSheet(ctx) {
     button.disabled = !shown(document.getElementById(id));
     button.innerHTML = renderComposerToolIcon(iconName, 'ps-icon');
     button.append(label);
-    button.addEventListener('click', () => press(document.getElementById(id), { writes: 'after' }));
+    pressed(button, () => press(document.getElementById(id), { writes: 'after' }));
     return button;
   };
 
@@ -102,7 +105,7 @@ export function openPlusSheet(ctx) {
     button.disabled = disabled;
     button.innerHTML = iconMarkup;
     button.append(element(document, 'span', 'ps-row-name', label));
-    if (onClick) button.addEventListener('click', onClick);
+    if (onClick) pressed(button, onClick);
     if (summary || chevron) {
       const end = element(document, 'span', 'ps-row-end');
       if (summary) end.append(summary);

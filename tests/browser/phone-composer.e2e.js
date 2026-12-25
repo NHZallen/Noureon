@@ -227,6 +227,25 @@ test('a council chosen in the list is followed by writing, and its notice waits 
   assert.deepEqual(problems, []);
 });
 
+test('the council of the "+" opens its list, and what comes next is to write however the list is closed', { timeout: 60_000 }, async () => {
+  // (The council of the test before goes with one press of the delete key.)
+  await page.evaluate(() => document.querySelector('#message-input').focus());
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(400);
+  assert.deepEqual((await phoneBox()).tags, []);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.tap('#add-file-btn');
+  await page.locator('.ps-row').filter({ hasText: '理事會' }).tap();
+  await page.waitForSelector('.mp-sheet [data-mp-tab="council"]');
+  await page.waitForTimeout(600);
+  // A press beside the list (under the notice that there is no key, which is at the top of this page).
+  await page.touchscreen.tap(195, 330);
+  const chosen = await phoneBox();
+  assert.deepEqual([chosen.typed, chosen.tags.length], [true, 1]);
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.bs-root').count(), 0);
+});
+
 test('a pull down from the chat to the keyboard sends it away, one that starts on the box does not', { timeout: 60_000 }, async () => {
   // (There is no keyboard here: the page is told of one, and brings the box above it.)
   await page.evaluate(() => {

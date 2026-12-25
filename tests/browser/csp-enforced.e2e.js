@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 
-import { closeSettings, openSettings } from '../helpers/browser/app.js';
+import { closeSettings, openSettings, saveKey } from '../helpers/browser/app.js';
 import { launchBrowser } from '../helpers/browser/launch.js';
 import { serveDist } from '../helpers/browser/serve-dist.js';
 
@@ -54,12 +54,8 @@ const blockedUnder = async (policy, { opensApps = true } = {}) => {
     for (const section of ['model-management', 'user', 'memory']) {
       await page.locator(`#settings-nav [data-section="${section}"]`).click().catch(() => {});
     }
-    await page.locator('#settings-nav [data-section="model-management"]').click();
-    const key = page.locator('#openrouter-api-key-input-all');
-    await key.click();
-    await key.pressSequentially('sk-or-test-key', { delay: 10 });
-    await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyState === 'masked', null, { timeout: 10_000 });
     await closeSettings(page);
+    await saveKey(page);
     await page.click('#model-picker-btn');
     await page.getByText('OpenRouter · Vision', { exact: false }).first().click();
     // The choice is written a moment after the click; a reload in that very moment is faster than any person.

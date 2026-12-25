@@ -182,7 +182,10 @@
 }
 #model-council-control .mp-sheet-body .mp-view { flex: none; }
 #model-council-control .mp-sheet-body .mp-scroll { flex: none; overflow: visible; margin: 0; padding: 0; }
-#model-council-control .mp-sheet-body .mp-search { position: sticky; top: 0; z-index: 1; height: 2.75rem; border-radius: 0.875rem; background: var(--modal-bg); }
+/* (The rows go by under the field. Its ground has square corners and a straight foot, and the round line is drawn on it: with a round ground the one of the chosen row showed beside the corners.) */
+#model-council-control .mp-sheet-body .mp-search { position: sticky; top: 0; z-index: 1; height: 2.75rem; border: 0; border-radius: 0; background: var(--modal-bg); box-shadow: 0 0.4rem 0 var(--modal-bg); }
+#model-council-control .mp-sheet-body .mp-search::before { content: ''; position: absolute; inset: 0; border: 1px solid var(--border-color); border-radius: 0.875rem; pointer-events: none; }
+#model-council-control .mp-sheet-body .mp-search:focus-within::before { border-color: color-mix(in srgb, var(--text-primary) 45%, transparent); }
 #model-council-control .mp-sheet-body .mp-search input { font-size: 1rem; }
 #model-council-control .mp-sheet-body .mp-tab { height: 2.25rem; }
 #model-council-control .mp-sheet-body .mp-row { min-height: 3.25rem; padding-inline: 0.75rem; border-radius: 0.875rem; }

@@ -8,6 +8,7 @@
 // moved but its tools: words moved inside the field counted as text that does not fit, and the box was made taller on its way (composer-growth-watch.js). Loaded with the phone part of the picker.
 
 import { KEYBOARD_CURVE } from '../../runtime/features/keyboard-motion.js';
+import { playOnceShown } from '../motion/once-shown.js';
 
 const OPEN_MS = 300;
 const CLOSE_MS = 280;
@@ -28,29 +29,24 @@ export function installBoxLines({ window: win, document: doc, wrapper }) {
     return win.getComputedStyle(wrapper).getPropertyValue('--box-line').trim() === '1' ? 'line' : 'rows';
   };
 
-  let pen = null;
-  const wordsWide = (style) => {
-    pen ||= doc.createElement('canvas').getContext('2d');
-    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    return pen.measureText(input.dataset.placeholder || '').width;
+  const range = doc.createRange();
+  /** The words that ask (composer-rich-editor.js): the letters, not the element they stand in, which is as wide as the box. */
+  const wordsAt = () => {
+    const ask = wrapper.querySelector('.composer-ask');
+    if (!ask?.firstChild || !ask.offsetWidth) return null;
+    range.selectNodeContents(ask);
+    return range.getBoundingClientRect();
   };
   /** Where all of it stands, from the left end and the foot of the box. */
-  const read = (shape) => {
+  const read = () => {
     const box = wrapper.getBoundingClientRect();
     const place = (element) => {
       const rect = element?.getBoundingClientRect();
       return rect?.width ? { x: rect.left - box.left, y: box.bottom - rect.bottom } : null;
     };
     const tools = new Map([...wrapper.querySelectorAll(TOOLS)].map((element) => [element, place(element)]));
-    let words = null;
-    if (!input.childNodes.length) {
-      const style = win.getComputedStyle(input);
-      const rect = input.getBoundingClientRect();
-      const side = Number.parseFloat(style.paddingLeft) || 0;
-      const room = rect.width - side - (Number.parseFloat(style.paddingRight) || 0);
-      const centred = shape === 'line' ? Math.max(0, (room - wordsWide(style)) / 2) : 0;
-      words = { x: rect.left - box.left + side + centred, y: box.bottom - rect.top - (Number.parseFloat(style.paddingTop) || 0), room };
-    }
+    const letters = wordsAt();
+    const words = letters && { x: letters.left - box.left, y: box.bottom - letters.top };
     const model = place(wrapper.querySelector('#model-picker-btn'));
     // (How wide it may be: its name changes without the box changing.)
     if (model) model.room = wrapper.querySelector('#submit-btn, .voice-mic') ? box.width - model.x - 56 : box.width - model.x;
@@ -103,7 +99,7 @@ export function installBoxLines({ window: win, document: doc, wrapper }) {
     const stood = move ? move.bottom - move.head.getBoundingClientRect().top : before.height;
     settle();
     wrapper.style.setProperty('transition', 'none', 'important');
-    const after = read(to);
+    const after = read();
     seen[to] = after;
     // (How much of the way there is to go.)
     const between = before.height - after.height;
@@ -121,19 +117,10 @@ export function installBoxLines({ window: win, document: doc, wrapper }) {
       return animation;
     };
 
-    if (before.words || after.words) {
-      const words = Object.assign(doc.createElement('div'), { className: 'box-words', textContent: input.dataset.placeholder || '' });
-      const style = win.getComputedStyle(input);
-      const at = after.words || before.words;
-      words.style.cssText = `left: ${at.x}px; top: ${tall - at.y}px; max-width: ${(before.words || after.words).room}px; font: ${style.font}; line-height: ${style.lineHeight}; letter-spacing: ${style.letterSpacing}`;
-      ground.append(words);
-      if (before.words && after.words) {
-        run(words, [{ transform: `translate(${(before.words.x - at.x) * part}px, ${(at.y - before.words.y) * part}px)` }, { transform: 'translate(0, 0)' }]);
-        // (Something is typed before it has arrived.)
-        const typed = () => { if (input.childNodes.length) words.remove(); };
-        input.addEventListener('input', typed);
-        mine.undo.push(() => input.removeEventListener('input', typed));
-      } else run(words, [{ opacity: before.words ? 1 : 0 }, { opacity: before.words ? 0 : 1 }], { delay: before.words ? 0 : 100, duration: before.words ? 90 : 160, easing: 'ease-out' });
+    if (after.words) {
+      const ask = wrapper.querySelector('.composer-ask');
+      if (before.words) run(ask, [{ transform: `translate(${(before.words.x - after.words.x) * part}px, ${(after.words.y - before.words.y) * part}px)` }, { transform: 'translate(0, 0)' }]);
+      else run(ask, [{ opacity: 0 }, { opacity: 1 }], { delay: 100, duration: 160, easing: 'ease-out' });
     }
     wrapper.prepend(ground);
     wrapper.dataset.boxMoving = to;
@@ -182,6 +169,8 @@ export function installBoxLines({ window: win, document: doc, wrapper }) {
       if (Math.abs(went) > 1 && Math.abs(went) <= Math.abs(grown) + 60) run(messages, [{ transform: `translateY(${went}px)` }, { transform: 'translateY(0)' }]);
     }
     way.finished.then(() => { if (move === mine) settle(); }, () => {});
+    // (An iPhone shows nothing of the page while it brings its keyboard: the way was over before it was seen, and the words jumped from the middle to the start of the line.)
+    playOnceShown(win, mine.animations, () => move === mine);
   };
 
   const turn = (now) => {
@@ -190,7 +179,7 @@ export function installBoxLines({ window: win, document: doc, wrapper }) {
     const before = seen[was];
     if (!now || !was || !before || still.matches) {
       settle();
-      if (now) seen[now] = read(now);
+      if (now) seen[now] = read();
       return;
     }
     if (now !== was) {
@@ -198,7 +187,7 @@ export function installBoxLines({ window: win, document: doc, wrapper }) {
       return;
     }
     // (The text got another line, or files came or went.)
-    const after = read(now);
+    const after = read();
     seen[now] = after;
     const files = after.files - before.files;
     if (Math.abs(files) >= FILES_PX && Math.abs(after.height - before.height - files) < FILES_PX) play(now, before);

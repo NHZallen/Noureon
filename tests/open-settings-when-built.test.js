@@ -34,10 +34,13 @@ test('it never waits longer than the time given: a slow network does not leave a
   assert.deepEqual(calls, ['show']);
 });
 
-test('a setup that fails shows nothing, as before (the error is the caller\'s)', async () => {
+test('a setup that fails is told of, and the page is shown all the same: a press on the button always opens it', async (t) => {
   const calls = [];
-  await assert.rejects(() => openWhenBuilt({ setup: () => { throw new Error('broken'); }, show: () => calls.push('show') }), /broken/);
-  assert.deepEqual(calls, []);
+  t.mock.method(console, 'error', () => {});
+  await openWhenBuilt({ setup: () => { throw new Error('broken'); }, show: () => calls.push('show') });
+  await openWhenBuilt({ setup: () => Promise.reject(new Error('offline')), show: () => calls.push('show') });
+  assert.deepEqual(calls, ['show', 'show']);
+  assert.equal(console.error.mock.callCount(), 2);
 });
 
 test('the wait is long enough for a phone\'s network (the page was rebuilt while it was shown, and flashed, when the wait ran out first)', async () => {
@@ -63,9 +66,41 @@ test('the page is built ahead when the page is idle, not at once', async () => {
   assert.deepEqual(noIdle, ['setup'], 'without idle callbacks it is built at the time, and a throw is swallowed');
 });
 
-test('the page is built ahead by the app after it started (source of the wiring)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const source = readFileSync(new URL('../src/app/runtime/features/app-bootstrap-lifecycle.js', import.meta.url), 'utf8');
-  // Built ahead only (not opened): a section the person chose on the phone in the meantime stays open.
-  assert.match(source, /prepareWhenIdle\(\{\s*setup:\s*\(\)\s*=>\s*resolveEventsSetupSettingsModal\(\{\s*keepOpen:\s*true\s*\}\)\s*\}\)/);
+test('it can be built at once, and is built only once', async () => {
+  const { prepareWhenIdle } = await import('../src/app/runtime/features/open-settings-when-built.js');
+  const timers = [];
+  let built = 0;
+  const now = prepareWhenIdle({ setup: () => { built += 1; }, schedule: (callback) => timers.push(callback), requestIdle: (run) => run() });
+  now();
+  timers[0]();
+  now();
+  assert.equal(built, 1);
+});
+
+test('the app: loaded soon, built with the menu, opened at a press, and never built again behind a person who has opened it', async () => {
+  const { createSettingsOpener } = await import('../src/app/runtime/features/open-settings-when-built.js');
+  const make = () => {
+    const calls = [];
+    const timers = [];
+    const opener = createSettingsOpener({
+      setup: (options) => { calls.push(options ? Object.keys(options)[0] : 'setup'); },
+      show: () => calls.push('show'),
+      schedule: (callback, ms) => timers.push({ callback, ms }),
+      idle: ({ setup }) => setup
+    });
+    return { calls, timers, opener };
+  };
+  const calm = make();
+  calm.timers[0].callback();
+  calm.opener.menuOpens();
+  assert.deepEqual(calm.timers.map((timer) => timer.ms), [700, 380]);
+  calm.timers[1].callback();
+  await calm.opener.open();
+  assert.deepEqual(calm.calls, ['loadOnly', 'keepOpen', 'setup', 'show']);
+  // The button is pressed before the menu has come in: what was planned is not done over the open page.
+  const quick = make();
+  quick.opener.menuOpens();
+  await quick.opener.open(() => quick.calls.push('a section'));
+  quick.timers.forEach((timer) => timer.callback());
+  assert.deepEqual(quick.calls, ['setup', 'a section']);
 });

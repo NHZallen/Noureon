@@ -3,6 +3,8 @@ import test from 'node:test';
 
 import { DESIGN_PARAM_KEYS, designDiff, describeDesignParameters, normalizeDesign } from '../../src/shared/files/design/design-params.js';
 import { DEFAULT_PRESET_ID, DESIGN_PRESETS, DESIGN_PRESET_IDS, getPresetText } from '../../src/shared/files/design/design-presets.js';
+import { DOCUMENT_PRESET_IDS } from '../../src/shared/files/design/document-presets.js';
+import { DESIGN_PRESET_NAMES, DOCUMENT_PRESET_NAMES } from '../../src/shared/files/design/preset-names.js';
 import { cssFontStack, FONT_FAMILIES, FONT_SETS, fontSource, officeFace, resolveFontRoles } from '../../src/shared/files/design/fonts.js';
 import { buildDesignTokens, buildTypeScale } from '../../src/shared/files/design/design-tokens.js';
 
@@ -38,6 +40,8 @@ test('preset texts exist in all five UI languages and names avoid brand names', 
   }
   assert.equal(getPresetText('office', 'zh-TW').name, '通用相容');
   assert.equal(getPresetText('missing', 'en'), null);
+  // The names stand by themselves, for the button of the message box: the same templates, in the same order.
+  assert.deepEqual([Object.keys(DESIGN_PRESET_NAMES), Object.keys(DOCUMENT_PRESET_NAMES)], [DESIGN_PRESET_IDS, DOCUMENT_PRESET_IDS]);
 });
 
 test('a preset is a starting point that explicit parameters override', () => {

@@ -280,6 +280,10 @@
       "path": "src/shared/files/design/palette.js"
     },
     {
+      "path": "src/shared/files/design/preset-names.js",
+      "note": "Reviewed 2026-12-26: no browser globals (the names of the templates, taken out of design-presets.js and document-presets.js so that the message box does not load those)."
+    },
+    {
       "path": "src/shared/files/design/quality-checks.js",
       "note": "Reviewed 2026-10-03: no browser globals."
     },

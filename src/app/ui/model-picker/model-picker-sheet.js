@@ -3,8 +3,8 @@
 
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
 
-/** `onDone()`: the button at the foot was pressed; true when something else comes at once (the keyboard), so that the sheet gets out of its way. */
-export function openModelSheet({ document, mount, body, label, doneLabel, onClose, onDone = () => false }) {
+/** `typesNext()`: asked as the person closes the list, in whatever way; true when the message box is typed in next. */
+export function openModelSheet({ document, mount, body, label, doneLabel, onClose, typesNext }) {
   const node = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   const head = node('div', 'mp-sheet-head');
   head.append(node('div', 'mp-sheet-grip'), node('h2', 'mp-sheet-title', label));
@@ -15,10 +15,10 @@ export function openModelSheet({ document, mount, body, label, doneLabel, onClos
   foot.append(done);
 
   const sheet = createBottomSheet({
-    document, mount, parts: [head, body, foot], handles: [head], body, label,
+    document, mount, parts: [head, body, foot], handles: [head], body, label, typesNext,
     onClose
   });
   sheet.card.classList.add('mp-sheet');
-  done.addEventListener('click', () => (onDone() ? sheet.leave() : sheet.close()));
+  done.addEventListener('click', () => sheet.close());
   return sheet;
 }

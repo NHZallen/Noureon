@@ -8,8 +8,8 @@
     box-shadow: none !important;
 }
 
-/* (The words that ask are the ones on the ground. The caret is left as it is: an iPhone asks for its colour as the box is typed in, and would keep one that is not seen.) */
-#input-bar-container .input-wrapper[data-box-moving] #chat-form::before { visibility: hidden; }
+/* (The caret stands where the box will be, above one that has not come so far: it is seen when the box has arrived.) */
+#input-bar-container .input-wrapper[data-box-moving] #message-input { caret-color: transparent; }
 
 /* (Against the box inside its frame, so it is moved out by the frame.) */
 .box-ground {
@@ -33,7 +33,6 @@
 }
 .box-head { top: 0; border-bottom: 0; border-radius: 1.75rem 1.75rem 0 0; will-change: transform; }
 .box-foot { height: var(--foot); border-top: 0; border-radius: 0 0 1.75rem 1.75rem; }
-.box-words { position: absolute; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; will-change: transform; }
 
 /* The model's name as it goes. */
 #model-council-control .box-ghost {

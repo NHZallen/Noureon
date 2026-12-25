@@ -228,7 +228,7 @@ test('the caret has a place after a tag, which is part of no text and goes with 
   const form = document.getElementById('chat-form');
   const inputIndicatorContainer = document.getElementById('input-indicator-container');
   initializeComposerRichEditor({ editor, inputIndicatorContainer, document });
-  assert.deepEqual([form.dataset.placeholder, form.hasAttribute('data-asks')], ['Ask', false], 'a box that is shut keeps its words');
+  assert.deepEqual([form.querySelector('.composer-ask').textContent, form.hasAttribute('data-asks')], ['Ask', false], 'a box that is shut keeps its words');
   editor.disabled = false;
   assert.equal(form.hasAttribute('data-asks'), true);
   inputIndicatorContainer.innerHTML = '<div id="search-indicator" class="input-indicator-item"><span class="input-indicator-content"><span>Search</span></span><button id="close-search-btn-input" type="button">close</button></div>';
@@ -255,5 +255,60 @@ test('the caret has a place after a tag, which is part of no text and goes with 
   assert.equal(removeLastComposerIndicatorOnDelete({ event, messageInput: editor, inputIndicatorContainer }), true);
   assert.equal(editor.childNodes.length, 0);
   assert.equal(editor.value, '');
+  window.close();
+});
+
+test('a tag that the phone deletes by itself switches its function off, once, and a tag put into a text leaves no empty pieces', () => {
+  const window = new Window({ url: 'https://example.test/' });
+  const { document } = window;
+  document.body.innerHTML = `<div id="message-input" data-composer-editor contenteditable="true">@</div><div id="input-indicator-container">
+    <div id="cli-indicator-office" class="input-indicator-item"><span class="input-indicator-content">Office</span><button id="close-cli-btn-input-office" type="button">close</button></div></div>`;
+  const editor = document.getElementById('message-input');
+  const inputIndicatorContainer = document.getElementById('input-indicator-container');
+  let closed = 0;
+  document.getElementById('close-cli-btn-input-office').addEventListener('click', () => { closed += 1; });
+  // (The "@" is taken out of its text node and the caret stays in it, as the lists of tools and skills do.)
+  const range = document.createRange();
+  range.setStart(editor.firstChild, 0);
+  range.setEnd(editor.firstChild, 1);
+  range.deleteContents();
+  document.getSelection().removeAllRanges();
+  document.getSelection().addRange(range);
+  initializeComposerRichEditor({ editor, inputIndicatorContainer, document });
+  assert.deepEqual([...editor.childNodes].map((node) => (node.nodeType === 3 ? node.data : node.className)), ['composer-inline-mode-token', 'composer-inline-mode-separator', '\u200b']);
+
+  const typed = () => editor.dispatchEvent(Object.assign(new window.Event('input', { bubbles: true }), { inputType: 'deleteContentBackward' }));
+  typed();
+  assert.equal(closed, 0, 'the tag is still there');
+  editor.querySelector('.composer-inline-mode-token').remove();
+  typed();
+  typed();
+  assert.equal(closed, 1);
+  window.close();
+});
+
+test('on a phone, tags put in while the box is not typed in stand one after the other, and the caret comes after them', () => {
+  const window = new Window({ url: 'https://example.test/' });
+  const { document } = window;
+  window.matchMedia = (query) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} });
+  const chip = (id, label) => `<div id="${id}" class="input-indicator-item"><span class="input-indicator-content">${label}</span><button id="close-${id}" type="button">close</button></div>`;
+  document.body.innerHTML = '<div id="message-input" data-composer-editor contenteditable="true" tabindex="0"></div><div id="input-indicator-container"></div>';
+  const editor = document.getElementById('message-input');
+  const inputIndicatorContainer = document.getElementById('input-indicator-container');
+  initializeComposerRichEditor({ editor, inputIndicatorContainer, document });
+  // (The selection of the page stays at the start of the box after the keyboard has gone.)
+  editor.focus();
+  const start = document.createRange();
+  start.setStart(editor, 0);
+  document.getSelection().removeAllRanges();
+  document.getSelection().addRange(start);
+  editor.blur();
+  inputIndicatorContainer.innerHTML = chip('search-indicator', 'Search');
+  editor.syncInlineModeTokens();
+  inputIndicatorContainer.insertAdjacentHTML('beforeend', chip('model-council-indicator', 'Council'));
+  editor.syncInlineModeTokens();
+  assert.deepEqual([...editor.querySelectorAll('.composer-inline-mode-token')].map((token) => token.dataset.indicatorId), ['search-indicator', 'model-council-indicator']);
+  const kept = editor.__composerSavedRange;
+  assert.equal(kept.startContainer === editor.lastChild || (kept.startContainer === editor && kept.startOffset === editor.childNodes.length), true, 'what is typed next comes after the tags');
   window.close();
 });

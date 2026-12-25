@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 
-import { closeSettings, openSettings, showChatList } from '../helpers/browser/app.js';
+import { saveKey, showChatList, shownKey } from '../helpers/browser/app.js';
 import { launchBrowser } from '../helpers/browser/launch.js';
 import { serveDist } from '../helpers/browser/serve-dist.js';
 
@@ -71,39 +71,6 @@ const signUp = async (page, username) => {
   await page.click('#close-latest-update-modal-btn');
 };
 
-const saveKey = async (page) => {
-  await openSettings(page);
-  await page.locator('#settings-nav [data-section="model-management"]').click();
-  const input = page.locator('#openrouter-api-key-input-all');
-  await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyIntentBound === 'true');
-  // Typed at once, while the page is still being prepared (it is prepared again a few seconds after it loaded): the key must stay.
-  await input.click();
-  await input.pressSequentially(KEY, { delay: 10 });
-  await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyState === 'masked', null, { timeout: 10_000 });
-  assert.equal(await input.getAttribute('data-api-key-state'), 'masked', 'the key was kept and shown masked');
-  assert.notEqual(await input.inputValue(), KEY, 'the key is not shown in the clear');
-  await closeSettings(page);
-};
-
-// The key is written to the browser's database a moment after it is accepted: a reload before that would lose it, as it would for anyone.
-const waitForStoredKey = (page) => page.waitForFunction(async () => {
-  const db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open('ChatAppDB');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = reject;
-  });
-  try {
-    const store = db.transaction('keyValue').objectStore('keyValue');
-    const keys = await new Promise((resolve) => { const all = store.getAllKeys(); all.onsuccess = () => resolve(all.result); });
-    const key = keys.find((name) => String(name).startsWith('chatSensitiveConfig_v1_'));
-    if (!key) return false;
-    const value = await new Promise((resolve) => { const get = store.get(key); get.onsuccess = () => resolve(get.result); });
-    return String(value).includes('sk-or-test-key');
-  } finally {
-    db.close();
-  }
-}, null, { timeout: 10_000 });
-
 const pickModel = async (page) => {
   await page.click('#model-picker-btn');
   await page.getByText('OpenRouter · Vision', { exact: false }).first().click();
@@ -116,8 +83,10 @@ test('a new person signs up, sets a key, talks to a model, and finds the chat ag
     assert.equal(await page.locator('#message-input').isDisabled(), true, 'nothing can be written without a key');
 
     await saveKey(page);
+    const shown = await shownKey(page);
+    assert.equal(shown.state, 'masked', 'the key was kept and shown masked');
+    assert.notEqual(shown.value, KEY, 'the key is not shown in the clear');
     await pickModel(page);
-    await waitForStoredKey(page);
     // The key is read again when the page loads, as it is every time the person comes back.
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForSelector('#app-container.visible');
@@ -225,7 +194,6 @@ test('without a connection a message is not sent and stays in the box, and the a
     await signUp(page, 'traveller');
     await saveKey(page);
     await pickModel(page);
-    await waitForStoredKey(page);
     await page.waitForFunction(() => !document.querySelector('#message-input').disabled);
     await page.fill('#message-input', 'Say hello');
     await page.click('#submit-btn');

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 
-import { closeSettings, openSettings } from '../helpers/browser/app.js';
+import { saveKey } from '../helpers/browser/app.js';
 import { launchBrowser } from '../helpers/browser/launch.js';
 import { serveDist } from '../helpers/browser/serve-dist.js';
 
@@ -10,7 +10,6 @@ import { serveDist } from '../helpers/browser/serve-dist.js';
 // becomes the recording row, ■ puts the words in the box (in Traditional characters for a screen in it), ↑ sends them, ✕ leaves everything as it was. `npm run test:browser`.
 
 const dist = new URL('../../dist/', import.meta.url).pathname;
-const KEY = 'sk-or-test-key';
 const shots = process.env.VOICE_SHOTS || '';
 
 let site;
@@ -63,17 +62,6 @@ const signUp = async (page, username) => {
   await page.click('#register-btn');
   await page.waitForSelector('#app-container.visible');
   await page.click('#close-latest-update-modal-btn');
-};
-
-const saveKey = async (page) => {
-  await openSettings(page);
-  await page.locator('#settings-nav [data-section="model-management"]').click();
-  const input = page.locator('#openrouter-api-key-input-all');
-  await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyIntentBound === 'true');
-  await input.click();
-  await input.pressSequentially(KEY, { delay: 5 });
-  await page.waitForFunction(() => document.querySelector('#openrouter-api-key-input-all')?.dataset.apiKeyState === 'masked', null, { timeout: 10_000 });
-  await closeSettings(page);
 };
 
 // The height of the box at every frame: while it goes from one shape to the other it only shrinks, or only grows (no bounce at the end).
