@@ -787,8 +787,10 @@ export function createStreamApiCall({
     const generationConfig = requestOptions.genConfig || conversation.genConfig || getDefaultGenConfig();
     const disableReasoning = requestOptions.disableReasoning === true;
     const reasoningConfig = disableReasoning ? null : getModelReasoningConfig(modelInfo);
+    // `leastReasoning`: a small request in the background, which is to be quick. Saying nothing about the depth (`disableReasoning`) leaves a model to its own, which may be half a minute
+    // and may use up the length of a short answer before a word of it is written; the options of a model go from the least to the most.
     const reasoningEffort = reasoningConfig
-      ? normalizeReasoningEffort(modelInfo, requestOptions.reasoningEffort ?? conversation.reasoningEffort)
+      ? requestOptions.leastReasoning === true ? reasoningConfig.options[0] : normalizeReasoningEffort(modelInfo, requestOptions.reasoningEffort ?? conversation.reasoningEffort)
       : null;
     const config = getConfig();
     const { instruction: systemInstruction, notes } = await resolveSystemInstruction({ config, conversation, currentMessageForApi: readCurrentMessage, historyForApi: readHistory, requestOptions });

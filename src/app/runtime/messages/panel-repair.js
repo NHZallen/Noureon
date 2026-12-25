@@ -22,7 +22,7 @@ export async function askForRepair({ streamApiCall, modelInfo, question = '', co
     historyForApi: [{ role: 'user', parts: [{ text: question.slice(0, QUESTION_CHARS) || 'Make a panel for this.' }] }, { role: 'model', parts: [{ text: block(code) }] }],
     currentMessageForApi: { role: 'user', parts },
     genConfig,
-    disableReasoning: true,
+    leastReasoning: true,
     ignoreConversationWebSearch: true,
     skipMemoryContext: true,
     skipConversationSystemContext: true,

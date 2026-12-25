@@ -12,6 +12,8 @@ const USER_MESSAGE_CHARS = 500;
 const ANSWER_CHARS = 300;
 const QUERY_CHARS = 200;
 const ATTEMPT_MS = 8000;
+// A query is a dozen of these. The rest is for the models that cannot stop thinking: with 120 half of the queries of DeepSeek V4.1 Flash came back empty.
+const ANSWER_TOKENS = 1024;
 // A long message cannot be searched as it is, so it is written down to a query even when nothing came before it.
 const LONG_MESSAGE_CHARS = 200;
 
@@ -87,14 +89,14 @@ export function createSearchQueryRewriter({
     let answer = '';
     try {
       const parts = [{ text: prompt }];
-      const genConfig = { temperature: 0, topP: null, maxTokens: 120 };
+      const genConfig = { temperature: 0, topP: null, maxTokens: ANSWER_TOKENS };
       await streamApiCall(parts, (chunk) => { answer += chunk; }, controller.signal, false, {
         modelInfo: model,
         conversation: { messages: [], astrasId: null, isWebSearchEnabled: false, genConfig },
         historyForApi: [],
         currentMessageForApi: { role: 'user', parts },
         genConfig,
-        disableReasoning: true,
+        leastReasoning: true,
         ignoreConversationWebSearch: true,
         skipMemoryContext: true,
         skipConversationSystemContext: true,

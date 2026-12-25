@@ -66,11 +66,21 @@ export function isPrivateAddress(address) {
   return !ipv6Public.check(value, 'ipv6') || ipv6Refused.check(value, 'ipv6');
 }
 
+/** What was looked up and found public, for a minute: a page and its pictures are often on one host, and each lookup takes one of the few threads that pictures are unpacked on too. */
+const known = new Map();
+const KNOWN_MS = 60_000;
+const KNOWN_HOSTS = 500;
 /** The addresses of a host, all of them public, or an error: what is connected to is one of these (see fetchPinned). */
 const publicAddresses = async (hostname) => {
   if (net.isIP(hostname)) throw new Error('address');
-  const found = await siteIconDeps.lookup(hostname, { all: true });
+  const { lookup } = siteIconDeps;
+  const kept = known.get(hostname);
+  if (kept && kept.until > Date.now() && kept.lookup === lookup) return kept.found;
+  const found = await lookup(hostname, { all: true });
   if (!found.length || found.some((entry) => isPrivateAddress(entry.address))) throw new Error('private');
+  known.delete(hostname);
+  known.set(hostname, { found, lookup, until: Date.now() + KNOWN_MS });
+  if (known.size > KNOWN_HOSTS) known.delete(known.keys().next().value);
   return found;
 };
 

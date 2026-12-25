@@ -789,6 +789,17 @@ test('reasoning effort can be disabled so council requests use provider defaults
   assert.equal('reasoning_effort' in payload, false);
 });
 
+test('a small request in the background asks for the least the model can think, whatever the conversation is set to', async () => {
+  const { streamApiCall, requests, modelInfo } = createHarness({
+    provider: 'openrouter',
+    conversation: { reasoningEffort: 'xhigh' },
+    getModelReasoningConfig: () => ({ providerParameter: 'openrouterReasoningEffort', options: ['none', 'low', 'xhigh'], defaultEffort: 'xhigh' }),
+    normalizeReasoningEffort: (_model, value) => value
+  });
+  await streamApiCall([{ text: 'Search query:' }], () => {}, undefined, false, { modelInfo, leastReasoning: true });
+  assert.deepEqual(JSON.parse(requests[0].options.body).reasoning, { effort: 'none' });
+});
+
 test('OpenRouter requests include selected reasoning effort for compatible models', async () => {
   const { streamApiCall, requests } = createHarness({
     provider: 'openrouter',

@@ -29,7 +29,7 @@ export function createServerTidy({ memory, userId, onlyScope = '', replyModel, p
       const done = await runConsolidation({
         notes: fresh.notes,
         settings: { ...settings, consolidatedAt: consolidatedAtOf(fresh.settings, scopeId) },
-        callModel: run ? (prompt) => run({ modelId: model.id, prompt, signal }) : null,
+        callModel: run ? (prompt) => run({ modelId: model.id, prompt, signal, think: true }) : null,
         claim: async (at) => { await memory.saveSettings(userId, consolidatedPatch(await memory.load(userId, { conversationId: '' }).then((state) => state.settings), scopeId, at)); },
         commit: ({ notes, events }) => view.saveWrite(userId, { before: fresh, result: { notes, events } }),
         createId,

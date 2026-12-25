@@ -20,6 +20,8 @@ COPY server ./server
 RUN WHISPER_CACHE_DIR=/app/.whisper node server/whisper-download.mjs && mkdir -p /app/.whisper && chown -R node:node /app/.whisper
 # The shared modules the server reuses from the app (scripts/server-shared-modules.json); without them the server cannot start.
 COPY src ./src
+# Looking up a name and unpacking a picture wait for the same threads, four by default: six searches for pictures at once stood in line for them.
+ENV UV_THREADPOOL_SIZE=16
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

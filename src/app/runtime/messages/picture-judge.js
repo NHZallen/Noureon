@@ -3,7 +3,6 @@
 // person. Loaded with the first sheet.
 
 import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
-import { getModelReasoningConfig } from '../shell/model-registry.js';
 
 const QUESTION_CHARS = 600;
 const TITLE_CHARS = 80;
@@ -46,7 +45,7 @@ export async function askWhichFit({ streamApiCall, modelInfo, question = '', row
     currentMessageForApi: { role: 'user', parts },
     genConfig,
     // The least the model can think: with its own depth it takes half a minute for what it sees at once (measured, §27).
-    reasoningEffort: getModelReasoningConfig(modelInfo)?.options?.[0],
+    leastReasoning: true,
     ignoreConversationWebSearch: true,
     skipMemoryContext: true,
     skipConversationSystemContext: true,

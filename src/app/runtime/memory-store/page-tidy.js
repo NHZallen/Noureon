@@ -31,7 +31,7 @@ export async function tidyNotes({ store: wholeStore, getConfig, getRunner = () =
       const done = await runConsolidation({
         notes: view.getNotes(),
         settings: { ...store.getSettings(), consolidatedAt: consolidatedAtOf(store.getSettings(), scopeId) },
-        callModel: model ? (prompt) => runner({ modelId: model.id, prompt }) : null,
+        callModel: model ? (prompt) => runner({ modelId: model.id, prompt, think: true }) : null,
         claim: (at) => store.setSettings(consolidatedPatch(store.getSettings(), scopeId, at)),
         commit: async ({ notes, events }) => {
           const [first, ...rest] = events;

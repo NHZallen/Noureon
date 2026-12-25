@@ -91,14 +91,14 @@ test('the request is a small, quiet one: no reasoning, no search, no memory, not
   await rewrite({ text: '你去查阿', messages: conversation, modelInfo: OPUS });
   const { options, forced } = calls[0];
   assert.equal(forced, false);
-  assert.equal(options.disableReasoning, true);
+  assert.equal(options.leastReasoning, true);
   assert.equal(options.ignoreConversationWebSearch, true);
   assert.equal(options.skipMemoryContext, true);
   assert.equal(options.skipConversationSystemContext, true);
   assert.equal(options.requestPurpose, NOURAS_REQUEST_PURPOSE.BACKGROUND_SEARCH);
   assert.deepEqual(options.historyForApi, []);
   assert.equal(options.genConfig.temperature, 0);
-  assert.ok(options.genConfig.maxTokens <= 200);
+  assert.ok(options.genConfig.maxTokens >= 1000, 'a model that cannot stop thinking still gets to its answer');
   assert.deepEqual(options.conversation.messages, []);
 });
 

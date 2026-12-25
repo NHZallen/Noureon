@@ -50,7 +50,7 @@ test('a panel that does not work goes back to the model of the conversation, wit
     const [{ parts, options }] = chat.calls.asked;
     assert.match(parts[0].text, /b is not defined/);
     assert.equal(options.modelInfo.id, 'model-a');
-    assert.equal(options.disableReasoning, true);
+    assert.equal(options.leastReasoning, true);
     assert.equal(options.historyForApi[0].parts[0].text, 'Show me');
     assert.match(options.historyForApi[1].parts[0].text, /\{b\}/);
     assert.match(options.systemInstructionText, /# Small apps in your answer/);
