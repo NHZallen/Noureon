@@ -51,7 +51,7 @@ function renderDeferredComplexChart(document, chart, options = {}) {
       const renderer = await COMPLEX_RENDERER_LOADERS[chart.type]?.();
       const article = placeholder.closest?.('.ac-chart');
       if (!renderer || !article || !placeholder.isConnected) return;
-      placeholder.replaceWith(renderer(document, chart, options));
+      placeholder.replaceWith(renderer(document, chart, { ...options, room: placeholder.parentElement?.clientWidth }));
       attachInteractions(article, chart);
       article.dataset.chartDeferred = 'false';
     } catch {

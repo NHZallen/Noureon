@@ -1,5 +1,6 @@
 // The charts of NOU-256, loaded with the first of them on a page: how each is drawn and what it does when it is touched.
 import { getBoundedTooltipPosition } from '../chart-interactions.js';
+import { drawFor } from './kit.js';
 import { renderBullet, renderBump, renderDumbbell, renderForecast, renderSlope } from './changes.js';
 import { renderBeeswarm, renderCalendar, renderClock, renderLikert, renderProportional, renderSmallMultiples, renderTileMap, renderTimeline } from './places.js';
 import { attachBreakdown, attachLinked, attachReadout, attachStory, renderBreakdown, renderLinked, renderMiniTable, renderReadout, renderStory } from './presenting.js';
@@ -25,7 +26,7 @@ const CHARTS = Object.freeze({
   miniTable: [renderMiniTable]
 });
 
-export const EXTENDED_RENDERERS = Object.freeze(Object.fromEntries(Object.entries(CHARTS).map(([type, [render]]) => [type, render])));
+export const EXTENDED_RENDERERS = Object.freeze(Object.fromEntries(Object.entries(CHARTS).map(([type, [render]]) => [type, (document, chart, options) => { drawFor(options?.room); return render(document, chart, options); }])));
 
 // The name of a line in a ranking: that line stands out, drawn over the others.
 function attachBump(article) {

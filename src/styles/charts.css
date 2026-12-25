@@ -8,7 +8,7 @@
     --ac-chart-tooltip-bg: color-mix(in srgb, var(--gpt-primary-action-bg) 94%, transparent);
     --ac-chart-tooltip-text: var(--gpt-primary-action-text);
     width: 100%;
-    max-width: min(100%, 45rem);
+    max-width: 100%;
     margin: 1rem 0 1.35rem;
     padding: 0.3rem 0 0.1rem;
     color: var(--ac-chart-text);
@@ -834,7 +834,7 @@
     .model-message .ac-chart {
         margin-top: 1.15rem;
         margin-bottom: 1.55rem;
-        padding: 0.65rem 0.8rem 0.85rem;
+        padding: 0.65rem 0 0.85rem;
         border-radius: 18px;
         background: color-mix(in srgb, var(--chat-bg) 58%, transparent);
     }
@@ -856,7 +856,7 @@
     .model-message .ac-chart {
         max-width: 100%;
         margin: 1rem 0 1.35rem;
-        padding: 0.35rem 0.25rem 0.25rem;
+        padding: 0.35rem 0 0.25rem;
     }
 
     .model-message .ac-chart-svg {

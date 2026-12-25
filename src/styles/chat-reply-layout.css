@@ -20,7 +20,7 @@
 }
 
 /* A deep research's card (ui/research/): no bubble around it, and no copy button or time under it. */
-.model-message .message-bubble.research-bubble { padding: 0; max-width: min(100%, 680px); background: transparent; box-shadow: none; }
+.model-message .message-bubble.research-bubble { padding: 0; max-width: 100%; background: transparent; box-shadow: none; }
 .model-message .message-bubble.research-bubble::before { display: none; }
 .model-message .message-bubble.research-bubble .message-content { padding-bottom: 0; }
 .model-message .message-bubble.research-bubble > .absolute { display: none; }
@@ -38,6 +38,19 @@
         padding-left: 0.25rem;
         padding-right: 0.25rem;
     }
+}
+
+/* On a wider screen the chat is one column, as wide as the message box under it (48rem, desktop-composer-layout.css): the words of a reply, its panels, tables, code and pictures begin and end where the
+   box does, and what the person sent ends there too (as ChatGPT does; Allen's recording of 16:44, 2026-12-25). A reply has no box to pad, so nothing stands in from the edges. */
+@media (min-width: 641px) {
+    #message-list { max-width: 48rem; }
+    /* The same margin as the message box has, and the bar that scrolls takes the same from both sides: else the column stands beside the middle by half of it. */
+    #chat-container { padding-left: 1rem; padding-right: 1rem; scrollbar-gutter: stable both-edges; }
+    .model-message .message-stack-model:not(.image-message-stack),
+    .model-message .message-stack-model .message-bubble { max-width: 100%; }
+    .model-message .message-stack-model .message-bubble:not(.research-bubble) { padding-left: 0; padding-right: 0; }
+    /* The signs under a reply stand where its words begin and end, not the round space around them. */
+    .model-message .message-bubble > .absolute.bottom-2 { left: -0.25rem; right: 0; }
 }
 
 /* A chart waits for its stylesheet (styles/charts.css, loaded with the first chart: ui/charts/chart-styles.js) before it is seen. */

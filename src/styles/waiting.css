@@ -19,7 +19,7 @@
 .waiting-shape { display: block; width: 4.25rem; height: 4.25rem; overflow: visible; }
 .waiting-shape-path { fill: var(--button-primary-bg); stroke: none; }
 
-.waiting-chart { max-width: 45rem; margin: 1rem 0 1.35rem; }
+.waiting-chart { max-width: 100%; margin: 1rem 0 1.35rem; }
 .waiting-chart-title { font-weight: 500; line-height: 1.35; }
 .waiting-chart-note { margin-top: 0.16rem; color: var(--text-secondary); font-size: 0.88rem; line-height: 1.45; }
 .waiting-chart-place { display: grid; place-items: center; height: 20.5rem; }
@@ -28,11 +28,11 @@
 .chart-failed { margin: 1rem 0; color: var(--text-secondary); }
 /* The same place as the chart will have on each screen (charts.css). */
 @media (min-width: 1025px) {
-    .waiting-chart { margin-block: 1.15rem 1.55rem; padding: 0.65rem 0.8rem 0.85rem; }
+    .waiting-chart { margin-block: 1.15rem 1.55rem; padding: 0.65rem 0 0.85rem; }
     .waiting-chart-place { height: 23rem; }
 }
 @media (min-width: 641px) and (max-width: 1024px) {
-    .waiting-chart { max-width: none; padding: 0.35rem 0.25rem 0.25rem; }
+    .waiting-chart { padding: 0.35rem 0 0.25rem; }
     .waiting-chart-place { height: 19.5rem; }
 }
 @media (max-width: 640px) {

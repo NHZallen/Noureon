@@ -8,8 +8,8 @@
 
 /* three classes: the heights charts.css gives for each screen are for the pictures of the other charts */
 .model-message .ac-chart .acx-svg {
-    height: auto;
-    max-width: 27.5rem;
+    height: auto; /* how wide at most: extended/kit.js, by the picture it draws */
+    stroke: none; /* `body svg` (settings.css) draws a line around everything: the places to point at had a white frame */
     font-variant-numeric: tabular-nums;
 }
 
@@ -46,7 +46,7 @@
 .model-message .acx-line.is-on .acx-line-place { fill: var(--button-primary-text); }
 .model-message .acx-line.is-on .acx-line-name { fill: var(--text-primary); }
 
-.model-message .acx { max-width: 27.5rem; font-size: 0.875rem; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.model-message .acx { font-size: 0.875rem; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .model-message .acx p { margin: 0; }
 .model-message .acx-view {
     min-height: 2.75rem;
@@ -100,7 +100,7 @@
 .model-message .acx-svg .is-on .acx-linked-text { fill: var(--text-primary); }
 
 /* a table with small pictures */
-.model-message .acx-table-scroll { max-width: 34rem; overflow-x: auto; }
+.model-message .acx-table-scroll { overflow-x: auto; }
 .model-message .acx-table { display: grid; column-gap: 0.875rem; align-items: center; min-width: min-content; }
 .model-message .acx-row { display: contents; }
 .model-message .acx-cell { display: flex; align-items: center; min-height: 2.625rem; white-space: nowrap; }

@@ -60,3 +60,12 @@ test('a field that is typed in inside a panel has no ring around it', () => {
   assert.equal(rings.length, 1);
   assert.match(rings[0], /:not\(input, textarea/);
 });
+
+test('on a wide screen a reply and all that is in it is as wide as the message box', () => {
+  const read = (file) => stripComments(readFileSync(new URL(`../src/styles/${file}`, import.meta.url), 'utf8'));
+  const wide = read('chat-reply-layout.css').split('@media (min-width: 641px)')[1];
+  const column = /#message-list \{ max-width: ([^;]+);/.exec(wide)[1];
+  assert.match(read('desktop-composer-layout.css'), new RegExp(`#input-bar-container > \\.max-w-4xl \\{\\s*max-width: ${column};`));
+  assert.match(wide, /\.message-bubble:not\(\.research-bubble\) \{ padding-left: 0; padding-right: 0; \}/);
+  for (const file of ['charts.css', 'waiting.css', 'charts-extended.css']) assert.doesNotMatch(read(file), /\.(ac-chart|waiting-chart|acx|acx-table-scroll) \{[^}]*max-width: (?!100%|none)/, file);
+});

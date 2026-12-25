@@ -144,7 +144,7 @@ export function renderBullet(document, chart, options) {
   const sameTarget = data.every((row) => row.target === data[0].target);
   const text = (row) => (sameTarget && chart.unit === '%' ? amount(row.value, '%') : `${numberText(row.value)} / ${numberText(row.target)}`);
   const most = Math.min(1.6, Math.max(1, ...data.map(share)));
-  const unit = Math.min(220, (WIDTH - 12 - Math.max(...data.map((row) => textWidth(text(row), 14)))) / most);
+  const unit = Math.min(WIDTH * 0.65, (WIDTH - 12 - Math.max(...data.map((row) => textWidth(text(row), 14)))) / most);
   data.forEach((row, index) => {
     const y = 26 + index * step;
     const on = lit.has(row.label);

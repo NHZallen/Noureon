@@ -225,3 +225,23 @@ test('the accent is drawn as it is: never mixed with a grey and never see-throug
     assert.doesNotMatch(css, /border-left:\s*\d/, `${file}: no coloured stripe at the side of a card`);
   }
 });
+
+// The replies fill the column of the message box since 25 December 2026: the chart is drawn as wide as its place, with the words as large as on a phone, and never made larger than that.
+test('a chart is drawn as wide as the reply it stands in, and keeps that width when it is drawn again', () => {
+  const { document } = new Window({ url: 'https://example.test/' });
+  const widthOf = (node) => (node.matches('svg') ? node : node.querySelector('svg.acx-svg')).getAttribute('viewBox').split(' ')[2];
+  const draw = (type, room) => EXTENDED_RENDERERS[type](document, chartOf(sample(type)), { room });
+  for (const type of ['dumbbell', 'forecast', 'readout', 'linked']) assert.deepEqual([undefined, 361, 768].map((room) => widthOf(draw(type, room))), ['340', '340', '593'], type);
+  assert.match(draw('slope', 768).getAttribute('style'), /max-width: 767px/);
+  const article = document.createElement('div');
+  article.append(draw('story', 768));
+  attachExtendedChart(article, chartOf(sample('story')));
+  draw('slope', 361);
+  article.querySelector('[data-go="1"]').click();
+  assert.equal(widthOf(article), '593', 'whatever was drawn meanwhile');
+});
+
+test('the places of a chart that can be pointed at have no frame', () => {
+  const css = readFileSync(new URL('../../../src/styles/charts-extended.css', import.meta.url), 'utf8');
+  assert.match(css, /\.acx-svg \{[^}]*stroke: none/);
+});

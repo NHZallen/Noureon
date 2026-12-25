@@ -5,7 +5,7 @@ import { getRuntimeText } from '../../../runtime/i18n/runtime-texts.js';
 import { linkedParts } from '../../../../shared/charts/chart-schema-extended.js';
 import { getSvgPointerPoint } from '../chart-interactions.js';
 import { seriesColor } from '../chart-legend.js';
-import { amount, axisNames, box, createCanvas, dot, fit, linePath, mark, numberText, put, round, scale, signedText, spread, stroke, textWidth, WIDTH, words } from './kit.js';
+import { amount, axisNames, box, createCanvas, dot, drawLike, fit, linePath, mark, numberText, put, round, scale, signedText, spread, stroke, textWidth, WIDTH, widthOf, words } from './kit.js';
 import { createSpark } from './spark.js';
 
 const text = (key) => getRuntimeText(globalThis.document?.documentElement?.lang, key);
@@ -115,6 +115,7 @@ function showStep(article, chart, number) {
   root.dataset.step = String(number);
   root.querySelectorAll('.acx-step-text').forEach((node, index) => { node.classList.toggle('is-on', index === number); node.setAttribute('aria-hidden', String(index !== number)); });
   const picture = root.querySelector('.acx-svg');
+  drawLike(picture);
   picture.replaceWith(drawStep(root.ownerDocument, chart, number, { labelledBy: picture.getAttribute('aria-labelledby') || undefined }));
   root.querySelector('[data-go="-1"]').disabled = number === 0;
   root.querySelector('[data-go="1"]').disabled = number === chart.steps.length - 1;
@@ -145,12 +146,13 @@ export function attachStory(article, chart) {
 
 // ----- readout: the number of the place the finger is at, above the line where the finger does not hide it
 
-const LINE = { top: 12, bottom: 128, right: WIDTH - 8 };
+const LINE = { top: 12, bottom: 128 };
+const lineEnd = (area) => widthOf(area.ownerSVGElement || area) - 8;
 function showReadout(article, chart, index) {
   const { data } = chart;
   const [row, first] = [data[index], data[0]];
   const values = data.map((item) => item.value);
-  const x = scale(0, data.length - 1, 4, LINE.right);
+  const x = scale(0, data.length - 1, 4, lineEnd(article.querySelector('.acx-readout-area')));
   const y = scale(Math.min(...values), Math.max(...values), LINE.bottom, LINE.top);
   const change = first.value ? ((row.value - first.value) / Math.abs(first.value)) * 100 : null;
   const value = article.querySelector('.acx-big');
@@ -168,7 +170,7 @@ export function renderReadout(document, chart, options) {
   const root = make(document, 'div', 'acx acx-readout');
   const svg = createCanvas(document, 'readout-line', 152, options);
   const values = data.map((item) => item.value);
-  const x = scale(0, data.length - 1, 4, LINE.right);
+  const x = scale(0, data.length - 1, 4, lineEnd(svg));
   const y = scale(Math.min(...values), Math.max(...values), LINE.bottom, LINE.top);
   stroke(svg, linePath(data.map((item, place) => [x(place), y(item.value)])), 'quiet', 2.5);
   stroke(svg, '', 'accent', 3.5).classList.add('acx-readout-past');
@@ -183,7 +185,7 @@ export function attachReadout(article, chart) {
   const area = article.querySelector('.acx-readout-area');
   const last = chart.data.length - 1;
   const show = (index) => showReadout(article, chart, Math.max(0, Math.min(last, index)));
-  const follow = (event) => show(Math.round(((getSvgPointerPoint(area.ownerSVGElement, event).x - 4) / (LINE.right - 4)) * last));
+  const follow = (event) => show(Math.round(((getSvgPointerPoint(area.ownerSVGElement, event).x - 4) / (lineEnd(area) - 4)) * last));
   area.addEventListener('pointermove', follow);
   area.addEventListener('pointerdown', follow);
   // The mouse goes away: the last value again. A finger lifted leaves what it showed.

@@ -42,11 +42,13 @@ test('settings close control centers the x glyph inside the circular button', ()
   assert.match(css, /#close-settings-btn::before\s*\{[\s\S]*display:\s*flex\s*!important;[\s\S]*align-items:\s*center\s*!important;[\s\S]*justify-content:\s*center\s*!important;[\s\S]*height:\s*100%\s*!important;/s);
 });
 
-test('mobile scroll-to-bottom button is centered without horizontal translate', () => {
+// (On every screen since 25 December 2026: a button is given no transform, so on a computer it stood 20px beside the middle.)
+test('the scroll-to-bottom button is centered by its margins, without horizontal translate', () => {
   const css = readUiSource('src/styles/main.css');
 
-  assert.match(css, /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*#scroll-to-bottom-btn\s*\{[^}]*left:\s*0;[^}]*right:\s*0;[^}]*margin-left:\s*auto;[^}]*margin-right:\s*auto;[^}]*transform:\s*scale\(0\.8\);/s);
-  assert.match(css, /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*#scroll-to-bottom-btn\.visible\s*\{[^}]*transform:\s*scale\(1\);/s);
+  assert.match(css, /#scroll-to-bottom-btn\s*\{[^}]*left:\s*0;[^}]*right:\s*0;[^}]*margin-inline:\s*auto;[^}]*transform:\s*scale\(0\.8\);/s);
+  assert.match(css, /#scroll-to-bottom-btn\.visible\s*\{[^}]*transform:\s*scale\(1\);/s);
+  assert.doesNotMatch(css, /#scroll-to-bottom-btn[^{]*\{[^}]*translateX/s);
 });
 
 test('mobile settings cover the viewport before drilling into category details', () => {

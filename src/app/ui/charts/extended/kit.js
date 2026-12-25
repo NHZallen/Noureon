@@ -1,10 +1,19 @@
-// What the charts of NOU-256 are drawn with (docs/superpowers/specs/2026-12-24-new-charts-design.md). They are drawn in a picture 340 wide that is as wide as a phone and never wider
-// than 440 px, so that their words are never smaller than about 12 px.
+// What the charts of NOU-256 are drawn with (docs/superpowers/specs/2026-12-24-new-charts-design.md). They are drawn in a picture 340 wide on a phone, so that their words are never
+// smaller than about 12 px, and in a wider one where the reply is wider: the words keep their size and the chart fills the reply.
 // Colours are classes (styles/charts-extended.css): f- fills, s- strokes. The accent is always the pure colour of the person's setting, never see-through and never mixed; everything else is a grey.
 import { appendSvgElement, createSvgElement } from '../chart-utils.js';
 import { estimateTextWidth } from '../chart-x-labels.js';
 
-export const WIDTH = 340;
+const PHONE_WIDTH = 340;
+/** How many px a unit of a picture is at most: a picture that is not redrawn when its place gets wider stops there. */
+const UNIT = 440 / PHONE_WIDTH;
+/** How wide the picture is that is being drawn. */
+export let WIDTH = PHONE_WIDTH;
+/** The pictures drawn from now on are for a place of so many px (none said: a phone). */
+export const drawFor = (px) => { WIDTH = Math.round(Math.max(PHONE_WIDTH, (Number(px) || 0) / UNIT)); };
+export const widthOf = (svg) => Number(svg.getAttribute('viewBox').split(' ')[2]) || PHONE_WIDTH;
+/** ...and from now on as wide as this one. */
+export const drawLike = (svg) => { WIDTH = widthOf(svg); };
 export const put = appendSvgElement;
 
 const language = () => globalThis.document?.documentElement?.lang || 'zh-TW';
@@ -35,7 +44,7 @@ export const unitText = (value, unit) => new Intl.NumberFormat(language(), { sty
 export const dateText = (time, options) => new Intl.DateTimeFormat(language(), { timeZone: 'UTC', ...options }).format(time);
 
 export function createCanvas(document, name, height, options = {}) {
-  return createSvgElement(document, 'svg', { class: `ac-chart-svg acx-svg acx-${name}`, viewBox: `0 0 ${WIDTH} ${Math.round(height * 10) / 10}`, role: 'group', 'aria-labelledby': options.labelledBy });
+  return createSvgElement(document, 'svg', { class: `ac-chart-svg acx-svg acx-${name}`, viewBox: `0 0 ${WIDTH} ${Math.round(height * 10) / 10}`, role: 'group', 'aria-labelledby': options.labelledBy, style: `max-width: ${Math.round(WIDTH * UNIT)}px` });
 }
 
 export const words = (parent, x, y, text, { tone = 'ink', size = 13, anchor = 'start', className = '' } = {}) => put(parent, 'text', { x: round(x), y: round(y), 'font-size': size, 'text-anchor': anchor, class: `f-${tone}${className ? ` ${className}` : ''}` }, text);

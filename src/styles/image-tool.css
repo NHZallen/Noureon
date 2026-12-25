@@ -107,8 +107,8 @@
 .model-message .generated-image-card + .message-bubble,
 .model-message .generated-image-set + .message-bubble { padding-top: 0.25rem; }
 
-/* What stands between the bubbles of a reply that has pictures in it starts where the words start: the inset of a bubble (its padding; 0.25rem on a phone). */
-.model-message { --reply-inset: 1rem; }
+/* What stands between the bubbles of a reply that has pictures in it starts where the words start: the inset of a bubble (its padding: none, 0.25rem on a phone). */
+.model-message { --reply-inset: 0px; }
 @media (max-width: 640px) { .model-message { --reply-inset: 0.25rem; } }
 .model-message .reply-draw-stage,
 .model-message .reply-picture-slot,
