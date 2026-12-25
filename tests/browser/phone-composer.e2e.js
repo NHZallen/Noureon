@@ -281,3 +281,39 @@ test('a pull down from the chat to the keyboard sends it away, one that starts o
   assert.equal(await pull(-30, 200), true, 'from the box');
   assert.equal(await pull(-250, 60), false);
 });
+
+test('the side panels and the settings come as the finger touches their button, and the finger that leaves presses nothing else', { timeout: 60_000 }, async () => {
+  const touch = await page.context().newCDPSession(page);
+  const look = () => page.evaluate(() => ({
+    menu: document.querySelector('#sidebar').classList.contains('open'),
+    panel: document.querySelector('#history-sidebar').classList.contains('visible'),
+    settings: document.querySelector('#settings-modal').classList.contains('visible')
+  }));
+  /** What is open while the finger is still down, and after it has left. */
+  const press = async (selector, at = null) => {
+    const { x, y } = at || await page.evaluate((one) => { const box = document.querySelector(one).getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; }, selector);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    const down = await look();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(900);
+    assert.deepEqual(await look(), down, `${selector}: nothing more happens when the finger leaves`);
+    return Object.keys(down).filter((name) => down[name]).join(' ');
+  };
+  await page.evaluate(() => { document.activeElement.blur(); window.keyboard = false; window.visualViewport.dispatchEvent(new Event('resize')); });
+  await page.waitForTimeout(500);
+  // (The notice that this page has no key lies over the buttons at the top.)
+  await page.evaluate(() => document.querySelectorAll('.notification').forEach((notice) => notice.remove()));
+  assert.equal(await press('#menu-toggle-btn'), 'menu');
+  assert.equal(await page.evaluate(() => document.querySelector('#settings-modal').dataset.ready), '', 'the settings stand ready behind it');
+  assert.equal(await press('#settings-btn'), 'menu settings');
+  await page.locator('#settings-mobile-list [data-section="personalization"]').tap();
+  await page.waitForTimeout(600);
+  assert.equal(await press('#settings-mobile-back-btn'), 'menu settings');
+  assert.equal(await page.evaluate(() => document.querySelector('#settings-modal').classList.contains('settings-mobile-detail-open')), false);
+  assert.equal(await press('#close-settings-btn'), 'menu');
+  assert.equal(await press('#sidebar-overlay', { x: 375, y: 400 }), '');
+  assert.equal(await press('#history-panel-toggle-btn'), 'panel');
+  assert.equal(await press('#history-sidebar-overlay', { x: 60, y: 400 }), '');
+  assert.equal(await page.evaluate(() => document.querySelector('#settings-modal').dataset.ready), undefined);
+  assert.deepEqual(problems, []);
+});

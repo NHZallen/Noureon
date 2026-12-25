@@ -516,15 +516,32 @@ export function createMemoryNotesSettings({
     return null;
   };
 
+  // Drawn only while it is on the screen. The memory tells of every step of its work in the background (after the page has started, and for each piece it reads), and each one drew this page anew behind
+  // the chat, all the conversations counted again: what was pressed in that time waited (measured 2026-12-26).
+  let stale = false;
+  let watcher = null;
+  const onScreen = () => {
+    const section = container.closest('.settings-section');
+    return !section || (section.classList.contains('active') && section.closest('.modal')?.classList.contains('visible') !== false);
+  };
+  const watchScreen = (section) => {
+    watcher?.disconnect();
+    const { MutationObserver } = document.defaultView || {};
+    if (!MutationObserver) return;
+    watcher = new MutationObserver(() => { if (stale && onScreen()) render(); });
+    for (const element of [section, section.closest('.modal')]) if (element) watcher.observe(element, { attributes: true, attributeFilter: ['class'] });
+  };
+
   function render() {
     if (!container) return;
     if (!stopListening) stopListening = getMemory()?.onChange?.(render) || null;
+    stale = !onScreen();
+    if (stale) return;
     // The page that manages the notes stands alone (with a way back); every other view starts with the title.
     // Drawn again, the page keeps where it was: the row of the categories slid sideways and the settings scrolled (the row used to start over at "All" at every tap).
     const same = drawnView === state.view;
     const chipsLeft = container.querySelector('.mn-chips')?.scrollLeft || 0;
-    // (Only where it is on the screen: asked of a page that is not shown, it had the whole of the settings worked out each time they were opened.)
-    const scroller = container.closest('.settings-section')?.classList.contains('active') === false ? null : scrollParentOf(container);
+    const scroller = scrollParentOf(container);
     const scrolled = scroller ? scroller.scrollTop : 0;
     container.replaceChildren(...(state.view === 'manage' && store()?.isLoaded() ? [] : [renderMasterCard()]));
     const live = store();
@@ -565,6 +582,7 @@ export function createMemoryNotesSettings({
         container = el('div', 'pz mn-root');
         container.id = 'memory-notes-settings';
         section.prepend(container);
+        watchScreen(section);
       }
       stopListening?.();
       stopListening = getMemory()?.onChange?.(render) || null;

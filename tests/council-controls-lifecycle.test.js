@@ -781,14 +781,14 @@ test('on a phone the thumb follows the finger between the dots and lands on the 
 });
 
 test('on a phone the list comes though something is drawn again while its sheet is still being loaded', async () => {
-  const { cleanup, sheets, lifecycle, wait, $, document } = await onPhone({ sheetAfter: 20 });
+  const { cleanup, sheets, lifecycle, wait, $, document } = await onPhone({ sheetAfter: 250 });
   try {
     assert.equal(await lifecycle.openModelPicker({ council: true }), true);
     lifecycle.renderCouncilControls();
     await wait();
     assert.equal(sheets.length, 0);
     assert.equal(document.querySelectorAll('#model-picker-popover').length, 1);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await new Promise((resolve) => setTimeout(resolve, 320));
     assert.equal(sheets.length, 1);
     assert.equal(sheets[0].options.body.hidden, false);
     assert.equal(sheets[0].open, true);

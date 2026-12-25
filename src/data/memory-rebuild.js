@@ -34,6 +34,17 @@ export function turnOfConversation(conversation, { userMessages = REBUILD.userMe
   return { messages: kept, current: { id: end.id, text, at: end.at } };
 }
 
+const worth = new WeakMap();
+/** Whether there is something to read in a conversation. (Kept while nothing was written in it: it is asked of all of them at once.) */
+export function worthReading(conversation) {
+  const stamp = `${conversation.messages?.length || 0} ${conversation.lastUpdatedAt || ''}`;
+  const known = worth.get(conversation);
+  if (known?.stamp === stamp) return known.is;
+  const is = Boolean(turnOfConversation(conversation));
+  worth.set(conversation, { stamp, is });
+  return is;
+}
+
 /**
  * The conversations to read: the newest first by when they were last written, `skip` of them passed over (the ones already read), `limit` taken; then put in the order they are read, the oldest of them first.
  * Temporary and deleted conversations are not read.

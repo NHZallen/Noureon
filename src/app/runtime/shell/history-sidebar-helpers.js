@@ -166,15 +166,13 @@ export function createHistorySidebarHelpers({
     }
     if (show) {
       setHistoryTab(options.tab || 'timeline', options);
-      requestAnimationFrame(() => {
-        setupMessageIntersectionObserver();
-      });
       historySidebarOverlay.classList.remove('hidden');
       if (main && isDocked()) main.classList.add('history-docked');
-      requestAnimationFrame(() => {
-        historySidebar.classList.add('visible');
-        historySidebarOverlay.classList.add('visible');
-      });
+      // (At once: it stands beside the screen already. The veil was not there, and fades in from the next picture.)
+      historySidebar.classList.add('visible');
+      requestAnimationFrame(() => { historySidebarOverlay.classList.add('visible'); });
+      // (Which message is on the screen: looked for when the panel has come.)
+      setTimeout(setupMessageIntersectionObserver, 340);
     } else {
       historySidebar.classList.remove('visible');
       main?.classList.remove('history-docked');

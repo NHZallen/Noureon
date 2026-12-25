@@ -5,6 +5,7 @@ import {
 
 import { tryHandleSettingsBack } from './settings-section-back.js';
 import { mountCardPages } from './settings-card-pages.js';
+import { actOnTouch } from '../../ui/motion/touch-now.js';
 
 // (As long as the way back takes: settings-motion.css.)
 const SETTINGS_MOBILE_VIEW_TRANSITION_MS = 400;
@@ -109,6 +110,7 @@ export function createSettingsMobileShellHelper(dependencies = {}) {
       if (open?.id && tryHandleSettingsBack(open.id)) return;
       showSettingsMobileList();
     });
+    actOnTouch(settingsMobileBackBtn);
     mobileList.addEventListener('click', (event) => {
       const item = event.target.closest('.settings-mobile-list-item');
       if (!item?.dataset.section) return;

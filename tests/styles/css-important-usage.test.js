@@ -119,7 +119,7 @@ const documentedImportantUsage = {
     category: 'required: mobile override'
   },
   'src/styles/settings-motion.css': {
-    max: 6,
+    max: 9,
     category: 'required: mobile override'
   },
   'src/styles/settings-output-translator.css': {

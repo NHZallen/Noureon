@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Window } from 'happy-dom';
 
 import { playExit } from '../src/app/ui/motion/exit-animation.js';
+import { installTouchNow } from '../src/app/ui/motion/touch-now.js';
 import { riseFromBelow } from '../src/app/ui/motion/page-rise.js';
 import { installSelectBlur } from '../src/app/ui/forms/select-blur.js';
 
@@ -32,20 +33,50 @@ test('the way out is played unless less motion was asked for, the keyboard start
 });
 
 test('a page that comes from below is painted in its place first, unseen, and moves once', () => {
-  const rising = page();
+  const dialogOf = (options) => {
+    const made = page(options);
+    const dialog = made.window.document.createElement('div');
+    made.window.document.body.append(dialog);
+    dialog.append(made.element);
+    return { ...made, dialog };
+  };
+  const rising = dialogOf();
   const frames = [];
   let cancelled = 0;
   rising.window.requestAnimationFrame = (callback) => frames.push(callback);
   rising.element.animate = (keyframes) => { rising.calls.push(keyframes); return { cancel: () => { cancelled += 1; } }; };
-  riseFromBelow(rising.window, rising.element);
+  riseFromBelow(rising.window, rising.dialog);
+  assert.equal(rising.dialog.classList.contains('visible'), true, 'in the press itself');
   assert.deepEqual(rising.calls, [[{ opacity: 0.001 }, { opacity: 0.001 }]]);
   frames.shift()();
   assert.equal(rising.calls.length, 1, 'not before the first picture was shown');
   frames.shift()();
   assert.deepEqual([rising.calls[1][0].transform, cancelled, frames.length], ['translateY(100%)', 1, 0]);
-  const calm = page({ reduced: true });
-  riseFromBelow(calm.window, calm.element);
-  assert.deepEqual(calm.calls, []);
+  // One that was painted ahead moves at once.
+  riseFromBelow(rising.window, rising.dialog, true);
+  assert.deepEqual([rising.calls[2][0].transform, frames.length], ['translateY(100%)', 0]);
+  const calm = dialogOf({ reduced: true });
+  riseFromBelow(calm.window, calm.dialog);
+  assert.deepEqual([calm.calls, calm.dialog.classList.contains('visible')], [[], true]);
+});
+
+test('a button that acts as it is touched does so once: the press that would follow the finger is not made', () => {
+  const window = new Window();
+  const { document } = window;
+  document.body.innerHTML = '<div id="under"></div><button id="menu-toggle-btn"></button>';
+  installTouchNow(document);
+  const button = document.getElementById('menu-toggle-btn');
+  let pressed = 0;
+  button.addEventListener('click', () => { pressed += 1; });
+  const touch = (fingers) => {
+    const event = Object.assign(new window.Event('touchstart', { bubbles: true, cancelable: true }), { touches: Array.from({ length: fingers }, () => ({})) });
+    button.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  assert.deepEqual([touch(1), pressed], [true, 1]);
+  assert.deepEqual([touch(2), pressed], [false, 1], 'two fingers are not a press');
+  button.disabled = true;
+  assert.deepEqual([touch(1), pressed], [false, 1]);
 });
 
 test('choosing in a select takes the focus off it, and other fields are left alone', () => {

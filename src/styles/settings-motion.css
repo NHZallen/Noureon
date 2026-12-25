@@ -21,6 +21,16 @@
         transform: none;
         transition: none;
     }
+    /* Painted in its place and not seen, while its button is in sight: a press only has to move it. */
+    #settings-modal[data-ready]:not(.visible) {
+        display: flex !important;
+        align-items: stretch !important;
+        padding: 0 !important;
+        visibility: visible;
+        opacity: 0.001;
+        transition: none;
+    }
+    #settings-modal[data-ready]:not(.visible) > div { transform: none; transition: none; }
     /* A layer of its own from the start: WebKit drew the close button under the list until the page had come up. */
     #settings-modal > div > .p-4.bg-\[var\(--sidebar-bg\)\].border-t { will-change: transform; }
 

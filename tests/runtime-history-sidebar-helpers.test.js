@@ -96,23 +96,21 @@ function createHarness({
   };
 }
 
-test('opening the history sidebar preserves overlay and RAF ordering', () => {
+test('the panel at the right moves in the press itself, its veil fades in from the next picture, and the rest waits until it has come', () => {
   const harness = createHarness();
   try {
     harness.helpers.toggleHistorySidebar(true);
 
     assert.equal(harness.elements.historySidebarOverlay.classList.contains('hidden'), false);
-    assert.equal(harness.elements.historySidebar.classList.contains('visible'), false);
+    assert.equal(harness.elements.historySidebar.classList.contains('visible'), true);
     assert.equal(harness.elements.historySidebarOverlay.classList.contains('visible'), false);
-    assert.equal(harness.frames.length, 2);
+    assert.equal(harness.frames.length, 1);
 
     harness.frames[0]();
-    assert.deepEqual(harness.calls, ['setupMessageIntersectionObserver']);
-    assert.equal(harness.elements.historySidebar.classList.contains('visible'), false);
-
-    harness.frames[1]();
-    assert.equal(harness.elements.historySidebar.classList.contains('visible'), true);
     assert.equal(harness.elements.historySidebarOverlay.classList.contains('visible'), true);
+    assert.deepEqual(harness.calls, []);
+    harness.timeouts.find((timer) => timer.delay === 340).callback();
+    assert.deepEqual(harness.calls, ['setupMessageIntersectionObserver']);
   } finally {
     harness.window.close();
   }

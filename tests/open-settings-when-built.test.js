@@ -83,7 +83,7 @@ test('the app: loaded soon, opened at a press, and never built ahead again behin
     const calls = [];
     const timers = [];
     const listening = new Set();
-    const modal = { addEventListener: (type, listener) => listening.add(listener), removeEventListener: (type, listener) => listening.delete(listener) };
+    const modal = { dataset: {}, classList: { contains: () => false }, addEventListener: (type, listener) => listening.add(listener), removeEventListener: (type, listener) => listening.delete(listener) };
     let ahead;
     const opener = createSettingsOpener({
       setup: (options) => { calls.push(options ? Object.keys(options)[0] : 'setup'); },
@@ -119,4 +119,32 @@ test('the app: loaded soon, opened at a press, and never built ahead again behin
   const section = make(true);
   await section.opener.open(() => section.calls.push('a section'));
   assert.deepEqual(section.calls, ['setup', 'a section']);
+});
+
+test('while the left menu of a phone is open the settings stand in their place, painted and not seen, and step back when it goes', async () => {
+  const { Window } = await import('happy-dom');
+  const { createSettingsOpener } = await import('../src/app/runtime/features/open-settings-when-built.js');
+  const window = new Window();
+  const { document } = window;
+  document.body.innerHTML = '<div id="sidebar"></div><div id="settings" class="hidden"></div>';
+  const menu = document.getElementById('sidebar');
+  const modal = document.getElementById('settings');
+  const risen = [];
+  const opener = createSettingsOpener({ setup: () => null, show: () => { modal.classList.remove('hidden'); modal.classList.add('visible'); }, modal, menu, isPhone: () => true, rise: (painted) => risen.push(painted), schedule: () => {}, idle: () => {} });
+  const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const place = () => [modal.dataset.ready !== undefined, modal.inert === true, modal.classList.contains('hidden')];
+  menu.classList.add('open');
+  await later(40);
+  assert.deepEqual(place(), [false, false, true], 'not while the menu comes in');
+  await later(520);
+  assert.deepEqual(place(), [true, true, false]);
+  menu.classList.remove('open');
+  await later(20);
+  assert.deepEqual(place(), [false, false, true]);
+
+  menu.classList.add('open');
+  await later(560);
+  opener.open();
+  assert.deepEqual([risen, ...place()], [[true], false, false, false], 'a press only has to move them');
+  window.close();
 });

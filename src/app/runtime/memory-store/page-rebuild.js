@@ -3,7 +3,7 @@
 // of each conversation is chosen as for the curator after a reply: the person's choice, the cheap model of the provider of the conversation's model, or that model itself.
 
 import { pickCuratorModel } from '../../../data/memory-curator.js';
-import { REBUILD, eligible, pickConversations, rebuildFromHistory } from '../../../data/memory-rebuild.js';
+import { REBUILD, eligible, pickConversations, rebuildFromHistory, worthReading } from '../../../data/memory-rebuild.js';
 import { ensureConversationsLoaded } from '../kernel/on-demand-loading.js';
 import { isStub, messageCountOf } from '../kernel/conversation-stub.js';
 import { tidyNotes } from './page-tidy.js';
@@ -104,7 +104,7 @@ export function createRebuildController({ getStore, getConversations, getConfig,
     },
     /** How many conversations there are to read (the newest 30 are read at a time). */
     // (A stub holds no messages to judge by: it counts when it has any, which is the most it can tell.)
-    available: (skip = 0) => Math.max(0, Math.min(REBUILD.conversations, (getConversations() || []).filter((conversation) => (conversation?.__stub ? eligible(conversation) && messageCountOf(conversation) > 0 : pickConversations([conversation]).length > 0)).length - skip)),
+    available: (skip = 0) => Math.max(0, Math.min(REBUILD.conversations, (getConversations() || []).filter((conversation) => eligible(conversation) && (conversation.__stub ? messageCountOf(conversation) > 0 : worthReading(conversation))).length - skip)),
     /** Reads the newest conversations; `clearFirst` empties the notes before (what the person deleted stays deleted). */
     start: async ({ clearFirst = false } = {}) => {
       // Adding to the notes (not clearing them) can be left to the server; anything else, and a server that does not take it, is made here.
