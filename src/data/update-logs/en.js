@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.4.1": [
+    "<strong>Noureon 20.4.1 Release Notes</strong>",
+    "This version chooses the photos in panels more accurately and finds them faster, and fixes problems with search and memory.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Better photos: </strong>different sights no longer show the same logo of a website. Photos are looked at before they are shown: by the judgement model when its key is set, otherwise by the model of the answer if it can see pictures; when none fits, none is shown. Repeated photos in earlier conversations are looked for again when you open them.</li><li><strong>Photos are found faster: </strong>when several are needed at once, they no longer wait for each other.</li><li><strong>Photos of options can be enlarged: </strong>where you choose something, tap the photo to enlarge it and the words beside it to choose.</li><li><strong>Web search: </strong>models that think first, such as DeepSeek, sometimes gave no search words; this is fixed, and the preparation before a search is shorter.</li><li><strong>Dates in memory: </strong>something like “I am moving next month” is now remembered with the real year and month, so it does not become wrong later. What was remembered before is not changed automatically. Updating the memory also takes less time.</li><li><strong>Repairing panels: </strong>when an interactive panel does not work and the model puts it right by itself, the wait is shorter.</li><li><strong>Help Center and Privacy Policy: </strong>they now say which model chooses the photos and what is sent to it.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing to do; this version has no database update.</li><li>Choosing photos uses your own key and a small amount of usage of the judgement model or the model of the answer.</li></ul>"
+  ],
   "20.4.0": [
     "<strong>Noureon 20.4.0 Release Notes</strong>",
     "With this version an answer can hold interactive panels and photos, there are new charts, and you can add files while a reply is still being written.",

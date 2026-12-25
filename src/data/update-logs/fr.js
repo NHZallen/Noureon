@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.4.1": [
+    "<strong>Notes de version de Noureon 20.4.1</strong>",
+    "Cette version choisit mieux les photos des panneaux, les trouve plus vite et corrige des problèmes de recherche et de mémoire.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Photos mieux choisies : </strong>des lieux différents n’affichent plus le même logo d’un site. Les photos sont examinées avant d’être affichées : par le modèle de jugement si sa clé est définie, sinon par le modèle de la réponse s’il voit les images ; si aucune ne convient, aucune n’est affichée. Les photos répétées des anciennes conversations sont recherchées de nouveau à l’ouverture.</li><li><strong>Photos trouvées plus vite : </strong>quand il en faut plusieurs à la fois, elles ne s’attendent plus les unes les autres.</li><li><strong>Les photos des options s’agrandissent : </strong>là où vous choisissez, touchez la photo pour l’agrandir et le texte à côté pour choisir.</li><li><strong>Recherche web : </strong>les modèles qui réfléchissent d’abord, comme DeepSeek, ne donnaient parfois aucun mot de recherche ; c’est corrigé, et la préparation avant une recherche est plus courte.</li><li><strong>Dates dans la mémoire : </strong>une phrase comme « je déménage le mois prochain » est maintenant retenue avec l’année et le mois réels, pour ne pas devenir fausse plus tard. Ce qui a été retenu auparavant n’est pas modifié automatiquement. La mise à jour de la mémoire prend aussi moins de temps.</li><li><strong>Correction des panneaux : </strong>quand un panneau interactif ne fonctionne pas et que le modèle le corrige tout seul, l’attente est plus courte.</li><li><strong>Centre d’aide et politique de confidentialité : </strong>ils indiquent quel modèle choisit les photos et ce qui lui est envoyé.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Aucune action n’est nécessaire ; cette version ne contient pas de mise à jour de la base de données.</li><li>Le choix des photos utilise votre propre clé et une petite quantité d’utilisation du modèle de jugement ou du modèle de la réponse.</li></ul>"
+  ],
   "20.4.0": [
     "<strong>Notes de version de Noureon 20.4.0</strong>",
     "Avec cette version, une réponse peut contenir des panneaux interactifs et des photos, de nouveaux graphiques arrivent, et vous pouvez ajouter des fichiers pendant qu’une réponse s’écrit.",
