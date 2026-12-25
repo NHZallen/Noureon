@@ -27,7 +27,6 @@
   "tests/model-request-formatting.test.js": 1,
   "tests/model-switcher-lifecycle.test.js": 1,
   "tests/model-usage-chart-lifecycle.test.js": 1,
-  "tests/open-settings-when-built.test.js": 1,
   "tests/p2p-code-randomness.test.js": 1,
   "tests/p2p-scanner-lifecycle.test.js": 1,
   "tests/page-features.test.js": 1,

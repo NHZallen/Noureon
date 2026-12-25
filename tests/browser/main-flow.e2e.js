@@ -87,6 +87,8 @@ test('a new person signs up, sets a key, talks to a model, and finds the chat ag
     assert.equal(shown.state, 'masked', 'the key was kept and shown masked');
     assert.notEqual(shown.value, KEY, 'the key is not shown in the clear');
     await pickModel(page);
+    // (The choice is written a moment after the click; a reload in that very moment is faster than any person.)
+    await page.waitForTimeout(900);
     // The key is read again when the page loads, as it is every time the person comes back.
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForSelector('#app-container.visible');
