@@ -174,6 +174,8 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
     };
 
     const openSearchResult = (convId) => {
+        // A page that lies over the chat (the projects) makes way for it, before it is opened.
+        document.dispatchEvent(new CustomEvent('noureon:chat-picked'));
         loadChat(convId);
         toggleSidebar(false);
         toggleModal(ALL_ELEMENTS.searchModal, false);

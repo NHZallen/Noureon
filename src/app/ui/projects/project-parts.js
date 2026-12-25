@@ -162,8 +162,6 @@ export function openSheet({ document, root, title, label, body, footer = null, a
   root.appendChild(backdrop);
   let closed = false;
   const opener = document.activeElement;
-  // The keyboard of a phone covers the foot of the page: the button comes up above it (features/typing-layers.js).
-  if (footer && !dialog) footer.setAttribute('data-keyboard-foot', '');
   const close = () => {
     if (closed) return;
     closed = true;

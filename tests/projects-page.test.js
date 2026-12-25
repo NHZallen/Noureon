@@ -132,7 +132,9 @@ test('a project is made from the + with a name, or with a preset that brings a n
     t.byText('.pj-chip', 'Code').click();
     assert.equal(t.$('.pj-name-input').value, 'Code');
     assert.equal(create.disabled, false);
-    create.click();
+    // On a phone the keyboard covers the button: its own key ("Done") makes the project as well.
+    assert.equal(t.$('.pj-name-input').enterKeyHint, 'done');
+    t.$('.pj-name-input').dispatchEvent(new t.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await t.tick();
     assert.equal(t.state.folders.length, 1);
     assert.deepEqual([t.state.folders[0].name, t.state.folders[0].icon, t.state.folders[0].color], ['Code', 'code', 'orange']);

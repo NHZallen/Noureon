@@ -5,21 +5,21 @@
 //                   dialog in its middle jumps.
 //   keepSizes()     a box in them that is as tall as a share of the screen keeps its size, for the same reason.
 //   fit()           once nothing moves: what can be scrolled gets room above and below, as much as is covered there, so that all of it can still be reached, and nothing on the screen moves
-//                   with it; the buttons at the foot (`data-keyboard-foot`) come up above the keyboard.
-//   takeRoom()      the keyboard has gone: the buttons go down again and the room goes.
+//                   with it.
+//   takeRoom()      the keyboard has gone: the room goes.
 // Nothing else is brought into view, and nothing goes back: while the phone slides it shows what the page looked like before, and what the page does then is seen at once and late, as a jump
 // (Allen's recording of 15:52: the results of the search went away, jumped back, and jumped again when the keyboard went). A layer that is read while one types has its field at the top.
+// Buttons at the foot of a layer stay there, under the keyboard: brought up above it they came after it, and hung in the middle of the page when it went (Allen's recording of 16:17).
 //   leave()         the keyboard has gone: everything is as it was.
 
 import { scrolledBy } from '../../ui/motion/phone-slide.js';
-import { KEYBOARD_CURVE, KEYBOARD_MS, playOn } from './keyboard-motion.js';
+import { playOn } from './keyboard-motion.js';
 
 const PLACE = ['position', 'top', 'right', 'bottom', 'left', 'width', 'height', 'margin', 'box-sizing'];
 const SHARES = ['max-height', 'min-height', 'padding-top'];
 /** A box that is lower than this is not a list or a page. */
 const LOWEST = 80;
 const MOST_CHILDREN = 60;
-const LATE_MS = 180;
 
 export function createTypingLayers(win, doc) {
   // element → what its own style said of it before.
@@ -28,7 +28,6 @@ export function createTypingLayers(win, doc) {
   let root = null;
   let typedIn = null;
   const rooms = new Map();
-  const lifts = new Map();
 
   const styleOf = (element) => win.getComputedStyle(element);
   const say = (element, values) => {
@@ -135,28 +134,11 @@ export function createTypingLayers(win, doc) {
     if (Math.abs(moved) > 1) for (const part of parts(scroller)) playOn(win, part, [{ transform: `translateY(${-moved}px)` }, { transform: 'translateY(0)' }]);
   };
 
-  const lift = (foot, px) => {
-    if (!lifts.has(foot)) lifts.set(foot, { px: 0, transform: foot.style.transform, transition: foot.style.transition });
-    lifts.get(foot).px = px;
-    // (What the page does as it hears that the keyboard has gone is shown a fifth of a second late: a movement that began at once would be over by then.)
-    foot.style.transition = win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'none' : `transform ${KEYBOARD_MS}ms ${KEYBOARD_CURVE} ${px ? 0 : LATE_MS}ms`;
-    foot.style.transform = px ? `translateY(${-px}px)` : 'none';
-  };
-
   /** `top`, `end`: where the seen part of the page starts and ends. */
   const fit = ({ top, end }) => {
     if (!root?.isConnected || !typedIn?.isConnected) return;
     const down = scrolledBy(win);
     const stands = (element) => { const box = element.getBoundingClientRect(); return { top: box.top + down, bottom: box.bottom + down }; };
-    let floor = end;
-    for (const foot of root.querySelectorAll('[data-keyboard-foot]')) {
-      const by = lifts.get(foot)?.px || 0;
-      // (Where it stands by itself; a lift that is still going on is not in the way: it is asked for once and stays.)
-      const box = by ? { top: lifts.get(foot).top, bottom: lifts.get(foot).bottom } : stands(foot);
-      const px = Math.max(0, Math.round(box.bottom - end));
-      if (px !== by) lift(foot, px);
-      if (px) { Object.assign(lifts.get(foot), box); floor = Math.min(floor, box.top - px); }
-    }
     const scrollers = [];
     for (const element of [root, ...root.querySelectorAll('*')]) {
       if (!(element.offsetHeight >= LOWEST) || element.tagName === 'TEXTAREA' || element.isContentEditable || scrollers.at(-1)?.contains(element)) continue;
@@ -164,12 +146,11 @@ export function createTypingLayers(win, doc) {
     }
     for (const scroller of scrollers) {
       const box = stands(scroller);
-      const [above, below] = [Math.max(0, Math.round(top - box.top)), Math.max(0, Math.round(box.bottom - floor))];
+      const [above, below] = [Math.max(0, Math.round(top - box.top)), Math.max(0, Math.round(box.bottom - end))];
       if (above || below || rooms.has(scroller)) makeRoom(scroller, above, below);
     }
   };
   const takeRoom = () => {
-    for (const foot of lifts.keys()) if (lifts.get(foot).px) lift(foot, 0);
     for (const scroller of [...rooms.keys()]) {
       if (scroller.isConnected) endRoom(scroller);
       else rooms.delete(scroller);
@@ -178,8 +159,6 @@ export function createTypingLayers(win, doc) {
   const leave = () => {
     if (!root && !kept.size) return;
     takeRoom();
-    for (const [foot, { transform, transition }] of lifts) Object.assign(foot.style, { transform, transition });
-    lifts.clear();
     restore();
     sizes = new Map();
     root = null;

@@ -131,21 +131,27 @@ export function startProjects({
     drawerPage = page;
     const side = document.getElementById('sidebar');
     if (!side) return;
+    const stop = () => {
+      side.removeEventListener('click', onPick, true);
+      document.removeEventListener('noureon:chat-picked', leave);
+      if (drawerPage === page) drawerPage = null;
+    };
+    // (Also for a chat chosen in the search, which lies over the page.)
+    const leave = () => { stop(); if (page.element?.isConnected) page.close({ restore: false }); };
     const onPick = (event) => {
-      if (!page.element?.isConnected) { side.removeEventListener('click', onPick, true); drawerPage = null; return; }
+      if (!page.element?.isConnected) { stop(); return; }
       const target = event.target;
       // Leaving: a chat or a Noura of the lists, a new chat, the Extensions (not the buttons inside a row: the ⋯ of a chat, selecting). Everything else (the entry of the projects, the projects themselves, the windows
-      // of the menu: search, settings, account) keeps the page.
+      // of the menu: search, settings, account) keeps the page; a chat chosen in the search leaves it (above).
       const row = target?.closest?.('#history-list .sidebar-item, #astras-list > *, [data-chat-id], #new-chat-btn, #open-cli-store-btn');
       if (!row || row.closest('#sidebar-projects-list') && !row.matches('[data-chat-id]')) return;
       const button = target.closest('button');
       if (button && button !== row) return;
       if (target.closest('.conv-select-checkbox') || document.querySelector('#history-list .conv-select-checkbox')) return;
-      side.removeEventListener('click', onPick, true);
-      drawerPage = null;
-      page.close({ restore: false });
+      leave();
     };
     side.addEventListener('click', onPick, true);
+    document.addEventListener('noureon:chat-picked', leave);
   };
   // A shared project of someone else (joined, or opened by a link) is shown by this page like any project.
   document.addEventListener('noureon:open-project', (event) => { if (event.detail?.id) void open({ id: event.detail.id }); });

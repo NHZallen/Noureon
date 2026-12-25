@@ -126,6 +126,8 @@ function nameField({ document, root, text, initial, onChange = () => {}, onSubmi
   const input = make(document, 'input', 'pj-name-input');
   input.type = 'text';
   input.maxLength = PROJECT_NAME_MAX;
+  // (The keyboard of a phone covers the button at the foot: its own key does the same.)
+  input.enterKeyHint = 'done';
   input.placeholder = text('pjNamePlaceholder');
   input.setAttribute('aria-label', text('pjNamePlaceholder'));
   input.value = state.name;

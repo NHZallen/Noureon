@@ -92,6 +92,7 @@ function createHarness(overrides = {}) {
     },
     documentElement: overrides.documentElement,
     activeElement: { blur: () => calls.push(['blur']) },
+    dispatchEvent: (event) => calls.push(['told', event.type]),
     addEventListener: noop,
     removeEventListener: noop
   };
@@ -208,7 +209,7 @@ test('search path uses live conversations and closes sidebar through owner-local
   assert.match(resultMarkup, /l-.55 2.35 2.48-.88/);
   assert.doesNotMatch(resultMarkup, /L2 22/);
   harness.elements.searchResultsContainer.children[0].dispatch('click');
-  assert.deepEqual(harness.calls.filter((call) => call[0] === 'loadChat'), [['loadChat', 'conv-1']]);
+  assert.deepEqual(harness.calls.filter((call) => ['told', 'loadChat'].includes(call[0])), [['told', 'noureon:chat-picked'], ['loadChat', 'conv-1']], 'a page that lies over the chat is told to go, before the chat is opened');
   assert.ok(harness.calls.some((call) => call[0] === 'setSidebarOpen' && call[1] === false));
   assert.ok(harness.calls.some((call) => call[0] === 'toggleModal' && call[1] === harness.elements.searchModal && call[2] === false));
 });

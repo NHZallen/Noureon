@@ -147,6 +147,22 @@ test('on a phone the back of the overview brings the menu over the page, which s
   await t.window.happyDOM.abort();
 });
 
+// Allen's recording of 16:15, 2026-12-25: a chat chosen in the search opened behind the page of the projects.
+test('a chat chosen in the search leaves the page, once, also one that was opened again after it; without the page nothing happens', async () => {
+  const closed = [];
+  const t = setup({ phone: true, staticEntry: true, load: async () => ({ openProjectsPage: () => { const element = t.document.createElement('div'); t.document.body.appendChild(element); return { element, close: (given) => { closed.push(given); element.remove(); }, go() {} }; } }) });
+  const pick = () => t.document.dispatchEvent(new t.window.CustomEvent('noureon:chat-picked'));
+  pick();
+  for (let round = 1; round <= 2; round += 1) {
+    t.$('#open-projects-btn').click();
+    await tick();
+    pick();
+    pick();
+    assert.deepEqual(closed, Array(round).fill({ restore: false }));
+  }
+  await t.window.happyDOM.abort();
+});
+
 test('on a computer the back of the overview also brings the menu (docked, the page moves over); with the menu already open the back leaves the page', async () => {
   let args = null;
   const t = setup({ phone: false, staticEntry: true, load: async () => ({ openProjectsPage: (given) => { args = given; return { go() {} }; } }) });

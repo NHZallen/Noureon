@@ -27,7 +27,7 @@ const layered = ({ field = 'box', scrolled = 0, userAgent = CHROME } = {}) => {
   document.body.innerHTML = `<div id="app-container"><main id="chat-workspace"><div id="chat-container"><div id="message-list"></div></div></main></div>
     <div id="notification-container"></div>
     <div id="layer" style="position: fixed; top: 0px; right: 0px; bottom: 0px; left: 0px;"><div id="page" style="max-height: 630px;"><div id="list" style="overflow-y: auto; padding-top: 10px;"><p id="first">1</p><input id="inside"></div>
-    <div id="foot" data-keyboard-foot>OK</div><textarea id="box"></textarea></div></div>`;
+    <div id="foot">OK</div><textarea id="box"></textarea></div></div>`;
   const at = (id) => document.getElementById(id);
   const list = at('list');
   const moves = [];
@@ -129,18 +129,15 @@ test('a list that has been scrolled, and the one the field stands in, stay where
   inside.dispose();
 });
 
-test('the buttons at the foot come up above the keyboard, the list above them can be scrolled free of them, and they go down with the keyboard', async () => {
+// (Until 16:17 of 25 December they came up above the keyboard: they came after it, and hung in the middle of the page when it went.)
+test('the buttons at the foot stay where they are, under the keyboard; the list above them can be scrolled free of it', async () => {
   const t = layered({ field: 'inside' });
   await t.up(100);
-  // What is seen of the page ends at 100 + 400, less the bar of Chrome: 452. The foot ends at 600.
-  assert.equal(t.at('foot').style.transform, 'translateY(-148px)');
-  assert.equal(t.list.style.paddingBottom, '148px', 'the list ends at 540, the foot now starts at 392');
-  t.at('inside').blur();
-  await wait(20);
-  assert.equal(t.at('foot').style.transform, 'none');
-  assert.match(t.at('foot').style.transition, /180ms$/, 'what the page does then is shown late: a movement that began at once would be over');
+  assert.equal(t.at('foot').getAttribute('style'), null);
+  // What is seen of the page ends at 100 + 400, less the bar of Chrome: 452. The list ends at 540.
+  assert.equal(t.list.style.paddingBottom, '88px');
   await t.down();
-  assert.deepEqual([t.at('foot').style.transform, t.list.style.paddingBottom], ['', '']);
+  assert.deepEqual([t.at('foot').getAttribute('style'), t.list.style.paddingBottom, t.moves], [null, '', []]);
   t.dispose();
 });
 
@@ -173,23 +170,22 @@ test('a keyboard that is hidden without the field being left: everything goes ba
   const t = layered({ field: 'inside' });
   const before = t.styles();
   await t.up(100);
-  assert.equal(t.at('foot').style.transform, 'translateY(-148px)');
+  assert.equal(t.list.style.paddingBottom, '88px');
   t.slide(0);
   t.keyboard(false);
   assert.equal(t.document.activeElement, t.at('inside'));
-  assert.equal(t.at('foot').style.transform, 'none', 'with the keyboard, not when it has gone');
+  assert.equal(t.list.style.paddingBottom, '', 'as soon as the keyboard is told to be gone');
   // It is told of once more, for a moment.
   t.keyboard(true);
   await wait(250);
-  assert.equal(t.at('foot').style.transform, 'none');
+  assert.equal(t.list.style.paddingBottom, '');
   t.keyboard(false);
   await wait(900);
   assert.notEqual(t.document.activeElement, t.at('inside'));
   assert.deepEqual(t.styles(), before);
-  assert.equal(t.at('foot').style.transform, '');
   await t.up(100);
   assert.equal(t.at('layer').style.position, 'absolute');
-  assert.equal(t.at('foot').style.transform, 'translateY(-148px)');
+  assert.equal(t.list.style.paddingBottom, '88px');
   t.dispose();
 });
 
@@ -255,8 +251,8 @@ test('Chrome that tells all that is covered: nothing more is taken off for its b
   t.window.visualViewport.pageTop = 100;
   t.tell('resize');
   await wait(450);
-  // Seen: 100 to 500. The foot ends at 600.
-  assert.equal(t.at('foot').style.transform, 'translateY(-100px)');
+  // Seen: 100 to 500. The list ends at 540.
+  assert.equal(t.list.style.paddingBottom, '40px');
   assert.equal(t.at('notification-container').style.marginTop, '');
   t.dispose();
 });
