@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
 // The style rules (docs/superpowers/specs/2026-10-31-ui-style-rules.md) for the style files of the pages that follow them: no weight above 500, no colour of its own (only the names of
@@ -43,4 +43,20 @@ test('on a phone the pages laid over the app end where the seen area ends (the t
   assert.match(composer, /@media \(pointer: coarse\) \{\s*\.pj, \.pj-backdrop \{ top: var\(--vv-top, 0px\); bottom: auto; height: calc\(var\(--vv-bottom, 100%\) - var\(--vv-top, 0px\)\); \}/);
   const store = readFileSync(new URL('../src/app/ui/cli/cli-store.css', import.meta.url), 'utf8');
   assert.match(store, /@media \(pointer: coarse\) \{ \.cs \{ top: var\(--vv-top, 0px\); bottom: auto; height: calc\(var\(--vv-bottom, 100%\) - var\(--vv-top, 0px\)\); \} \}/);
+});
+
+// (An iPhone makes it 34 px larger while its keyboard is up; only by this name can a layer that is typed in keep what it had: runtime/features/typing-layers.js.)
+test('what the phone keeps free at the end of the screen is asked for by --safe-bottom only', () => {
+  const source = new URL('../src/', import.meta.url);
+  const direct = readdirSync(source, { recursive: true }).filter((file) => /\.(css|js)$/.test(file) && readFileSync(new URL(file, source), 'utf8').includes('env(safe-area-inset-bottom'));
+  assert.deepEqual(direct.map((file) => file.replaceAll('\\', '/')), ['styles/tokens.css']);
+});
+
+// Allen's screenshot, 2026-12-25: a field of a panel had two rings around it as soon as it was clicked into.
+test('a field that is typed in inside a panel has no ring around it', () => {
+  const css = stripComments(readFileSync(new URL('../src/app/ui/apps/answer-apps.css', import.meta.url), 'utf8'));
+  assert.doesNotMatch(css, /:focus-within[^{]*\{[^}]*(outline|border|box-shadow)/);
+  const rings = [...css.matchAll(/([^{}]*:focus-visible[^{}]*)\{([^}]*)\}/g)].filter(([, , body]) => /outline:(?!\s*none)/.test(body)).map(([, selector]) => selector);
+  assert.equal(rings.length, 1);
+  assert.match(rings[0], /:not\(input, textarea/);
 });

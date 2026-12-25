@@ -40,9 +40,10 @@
 .answer-app .aa-body [hidden] { display: none !important; }
 :where(.aa-body) button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .answer-app .aa-body svg { color: inherit; }
-/* The ring is for the keys. An iPhone draws it after a tap too, around what was just chosen: where there is only a finger there is none. */
-.answer-app .aa-body :focus-visible:where(:not(.aa-typed)) { outline: none; }
-@media (any-hover: hover) and (any-pointer: fine) { .answer-app .aa-body :focus-visible { outline: 2px solid var(--aa-ink); outline-offset: 3px; } }
+/* The ring is for the keys. An iPhone draws it after a tap too, around what was just chosen: where there is only a finger there is none. A field that is typed in has none at all (Allen, 2026-12-25): the
+   caret tells, and a browser takes a click into a field for one with the keys. */
+.answer-app .aa-body :focus-visible { outline: none; }
+@media (any-hover: hover) and (any-pointer: fine) { .answer-app .aa-body :focus-visible:where(:not(input, textarea, select[data-pointer])) { outline: 2px solid var(--aa-ink); outline-offset: 3px; } }
 .answer-app .aa-body .aa-touch { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .answer-app .aa-app-note { margin: 0; color: var(--aa-muted); font-size: 0.8125rem; line-height: 1.6; }
 .answer-app .aa-in { animation: aa-in 0.32s ease both; }
@@ -158,14 +159,12 @@
 .answer-app .aa-field { position: relative; display: flex; align-items: center; gap: 0.5rem; padding: 0 0.875rem; border-radius: 0.875rem; background: var(--aa-soft); }
 .answer-app .aa-field[data-grow] { flex: 1; }
 .answer-app .aa-field > .aa-picto { width: 1.125rem; height: 1.125rem; color: var(--aa-muted); }
-.answer-app .aa-field:focus-within { outline: 2px solid var(--aa-ink); outline-offset: -2px; }
 .answer-app .aa-field[data-type="number"] .aa-input { font-weight: 500 !important; }
 .answer-app .aa-row-in > .aa-field[data-type="number"] .aa-input { text-align: right; }
 .answer-app .aa-field textarea.aa-input { height: auto; padding-block: 0.6875rem; line-height: 1.5; resize: none; }
 .answer-app .aa-select { position: relative; display: block; border-radius: 0.875rem; background: var(--aa-soft); }
 .answer-app .aa-select .aa-input { -webkit-appearance: none; appearance: none; padding: 0 2.25rem 0 0.875rem; background-image: none; cursor: pointer; }
 .answer-app .aa-select > .aa-mark { position: absolute; top: 0.8125rem; right: 0.75rem; color: var(--aa-muted); pointer-events: none; }
-.answer-app .aa-select:focus-within { outline: 2px solid var(--aa-ink); outline-offset: -2px; }
 .answer-app .aa-button { display: inline-flex; align-items: center; justify-content: center; justify-self: start; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 1.375rem; background: var(--aa-soft); white-space: nowrap; transition: transform 0.3s var(--aa-spring), background 0.14s; }
 .answer-app .aa-button .aa-picto { width: 1.125rem; height: 1.125rem; }
 .answer-app .aa-button[data-kind="primary"] { background: var(--aa-ink); color: var(--aa-card); font-weight: 500 !important; }
@@ -196,7 +195,7 @@
 .answer-app .aa-shown::after { content: ""; position: absolute; inset: -0.5625rem -0.625rem -0.3125rem; }
 .answer-app .aa-shown .aa-num small { color: var(--aa-muted); font-size: 0.82em; }
 .answer-app .aa-shown:active { color: var(--aa-muted); }
-.answer-app .aa-typed { margin-right: -0.5rem; padding: 0 0.5rem; border: 0; border-radius: 0.5rem; outline: 2px solid var(--aa-ink); outline-offset: 0; background: var(--aa-soft); color: inherit; font-family: inherit; text-align: right; }
+.answer-app .aa-typed { margin-right: -0.5rem; padding: 0 0.5rem; border: 0; border-radius: 0.5rem; outline: none; background: var(--aa-soft); color: inherit; font-family: inherit; text-align: right; }
 .answer-app .aa-rail { --at: 0; --x: calc(18.5px + var(--at) * (100% - 37px)); position: relative; height: 34px; border-radius: 0.75rem; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .answer-app .aa-rail:focus-visible { outline-offset: -2px; }
 .answer-app .aa-rail::before, .answer-app .aa-rail-fill { content: ""; position: absolute; top: 14px; left: 0; width: 100%; height: 6px; border-radius: 3px; background: var(--aa-press); }
