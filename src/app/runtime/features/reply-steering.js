@@ -8,19 +8,21 @@
 //   send-now  the reply is stopped (what was written stays) and the message goes at once.
 // A message that is written somewhere else than in the box (under a picture that is looked at: messages/ask-about-picture.js) follows the same choice (`offer`).
 
-import { stopReplyAndWait } from './reply-stop.js';
+import { replyUnderWay, stopReplyAndWait } from './reply-stop.js';
 
 export const REPLY_INPUT_MODES = Object.freeze(['steer', 'queue', 'send-now']);
 export const normalizeReplyInputMode = (value) => (REPLY_INPUT_MODES.includes(value) ? value : 'steer');
 
-const state = { deps: null, composer: null, draft: false, queued: false, waiting: [], sink: null, pushing: Promise.resolve(), takenAt: 0, left: [], leftStopped: false };
+const state = { deps: null, composer: null, draft: false, queued: false, waiting: [], sink: null, pushing: Promise.resolve(), takenAt: 0, left: [], leftStopped: false, sending: false };
 
 // A second press right after the first (a double tap) finds an empty box: it is not a wish to stop the reply.
 const DOUBLE_PRESS_MS = 600;
 
 const sendNow = () => {
   const deps = state.deps;
-  if (deps) void stopReplyAndWait({ getAbortController: deps.getAbortController }).then(() => deps.submitChatForm());
+  if (!deps || state.sending) return;
+  state.sending = true;
+  void stopReplyAndWait({ getAbortController: deps.getAbortController }).then(() => { state.sending = false; return deps.submitChatForm(); });
 };
 
 // The reply takes the message, or the reply is stopped and the message goes at once (the fall-back when nothing can take it). It is out of the box from the press on (its bubble stands under the reply while its
@@ -73,6 +75,7 @@ export const replySteering = {
     state.takenAt = 0;
     state.left = [];
     state.leftStopped = false;
+    state.sending = false;
   },
   /**
    * What makes a message out of what the person wrote (features/submit-input-preparation-lifecycle.js): `take()` takes the message out of the box ({ text, parts, taken(), isOpen() }; null when it cannot go to
@@ -132,6 +135,11 @@ export const replySteering = {
   press() {
     const deps = state.deps;
     if (!deps || !deps.getAbortController()) return false;
+    // The person stopped the reply and it is being written down: what is in the box goes right after, and there is nothing more to stop.
+    if (!replyUnderWay(deps.getAbortController())) {
+      if (state.draft) sendNow();
+      return true;
+    }
     if (!state.draft) return Date.now() - state.takenAt < DOUBLE_PRESS_MS;
     if (state.queued) return true;
     const mode = normalizeReplyInputMode(deps.getConfig()?.replyInputMode);

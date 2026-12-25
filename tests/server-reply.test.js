@@ -409,6 +409,48 @@ test('a page that comes in late is told where the pictures a text model drew sta
   assert.deepEqual(plainOrder, ['text', 'step']);
 });
 
+test('after a stop nothing more is drawn, and the server is told how much of the answer was on the screen', async () => {
+  const controller = new AbortController();
+  const { reply, calls, live } = liveHarness({
+    events: [{ r: { answer: '', thought: { text: '', kind: 'model' }, sources: [] } }, { a: 'Partial' }],
+    rows: [row('Partial', 'complete')],
+    extra: { sseOptions: { end: false } }
+  });
+  const { run } = await reply.start(startArgs());
+  const seen = [];
+  const following = run.follow({ onText: (delta) => seen.push(delta), onThought: () => seen.push('thought'), onEvent: () => seen.push('event'), signal: controller.signal });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  controller.abort();
+  live.push({ a: ' text that was on its way' });
+  live.push({ th: 'hm' });
+  live.push({ ev: { type: 'round', label: 'x' } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(JSON.parse(calls.find((call) => call.url.endsWith('/stop')).options.body), { shown: 7 });
+  live.push({ done: 'complete' });
+  live.close();
+  assert.equal((await following).text, 'Partial');
+  assert.deepEqual(seen, ['Partial']);
+});
+
+test('a reply stopped before the server has it is not sent; one on its way is let go as soon as the server took it, and is not picked up again', async () => {
+  const early = new AbortController();
+  const first = harness({ describeRequest: async () => { early.abort(); return { systemInstructionText: '' }; } });
+  assert.deepEqual(await first.reply.start(startArgs({ signal: early.signal })), { ok: false, reason: 'stopped', notify: false });
+  assert.deepEqual([first.calls.length, first.flushed.length], [0, 0]);
+
+  const late = new AbortController();
+  const calls = [];
+  const second = harness({
+    findLiveRun: async () => ({ id: 'run-1', message_id: MESSAGE_ID }),
+    fetchImpl: async (url, options) => { calls.push({ url, body: options.body }); if (url.endsWith('/v1/runs')) late.abort(); return new Response(JSON.stringify({ runId: 'run-1' }), { status: 202 }); }
+  });
+  assert.equal((await second.reply.start(startArgs({ signal: late.signal }))).reason, 'stopped');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(calls.map((call) => call.url.split('/v1/')[1]), ['runs', 'runs/run-1/stop']);
+  assert.deepEqual(JSON.parse(calls[1].body), { shown: 0 });
+  assert.equal(await second.reply.find(CONVERSATION.id), null, 'it is ending');
+});
+
 test('when the live channel breaks the message is read instead and nothing is shown twice', async () => {
   const { reply } = liveHarness({
     events: [{ r: { answer: '', thought: { text: '', kind: 'model' }, sources: [] } }, { a: 'Hello' }],

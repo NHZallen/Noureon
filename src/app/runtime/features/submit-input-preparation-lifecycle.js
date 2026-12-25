@@ -1,3 +1,4 @@
+import { untilStopped } from '../reply/until-stopped.js';
 import { sendMarks } from '../reply/send-marks.js';
 import { SERVICES, getService } from '../services.js';
 import { shouldAutoEnableWebSearch } from './auto-web-search.js';
@@ -208,11 +209,13 @@ export function createSubmitInputPreparationLifecycle({
     // download), reading it first is a wait for nothing, and the model has the search and the page reading at hand if the work needs them.
     beginEarly({ conversation, userParts });
     // The loading message is already on the screen, so the wait for the judgements (at most their time limit) is not a blank wait.
-    const decisions = await decisionsPromise;
+    // (Stop pressed meanwhile: it is not waited for, and what it would switch on stays as it is.)
+    const decisions = await untilStopped(decisionsPromise, abortController.signal).catch((error) => { if (abortController.signal.aborted) return null; throw error; });
+    const stopped = Boolean(abortController.signal?.aborted);
     sendMarks.mark('decisions');
     rememberDecisions(userMessage, decisions);
     // A message that asks for a browser switches the browser agent on for this conversation: the Decisions model's judgement (the word list when there is none), ui/browser-agent/browser-agent-menu.js.
-    const browserSwitch = getService(SERVICES.browserAutoOn)?.(userMessage, conversation, decisions);
+    const browserSwitch = stopped ? null : getService(SERVICES.browserAutoOn)?.(userMessage, conversation, decisions);
     if (browserSwitch) await browserSwitch.catch(() => {});
     // What needs current facts is the Decisions model's judgement when there is one, the word lists when there is not.
     const needsCurrentFacts = verdictOf(decisions, 'search') ?? shouldAutoEnableWebSearch(userMessage);
@@ -225,7 +228,7 @@ export function createSubmitInputPreparationLifecycle({
     // (The request of the reply says so to the server: server-reply.js.)
     pendingResponse.browserFirst = held.browserDoesIt;
     const addressNeedsReading = hasAddress && !addressIsForTool && !held.browserDoesIt && (verdictOf(decisions, 'url') ?? true);
-    const autoWebSearchEnabled = !conversation.isWebSearchEnabled
+    const autoWebSearchEnabled = !stopped && !conversation.isWebSearchEnabled
       && canAutoEnableWebSearch(conversation)
       && (addressNeedsReading
         || (getAutoWebSearchEnabled() && needsCurrentFacts && !held.refused && !held.browserDoesIt));

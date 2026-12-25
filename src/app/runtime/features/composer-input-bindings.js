@@ -111,6 +111,8 @@ export function bindComposerInput({
             if (replySteering.press()) return;
             replySteering.cancelQueue();
             try { getAbortController().abort(); } catch {}
+            // The button is the send button again at once; what is written now goes when the stopped reply is written down.
+            resolveEventsUpdateInputState();
         } else if (!ALL_ELEMENTS.submitButton.disabled) {
             submitChatForm();
         }

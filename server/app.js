@@ -148,7 +148,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
     return user;
   };
   const authenticate = (request) => signedIn(verify(bearerToken(request.headers.authorization)));
-  // Only for the start of a reply (server/auth.js `quick`): everything else waits for the word of the sign-in service.
+  // Only for the start and the stop of a reply (server/auth.js `quick`): everything else waits for the word of the sign-in service.
   const authenticateQuick = async (request) => {
     const asking = verify.quick(bearerToken(request.headers.authorization));
     return { user: await signedIn(asking.then((found) => found.user)), confirmed: (await asking).confirmed };
@@ -301,12 +301,14 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         return;
       }
       if (runPath && request.method === 'POST' && runPath[2] === '/stop') {
-        const user = await authenticate(request);
+        // (Not waited for either: it only ends a reply of the person's own.)
+        const { user } = await authenticateQuick(request);
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
         // A deep research may be asked to write its report from what it has found: { mode: 'report' } (otherwise it is ended).
         const body = await readJson(request, 4096, { optional: true });
         const mode = body?.mode === 'report' ? 'report' : null;
-        const found = await runs.stop({ userId: user.id, runId: runPath[1], mode });
+        const shown = Number.isInteger(body?.shown) && body.shown >= 0 ? body.shown : null;
+        const found = await runs.stop({ userId: user.id, runId: runPath[1], mode, shown });
         if (!found) throw new RequestError(ERROR_CODES.notFound, 'No such reply is running.');
         send(response, 200, { ok: true }, origin);
         status = 200;

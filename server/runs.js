@@ -1,6 +1,7 @@
 // The replies the server is running: accepting one, running it in the background, keeping its record alive, stopping it, and
 // taking up the ones that lost their process (a restart, an update, a crash). See the design, §3, §6 and §6a.
 
+import { cutToShown } from './stop-cut.js';
 import { executeCouncil } from './council-run.js';
 import { executeReply, ReplyError, scrubMessage } from './executor.js';
 import { errorText, errorWords } from './error-texts.js';
@@ -543,7 +544,9 @@ export function createRunManager({
       const entry = active.get(runId);
       if (entry) entry.closed = true;
       const extras = { ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
-      await writer.finish(result.parts, 'complete', Object.keys(extras).length ? extras : null);
+      // (`shown`: the person's own Stop ends an ordinary reply at the last word they saw.)
+      const parts = steer && result.status === 'stopped' ? cutToShown(result.parts, live.answer, entry?.shown) : result.parts;
+      await writer.finish(parts, 'complete', Object.keys(extras).length ? extras : null);
       finalStatus = 'complete';
       await close(runId, { status: result.status === 'stopped' ? 'stopped' : 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, ...(Object.keys(marks).length ? { marks } : {}), ...(result.rounds?.length ? { rounds: result.rounds } : {}), ...(times.length ? { times } : {}) }, ...(isImage ? { clearSpec: true } : {}) });
       // A reply that wrote a presentation is looked at next, as a run of its own (recorded before the page is told this one is over).
@@ -740,12 +743,15 @@ export function createRunManager({
      * A person's request to stop their own reply. Returns whether there was one live. A deep research that is asked to write its report from
      * what it has found (`mode: 'report'`) is told so and goes on; any other stop ends it.
      */
-    async stop({ userId, runId, mode = null }) {
+    async stop({ userId, runId, mode = null, shown = null }) {
       const entry = active.get(runId);
       if (mode === 'report' && entry?.controls && entry.userId === userId) return entry.controls.send('stop', { mode }).ok;
       // The reply here is stopped first, the record of the stop is written after (a round trip to the database is not waited for before the model and the browser let go).
       const local = active.get(runId);
-      if (local && local.userId === userId && !local.controller.signal.aborted) local.controller.abort('stopped');
+      if (local && local.userId === userId && !local.controller.signal.aborted) {
+        local.shown = shown;
+        local.controller.abort('stopped');
+      }
       return await store.requestStop({ userId, runId });
     },
 

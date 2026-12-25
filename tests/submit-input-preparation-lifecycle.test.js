@@ -44,7 +44,7 @@ const createHarness = (overrides = {}) => {
       abortController = value;
       calls.push(['setAbortController', value ? 'set' : null]);
     },
-    createAbortController: () => ({ signal: { aborted: false } }),
+    createAbortController: overrides.createAbortController || (() => ({ signal: { aborted: false } })),
     getUploadedFiles: () => uploadedFiles,
     setUploadedFiles: (files) => {
       uploadedFiles = files;
@@ -501,4 +501,24 @@ test('an address in a message that chose a CLI tool with "@" does not force the 
   const plain = createHarness({ autoWebSearch: false, messageValue: message, conversation: conversation(), canModelDecideWebSearch: () => true });
   assert.equal((await plain.lifecycle.prepareSubmitResponse()).webSearchEnabled, true);
   assert.ok(plain.calls.some((call) => call[0] === 'showNotification' && call[1] === 'auto search on'), 'announced as before');
+});
+
+test('Stop while the message is being judged does not wait for the judgement, and switches nothing on', async () => {
+  let ask = null;
+  const asked = new Promise((resolve) => { ask = resolve; });
+  const harness = createHarness({
+    autoWebSearch: true,
+    messageValue: 'What are the latest news headlines?',
+    createAbortController: () => new AbortController(),
+    conversation: { archived: false, isTemporary: false, isWebSearchEnabled: false, messages: [], provider: 'openrouter', unsentMessage: '' },
+    requestDecisions: () => { ask(); return new Promise(() => {}); }
+  });
+  const preparing = harness.lifecycle.prepareSubmitResponse();
+  await asked;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  harness.abortController.abort();
+  const prepared = await preparing;
+  assert.equal(prepared.shouldContinue, true, 'the one who makes the reply sees the signal and ends it');
+  assert.equal(prepared.webSearchEnabled, false);
+  assert.equal(harness.calls.some(([name]) => name === 'showNotification'), false);
 });

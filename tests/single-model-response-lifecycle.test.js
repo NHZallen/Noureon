@@ -1185,3 +1185,21 @@ test('a search packet and the files both fall back to the page together when the
   assert.equal(made[0][2].webSearchEnabled, true);
   assert.equal(made[0][2].baseParts, undefined);
 });
+
+test('Stop while the reply is being prepared or handed to the server ends it at once, and the server is given the signal', async () => {
+  const controller = new AbortController();
+  let given = null;
+  const harness = createHarness({
+    signal: controller.signal,
+    extraDependencies: {
+      serverReply: {
+        plan: () => ({ ok: true, webSearch: 'off' }),
+        notify() {},
+        start: (args) => { given = args.signal; setTimeout(() => controller.abort(), 5); return new Promise(() => {}); }
+      }
+    }
+  });
+  await assert.rejects(() => harness.lifecycle.run({ targetElement: harness.targetElement, userParts: [{ text: 'Hello' }], modelInfo: { id: 'model', name: 'Model' }, conversation: { id: 'c', model: 'model', messages: [] }, signal: controller.signal, uiLanguage: 'en', assistantMessageId: '223e4567-e89b-12d3-a456-426614174001' }), (error) => error.name === 'AbortError');
+  assert.equal(given, controller.signal);
+  assert.equal(harness.calls.some(([name]) => name === 'api'), false, 'no model was asked');
+});

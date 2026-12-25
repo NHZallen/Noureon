@@ -30,6 +30,8 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   let answered = false;
   let answerStarted = false;
   let ownSearchNoticed = false;
+  // The person pressed Stop: what is on the screen stays as it is until the reply is written down.
+  let frozen = false;
 
   // The wait for a picture the model draws, under the words so far.
   // Where it goes is the bubble of the words so far; when pictures are drawn between the words, the one the words are in now (picture-flow.js tells).
@@ -68,7 +70,7 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   // The model searches the web by itself (its own search or a page it opens): the person is told once per reply. A page that joined a reply the server
   // is making is sent the earlier events again (with their times): only one that happened a moment ago is news.
   const noteOwnSearch = (event, { at = null } = {}) => {
-    if (ownSearchNoticed || event?.type !== 'searching') return;
+    if (frozen || ownSearchNoticed || event?.type !== 'searching') return;
     if (Number.isFinite(at) && now() - at > 15_000) return;
     ownSearchNoticed = true;
     serverReply?.notify?.('model-searches', language);
@@ -76,7 +78,7 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
 
   // `soFarMs`: it has been thinking for this long already (a page that came in late); the server tells it.
   const showThinking = (chunk, kind, soFarMs = 0) => {
-    if (!chunk) return;
+    if (!chunk || frozen) return;
     thought.startedAt ??= now() - Math.max(0, Number(soFarMs) || 0);
     thought = { ...thought, text: (thought.text + chunk).slice(0, 12_000), kind: kind || thought.kind };
     if (!thinkingBlock && targetElement.parentElement) {
@@ -122,6 +124,7 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     setStagePlace: (place) => { stagePlace = place; },
     // An event of the steps (a run, a search, a skill): drawn in the list.
     event: (event) => {
+      if (frozen) return;
       drawStage.handle(event);
       stepList()?.event(event);
       // The words are done and the files are being kept: a grey card stands where they will be, so they do not appear out of nothing when the
@@ -129,6 +132,14 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
       if (event?.type === 'finishing' && !targetElement.querySelector?.('.file-skeleton')) {
         targetElement.append(createFileSkeleton(getDocument(), event.label));
       }
+    },
+    /** Stopped by the person: the clocks and the moving parts end now, not when the server has let go. */
+    freeze: () => {
+      if (frozen) return;
+      endThinking();
+      liveRun?.event({ type: 'stopped' });
+      drawStage.remove();
+      frozen = true;
     },
     noteOwnSearch,
     showThinking,

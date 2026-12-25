@@ -64,6 +64,7 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
     })),
     assistantMessageId,
     sequence,
+    signal: request.signal,
     uiLanguage,
     config: getConfig(),
     requestOptions: { onMemoryContextResolved, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, panelTool: Boolean(panels), projectFilesCatalog: request.projectFiles?.catalogText || '', ...skillOptions },

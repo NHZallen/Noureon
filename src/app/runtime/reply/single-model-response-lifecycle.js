@@ -20,6 +20,7 @@ import { createLocalReply } from './single-model-reply-local.js';
 import { createReplyLiveView } from './single-model-reply-live-view.js';
 import { composeReplyText, recordReplyRun } from './single-model-reply-finish.js';
 import { replySteering } from '../features/reply-steering.js';
+import { untilStopped } from './until-stopped.js';
 import { replyCut } from './reply-cut.js';
 import { sendAnchor } from '../features/send-anchor.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
@@ -83,6 +84,8 @@ export function createSingleModelResponseLifecycle({
   // ({ parts, firstNumber }) => the nodes of the cards of pictures a text model drew, bound and numbered: they are put in the reply as soon as they are made.
   mountPictures = null
 }) {
+  // The person stopped the reply that is being made: the wait row is not drawn again.
+  let halted = false;
   let progressTimer = null;
   let latestProgress = null;
   // The step list is there ("Working · thinking"): it says the reply is under way, so the waiting dot is no longer drawn.
@@ -98,6 +101,7 @@ export function createSingleModelResponseLifecycle({
   };
 
   const renderProgress = (targetElement, startedAt, stage, message, extra = {}) => {
+    if (halted) return latestProgress;
     latestProgress = {
       ...latestProgress,
       stage,
@@ -148,6 +152,10 @@ export function createSingleModelResponseLifecycle({
     // A model that calls tools looks into the files of the project by itself (project-files-access.js): the texts, and the pictures (found by their vectors, looked at with view_project_file).
     // Nothing of the media of a project goes with the message: it is too big for a model to take whole.
     let projectFiles = !synthesis && !resumeRun && projectOf(conversation)?.sources?.length ? await (await import('../projects/project-files-access.js')).createProjectFilesAccess({ conversation, toolsAllowed: Boolean(supportsToolCalling?.(modelInfo)) && !(webSearchEnabled && !webResearch?.canUse(modelInfo)), canViewPictures: Boolean(supportsVision?.(modelInfo)) }) : null;
+    // Before the server (or the model) has the reply nothing of it exists: the person's Stop ends the waiting at once. (A reply that is picked up again, and the synthesis of a council, are
+    // followed to their end.)
+    const until = (work) => (resumeRun || synthesis ? work : untilStopped(work, signal));
+    halted = false;
     stepsShown = false;
     stop();
     const startedAt = now();
@@ -189,7 +197,7 @@ export function createSingleModelResponseLifecycle({
         progress('preparing', getRuntimeText(uiLanguage, 'readingVideo'));
         startTicker(targetElement, startedAt);
       }
-      const prepared = await (await import('../messages/chat-video.js')).prepareChatMedia({ conversation, userParts, modelInfo });
+      const prepared = await until(import('../messages/chat-video.js').then(({ prepareChatMedia }) => prepareChatMedia({ conversation, userParts, modelInfo })));
       if (prepared.parts.length) chatVideos = prepared;
       if (prepared.entries.length) {
         chatPictures = prepared.pictures;
@@ -210,20 +218,20 @@ export function createSingleModelResponseLifecycle({
     };
 
     // 1. What kind of reply this is.
-    const prep = await prepareReply({ getConfig, getApiKeyForProvider, supportsToolCalling, webResearch, serverReply, getWindow }, request);
+    const prep = await until(prepareReply({ getConfig, getApiKeyForProvider, supportsToolCalling, webResearch, serverReply, getWindow }, request));
     sendMarks.mark('prepared');
     const { replyMode, researchByModel, serverSearches, serverPrepares } = prep;
     // The server makes the speech into text when it makes the reply and prepares the files; the videos looked at with the tool are then done from the copy in the cloud.
     if (wantsSpeech && serverPrepares) {
       request.serverTranscription = transcription.serverAccess();
       for (const entry of chatVideos?.entries || []) if (!chatVideos.parts.find((part) => chatVideos.byPart.get(part) === entry)?.transcript) entry.transcribe = Boolean(request.serverTranscription);
-    } else await speechHere();
+    } else await until(speechHere());
     const reply = createReplyRecord({ userParts: request.requestUserParts, synthesis, replyMode });
     if (prep.hasTranslationInputs) {
-      reply.requestParts = await prepareHere({
+      reply.requestParts = await until(prepareHere({
         webSearchEnabled: webSearchEnabled && !researchByModel && !serverSearches,
         readLinkedPages: prep.readsAddresses
-      });
+      }));
     }
 
     // 2. The server makes the reply when it can (settings, the kind of reply and the account allow it, and it takes it); the page then only
@@ -232,20 +240,20 @@ export function createSingleModelResponseLifecycle({
     // The server was asked and did not take the reply: it is made on this device, and the reply says so.
     let madeHere = false;
     if (!serverRun && prep.plan) {
-      ({ serverRun, madeHere } = await handOverToServer({ serverReply, getConfig, supportsVision }, { ...request, requestParts: reply.requestParts }, prep));
+      ({ serverRun, madeHere } = await until(handOverToServer({ serverReply, getConfig, supportsVision }, { ...request, requestParts: reply.requestParts }, prep)));
       // The server has the reply: what is waited for now is the model (the line beside the dot says so).
       if (serverRun) progress('waitingModel');
     }
     // The server did not take the reply (or there is no account to make it with): the search it was to make, and the files and addresses it
     // was to prepare, are done here, as before (the files not yet prepared: the message is prepared whole, not added to).
     const preparesHere = serverPrepares && !serverRun;
-    if (preparesHere) { request.serverTranscription = null; await speechHere(); }
+    if (preparesHere) { request.serverTranscription = null; await until(speechHere()); }
     if ((serverSearches || preparesHere) && !serverRun) {
-      reply.requestParts = await prepareHere({
+      reply.requestParts = await until(prepareHere({
         webSearchEnabled: Boolean(webSearchEnabled && !researchByModel),
         readLinkedPages: prep.readsAddresses,
         ...(preparesHere ? {} : { baseParts: reply.requestParts })
-      });
+      }));
     }
 
     const view = createReplyLiveView({
@@ -260,6 +268,13 @@ export function createSingleModelResponseLifecycle({
       getRunStartedAt: () => runStartedAt,
       onStepsShown: () => { stepsShown = true; }
     });
+    // Stopped while it is made: the screen stops at the press. The server is told by `follow`, and what is kept of the reply comes a moment later.
+    signal?.addEventListener?.('abort', () => {
+      halted = true;
+      stop();
+      view.freeze();
+      targetElement.querySelectorAll?.('.reply-wait, .reply-wait-step').forEach((node) => node.remove());
+    }, { once: true });
     const streamOptions = { panelTool: Boolean(prep.panels), projectFilesCatalog: projectFiles?.catalogText || '', modelInfo, conversation, webSearchEnabled, onMemoryContextResolved, onSources: reply.addSearchSources, onSupports: (supports) => { reply.groundingSupports = supports; }, onFinishKind: (kind) => { reply.finishKind = kind; }, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, ...prep.skillOptions,
       ...(synthesis ? { historyForApi: [], ignoreConversationWebSearch: true, requestPurpose: NOURAS_REQUEST_PURPOSE.COUNCIL_SYNTHESIS, additionalSystemInstruction: [prep.skillOptions.additionalSystemInstruction, synthesis.instruction].filter(Boolean).join('\n\n') } : {}) };
     // 3. Made here, or followed from the server.

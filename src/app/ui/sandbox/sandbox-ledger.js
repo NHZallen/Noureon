@@ -440,6 +440,15 @@ export function createSandboxLedger({ document, host, before = null, language = 
         const row = begin(event.label, { kind: 'thought' });
         row.doneLabel = event.doneLabel;
         row.round = true;
+      } else if (event.type === 'stopped') {
+        // The person pressed Stop: the row that ran and the line are over; nothing folds, nothing jumps.
+        endCurrent();
+        answered = true;
+        if (line) {
+          line.setLabel(text('workedFor', { t: formatElapsed(now() - startedAt, { always: true }) }));
+          line.finish('done');
+          line.node.classList.add('is-quiet');
+        }
       } else if (event.type === 'answering' || event.type === 'answered') {
         // Writing the answer is not thinking: that row is over and folds.
         if (event.type === 'answering') {

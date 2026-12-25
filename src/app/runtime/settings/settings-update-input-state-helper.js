@@ -4,6 +4,7 @@ import { visionText } from '../../../shared/files/vision/vision-texts.js';
 import { getResearchMode } from '../research/research-bridge.js';
 import { projectPlaceholder } from '../projects/project-placeholder.js';
 import { replySteering } from '../features/reply-steering.js';
+import { replyUnderWay } from '../features/reply-stop.js';
 import { syncSvgEditGate } from '../images/svg-edit-gate.js';
 import { keysSettled } from '../security/keys-settled.js';
 
@@ -42,12 +43,12 @@ export function createSettingsUpdateInputStateHelper({
         // What the button does is its tip (ui/tooltips/icon-tooltips.js): it sends, or stops the reply while one is made and the box is empty.
         const tipTexts = i18n[config.uiLanguage] || {};
         const setSubmitLabel = (key) => { const label = tipTexts[key]; if (label && submitButton.getAttribute('aria-label') !== label) submitButton.setAttribute('aria-label', label); };
-        setSubmitLabel(getAbortController() && !hasContent ? 'stopReply' : 'sendMessage');
+        setSubmitLabel(replyUnderWay(getAbortController()) && !hasContent ? 'stopReply' : 'sendMessage');
         // The send button while a reply is made follows the box: something in it is sent (see features/reply-steering.js), nothing stops the reply.
         replySteering.setDraft(hasContent);
         const sendIconHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg>`;
         const disabledIconHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m5.7 5.7 12.6 12.6"></path></svg>`;
-        if (getAbortController()) {
+        if (replyUnderWay(getAbortController())) {
             submitButton.disabled = false;
             submitButtonIcon.innerHTML = hasContent ? sendIconHTML : `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>`;
             return;

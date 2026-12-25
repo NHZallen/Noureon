@@ -27,6 +27,8 @@ const RUN_CHECK_EVERY = 5;
 // Longer than the server's own limit of 2 hours, so the server's reason arrives first.
 const FOLLOW_LIMIT_MS = (2 * 60 + 20) * 60 * 1000;
 const STOP_GRACE_MS = 20_000;
+// The answer of `begin` for a reply the person stopped before the server had it.
+const STOPPED = Object.freeze({ ok: false, reason: 'stopped', notify: false });
 // The live channel sends a line at least every 15 seconds; this long without anything and it is taken to be broken.
 const LIVE_IDLE_MS = 40_000;
 // The live channel is joined again at most this many times, this long apart, while the reply goes on.
@@ -175,6 +177,8 @@ export function createServerReply({
   clearRepeating = (...args) => clearInterval(...args),
   warn = () => {}
 } = {}) {
+  // The runs the person stopped on this page, and when.
+  const stoppedHere = new Map();
   const request = async (method, path, { body, signal, timeoutMs = START_TIMEOUT_MS } = {}) => {
     const token = await getAccessToken();
     if (!token) return { ok: false, status: 401, code: 'unauthorized' };
@@ -253,7 +257,7 @@ export function createServerReply({
    * Hands a reply to the server. Resolves { ok: true, run } when it was accepted (the server has it now) or { ok: false, reason,
    * notify } when it was not and the reply is to be made here ('notify' is true when the person should be told).
    */
-  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, panels = null, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [] }) => {
+  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, panels = null, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [], signal = null }) => {
     const providerKey = getApiKeyForProvider(modelInfo?.provider);
     if (!providerKey) return { ok: false, reason: 'no-key', notify: false };
     // The key for the question of a search by meaning goes in `secrets`, not in the memory part of the request.
@@ -349,12 +353,15 @@ export function createServerReply({
     const body = JSON.stringify(spec);
     if (body.length > MAX_REQUEST_CHARS) return { ok: false, reason: LOCAL_REASONS.tooLarge, notify: false };
 
+    // The person pressed Stop while the request was put together: nothing is sent.
+    if (signal?.aborted) return STOPPED;
     // The conversation has to be in the cloud before the server writes into it.
     try {
       await flushSync(conversation);
     } catch (error) {
       warn('Saving the conversation before the server starts failed.', error);
     }
+    if (signal?.aborted) return STOPPED;
     const result = await request('POST', path, { body });
     if (!result.ok) {
       const busy = result.code === 'too_many_runs' || result.code === 'rate_limited';
@@ -368,6 +375,11 @@ export function createServerReply({
     }
     const runId = result.data?.runId;
     if (!runId) return { ok: false, reason: 'bad-answer', notify: 'unreachable' };
+    // Pressed while the request was on its way: nobody waits for this reply any more, so the server is told to let it go.
+    if (signal?.aborted) {
+      void createRun({ runId, assistantMessageId }).stop({ shown: 0 }).catch(() => {});
+      return STOPPED;
+    }
     // The page names a new conversation itself, a moment after the first message. If the page is closed in that moment (the phone locks), the server names it with the model
     // and the key of this reply, but only if the conversation is still called what it is called now a little later (server/conversation-naming.js). Nothing happens if the server is older.
     if (!vision && conversation.isNaming && config.autoNaming !== false && conversation.title) {
@@ -406,7 +418,11 @@ export function createServerReply({
     // 'vision': the check of a presentation (not a reply); `vision`: the server makes the check of this reply's presentations.
     kind,
     vision,
-    stop: () => request('POST', `/v1/runs/${runId}/stop`),
+    // `shown`: how many letters of the answer the person had on the screen (the message ends there).
+    stop: ({ shown = null } = {}) => {
+      stoppedHere.set(runId, now());
+      return request('POST', `/v1/runs/${runId}/stop`, Number.isInteger(shown) ? { body: JSON.stringify({ shown }) } : {});
+    },
     // The signed-in request of the page to the server's own routes (the live screen of the browser agent uses it): { ok, status, data }.
     api: (method, path, body) => request(method, path, { body: body === undefined ? undefined : JSON.stringify(body), timeoutMs: 20_000 }),
     // A message the person adds while the reply is made (features/reply-steering.js): kept until the reply's next tool answer, where the reply is cut (the message is written after what was
@@ -482,6 +498,8 @@ export function createServerReply({
       };
       // The live channel: nothing waits for a database or a poll, so every page watching has the same words at the same time.
       const handleLive = (event) => {
+        // Stopped: nothing more is drawn, only the end is waited for.
+        if (stopSent) return event.done ? 'done' : event.seg ? 'segment' : null;
         if (event.r) {
           const text = String(event.r.answer || '');
           // Joined again after the channel was lost: the steps are told again from their start, so the list is drawn afresh; and a reply that
@@ -592,7 +610,7 @@ export function createServerReply({
         if (!stopSent) {
           stopSent = true;
           stopAt = now();
-          void this.stop().catch(() => {});
+          void this.stop({ shown: restarted ? null : answerSoFar.length }).catch(() => {});
         }
         setTimer(() => liveAbort?.abort(), STOP_GRACE_MS);
       };
@@ -626,7 +644,7 @@ export function createServerReply({
         if (signal?.aborted && !stopSent) {
           stopSent = true;
           stopAt = now();
-          await this.stop().catch(() => {});
+          await this.stop({ shown: restarted ? null : answerSoFar.length }).catch(() => {});
         }
         if (now() - startedAt > FOLLOW_LIMIT_MS || (stopSent && now() - stopAt > STOP_GRACE_MS)) {
           if (lastRow) return await finish(lastRow, true);
@@ -646,7 +664,7 @@ export function createServerReply({
             sourceCount = lifted.run.sources.length;
             onRun(lifted.run);
           }
-          if (lifted.text.startsWith(answerSoFar) && lifted.text.length > answerSoFar.length) {
+          if (!stopSent && lifted.text.startsWith(answerSoFar) && lifted.text.length > answerSoFar.length) {
             emit(lifted.text.slice(answerSoFar.length));
             answerSoFar = lifted.text;
           }
@@ -703,6 +721,8 @@ export function createServerReply({
   /** A reply of this conversation the server is still making (the page was closed or left meanwhile), to follow from here, or null. */
   const find = async (conversationId) => {
     const row = await findLiveRun(conversationId);
+    // One the person has just stopped on this page is ending, not to be followed again.
+    if (now() - (stoppedHere.get(row?.id) ?? -Infinity) < STOP_GRACE_MS) return null;
     return row?.id && row?.message_id ? createRun({ runId: row.id, assistantMessageId: row.message_id, kind: row.kind === 'vision' || row.kind === 'research' || row.kind === 'image' || row.kind === 'council' ? row.kind : 'reply', vision: row.vision === true || row.vision === 'true', startedAt: Date.parse(row.created_at) || 0 }) : null;
   };
 

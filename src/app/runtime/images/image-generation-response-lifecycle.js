@@ -1,3 +1,4 @@
+import { untilStopped } from '../reply/until-stopped.js';
 import { normalizeImageGenerationConfig, resolveSupportedAspectRatio, resolveSupportedResolution } from './image-generation-config.js';
 import { imageThumbsPlaceholder, imageWaitMarkup, loadImageWait } from '../../ui/image-wait/image-wait-markup.js';
 import { settleImageFormatConfig, supportedFormatsOf } from './image-formats.js';
@@ -75,7 +76,7 @@ export function createImageGenerationResponseLifecycle({
     return { parts: outcome.parts, descriptors: outcome.parts.map(part => part.generatedImage) };
   };
 
-  const run = async ({
+  const make = async ({
     targetElement,
     userParts,
     modelInfo,
@@ -345,6 +346,9 @@ export function createImageGenerationResponseLifecycle({
       descriptors
     };
   };
+
+  // The person's Stop ends the wait for a picture at once; `make` sees the same signal and lets the picture go (the server is told by the one that follows it).
+  const run = (options) => untilStopped(make(options), options?.signal);
 
   return { findLatestGeneratedImage, run };
 }

@@ -486,6 +486,24 @@ test('a stop, from the person or found at a heartbeat, ends the reply and keeps 
   await settle();
 });
 
+test('a stopped reply is written down up to the word the person had seen; a time limit and a stop that says nothing keep it whole', async () => {
+  const stopAt = async (args) => {
+    const { manager, db } = managerHarness({ execute: async ({ signal, onLive }) => {
+      onLive({ a: 'Inflation is a rise in prices.' });
+      await new Promise((resolve) => { if (signal.aborted) resolve(); else signal.addEventListener('abort', resolve); });
+      return { parts: [{ text: 'Inflation is a rise in prices.' }], status: 'stopped', run: {}, toolCalls: 0 };
+    } });
+    const runId = await manager.start({ userId: USER, spec: specOf() });
+    await settle();
+    await manager.stop({ userId: USER, runId, ...args });
+    await settle();
+    return messageWrites(db).at(-1).parts[0].text;
+  };
+  assert.equal(await stopAt({ shown: 12 }), 'Inflation is');
+  assert.equal(await stopAt({ shown: 0 }), 'Inflation is a rise in prices.');
+  assert.equal(await stopAt({}), 'Inflation is a rise in prices.');
+});
+
 test('a reply that runs too long keeps its text, with the reason under it, and the run is closed as failed', async () => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });

@@ -323,3 +323,19 @@ test('while the keys have not answered yet the box stays open (no flash for a pe
   assert.equal(elements.messageInput.disabled, true);
   assert.equal(elements.messageInput.placeholder, 'Enter API key');
 });
+
+test('the button is the send button again from the press of Stop on, while the stopped reply is still being written down', () => {
+  const abortController = new AbortController();
+  const { helper, elements } = createHarness({ messageValue: 'next', abortController });
+  helper.updateInputState();
+  abortController.abort();
+  helper.updateInputState();
+  assert.equal(elements.submitButton.disabled, false, 'something is written: it can be sent');
+  const empty = createHarness({ messageValue: '', abortController });
+  empty.helper.updateInputState();
+  assert.equal(empty.elements.submitButton.disabled, true);
+  assert.doesNotMatch(empty.elements.submitButtonIcon.innerHTML, /<rect/, 'no square any more');
+  const running = createHarness({ messageValue: '', abortController: new AbortController() });
+  running.helper.updateInputState();
+  assert.match(running.elements.submitButtonIcon.innerHTML, /<rect/);
+});

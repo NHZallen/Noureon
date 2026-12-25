@@ -361,6 +361,15 @@ test('a deep research is started at its own address and nowhere else, and the pe
   }, { runs });
 });
 
+test('a stop says how many letters of the answer the person had seen, when it is a count', async () => {
+  const shown = [];
+  const runs = { stop: async (args) => { shown.push(args.shown); return true; } };
+  await withServer(async ({ base }) => {
+    for (const body of [{ shown: 12 }, { shown: 0 }, { shown: -3 }, { shown: '5' }, undefined]) assert.equal((await call(base, 'POST', `/v1/runs/${RUN_ID}/stop`, body)).status, 200);
+    assert.deepEqual(shown, [12, 0, null, null, null]);
+  }, { runs });
+});
+
 // ----- secure credentials of CLI tools, and the person's answers about sites
 
 const auth = { Authorization: `Bearer ${TOKEN}` };
