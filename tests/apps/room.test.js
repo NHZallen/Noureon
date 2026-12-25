@@ -173,3 +173,11 @@ const Counter = ({ name }) => { const [n, setN] = useState(0); return <Button on
   assert.equal(find(tree, 'Text').c.join(''), 'x — 5 64 1 0 null 1 312 soon'); // (NaN is never shown)
   assert.equal(find(tree, 'Button', 2).c.join(''), 'two 2');
 });
+
+test('a line that begins with an element is a statement of its own among statements, and no semicolon is seen between the children of an element', async () => {
+  const room = await openApp("const [n] = useState(1)\n<Card>\n{n > 0 && <Text>one</Text>}\n<Text>two; three</Text>\n{n}\n<Button copy=\"x\">Copy</Button>\n</Card>\n<Text>four</Text>");
+  const [card, after] = room.draw();
+  assert.deepEqual(card.c.map((item) => (typeof item === 'string' ? item : item.c.join(''))), ['one', 'two; three', '1', 'Copy']);
+  assert.deepEqual(after.c, ['four']);
+  room.end();
+});

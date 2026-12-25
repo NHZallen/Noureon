@@ -44,17 +44,27 @@ const withoutModuleWords = (text) => text
   .replace(/^[ \t]*export\s+(?=const|let|function|class)/gm, '');
 
 // An element at the start of a line, after a statement without its semicolon, would be read as "smaller than". Not after something that is still waiting for a value.
+// (With a mark: between the children of an element it is no semicolon but a word, and is taken out again.)
+const PUT = ';/**/';
 const withSemicolons = (text) => text.replace(/^(?=<[A-Za-z>])/gm, (_none, at) => {
   const before = text.slice(0, at).trimEnd();
-  return !before || /(?:[=(,?:&|>{[+]|\breturn)$/.test(before) ? '' : ';';
+  return !before || /(?:[=(,?:&|>{[+]|\breturn)$/.test(before) ? '' : PUT;
 });
+function withoutPutWords(source, tree) {
+  const words = [];
+  const walk = (node) => { if (node.type === 'JSXText') { if (node.value.includes(PUT)) words.push(node); } else childrenOf(node).forEach(walk); };
+  walk(tree);
+  return words.reverse().reduce((text, { start, end }) => text.slice(0, start) + text.slice(start, end).replaceAll(PUT, '') + text.slice(end), source);
+}
 
 // Two elements one after the other are two statements here; JavaScript wants a semicolon between them. The parser says where.
 function parse(text) {
   let source = withSemicolons(withoutModuleWords(text));
   for (let turn = 0; ; turn += 1) {
     try {
-      return { source, tree: JsxParser.parse(source, OPTIONS) };
+      const tree = JsxParser.parse(source, OPTIONS);
+      const clean = withoutPutWords(source, tree);
+      return clean === source ? { source, tree } : { source: clean, tree: JsxParser.parse(clean, OPTIONS) };
     } catch (error) {
       if (turn > 80 || !/Adjacent JSX/.test(error.message)) throw error;
       source = `${source.slice(0, error.pos)};${source.slice(error.pos)}`;

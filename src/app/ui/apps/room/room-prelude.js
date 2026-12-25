@@ -166,9 +166,19 @@ function prelude() {
     // 1.405456737852613 is a slip of the machine, and NaN is its word for "cannot be worked out": neither is for a person to read.
     const tidy = (text) => (keepWords ? text : text.replace(/(^|[^\w])-?(?:NaN|Infinity)(?=\W|$)/g, '$1—'))
       .replace(/\d+\.\d{7,}/g, (number) => String(Number(Number(number).toFixed(2))));
-    const flat = (list) => list.flat(9)
-      .filter((item) => item !== null && item !== undefined && item !== false && item !== true)
-      .map((item) => (typeof item === 'object' ? item : tidy(String(item))));
+    // What was left out (`{more > 0 && <Text>…}`) is not in the list, but what comes after it says where it was written (`at`), so that the page knows it again.
+    const flat = (list, first = 0) => {
+      const out = [];
+      const add = (item, place, deep) => {
+        if (item === null || item === undefined || item === false || item === true) return;
+        if (Array.isArray(item) && deep < 9) { item.forEach((one, i) => add(one, `${place}.${one?.at ?? i}`, deep + 1)); return; }
+        if (typeof item !== 'object') { out.push(tidy(String(item))); return; }
+        const { at: _old, ...rest } = item;
+        out.push(place === String(out.length) && !first ? rest : { ...rest, at: place });
+      };
+      list.forEach((item, i) => add(item, String(first + i), 0));
+      return out;
+    };
 
     // A component of the program's own: drawn at once, with states of its own (found again by its key, or by being the third Seat of its parent).
     const component = (type, props, children) => {
@@ -217,8 +227,9 @@ function prelude() {
       drawing = true;
       const tree = [];
       try {
-        const back = program(element, (item) => { tree.push(...flat([item])); }, own);
-        if (back) tree.push(...flat([back]));
+        let count = 0;
+        const back = program(element, (item) => { tree.push(...flat([item], count)); count += 1; }, own);
+        if (back) tree.push(...flat([back], count));
       } finally { drawing = false; }
       endUnseen(root);
       const due = effects;

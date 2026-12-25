@@ -47,6 +47,8 @@
 .answer-app .aa-body .aa-touch { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .answer-app .aa-app-note { margin: 0; color: var(--aa-muted); font-size: 0.8125rem; line-height: 1.6; }
 .answer-app .aa-in { animation: aa-in 0.32s ease both; }
+/* Left out for this value (steady.js): its place stays. */
+.answer-app .aa-away { visibility: hidden; opacity: 0; pointer-events: none; }
 .answer-app .aa-mark { display: block; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .answer-app .aa-picto { display: block; flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 

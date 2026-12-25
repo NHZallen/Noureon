@@ -3,18 +3,22 @@
 
 import { DRAW_BLOCKS } from './blocks/draw-blocks.js';
 import { BLOCKS } from './blocks/index.js';
+import { createSteady } from './steady.js';
 
 const TEXT = '#';
 const isRow = (item) => item?.t === 'Check' || item?.t === 'Item';
 
+/** The items with the place each was written at (`at`: the room says it where something before it was left out): what comes after a line that is not there this time is still the same. */
+const placed = (items) => items.map((item, index) => ({ item, at: String(item?.at ?? index) }));
 /** Rows to tick or to read that came without their list get one. */
 function withLists(items) {
   const out = [];
   let list = null;
-  for (const item of items) {
-    if (!isRow(item)) { list = null; out.push(item); continue; }
-    if (!list) { list = { t: 'List', p: {}, c: [] }; out.push(list); }
-    list.c.push(item);
+  let count = 0;
+  for (const one of items) {
+    if (!isRow(one.item)) { list = null; out.push(one); continue; }
+    if (!list) { list = { t: 'List', p: { key: `list${count += 1}` }, c: [] }; out.push({ item: list, at: one.at }); }
+    list.c.push({ ...one.item, at: one.at });
   }
   return out;
 }
@@ -38,6 +42,8 @@ const isDrawing = (parent) => parent.namespaceURI === 'http://www.w3.org/2000/sv
 
 /** `{ show(tree) }` for a place on the page. */
 export function createTreeView(root, app) {
+  const isWhole = !app.steady;
+  const steady = app.steady ||= createSteady(root);
   const make = (type, key) => {
     if (type === TEXT) return { type, key, dom: document.createTextNode('') };
     const node = { type, key, kids: [], ...BLOCKS[type](app) };
@@ -46,15 +52,18 @@ export function createTreeView(root, app) {
   };
   const patch = (parent, before, given, inside) => {
     const drawing = isDrawing(parent);
-    const items = inside === 'Label' ? [given.map(textIn).join('')] : inside === 'List' || drawing ? given : withLists(given);
+    const all = placed(inside === 'Label' ? [given.map(textIn).join('')] : given);
+    const items = inside === 'Label' || inside === 'List' || drawing ? all : withLists(all);
     const left = new Map();
-    for (const node of before) { const id = `${node.type}|${node.key}`; if (!left.has(id)) left.set(id, node); }
-    const next = items.map((item, index) => {
+    for (const node of before) if (!node.gone) { const id = `${node.type}|${node.key}`; if (!left.has(id)) left.set(id, node); }
+    const next = items.map(({ item, at }) => {
       const type = drawing ? drawnTypeOf(item) : typeOf(item);
-      const key = item?.p?.key ?? `at${index}`;
+      const key = item?.p?.key ?? `at${at}`;
       const id = `${type}|${key}`;
       const node = left.get(id) || make(type, key);
       left.delete(id);
+      Object.assign(node, { place: Number.parseInt(at, 10), listed: at.includes('.') });
+      if (steady.isAway(node)) steady.comesBack(node);
       if (type === TEXT) { if (node.dom.data !== item) node.dom.data = item; return node; }
       // One block that cannot be drawn (a browser without something it needs) leaves the others as they are.
       try {
@@ -65,7 +74,14 @@ export function createTreeView(root, app) {
       return node;
     });
     const kept = new Set(next);
-    for (const node of before) if (!kept.has(node)) node.dom.remove();
+    for (const node of before) {
+      if (kept.has(node) || node.gone) continue;
+      // Nothing stands where it stood: the program left it out for this value, and may write it again for the next.
+      if (drawing || !steady.keeps(node) || next.some((one) => one.place === node.place)) { steady.leave(node); continue; }
+      if (!steady.isAway(node)) steady.goes(node);
+      const after = next.findIndex((one) => one.place > node.place);
+      next.splice(after < 0 ? next.length : after, 0, node);
+    }
     let place = parent.firstChild;
     for (const node of next) {
       if (node.dom === place) { place = place.nextSibling; continue; }
@@ -76,5 +92,6 @@ export function createTreeView(root, app) {
   // A block fades in once, not again each time the app is put into a new place.
   root.addEventListener('animationend', (event) => { if (event.animationName === 'aa-in') event.target.classList.remove('aa-in'); });
   let kids = [];
-  return { show: (tree) => { kids = patch(root, kids, tree || [], ''); } };
+  const show = (tree) => { kids = patch(root, kids, tree || [], ''); };
+  return { show: isWhole ? (tree) => steady.during(() => show(tree)) : show };
 }
