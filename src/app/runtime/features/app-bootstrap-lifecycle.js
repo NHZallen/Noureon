@@ -297,7 +297,7 @@ export function createAppBootstrapLifecycle({
         ALL_ELEMENTS.batchMoveConfirmBtn.addEventListener('click', () => { /* Logic moved to option clicks */ });
         bindComposerInput({
             window, document, elements: ALL_ELEMENTS, setSendConfirmed, updateInputState: resolveEventsUpdateInputState, adjustTextareaHeight,
-            submitChatForm, getActiveConversation, getAbortController, scheduleAnimationFrame, scheduleTimeout,
+            submitChatForm, getActiveConversation, getAbortController, scheduleTimeout,
             getConfig, renderInputIndicators,
             // A reply that a message may be put into: a council or a picture is not one (features/reply-steering.js).
             isSteerable: () => { const conv = getActiveConversation(); return !conv || (!isCouncilEnabled(conv) && !modelGeneratesImages(normalizeConversationModel(conv))); }

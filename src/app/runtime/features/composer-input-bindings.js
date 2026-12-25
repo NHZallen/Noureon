@@ -7,7 +7,7 @@ import { watchComposerGrowth } from './composer-growth-watch.js';
 
 export function bindComposerInput({
     window, document, elements: ALL_ELEMENTS, setSendConfirmed, updateInputState: resolveEventsUpdateInputState, adjustTextareaHeight,
-    submitChatForm, getActiveConversation, getAbortController, scheduleAnimationFrame, scheduleTimeout,
+    submitChatForm, getActiveConversation, getAbortController, scheduleTimeout,
     // What a message does while a reply is running (reply-steering.js): the settings, whether the reply can be steered, and drawing the line that says a message waits.
     getConfig = () => ({}), isSteerable = () => true, renderInputIndicators = () => {}
 }) {
@@ -60,39 +60,11 @@ export function bindComposerInput({
         }
     });
     const handleInputFocus = () => {
-        if (window.visualViewport) {
-            const smoothScrollToTarget = () => {
-                const inputBarContainer = document.getElementById('input-bar-container');
-                if (!inputBarContainer) return;
-
-                scheduleAnimationFrame(() => {
-                    const PADDING_BOTTOM = 10;
-                    const inputBarRect = inputBarContainer.getBoundingClientRect();
-                    // The bottom of what is seen is the top of the visual viewport plus its height (not 0 when the phone has scrolled the page for the
-                    // keyboard), and the move is at once: a smooth one fights the phone's own and the box jumps.
-                    const seenBottom = (Number(window.visualViewport.offsetTop) || 0) + window.visualViewport.height;
-                    const offset = inputBarRect.bottom - seenBottom + PADDING_BOTTOM;
-
-                    // Only when the box really is hidden (the app ends where the seen area ends, so it normally is not).
-                    if (inputBarRect.bottom - seenBottom > 1) {
-                        const newScrollPosition = window.scrollY + offset;
-                        window.scrollTo({
-                            top: newScrollPosition,
-                            behavior: 'auto'
-                        });
-                    }
-                });
-            };
-
-            window.visualViewport.addEventListener('resize', smoothScrollToTarget, { once: true });
-        } else {
-            scheduleTimeout(() => {
-                const inputBarContainer = document.getElementById('input-bar-container');
-                if (inputBarContainer) {
-                    inputBarContainer.scrollIntoView({ behavior: 'smooth', block: 'end' });
-                }
-            }, 300);
-        }
+        // (Where the browser tells what is seen, runtime/features/viewport-lock.js keeps the box above the keyboard.)
+        if (window.visualViewport) return;
+        scheduleTimeout(() => {
+            document.getElementById('input-bar-container')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        }, 300);
     };
 
     ALL_ELEMENTS.messageInput.addEventListener('focus', handleInputFocus);

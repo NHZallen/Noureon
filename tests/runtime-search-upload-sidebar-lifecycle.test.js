@@ -91,6 +91,7 @@ function createHarness(overrides = {}) {
       return null;
     },
     documentElement: overrides.documentElement,
+    activeElement: { blur: () => calls.push(['blur']) },
     addEventListener: noop,
     removeEventListener: noop
   };
@@ -297,6 +298,7 @@ test('toggleSidebar preserves desktop and mobile class behavior through injected
   desktop.lifecycle.toggleSidebar();
   assert.equal(desktop.sidebarOpen, true);
   assert.equal(desktop.elements.appContainer.classList.contains('sidebar-open'), true);
+  assert.equal(desktop.calls.some(([name]) => name === 'blur'), false, 'on a computer the person goes on typing');
   desktop.lifecycle.toggleSidebar(false);
   assert.equal(desktop.elements.appContainer.classList.contains('sidebar-open'), false);
 
@@ -304,6 +306,7 @@ test('toggleSidebar preserves desktop and mobile class behavior through injected
   mobile.lifecycle.toggleSidebar(true);
   assert.equal(mobile.elements.sidebar.style.transform, 'translateX(0)');
   assert.equal(mobile.elements.sidebarOverlay.classList.contains('visible'), true);
+  assert.equal(mobile.calls.filter(([name]) => name === 'blur').length, 1, 'the keyboard of the phone goes as the menu comes');
   mobile.lifecycle.toggleSidebar(false);
   assert.equal(mobile.elements.sidebar.style.transform, 'translateX(-100%)');
   assert.equal(mobile.elements.sidebarOverlay.classList.contains('visible'), false);

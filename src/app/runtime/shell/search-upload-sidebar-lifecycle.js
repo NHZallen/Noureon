@@ -350,6 +350,8 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
         if (window.innerWidth >= 1024) {
             appContainer.classList.toggle('sidebar-open', sidebarOpen);
         } else if (sidebarOpen) {
+            // The keyboard goes as the menu comes: it would lie over half of the list.
+            if (!wasOpen) document.activeElement?.blur?.();
             sidebar.style.transform = 'translateX(0)';
             sidebarOverlay.classList.add('visible');
         } else {

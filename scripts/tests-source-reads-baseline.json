@@ -15,7 +15,6 @@
   "tests/data-modules-compatibility.test.js": 1,
   "tests/date-formatting.test.js": 1,
   "tests/folder-metadata.test.js": 1,
-  "tests/input-focus-scroll.test.js": 1,
   "tests/lazy-vendor-loading.test.js": 10,
   "tests/legacy-password.test.js": 1,
   "tests/legal-texts.test.js": 1,
