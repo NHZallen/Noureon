@@ -30,7 +30,7 @@ test('the settings keep when and how it was agreed to; nothing is done before', 
   assert.equal(await transcription.ensureParts([part('audio/mpeg', 'a.mp3')]), 0, 'off: nothing is sent');
   assert.deepEqual(transcription.providers().map((way) => [way.name, way.current]), [['openrouter', true], ['browser', false]]);
   assert.equal(await transcription.enable('openrouter'), true);
-  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', language: '', dictationAt: null, dictationProvider: '' });
+  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', whisperSize: 'small', language: '', dictationAt: null, dictationProvider: '' });
   assert.equal(transcription.isEnabled(), true);
   assert.equal(await transcription.setProvider('gemini'), false, 'no key for it');
   assert.equal(await transcription.setProvider('browser'), true);
@@ -38,9 +38,12 @@ test('the settings keep when and how it was agreed to; nothing is done before', 
   await transcription.disable();
   assert.equal(transcription.isEnabled(), false);
   assert.equal(normalizeSpeech({ enabled: true }).enabled, false, 'no consent time, not on');
+  assert.equal(await transcription.setWhisperSize('base'), true);
+  assert.equal(transcription.whisperSize(), 'base');
+  assert.equal(await transcription.setWhisperSize('large'), false, 'only the sizes that can be run');
   const saved = [];
   transcription.setSaver(async () => { saved.push(true); });
-  await transcription.setLanguage('zh');
+  await transcription.setWhisperSize('small');
   assert.equal(saved.length, 1, 'the settings are saved when they change');
 });
 
@@ -162,7 +165,7 @@ test('a Whisper being fetched says one percentage for all its files, which never
   assert.equal(transcription.getState().status, 'idle');
 });
 
-test('when the library could not learn the sizes beforehand, the percentage is counted from the two big files; the browser runs the small download', async () => {
+test('when the library could not learn the sizes beforehand, the percentage is counted from the two big files', async () => {
   const store = fakeStore({ provider: 'browser' });
   const seen = [];
   const sizes = [];
@@ -177,8 +180,38 @@ test('when the library could not learn the sizes beforehand, the percentage is c
   transcription.subscribe((state) => { if (state.status === 'loading-model') seen.push(state.done); });
   await transcription.dictation().transcriber.transcribe({ mimeType: 'audio/wav', data: new Uint8Array(2) });
   assert.deepEqual(seen, [25, 25, 26, 100]);
-  assert.deepEqual(sizes, ['base']);
-  await transcription.setProvider('browser');
+  assert.deepEqual(sizes, ['small']);
+});
+
+test('the size chosen is the one run, here and on the server; a model that is removed is let go of and loaded again', async () => {
+  const store = fakeStore({ provider: 'browser' });
+  const made = [];
+  const createWhisper = async ({ size }) => {
+    const run = async () => 'words';
+    const entry = { size, dropped: false };
+    run.dispose = () => { entry.dropped = true; };
+    made.push(entry);
+    return run;
+  };
+  const removed = [];
+  const whisperCache = async () => ({ downloadedWhisperModels: async () => [{ size: 'small', bytes: 5 }], removeWhisperModel: async (size) => { removed.push(size); } });
+  const transcription = createPageTranscription({ getSettings: store.getSettings, setSettings: store.setSettings, createWhisper, whisperCache, logger: { warn() {} } });
+  const speak = () => transcription.dictation().transcriber.transcribe({ mimeType: 'audio/wav', data: new Uint8Array(2) });
+  await speak();
+  await speak();
+  assert.deepEqual(made.map((entry) => entry.size), ['small'], 'kept between recordings');
+  await transcription.setWhisperSize('base');
+  await speak();
+  assert.deepEqual(made.map((entry) => [entry.size, entry.dropped]), [['small', true], ['base', false]]);
   await transcription.enable('browser');
-  assert.deepEqual(transcription.serverAccess(), { provider: 'whisper', model: 'small' }, 'the server, which downloads nothing to a device, keeps the bigger one');
+  assert.deepEqual(transcription.serverAccess(), { provider: 'whisper', model: 'base' });
+  assert.deepEqual(await transcription.downloadedModels(), [{ size: 'small', bytes: 5 }]);
+  assert.equal(await transcription.removeModel('small'), true);
+  assert.equal(made[1].dropped, false, 'the model in use is another one');
+  assert.equal(await transcription.removeModel('base'), true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(made[1].dropped, true);
+  await speak();
+  assert.equal(made.length, 3, 'loaded again the next time');
+  assert.deepEqual(removed, ['small', 'base']);
 });

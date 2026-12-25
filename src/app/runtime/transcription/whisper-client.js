@@ -34,7 +34,7 @@ export function createWorkerWhisper({ size, onProgress = () => {}, makeWorker = 
     return worker;
   };
 
-  return (audio, { language = '', signal } = {}) => new Promise((resolve, reject) => {
+  const run = (audio, { language = '', signal } = {}) => new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(stopped());
       return;
@@ -53,4 +53,11 @@ export function createWorkerWhisper({ size, onProgress = () => {}, makeWorker = 
     }, { once: true });
     start().postMessage({ id, size, audio, language });
   });
+  // Ends the worker, and so frees the model, when no recording is waiting for it (one that is waiting is finished first; the worker then stays until the page is left).
+  run.dispose = () => {
+    if (waiting.size) return;
+    worker?.terminate();
+    worker = null;
+  };
+  return run;
 }

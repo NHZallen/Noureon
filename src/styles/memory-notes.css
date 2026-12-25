@@ -14,6 +14,9 @@
 @media (hover: hover) { #settings-modal .mn-root .mn-btn:not(.btn-primary):hover { background: var(--hover-bg); } }
 #settings-modal .mn-root .btn-primary.mn-btn { border-color: transparent; }
 #settings-modal .mn-root .pz-card > .pz-row:first-child { border-top: 0; }
+/* A kept speech model keeps its button beside it on a phone too. */
+#settings-modal .mn-root .pz-row.mn-model { flex-direction: row; align-items: center; }
+#settings-modal .mn-root .pz-row.mn-model .mn-btn { flex: none; }
 #settings-modal .mn-root .mn-danger { color: var(--state-danger); }
 #settings-modal .mn-root .mn-recent .pz-head { padding-bottom: 0.3rem; }
 #settings-modal .mn-root .mn-recent .pz-head h3 { font-size: 0.875rem; }

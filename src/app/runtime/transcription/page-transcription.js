@@ -5,7 +5,7 @@
 
 import { normalizeSpeech } from '../../../data/speech-settings.js';
 import { createTranscriber, pickSttProvider, STT_PROVIDERS } from './stt-clients.js';
-import { BROWSER_WHISPER_SIZE, DEFAULT_WHISPER_SIZE, whisperModelOf } from './whisper-audio.js';
+import { whisperModelOf } from './whisper-audio.js';
 import { transcribeMedia } from './transcribe-file.js';
 
 const isTimed = (mimeType) => /^(audio|video)\//i.test(String(mimeType || ''));
@@ -21,6 +21,8 @@ export function createPageTranscription({
   getLanguage = () => 'en',
   getToolbox = async () => (await import('../projects/ffmpeg-wasm.js')).mediaToolbox,
   createWhisper = async (options) => (await import('./whisper-client.js')).createWorkerWhisper(options),
+  // The models this browser has kept, and removing one.
+  whisperCache = () => import('./whisper-cache.js'),
   fetchImpl,
   now = () => new Date().toISOString(),
   logger = console
@@ -28,6 +30,7 @@ export function createPageTranscription({
   const listeners = new Set();
   let state = { status: 'idle', done: 0, total: 0, name: '', model: '' };
   let whisper = null;
+  let whisperSize = '';
   let saver = async () => {};
   const inflight = new Map();
   const set = (patch) => {
@@ -46,15 +49,26 @@ export function createPageTranscription({
   const providerNow = () => pickSttProvider({ chosen: settings().provider, hasKey });
   const enabled = () => settings().enabled === true && Boolean(providerNow());
 
+  // Lets go of the model held in memory (its worker ends once nothing waits for it); the next recording loads the chosen one.
+  const dropWhisper = () => {
+    const held = whisper;
+    whisper = null;
+    whisperSize = '';
+    held?.then?.((run) => run?.dispose?.()).catch(() => {});
+  };
+
   const transcriberFor = (provider) => {
     if (provider === 'browser') {
-      if (!whisper) {
+      // The model is the size chosen in the settings; a runner of another size is made again.
+      if (!whisper || whisperSize !== settings().whisperSize) {
+        dropWhisper();
+        whisperSize = settings().whisperSize;
         // The model is several files fetched at once: the percentage said is that of all of them together, and it never goes back. The library says the total when it
         // could learn the size of every file beforehand; when it could not, the two big ones (the weights) are counted here.
         const files = new Map();
         let whole = false;
         let loaded = 0;
-        whisper = createWhisper({ size: BROWSER_WHISPER_SIZE, onProgress: (event) => {
+        whisper = createWhisper({ size: whisperSize, onProgress: (event) => {
           let percent;
           if (event?.status === 'progress_total') {
             whole = true;
@@ -69,7 +83,7 @@ export function createPageTranscription({
         } });
       }
       const runner = whisper;
-      return createTranscriber({ provider, model: whisperModelOf(BROWSER_WHISPER_SIZE), runWhisper: async (audio, options) => (await runner)(audio, options) });
+      return createTranscriber({ provider, model: whisperModelOf(whisperSize), runWhisper: async (audio, options) => (await runner)(audio, options) });
     }
     return createTranscriber({ provider, getApiKey: () => getApiKeyForProvider(STT_PROVIDERS[provider].keyProvider), fetchImpl });
   };
@@ -108,14 +122,14 @@ export function createPageTranscription({
       const provider = providerNow();
       if (!enabled() || !provider) return null;
       const language = settings().language;
-      if (provider === 'browser') return { provider: 'whisper', model: DEFAULT_WHISPER_SIZE, ...(language ? { language } : {}) };
+      if (provider === 'browser') return { provider: 'whisper', model: settings().whisperSize, ...(language ? { language } : {}) };
       const key = getApiKeyForProvider(STT_PROVIDERS[provider].keyProvider);
       return key ? { provider, key, ...(language ? { language } : {}) } : null;
     },
     /** The ways that can be used ([{ name, label, model, current }]): the ones the person has a key for, and Whisper in this browser. */
     providers() {
       const now = providerNow();
-      return Object.keys(STT_PROVIDERS).filter((name) => name === 'browser' || hasKey(STT_PROVIDERS[name].keyProvider)).map((name) => ({ name, label: STT_PROVIDERS[name].label, model: name === 'browser' ? whisperModelOf(BROWSER_WHISPER_SIZE) : STT_PROVIDERS[name].model, current: name === now }));
+      return Object.keys(STT_PROVIDERS).filter((name) => name === 'browser' || hasKey(STT_PROVIDERS[name].keyProvider)).map((name) => ({ name, label: STT_PROVIDERS[name].label, model: name === 'browser' ? whisperModelOf(settings().whisperSize) : STT_PROVIDERS[name].model, current: name === now }));
     },
     /**
      * Voice input (ui/voice): the way a recording is turned into words now, or null when there is none. `done()` after the recording, so a model that was fetched is no longer
@@ -143,6 +157,34 @@ export function createPageTranscription({
     },
     /** The settings screen gives how the settings are saved (the config is saved as a whole). */
     setSaver(next) { saver = typeof next === 'function' ? next : async () => {}; },
+    /** The size of Whisper run in this browser and by the server ('small' or 'base'). */
+    whisperSize: () => settings().whisperSize,
+    async setWhisperSize(size) {
+      const next = normalizeSpeech({ ...settings(), whisperSize: size });
+      if (next.whisperSize !== size) return false;
+      await keep({ ...settings(), whisperSize: size });
+      return true;
+    },
+    /** The Whisper models this browser has kept: [{ size, bytes }] (bytes is 0 when it cannot be learnt). */
+    async downloadedModels() {
+      try {
+        return await (await whisperCache()).downloadedWhisperModels();
+      } catch (error) {
+        logger.warn?.('The kept speech models could not be listed.', error?.message || error);
+        return [];
+      }
+    },
+    /** Removes one kept model from this device; it is fetched again when it is used. Resolves false when it could not be removed. */
+    async removeModel(size) {
+      try {
+        if (whisperSize === size) dropWhisper();
+        await (await whisperCache()).removeWhisperModel(size);
+        return true;
+      } catch (error) {
+        logger.warn?.('A kept speech model could not be removed.', error?.message || error);
+        return false;
+      }
+    },
     /** The language chosen for the recordings ('' follows the screen). */
     language: () => settings().language,
     async setLanguage(code) {

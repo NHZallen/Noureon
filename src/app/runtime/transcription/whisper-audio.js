@@ -4,8 +4,6 @@
 export const WHISPER_MODELS = Object.freeze({ base: 'onnx-community/whisper-base', small: 'onnx-community/whisper-small' });
 export const WHISPER_SIZES = Object.freeze(Object.keys(WHISPER_MODELS));
 export const DEFAULT_WHISPER_SIZE = 'small';
-// The size run in a browser (and so on a phone): only the small download is offered. The server, which downloads nothing to anyone's device, runs the bigger one.
-export const BROWSER_WHISPER_SIZE = 'base';
 export const whisperModelOf = (size) => WHISPER_MODELS[size] || WHISPER_MODELS[DEFAULT_WHISPER_SIZE];
 export const WHISPER_MODEL = WHISPER_MODELS.base;
 

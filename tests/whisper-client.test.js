@@ -50,3 +50,15 @@ test('a stop ends the worker, unless another recording still waits for it; a wor
   await assert.rejects(alone, { name: 'AbortError' });
   assert.equal(made[1].ended, true, 'the model stops with its worker');
 });
+
+test('letting go of the model ends the worker once nothing waits for it', async () => {
+  const { made, makeWorker } = fakeWorkers();
+  const run = createWorkerWhisper({ size: 'base', makeWorker });
+  const words = run(audio);
+  run.dispose();
+  assert.equal(made[0].ended, false, 'a recording still waits');
+  made[0].onmessage({ data: { type: 'result', id: 1, text: 'a' } });
+  await words;
+  run.dispose();
+  assert.equal(made[0].ended, true);
+});

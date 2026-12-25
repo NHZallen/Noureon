@@ -16,7 +16,7 @@ export default {
         voiceUnavailable: '語音輸入還沒準備好，請稍後再試。',
         voiceConsentTitle: '使用語音輸入？',
         voiceConsentApi: '錄下的聲音會用你自己的金鑰傳給 {provider} 的語音模型（{model}）轉成文字，再放進輸入欄。除了聲音不會傳別的，Noureon 不保存錄音。',
-        voiceConsentBrowser: '聲音會在這台裝置上用 Whisper 轉成文字，不會傳出去。第一次使用要從 Hugging Face 下載模型（約 80 MB）。Noureon 不保存錄音。'
+        voiceConsentBrowser: '聲音會在這台裝置上用 Whisper 轉成文字，不會傳出去。第一次使用要從 Hugging Face 下載模型（small 約 250 MB，base 約 80 MB）。Noureon 不保存錄音。'
     },
     en: {
         voiceInput: 'Voice input',
@@ -34,7 +34,7 @@ export default {
         voiceUnavailable: 'Voice input is not ready yet. Please try again in a moment.',
         voiceConsentTitle: 'Use voice input?',
         voiceConsentApi: 'What you record is sent with your own key to the speech model of {provider} ({model}) to be turned into text, which is put into the message box. Nothing but the sound is sent, and Noureon does not keep the recording.',
-        voiceConsentBrowser: 'The sound is turned into text with Whisper on this device and is not sent anywhere. The first time, the model is downloaded from Hugging Face (about 80 MB). Noureon does not keep the recording.'
+        voiceConsentBrowser: 'The sound is turned into text with Whisper on this device and is not sent anywhere. The first time, the model is downloaded from Hugging Face (about 250 MB for small, 80 MB for base). Noureon does not keep the recording.'
     },
     fr: {
         voiceInput: 'Saisie vocale',
@@ -52,7 +52,7 @@ export default {
         voiceUnavailable: 'La saisie vocale n’est pas encore prête. Réessayez dans un instant.',
         voiceConsentTitle: 'Utiliser la saisie vocale ?',
         voiceConsentApi: 'Ce que vous enregistrez est envoyé avec votre propre clé au modèle vocal de {provider} ({model}) pour être transcrit, puis placé dans la zone de saisie. Seul le son est envoyé, et Noureon ne conserve pas l’enregistrement.',
-        voiceConsentBrowser: 'Le son est transcrit par Whisper sur cet appareil et n’est envoyé nulle part. La première fois, le modèle est téléchargé depuis Hugging Face (environ 80 Mo). Noureon ne conserve pas l’enregistrement.'
+        voiceConsentBrowser: 'Le son est transcrit par Whisper sur cet appareil et n’est envoyé nulle part. La première fois, le modèle est téléchargé depuis Hugging Face (environ 250 Mo pour small, 80 Mo pour base). Noureon ne conserve pas l’enregistrement.'
     },
     ru: {
         voiceInput: 'Голосовой ввод',
@@ -70,7 +70,7 @@ export default {
         voiceUnavailable: 'Голосовой ввод ещё не готов. Попробуйте через несколько секунд.',
         voiceConsentTitle: 'Использовать голосовой ввод?',
         voiceConsentApi: 'Записанный звук отправляется с вашим ключом речевой модели {provider} ({model}), превращается в текст и вставляется в поле сообщения. Кроме звука ничего не отправляется, и Noureon не хранит запись.',
-        voiceConsentBrowser: 'Звук превращается в текст моделью Whisper на этом устройстве и никуда не отправляется. В первый раз модель загружается с Hugging Face (около 80 МБ). Noureon не хранит запись.'
+        voiceConsentBrowser: 'Звук превращается в текст моделью Whisper на этом устройстве и никуда не отправляется. В первый раз модель загружается с Hugging Face (около 250 МБ для small, 80 МБ для base). Noureon не хранит запись.'
     },
     es: {
         voiceInput: 'Entrada de voz',
@@ -88,6 +88,6 @@ export default {
         voiceUnavailable: 'La entrada de voz aún no está lista. Inténtalo en un momento.',
         voiceConsentTitle: '¿Usar la entrada de voz?',
         voiceConsentApi: 'Lo que grabas se envía con tu propia clave al modelo de voz de {provider} ({model}) para convertirlo en texto, que se pone en el cuadro de mensaje. Solo se envía el sonido y Noureon no guarda la grabación.',
-        voiceConsentBrowser: 'El sonido se convierte en texto con Whisper en este dispositivo y no se envía a ningún sitio. La primera vez se descarga el modelo desde Hugging Face (unos 80 MB). Noureon no guarda la grabación.'
+        voiceConsentBrowser: 'El sonido se convierte en texto con Whisper en este dispositivo y no se envía a ningún sitio. La primera vez se descarga el modelo desde Hugging Face (unos 250 MB para small, 80 MB para base). Noureon no guarda la grabación.'
     }
 };
