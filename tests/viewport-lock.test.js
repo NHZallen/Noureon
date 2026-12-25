@@ -241,6 +241,32 @@ test('a page left slid when the keyboard has gone is put back, twice at most; an
   t.dispose();
 });
 
+test('a keyboard hidden by the button of Chrome leaves the message box at once, not when the page has come to rest', async () => {
+  const t = phone();
+  t.box.focus();
+  t.viewport.height = 400;
+  t.listeners.resize();
+  await wait(20);
+  t.viewport.height = 700;
+  t.listeners.resize();
+  assert.equal(t.document.activeElement, t.box, 'not before it is sure');
+  await wait(90);
+  assert.notEqual(t.document.activeElement, t.box);
+  // One that only seemed to go (another keyboard took its place) leaves it alone.
+  t.viewport.height = 700;
+  await wait(1200);
+  t.box.focus();
+  t.viewport.height = 400;
+  t.listeners.resize();
+  t.viewport.height = 700;
+  t.listeners.resize();
+  t.viewport.height = 380;
+  t.listeners.resize();
+  await wait(90);
+  assert.equal(t.document.activeElement, t.box);
+  t.dispose();
+});
+
 test('Android makes the page lower for its keyboard: the app follows at once and stays fixed', async () => {
   const t = phone('Mozilla/5.0 (Linux; Android 16) Chrome/143 Mobile Safari/537.36');
   t.box.focus();

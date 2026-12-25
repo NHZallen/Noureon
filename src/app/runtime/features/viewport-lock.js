@@ -28,6 +28,8 @@ const SEEN_GAP = 8;
 const REST_MS = 160;
 /** The phone tells of a keyboard that has gone once more (for 117 ms, measured): a missing height that lasts longer than this is no keyboard. */
 const STALE_MS = 700;
+/** A keyboard that is told to have gone is taken for gone when that still holds so much later. */
+const GONE_MS = 60;
 /** So often is the page put back after the keyboard came or went: a phone that insists on its scroll is let be, or the two would pull at the page in turn. */
 const MOST_RETURNS = 2;
 
@@ -214,6 +216,9 @@ export function installViewportLock(win = window, doc = document) {
     if (slides && box && wasUp && !goneAt) {
       goneAt = Date.now();
       goes();
+      // Chrome's own button hides the keyboard and leaves the box the one that is typed in: it is left as soon as that is sure, or it stood open for half a second at the foot of the
+      // page before it became one line again (Allen's recording of 22:47).
+      if (motion.inComposer(box)) win.setTimeout(() => { if (goneAt && typedIn() === box && !heightLost()) box.blur?.(); }, GONE_MS);
     }
     // Nothing is typed in and yet a keyboard's height is missing: the phone still tells of the one that has just gone.
     if (slides && lost && !box) {

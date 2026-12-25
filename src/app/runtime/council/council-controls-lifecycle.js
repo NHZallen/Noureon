@@ -348,7 +348,7 @@ export function createCouncilControlsLifecycle(deps) {
   const offerSearch = (conv) => {
     if (!hasCouncilWebSearchAccess(models.find((model) => model.id === conv.council?.synthesizerModelId) || normalizeConversationModel(conv))) return;
     const runtimeTexts = getCouncilRuntimeTexts();
-    showNotification(runtimeTexts.searchManualNotice, 'warning', {
+    const say = () => conv.council?.enabled && showNotification(runtimeTexts.searchManualNotice, 'warning', {
       action: {
         label: runtimeTexts.searchManualAction,
         onClick: async () => {
@@ -359,6 +359,7 @@ export function createCouncilControlsLifecycle(deps) {
         }
       }
     });
+    if (!phone?.afterList(say)) say();
   };
 
   // Opens the panel on the council page (the attachment menu's "Model council").

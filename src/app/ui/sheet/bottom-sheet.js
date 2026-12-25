@@ -10,6 +10,7 @@
 // pull on it moves the card (up makes it larger, as iOS sheets do); at the large height the body scrolls and the handle moves the card.
 // A sheet that cannot grow (`expandable: false`) scrolls its body at every height and only closes.
 
+import { dropKeyboard, whenKeyboardGone } from '../motion/phone-slide.js';
 import { MEDIUM_FRACTION, decideRelease, geometry, resist, springStep, velocityOf } from './sheet-physics.js';
 
 const NO_DRAG = 'input, textarea, select, [data-no-drag]';
@@ -23,9 +24,12 @@ const replaceCurrent = () => current?.dispose();
 export function createBottomSheet({ document, parts, handles = [], body, label = '', expandable = true, closable = true, cap = MEDIUM_FRACTION, initial = 'medium', zIndex = 0, mount = null, onClose = () => {} }) {
   replaceCurrent();
   const win = document.defaultView;
+  // (Nothing rises over a keyboard: it goes first, see below.)
+  dropKeyboard(win);
   const reduced = () => Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const root = document.createElement('div');
   root.className = 'bs-root';
+  root.style.visibility = 'hidden';
   if (zIndex) root.style.zIndex = String(zIndex);
   const backdrop = document.createElement('div');
   backdrop.className = 'bs-backdrop';
@@ -51,6 +55,7 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   let stops = { medium: 0, large: 0, height: 0, screen: 0, sideGap: 8, bottomGap: 8 };
   let frame = 0;
   let closed = false;
+  let waiting = true;
   let drag = null;
   let suppressClick = false;
 
@@ -105,6 +110,8 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   // Moves the card to a stop with the spring (it jumps there with reduced motion).
   const settle = (target, velocity = 0, done = () => {}) => {
     stopFrame();
+    // (Not come yet: it goes to its stop when it does, or it never came.)
+    if (waiting) { if (target === 'close') done(); return; }
     const to = target === 'large' ? stops.large : target === 'medium' ? stops.medium : stops.screen + 12;
     if (reduced()) { paint(to); done(); return; }
     let motion = { x: top, v: velocity };
@@ -174,7 +181,7 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
     event.stopPropagation();
     if (closable) close();
   };
-  const onResize = () => { if (!drag) { measure(); paint(state === 'large' ? stops.large : stops.medium); } };
+  const onResize = () => { if (!drag && !waiting) { measure(); paint(state === 'large' ? stops.large : stops.medium); } };
   win.addEventListener('keydown', onKey, true);
   win.addEventListener('resize', onResize);
   backdrop.addEventListener('click', () => { if (closable) close(); });
@@ -261,13 +268,19 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
 
   const api = { close, dispose, snap, refit, element: root, card, state: () => state };
   current = api;
-  measure();
   setState(initial);
-  paint(stops.screen + 12);
-  win.requestAnimationFrame(() => {
+  whenKeyboardGone(win, () => {
     if (closed) return;
-    settle(initial);
-    card.focus?.({ preventScroll: true });
+    // (Measured now: the screen is as high as it will be.)
+    measure();
+    paint(stops.screen + 12);
+    root.style.visibility = '';
+    win.requestAnimationFrame(() => {
+      waiting = false;
+      if (closed) return;
+      settle(state);
+      card.focus?.({ preventScroll: true });
+    });
   });
   return api;
 }

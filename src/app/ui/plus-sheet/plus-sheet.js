@@ -7,6 +7,7 @@
 // whether its button is shown and active, and pressing it presses that button, so what the menu did still does (the same handlers,
 // the same saving). It is loaded when the "+" is first touched (runtime/features/plus-sheet-entry.js).
 
+import { dropKeyboard, isTouched } from '../motion/phone-slide.js';
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
 import { renderComposerToolIcon } from '../../composer-tool-icons.js';
 import { getFileText } from '../files/file-texts.js';
@@ -39,10 +40,10 @@ export function openPlusSheet(ctx) {
   ctx.closeAllPopovers?.();
   ctx.refresh?.();
 
-  // The keyboard yields to the sheet and comes back after it if it was up.
+  // The box yields to the sheet and is typed in again after it, but not on a touched screen: the keyboard it raised there came while the sheet still went, and carried it up with the page.
   const editor = document.getElementById('message-input');
-  const wasFocused = Boolean(editor) && (document.activeElement === editor || editor.contains(document.activeElement));
-  if (wasFocused) editor.blur?.();
+  const wasFocused = Boolean(editor) && (document.activeElement === editor || editor.contains(document.activeElement)) && !isTouched(window);
+  dropKeyboard(window);
   const opener = document.getElementById('add-file-btn');
   opener?.setAttribute('aria-expanded', 'true');
 

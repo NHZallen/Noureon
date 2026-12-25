@@ -3,7 +3,10 @@
 // the list as a sheet from the bottom. The panels are the ones a computer shows, drawn by the lifecycle: here what a phone adds is put on them after each drawing,
 // the list goes into its sheet, and the slider follows the finger. Loaded on a phone only.
 
+import { installBoxLines } from '../../ui/composer/box-lines.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
+import { lowerSlider, raiseSlider } from '../../ui/model-picker/slider-motion.js';
+import { dropKeyboard } from '../../ui/motion/phone-slide.js';
 
 const KEEPS_KEYBOARD = '#model-picker-btn, .mp-quick-title, .mp-scrim, [data-mp-slider]';
 const NEXT = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>';
@@ -13,6 +16,34 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
   const node = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   // The sheet that is up or on its way: { body, api, layout }.
   let sheet = null;
+  // What is to be said once the sheet has gone (a notice at the top of the screen would lie over its title).
+  let later = null;
+
+  // A phone has no room for the provider after a model's name ("... · OpenRouter"): the list says it under each. (Marked: only one part is ever taken off.)
+  const withoutProvider = (name) => {
+    if (!name || name.dataset.short) return;
+    name.dataset.short = 'true';
+    const cut = name.textContent.lastIndexOf(' · ');
+    if (cut > 0) name.textContent = name.textContent.slice(0, cut);
+  };
+
+  // The box shows its two rows, with what was chosen, after the list has gone and with the keyboard down, until something else on the page is pressed.
+  // (The keyboard does not come back by itself: an iPhone raises it only for a press, and one raised by the press that closes the list carried the list up with the page.)
+  const box = (container) => container.closest('.input-wrapper');
+  const holdRows = (container) => {
+    const wrapper = box(container);
+    if (!wrapper || wrapper.dataset.rows !== undefined) return;
+    wrapper.dataset.rows = '';
+    const release = (event) => {
+      if (event.type === 'pointerdown' && wrapper.contains(event.target)) return;
+      delete wrapper.dataset.rows;
+      document.removeEventListener('pointerdown', release, true);
+      wrapper.removeEventListener('focusin', typed);
+    };
+    const typed = (event) => { if (event.target.id === 'message-input') release(event); };
+    document.addEventListener('pointerdown', release, true);
+    wrapper.addEventListener('focusin', typed);
+  };
 
   // The level in the button of the model and above the slider.
   const sayLevel = (container, label) => {
@@ -20,22 +51,18 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
   };
 
   // What a phone has that the drawing has not: the level beside the model's name, the name above the slider, and behind it the veil and the haze.
-  // A phone has no room for the provider after a model's name ("... · OpenRouter"): the list says it under each.
   const decorate = (container) => {
     const button = container.querySelector('#model-picker-btn');
     const name = button?.querySelector('.mp-trigger-name');
-    if (name && !name.dataset.short && !button.classList.contains('is-council')) {
-      // (Marked: this runs again on a drawing that has not changed, and takes one part off only.)
-      name.dataset.short = 'true';
-      const cut = name.textContent.lastIndexOf(' · ');
-      if (cut > 0) name.textContent = name.textContent.slice(0, cut);
-    }
+    if (!button?.classList.contains('is-council')) withoutProvider(name);
     const level = container.querySelector('.mp-depth-trigger-value')?.textContent;
     const panel = container.querySelector('#model-depth-popover');
     if (level === undefined || !name || !panel || panel.querySelector('.mp-quick-title')) return;
     name.after(node('span', 'mp-trigger-level', level));
     const title = node('button', 'mp-quick-title');
     title.type = 'button';
+    // (It moves by itself when it is pressed: the sinking of every button, press-feedback.js, would take its size over.)
+    title.dataset.noPress = '';
     title.innerHTML = NEXT;
     title.prepend(node('span', 'mp-quick-name', name.textContent), node('span', 'mp-quick-level', level));
     panel.prepend(title);
@@ -65,6 +92,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       return;
     }
     const panel = container.querySelector('.mp-root #model-picker-popover');
+    panel?.querySelectorAll('.mp-row-name').forEach(withoutProvider);
     if (sheet) {
       if (panel) sheet.body.replaceChildren(panel);
       if (layout && sheet.layout && layout !== sheet.layout) {
@@ -76,6 +104,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     }
     const current = { body: node('div', ''), api: null, layout };
     sheet = current;
+    holdRows(container);
     if (panel) current.body.append(panel);
     loadSheet().then(({ openModelSheet }) => {
       if (sheet !== current) return;
@@ -86,6 +115,9 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
           if (sheet !== current) return;
           sheet = null;
           onClosed();
+          const say = later;
+          later = null;
+          say?.();
         }
       });
     }).catch((error) => {
@@ -94,7 +126,14 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     });
   };
 
+  // The slider goes back into its button, and then what comes after it.
+  const lower = (container, then) => lowerSlider(container, document.defaultView, () => {
+    setPanelOpen(container, 'depth', false);
+    then?.();
+  });
+
   const bind = (container) => {
+    installBoxLines({ window: document.defaultView, document, wrapper: box(container) });
     // Presses that are a phone's own, taken before the picker's handler sees them.
     container.addEventListener('click', (event) => {
       if (!isPhone()) return;
@@ -104,8 +143,17 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       if (!target || !depth || target.disabled) return;
       event.preventDefault();
       event.stopPropagation();
-      if (target.matches('.mp-quick-title')) setPanelOpen(container, 'model', true);
-      else setPanelOpen(container, 'depth', target.matches('#model-picker-btn') && !depth.classList.contains('visible'));
+      if (target.matches('.mp-quick-title')) {
+        // (The box stays as it is while the keyboard goes: the list comes over it.)
+        holdRows(container);
+        dropKeyboard(document.defaultView);
+        lower(container, () => setPanelOpen(container, 'model', true));
+      } else if (target.matches('#model-picker-btn') && !depth.classList.contains('visible')) {
+        setPanelOpen(container, 'depth', true);
+        raiseSlider(container, document.defaultView);
+        // (So that the list is there when it is asked for.)
+        loadSheet().catch(() => {});
+      } else lower(container);
     }, true);
 
     // A press on these leaves the keyboard of the phone as it is (on anything else it would take the focus from the message box, and the keyboard with it).
@@ -119,10 +167,8 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     // The thumb follows the finger (the range input under it would jump from dot to dot), and lands on the nearest level when let go.
     let drag = null;
     const move = (x) => {
-      const box = drag.input.getBoundingClientRect();
-      const thumb = drag.wrap.querySelector('.mp-thumb')?.offsetWidth || 0;
-      const last = Math.max(1, Number(drag.input.max));
-      drag.position = Math.min(1, Math.max(0, (x - box.left - thumb / 2) / Math.max(1, box.width - thumb))) * last;
+      const { track, thumb, last } = drag;
+      drag.position = Math.min(1, Math.max(0, (x - track.left - thumb / 2) / Math.max(1, track.width - thumb))) * last;
       const label = paintDepth(drag.input, drag.position);
       if (label) sayLevel(container, label);
     };
@@ -133,7 +179,8 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       event.preventDefault();
       try { wrap.setPointerCapture?.(event.pointerId); } catch { /* no capture */ }
       wrap.dataset.dragging = '';
-      drag = { id: event.pointerId, wrap, input, position: Number(input.value) };
+      // (Measured once: a finger moves more often than a phone can lay the page out.)
+      drag = { id: event.pointerId, wrap, input, position: Number(input.value), track: input.getBoundingClientRect(), thumb: wrap.querySelector('.mp-thumb')?.offsetWidth || 0, last: Math.max(1, Number(input.max)) };
       move(event.clientX);
     });
     container.addEventListener('pointermove', (event) => {
@@ -153,5 +200,12 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     container.addEventListener('pointercancel', release);
   };
 
-  return { bind, sync };
+  /** Keeps `say` until the list has gone; false when none is open. */
+  const afterList = (say) => {
+    if (!sheet) return false;
+    later = say;
+    return true;
+  };
+
+  return { bind, sync, afterList };
 }

@@ -17,13 +17,15 @@
     #model-council-control .mp-depth-trigger { display: none; }
 
     #model-council-control .mp-haze { display: block; }
+    /* (What it opened is seen well enough: a ground of its own flashed behind the name before the list came.) */
+    #model-council-control .mp-trigger[aria-expanded='true'] { background: transparent; color: var(--text-secondary); }
     #model-council-control .mp-trigger-level { display: inline; flex: none; color: var(--text-tertiary); font-weight: 400; }
 
-    /* Where and how large the reference app has it (measured on Allen's recording, 2026-12-25): over the message box, its foot at the foot of the page, the slider
-       71 px tall and about 29 px from the sides of the screen. (The box, .input-wrapper, is 8 px in from them.) */
+    /* Where and how large the reference app has it (measured on Allen's recording, 2026-12-25): over the message box, foot on foot, the slider 71 px tall and about
+       29 px from the sides of the screen. (The box, .input-wrapper, is 8 px in from them.) How it comes and goes is played by slider-motion.js. */
     #model-council-control .mp-panel.mp-depth-panel {
         right: 1.3rem;
-        bottom: -0.5rem;
+        bottom: 0;
         left: 1.3rem;
         z-index: 61;
         width: auto;
@@ -34,14 +36,8 @@
         box-shadow: none !important;
         -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
-        /* It grows out of the button it came from, which it covers. */
-        transform-origin: 18% 78%;
-        transform: scale(0.6);
-    }
-
-    #model-council-control .mp-panel.mp-depth-panel.visible {
         transform: none;
-        transition: opacity 160ms var(--ease-out), transform 260ms var(--ease-drawer), visibility 0s;
+        transition: none;
     }
 
     #model-council-control .mp-depth { padding: 0; }
@@ -72,14 +68,18 @@
         --mp-inset: 0.65rem;
         --mp-thumb: 3rem;
         margin: 0;
-        background: var(--modal-bg);
+        background: color-mix(in srgb, var(--text-primary) 9%, var(--input-field-bg));
         box-shadow: var(--shadow-sm);
         touch-action: none;
     }
     /* While the finger holds it the thumb is where the finger is, at once. */
     #model-council-control .mp-slider-wrap[data-dragging] { transition: none; }
     #model-council-control .mp-slider { pointer-events: none; }
-    .mp-dot { width: 6px; height: 6px; margin: 0 -3px; }
+    /* (Light in both themes, as in the reference app.) */
+    :root:not([data-theme="dark"]) #model-council-control .mp-thumb { background: var(--modal-bg); }
+    /* (Light enough to be seen through the fill as well; the usual level has no mark of its own here, as in the reference app.) */
+    .mp-dot,
+    .mp-dot.is-default { width: 6px; height: 6px; margin: 0 -3px; border-radius: 50%; background: color-mix(in srgb, var(--text-primary) 38%, transparent); }
 
     #model-council-control .mp-scrim {
         position: fixed;
@@ -96,21 +96,36 @@
         transform: none;
     }
 
-    /* Only a patch around the slider is blurred, measured on the reference app: from just above the model's name, 64 px above the slider, to far below it, past the
-       foot of the page, across almost the whole width, the corners very round. The top and the sides fade over a short way, the foot over a long one.
-       The conversation above stays clear. (Placed against the message box, which is 8 px in from the sides of the screen.) */
+    /* While the slider is up the message box gives way to it: what is in it fades and so do its ground and its frame, whose ends stood beside the slider like brackets.
+       What is seen in its place is the haze. */
+    #input-bar-container .input-wrapper {
+        transition: background-color 180ms ease-out, border-color 180ms ease-out, border-radius 300ms var(--ease-out), padding-top 300ms var(--ease-out);
+    }
+    #input-bar-container .input-wrapper > .flex.items-end > :not(#model-council-control) { transition: opacity 160ms ease-out; }
+    #input-bar-container .input-wrapper.input-wrapper:has(.mp-depth-panel.visible:not(.is-leaving)) {
+        border-color: transparent !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+    #input-bar-container .input-wrapper:has(.mp-depth-panel.visible:not(.is-leaving)) > .flex.items-end > :not(#model-council-control) { opacity: 0; }
+    /* (Its name is the one above the slider now.) */
+    #model-council-control:has(.mp-depth-panel.visible) .mp-trigger { opacity: 0; }
+
+    /* The haze: a patch of the box's own ground with soft edges all round, that blurs what is behind it, measured on the reference app: from just above the model's name
+       down to the foot of the app, across almost the whole width, the corners very round. Its foot fades behind the slider, so that no edge shows where the app ends.
+       The conversation above stays clear. (Placed against the message box.) */
     #model-council-control .mp-haze {
-        --across: linear-gradient(to right, transparent, var(--text-primary) 0.9rem, var(--text-primary) calc(100% - 0.9rem), transparent);
-        --down: linear-gradient(to bottom, transparent, var(--text-primary) 1.4rem, var(--text-primary) calc(100% - 3.5rem), transparent);
+        --across: linear-gradient(to right, transparent, var(--text-primary) 1.1rem, var(--text-primary) calc(100% - 1.1rem), transparent);
+        --down: linear-gradient(to bottom, transparent, var(--text-primary) 1.6rem, var(--text-primary) calc(100% - 3.25rem), transparent calc(100% - 0.1rem));
         --soft: var(--across), var(--down);
         position: absolute;
         right: -0.45rem;
-        bottom: -9.75rem;
+        bottom: -0.5rem;
         left: -0.45rem;
-        height: 17.75rem;
+        height: 9.2rem;
         z-index: 60;
         border-radius: 2.75rem;
-        background: color-mix(in srgb, var(--chat-bg) 30%, transparent);
+        background: linear-gradient(to bottom, color-mix(in srgb, var(--chat-bg) 35%, transparent), color-mix(in srgb, var(--input-field-bg) 82%, transparent) 42%);
         /* (The prefixed lines first: written after, the build keeps them alone, and only Apple's browsers read them.) */
         -webkit-backdrop-filter: blur(14px);
         backdrop-filter: blur(14px);
@@ -119,15 +134,10 @@
         mask-image: var(--soft);
         mask-composite: intersect;
         pointer-events: none;
-        transition: opacity 200ms var(--ease-out), visibility 0s;
     }
 
-    #model-council-control .mp-depth-panel:not(.visible) ~ .mp-scrim { visibility: hidden; pointer-events: none; }
-    #model-council-control .mp-depth-panel:not(.visible) ~ .mp-haze {
-        visibility: hidden;
-        opacity: 0;
-        transition: opacity 150ms var(--ease-out), visibility 150ms;
-    }
+    #model-council-control .mp-depth-panel:not(.visible) ~ .mp-scrim,
+    #model-council-control .mp-depth-panel:not(.visible) ~ .mp-haze { visibility: hidden; pointer-events: none; }
 }
 
 /* The sheet (the card, its handle and how it is pulled are the shared ones, ui/sheet/). The panel inside gives up its frame and its own scrolling. */
@@ -178,8 +188,4 @@
     font-weight: 500;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    #model-council-control .mp-haze { transition: none; }
 }

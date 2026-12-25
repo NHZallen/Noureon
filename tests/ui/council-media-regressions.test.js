@@ -64,6 +64,6 @@ test('on a phone the "+" menu, the design panel and the thinking slider all end 
   assert.match(layout, /#file-options-popover:not\(\.message-edit-shared-popover\) \{[^}]*left: 0\.2rem;[^}]*margin-bottom: 0\.75rem;/);
   // The slider of how much the model thinks lies over the message box, at the foot of the page; the list of models is a sheet from the bottom there.
   const picker = readFileSync(new URL('../../src/app/ui/model-picker/model-picker-phone.css', import.meta.url), 'utf8');
-  assert.match(picker, /\.mp-panel\.mp-depth-panel \{[^}]*bottom: -0\.5rem;/);
+  assert.match(picker, /\.mp-panel\.mp-depth-panel \{[^}]*bottom: 0;/);
   assert.match(picker, /\.mp-root #model-picker-popover,[^{]*\{ display: none; \}/);
 });

@@ -1,0 +1,28 @@
+/* The message box of a phone on its way between one line and two rows (box-lines.js).
+   important-audit: required: mobile override - the smallest heights, paddings and transitions the layouts give the box are important (mobile.css, input-polish.css); while it moves none may hold it. */
+
+/* What is in it stands at its foot, and what does not fit yet is out of sight. (The class is repeated to hold over the layouts.) */
+#input-bar-container .input-wrapper.input-wrapper.input-wrapper.input-wrapper[data-box-moving] {
+    align-content: end;
+    min-height: 0 !important;
+    overflow: hidden;
+    border-radius: 1.75rem !important;
+    transition: none !important;
+}
+
+/* (The words that ask pass over the row they come from: the box that is typed in does not cut them.) */
+#input-bar-container .input-wrapper[data-box-moving] #message-input:empty { overflow: visible !important; }
+#input-bar-container .input-wrapper[data-box-moving] #message-input:empty::before {
+    display: block;
+    overflow: visible;
+    white-space: nowrap;
+}
+
+/* The model's name as it goes. */
+#model-council-control .box-ghost {
+    position: absolute;
+    width: max-content;
+    margin: 0;
+    white-space: nowrap;
+    pointer-events: none;
+}

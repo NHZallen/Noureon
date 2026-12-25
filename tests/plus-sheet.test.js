@@ -88,7 +88,32 @@ test('pressing a row presses the button of the old menu inside the same click, a
   assert.deepEqual(pressed, ['upload-file-btn', 'learning-mode-btn']);
 });
 
-test('the keyboard yields to the sheet and comes back after it', async () => {
+test('on a touched screen the keyboard goes before the sheet rises, and is not raised again by the press that closes it', async () => {
+  const { document, window, ctx } = page();
+  window.matchMedia = (query) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} });
+  const editor = document.getElementById('message-input');
+  editor.focus();
+  const sheet = openPlusSheet(ctx);
+  assert.notEqual(document.activeElement, editor);
+  assert.equal(sheet.element.style.visibility, 'hidden', 'not over a page that is still on its way back');
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(sheet.element.style.visibility, 'hidden');
+  await new Promise((resolve) => setTimeout(resolve, 320));
+  assert.equal(sheet.element.style.visibility, '');
+  sheet.close();
+  assert.notEqual(document.activeElement, editor);
+  // One asked for with no keyboard up does not wait, and one closed before it came never comes.
+  const next = openPlusSheet(ctx);
+  assert.equal(next.element.style.visibility, '');
+  next.close();
+  editor.focus();
+  const third = openPlusSheet(ctx);
+  third.close();
+  await new Promise((resolve) => setTimeout(resolve, 320));
+  assert.equal(third.element.isConnected, false);
+});
+
+test('where there is no keyboard on the screen the box is typed in again after the sheet', async () => {
   const { document, ctx } = page();
   const editor = document.getElementById('message-input');
   editor.focus();
