@@ -7,7 +7,7 @@
 //   fit()           once nothing moves: what can be scrolled gets room above and below, as much as is covered there, so that all of it can still be reached; a list that stands at its start
 //                   comes down into view; the buttons at the foot (`data-keyboard-foot`) come up above the keyboard; and the layer is told (`keyboardroom`: where the seen part of the page
 //                   starts and ends) for what it does by itself.
-//   takeRoom(true)  the field has been left: what was brought into view goes back while the page slides. The rest waits until nothing moves.
+//   takeRoom(true)  the keyboard goes: what was brought into view goes back while the page slides. The rest waits until nothing moves.
 //   leave()         the keyboard has gone: everything is as it was.
 
 import { KEYBOARD_CURVE, KEYBOARD_MS, playOn } from './keyboard-motion.js';
@@ -49,17 +49,18 @@ export function createTypingLayers(win, doc) {
   };
 
   const onPage = (layer) => {
-    if (kept.get(layer)?.has('position')) return;
-    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = layer;
-    const before = layer.getBoundingClientRect();
-    const place = (left, top) => say(layer, { left: `${left}px`, top: `${top}px` });
+    const { offsetWidth, offsetHeight } = layer;
+    // (By its style, never by where it is seen: for a while after a keyboard has gone an iPhone still tells where a fixed thing stood while the page was slid.)
+    const style = styleOf(layer);
+    let [left, top] = [style.left, style.top].map((value) => Number.parseFloat(value) || 0);
     say(layer, Object.fromEntries(PLACE.map((name) => [name, { position: 'absolute', width: `${offsetWidth}px`, height: `${offsetHeight}px`, margin: '0', 'box-sizing': 'border-box' }[name] || 'auto'])));
-    place(offsetLeft, offsetTop);
+    // It may now stand in another box than the page.
+    for (let box = layer.offsetParent; box && box !== doc.body && box !== doc.documentElement; box = box.offsetParent) {
+      left -= box.offsetLeft || 0;
+      top -= box.offsetTop || 0;
+    }
+    say(layer, { left: `${left}px`, top: `${top}px` });
     layer.setAttribute('data-on-page', '');
-    // (It may now stand in another box than the screen: where it is seen is what counts.)
-    const after = layer.getBoundingClientRect();
-    const [x, y] = [before.left - after.left, before.top - after.top];
-    if (pageY() < 1 && (Math.abs(x) > 0.5 || Math.abs(y) > 0.5)) place(offsetLeft + x, offsetTop + y);
   };
 
   const enter = (field) => {
@@ -78,6 +79,14 @@ export function createTypingLayers(win, doc) {
       const style = styleOf(node);
       return [node, SHARES.map((name) => style.getPropertyValue(name))];
     }));
+  };
+  /** (A layer that was drawn again, or was not one yet, when the field was entered.) */
+  const stand = () => {
+    for (let node = typedIn?.isConnected ? typedIn.parentElement : null; node && node !== doc.body; node = node.parentElement) {
+      if (node.id === 'app-container' || styleOf(node).position !== 'fixed') continue;
+      enter(typedIn);
+      return;
+    }
   };
   const keepSizes = () => {
     for (const [node, values] of sizes) {
@@ -138,7 +147,11 @@ export function createTypingLayers(win, doc) {
     foot.style.transition = win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'none' : `transform ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}`;
     foot.style.transform = px ? `translateY(${-px}px)` : 'none';
   };
-  const tell = (top, bottom) => root?.dispatchEvent(new win.CustomEvent('keyboardroom', { detail: { top, bottom } }));
+  let told = false;
+  const tell = (top, bottom) => {
+    told = Boolean(bottom);
+    root?.dispatchEvent(new win.CustomEvent('keyboardroom', { detail: { top, bottom } }));
+  };
 
   /** `top`, `end`: where the seen part of the page starts and ends. */
   const fit = ({ top, end }) => {
@@ -166,10 +179,8 @@ export function createTypingLayers(win, doc) {
     tell(top, end);
   };
   const takeRoom = (now = false) => {
-    if (now) {
-      for (const foot of lifts.keys()) if (lifts.get(foot).px) lift(foot, 0);
-      tell(0, 0);
-    }
+    for (const foot of lifts.keys()) if (lifts.get(foot).px) lift(foot, 0);
+    if (told) tell(0, 0);
     for (const [scroller, room] of rooms) {
       if (!scroller.isConnected) rooms.delete(scroller);
       else if (!now || scroller.scrollTop < room.given - 1) endRoom(scroller);
@@ -186,5 +197,5 @@ export function createTypingLayers(win, doc) {
     typedIn = null;
   };
 
-  return { enter, keepSizes, fit, takeRoom, leave };
+  return { enter, stand, keepSizes, fit, takeRoom, leave, layerOf: () => root };
 }

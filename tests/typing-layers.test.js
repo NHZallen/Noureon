@@ -162,3 +162,79 @@ test('a box that is only ticked brings no keyboard, and an Android phone makes t
   assert.equal(android.document.documentElement.style.getPropertyValue('--vv-bottom'), '400px');
   android.dispose();
 });
+
+// What Allen's iPhone did (recording of 15:04, 2026-12-25): the button of Chrome hides the keyboard and the field stays the one that is typed in; nothing tells the page.
+test('a keyboard that is hidden without the field being left: everything goes back all the same, and the field is left so that the next press begins anew', async () => {
+  const t = layered({ field: 'inside' });
+  const before = t.styles();
+  await t.up(100);
+  assert.equal(t.at('foot').style.transform, 'translateY(-148px)');
+  t.slide(0);
+  t.keyboard(false);
+  assert.equal(t.document.activeElement, t.at('inside'));
+  assert.equal(t.at('foot').style.transform, 'none', 'with the keyboard, not when it has gone');
+  // It is told of once more, for a moment.
+  t.keyboard(true);
+  await wait(250);
+  assert.equal(t.at('foot').style.transform, 'none');
+  t.keyboard(false);
+  await wait(900);
+  assert.notEqual(t.document.activeElement, t.at('inside'));
+  assert.deepEqual(t.styles(), before);
+  assert.equal(t.at('foot').style.transform, '');
+  await t.up(100);
+  assert.equal(t.at('layer').style.position, 'absolute');
+  assert.equal(t.at('foot').style.transform, 'translateY(-148px)');
+  t.dispose();
+});
+
+test('a press on the field while its keyboard is just going begins again: it is not left under the finger', async () => {
+  const t = layered();
+  await t.up(300);
+  t.slide(0);
+  t.keyboard(false);
+  const event = new t.window.Event('touchend', { bubbles: true });
+  Object.defineProperty(event, 'touches', { value: [] });
+  t.at('box').dispatchEvent(event);
+  await wait(450);
+  assert.equal(t.document.activeElement, t.at('box'));
+  assert.equal(t.at('layer').style.position, 'absolute');
+  t.dispose();
+});
+
+test('where a fixed layer is seen is not believed: an iPhone tells the place it had while the page was slid for a while', () => {
+  const t = layered();
+  const layer = t.at('layer');
+  layer.getBoundingClientRect = () => ({ top: layer.style.position === 'absolute' ? 0 : 316, left: 0, bottom: 1016, width: 390, height: 700 });
+  t.at('box').focus();
+  assert.deepEqual([layer.style.position, layer.style.top], ['absolute', '0px']);
+  t.dispose();
+});
+
+test('a field that the phone has left under the keyboard comes into view with its layer, and goes back with the keyboard; one that is seen is left alone', async () => {
+  const t = layered();
+  await t.up(0);
+  // The box ends at 700, what is seen of the page at 400.
+  assert.equal(t.at('layer').style.translate, '0px -308px');
+  t.slide(0);
+  t.keyboard(false);
+  assert.equal(t.at('layer').style.translate, '0px 0px');
+  await wait(500);
+  assert.equal(t.at('layer').style.translate, '');
+  t.dispose();
+  const seen = layered();
+  await seen.up(312);
+  assert.equal(seen.at('layer').style.translate || '', '');
+  seen.dispose();
+});
+
+test('a layer that was drawn again while its field is typed in is put on the page again', async () => {
+  const t = layered();
+  t.at('box').focus();
+  t.at('layer').setAttribute('style', 'position: fixed; top: 0px; left: 0px;');
+  t.slide(300);
+  t.keyboard(true);
+  await wait(450);
+  assert.equal(t.at('layer').style.position, 'absolute');
+  t.dispose();
+});

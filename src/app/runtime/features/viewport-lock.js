@@ -17,11 +17,13 @@
 // page is not told of it, so that much does not count as seen.
 
 import { slidesForKeyboard } from '../../ui/motion/phone-slide.js';
-import { createKeyboardMotion } from './keyboard-motion.js';
+import { KEYBOARD_CURVE, KEYBOARD_MS, createKeyboardMotion } from './keyboard-motion.js';
 import { createTypingLayers } from './typing-layers.js';
 
 const KEYBOARD_MIN_HEIGHT = 100; // what the visible height must lose before it is taken for a keyboard
 const CHROME_IOS_ACCESSORY_BAR = 48;
+/** What is typed in stands at least this far above what covers it. */
+const SEEN_GAP = 8;
 /** The seen area is at rest when it has not moved for this long. */
 const REST_MS = 160;
 /** The phone tells of a keyboard that has gone once more (for 117 ms, measured): a missing height that lasts longer than this is no keyboard. */
@@ -63,6 +65,9 @@ export function installViewportLock(win = window, doc = document) {
   let width = 0;
   let staleSince = 0;
   let chatMoved = 0;
+  // The keyboard has been up for what is typed in now, and when it was last seen to go. (Chrome's own button hides it and leaves the field the one that is typed in: nothing tells the page.)
+  let wasUp = false;
+  let goneAt = 0;
   // Where the page stood at the last look: it is at rest when it stands there still.
   let stood = -1;
   const pageTop = () => Math.max(0, Number(win.scrollY) || 0, Number(viewport.pageTop) || 0);
@@ -80,6 +85,31 @@ export function installViewportLock(win = window, doc = document) {
   const noticesAt = (px) => {
     const notices = doc.getElementById?.('notification-container');
     if (notices) notices.style.marginTop = px ? `${Math.round(px)}px` : '';
+  };
+  // The keyboard goes: what was brought into view goes back while the page still slides.
+  const goes = () => {
+    if (motion.showsRoom()) motion.takeRoom();
+    layers.takeRoom(true);
+    noticesAt(0);
+    uncover(null);
+  };
+  /** What is typed in and yet covered comes into view with all that stands around it: the phone does not always slide the page as far as it takes. */
+  let raised = null;
+  const uncover = (box, top = 0, end = 0) => {
+    const by = Number.parseFloat(raised?.style.translate.split(' ')[1]) || 0;
+    const part = box && (box.closest('.input-wrapper') || box);
+    const place = part?.getBoundingClientRect();
+    const down = (Number(win.scrollY) || 0) - by;
+    // (Its end is brought into view, but never its start out of it: a tall box is where the phone has put its caret.)
+    const px = place ? Math.max(0, Math.round(Math.min(place.bottom + down + SEEN_GAP - end, place.top + down - SEEN_GAP - top))) : 0;
+    if (!px && !by) return;
+    raised ||= layers.layerOf() || doc.getElementById?.('app-container');
+    if (!raised) return;
+    Object.assign(raised.style, { transition: `translate ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}`, translate: px ? `0px ${-px}px` : '0px 0px' });
+  };
+  const settled = () => {
+    if (raised) Object.assign(raised.style, { transition: '', translate: '' });
+    raised = null;
   };
   const putBack = () => {
     if ((returns += 1) > MOST_RETURNS) return;
@@ -99,25 +129,42 @@ export function installViewportLock(win = window, doc = document) {
       return;
     }
     const box = typedIn();
+    // (It has just gone, and is told of once more.)
+    const stale = slides && Date.now() - goneAt < STALE_MS;
+    if (stale && heightLost()) {
+      whenAtRest();
+      return;
+    }
     if (box && heightLost()) {
       if (!slides) {
         if (top) putBack();
       } else if (motion.inComposer(box)) {
         motion.makeRoom(top);
         motion.hold(box);
-      } else layers.fit({ top, end: top + viewport.height - reserved() });
-      noticesAt(slides ? top : 0);
+      } else {
+        layers.stand();
+        layers.fit({ top, end: top + viewport.height - reserved() });
+      }
+      if (slides) {
+        noticesAt(top);
+        uncover(box, top, top + viewport.height);
+      }
       return;
     }
     // The keyboard has gone. The phone slides the page back by itself; one it left slid is put back.
     motion.letGo();
     motion.takeRoom();
     layers.takeRoom();
-    if (box) return;
+    if (box) {
+      // Its keyboard was hidden: it is left, so that the next press on it is one that begins to type.
+      if (slides && wasUp) box.blur?.();
+      return;
+    }
     if (top) {
       putBack();
       return;
     }
+    settled();
     layers.leave();
     root.removeAttribute('data-typing');
   };
@@ -144,7 +191,17 @@ export function installViewportLock(win = window, doc = document) {
     const lost = heightLost();
     const box = typedIn();
     // Something is typed in: the slide of the phone does it all.
-    if (slides && lost && box) return;
+    if (slides && lost && box) {
+      if (Date.now() - goneAt >= STALE_MS) {
+        wasUp = true;
+        goneAt = 0;
+      }
+      return;
+    }
+    if (slides && box && wasUp && !goneAt) {
+      goneAt = Date.now();
+      goes();
+    }
     // Nothing is typed in and yet a keyboard's height is missing: the phone still tells of the one that has just gone.
     if (slides && lost && !box) {
       staleSince ||= Date.now();
@@ -186,16 +243,14 @@ export function installViewportLock(win = window, doc = document) {
     returns = 0;
     win.setTimeout(() => {
       // (At once, so that it is done while the page still slides; all else waits until nothing moves.)
-      if (slides && !typedIn()) {
-        if (motion.showsRoom()) motion.takeRoom();
-        layers.takeRoom(true);
-        noticesAt(0);
-      }
+      if (slides && !typedIn()) goes();
       queue();
     }, 0);
   };
   const onFocus = () => {
     returns = 0;
+    wasUp = false;
+    goneAt = 0;
     const box = typedIn();
     if (slides && box) {
       // (At once: the phone looks at where the box stands right after this.)
@@ -237,7 +292,11 @@ export function installViewportLock(win = window, doc = document) {
   };
   const onTouchEnd = (event) => {
     touching = Boolean(event.touches?.length);
-    if (!touching) whenAtRest();
+    if (touching) return;
+    // A press on the field that is still the one typed in, though its keyboard has gone: it begins again, and nothing else tells of it.
+    const box = typedIn();
+    if (slides && goneAt && box?.contains?.(event.target)) onFocus();
+    whenAtRest();
   };
   const onTouchMove = (event) => {
     const touch = event.touches?.[0];
