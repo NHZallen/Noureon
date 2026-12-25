@@ -46,8 +46,8 @@
 .answer-app .aa-list > .aa-media[data-pick] { padding-block: 0.625rem; border-top: 0; }
 .answer-app .aa-moment[data-pictured] { grid-template-columns: var(--when, 46px) 9px minmax(0, 1fr) 4.5rem; padding-bottom: max(var(--gap), 0.75rem); }
 .answer-app .aa-moment .aa-photo-frame { border-radius: 0.75rem; }
-/* In something that is pressed as a whole the picture is only seen. */
-.answer-app :is(.aa-tile, .aa-touch) .aa-photo-frame { pointer-events: none; }
+/* In something that is pressed as a whole the picture opens; until there is one, and on a button, the place belongs to the whole. */
+.answer-app .aa-tile .aa-photo-frame, .answer-app .aa-touch .aa-photo:not([data-state="there"]) .aa-photo-frame { pointer-events: none; }
 .answer-app .aa-tile .aa-photo-place { width: 100%; }
 
 /* ---- a row to swipe through: to the edges of the card it is in ---- */

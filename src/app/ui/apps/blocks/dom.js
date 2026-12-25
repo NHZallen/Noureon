@@ -131,7 +131,7 @@ export function drag(node, { move, end = () => {}, tap = move, free = false }) {
   node.addEventListener('pointercancel', stop);
 }
 
-const INNER = 'button,input,select,textarea,.aa-touch';
+const INNER = 'a,button,input,select,textarea,.aa-touch';
 const pressing = new WeakMap();
 /** Makes anything something to press, with the keyboard too. `act` null: it is no longer. */
 export function pressable(node, act) {

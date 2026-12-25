@@ -20,10 +20,11 @@ async function drawn(code, has, look) {
     const room = await openApp(code);
     const root = document.getElementById('here');
     const pressed = [];
-    const view = createTreeView(root, { press: (call) => { if (call) pressed.push(call); }, follow: async () => {}, words: { source: 'Source' }, language: 'en', picture: has });
+    const opened = [];
+    const view = createTreeView(root, { enlarge: (what) => opened.push(what), press: (call) => { if (call) pressed.push(call); }, follow: async () => {}, words: { source: 'Source', larger: 'Enlarge' }, language: 'en', picture: has });
     view.show(room.draw());
     const states = () => [...root.querySelectorAll('.aa-photo')].map((node) => node.dataset.state);
-    await look({ root, pressed, states, come: (how = 'onload') => { images.splice(0).forEach((image) => image[how]()); return wait(); }, all: (selector) => [...root.querySelectorAll(selector)] });
+    await look({ root, pressed, opened, states, come: (how = 'onload') => { images.splice(0).forEach((image) => image[how]()); return wait(); }, all: (selector) => [...root.querySelectorAll(selector)] });
     room.end();
   } finally { cleanup(); }
 }
@@ -74,12 +75,33 @@ test('without a picture (none found, no key, or it cannot be loaded) there is no
 });
 
 test('a picture that can be pressed is pressed; the chosen one is marked', async () => {
-  await drawn('const [n, setN] = useState(0);\n<Gallery>{["a", "b"].map((one, i) => <Photo key={one} find={one} label={one} onClick={() => setN(i)} selected={n === i} />)}</Gallery>', () => picture, async ({ all, come, pressed }) => {
+  await drawn('const [n, setN] = useState(0);\n<Gallery>{["a", "b"].map((one, i) => <Photo key={one} find={one} label={one} onClick={() => setN(i)} selected={n === i} />)}</Gallery>', () => picture, async ({ all, come, pressed, opened }) => {
     await come();
     assert.deepEqual(all('.aa-photo').map((node) => Boolean(node.dataset.chosen)), [true, false]);
     all('.aa-photo-open')[1].click();
     assert.equal(pressed.length, 1);
+    assert.equal(opened.length, 0);
     assert.deepEqual(all('.aa-photo').map((node) => node.picture()), [null, null], 'it is not one to look at in large');
+  });
+});
+
+test('a picture beside the words of something to choose opens; the words choose, and so does the picture where there is nothing else', async () => {
+  const media = 'const [mine, setMine] = useState(0);\n<List>{["a", "b"].map((one, i) => <Media key={one} find={one} title={one} note="note" size="medium" selected={mine === i} onClick={() => setMine(i)} />)}</List>';
+  await drawn(media, () => picture, async ({ all, come, pressed, opened }) => {
+    await come();
+    all('.aa-photo-open')[1].click();
+    assert.deepEqual([pressed.length, opened.length, opened[0]?.at], [0, 1, 1]);
+    all('.aa-media-title')[1].click();
+    assert.equal(pressed.length, 1);
+  });
+  await drawn(media, () => null, async ({ all, pressed }) => {
+    all('.aa-media')[1].click();
+    assert.equal(pressed.length, 1);
+  });
+  await drawn('const [on, setOn] = useState(false);\n<Box selected={on} onClick={() => setOn(!on)}><Photo find="a" /></Box>', () => picture, async ({ all, come, pressed }) => {
+    await come();
+    all('.aa-photo-open')[0].click();
+    assert.equal(pressed.length, 1);
   });
 });
 

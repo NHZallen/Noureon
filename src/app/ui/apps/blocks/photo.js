@@ -2,6 +2,8 @@
 //
 // While it is looked for the waiting shape stands in its place, and then opens into it. When there is none, or no search key to look with, there is no picture and no empty frame:
 // what stood in its place closes, and the words that came with it stay.
+//
+// Beside the words of something to choose the picture opens and the words choose. Where the picture itself is what is chosen it is only chosen: no button on it (Allen, 2026-12-25).
 
 import { createWaitingShape } from '../../waiting/waiting-shape.js';
 import { button, calmMotion, chosenMark, clamp, el, fill, flag } from './dom.js';
@@ -21,6 +23,8 @@ const CLOSE = { duration: 260, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
 let viewer = null;
 const loadViewer = () => (viewer ||= Promise.all([import('../../viewer/picture-viewer.js'), import('../../viewer/picture-viewer.css').catch(() => {})]).then(([module]) => module).catch((error) => { viewer = null; throw error; }));
 
+const openInViewer = (what) => loadViewer().then(({ openPictures }) => openPictures(what));
+
 /** `there(shown)` is told whether there is a picture (or one is being looked for). */
 export function photo(app, there = () => {}) {
   const dom = el('div', 'aa-photo');
@@ -38,11 +42,20 @@ export function photo(app, there = () => {}) {
   let shape = null;
   let timer = 0;
 
-  open.onclick = () => {
-    if (p.onClick) { app.press(p.onClick); return; }
-    if (!found) return;
+  const enlarge = () => {
     const all = [...(dom.closest('.aa-body') || document).querySelectorAll('.aa-photo')].filter((node) => node.picture?.());
-    void loadViewer().then(({ openPictures }) => openPictures({ pictures: all.map((node) => node.picture()), at: all.indexOf(dom) }));
+    void (app.enlarge || openInViewer)({ pictures: all.map((node) => node.picture()), at: all.indexOf(dom) });
+  };
+  /** What it stands in and is pressed as a whole, when nothing but pictures stands there: then they are what is chosen. */
+  const fieldOfPictures = () => {
+    const field = dom.closest('.aa-touch');
+    const long = (nodes) => [...nodes].reduce((sum, node) => sum + node.textContent.trim().length, 0);
+    return field && long([field]) === long(field.querySelectorAll('.aa-photo-frame, .aa-photo-place > [hidden]')) ? field : null;
+  };
+  open.onclick = () => {
+    if (p.onClick) app.press(p.onClick);
+    else if (fieldOfPictures()) fieldOfPictures().click();
+    else if (found) enlarge();
   };
   // It begins to load when the finger comes down, so that it is there when it is lifted.
   open.onpointerdown = () => { if (found && !p.onClick) void loadViewer().catch(() => {}); };
@@ -132,7 +145,8 @@ export function photo(app, there = () => {}) {
       form();
       flag(dom, 'pick', p.onClick);
       fill(words, p.words === false ? '' : p.label);
-      open.setAttribute('aria-label', String(p.label || p.alt || p.find || ''));
+      const name = String(p.label || p.alt || p.find || '');
+      open.setAttribute('aria-label', p.onClick ? name : `${app.words.larger}: ${name}`);
       if (p.onClick) open.setAttribute('aria-pressed', String(Boolean(p.selected))); else open.removeAttribute('aria-pressed');
       flag(dom, 'chosen', p.onClick && p.selected);
       const next = String(p.find ?? p.alt ?? p.label ?? '').trim();
