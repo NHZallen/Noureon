@@ -130,6 +130,7 @@ test('the browser loads the library and the model once, on the first piece, and 
   assert.deepEqual(log.task, ['automatic-speech-recognition', 'onnx-community/whisper-small', 'q8', 'wasm'], 'the bigger Whisper is the default');
   assert.deepEqual(log.env.backends.onnx.wasm.wasmPaths, { mjs: '/ort.mjs', wasm: '/ort.wasm' });
   assert.equal(log.env.backends.onnx.wasm.numThreads, 1);
+  assert.equal(log.env.useWasmCache, false, 'the script of the WebAssembly is not loaded from a blob: address, which the content security policy refuses');
   assert.deepEqual(log.calls, [[4, 'chinese', 30], [2, undefined, 30]]);
   const base = createWhisperRunner({ size: 'base', loadLibrary: async () => library, loadAssets: async () => ({ ortMjs: '/ort.mjs', ortWasm: '/ort.wasm' }) });
   await base({ data: wav([9000, -9000]) }, {});

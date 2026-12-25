@@ -52,7 +52,13 @@ export function createPageTranscription({
       // The model is the size chosen in the settings; a runner of another size is made again.
       if (!whisper || whisperSize !== settings().whisperSize) {
         whisperSize = settings().whisperSize;
-        whisper = createWhisper({ size: whisperSize, onProgress: (event) => { if (event?.status === 'progress' && event.file) set({ status: 'loading-model', name: event.file, done: Math.round(event.progress || 0), total: 100 }); } });
+        // The model is several files fetched at once: the percentage said is that of all of them together, and it never goes back (a file whose size is learnt late would pull it down).
+        let loaded = 0;
+        whisper = createWhisper({ size: whisperSize, onProgress: (event) => {
+          if (event?.status !== 'progress_total') return;
+          loaded = Math.max(loaded, Math.min(100, Math.floor(event.progress || 0)));
+          set({ status: 'loading-model', name: event.name || '', done: loaded, total: 100 });
+        } });
       }
       const runner = whisper;
       return createTranscriber({ provider, model: whisperModelOf(whisperSize), runWhisper: async (audio, options) => (await runner)(audio, options) });

@@ -13,12 +13,6 @@ export function createSpeechSettings({ document, getTranscription = () => null, 
     if (content) node.textContent = content;
     return node;
   };
-  const button = (label, className, onClick) => {
-    const node = el('button', className, label);
-    node.type = 'button';
-    node.addEventListener('click', onClick);
-    return node;
-  };
   const ask = ({ title, message, confirmLabel }) => showCustomDialog({
     title,
     message,
@@ -34,7 +28,7 @@ export function createSpeechSettings({ document, getTranscription = () => null, 
     if (!transcription || !host) return;
     transcription.setSaver(() => saveConfig().catch((error) => console.warn('Saving the settings of speech to text failed.', error)));
     const draw = () => {
-      const card = renderTranscriptionCard({ transcription, el, button, text, ask, showNotification, render: draw });
+      const card = renderTranscriptionCard({ transcription, el, text, ask, showNotification, render: draw });
       const old = document.getElementById(CARD_ID);
       if (!card) { old?.remove(); return; }
       card.id = CARD_ID;

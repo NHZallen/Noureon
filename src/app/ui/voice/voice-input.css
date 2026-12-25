@@ -74,7 +74,8 @@
 /* However tall the box was (several lines, the narrow column beside the browser), the recording is one row; files and a quoted text keep their places above it. */
 #input-bar-container .input-wrapper[data-voice]:not(.has-file-previews):not(.has-quote-inquiry) {
     min-height: 3.5rem !important;
-    padding: 0.45rem 0.55rem !important;
+    /* (With the row of 2.5rem this is the smallest height exactly, so nothing is left over to move when the box has arrived.) */
+    padding: 0.5rem 0.55rem !important;
     /* (A pill at this height; a huge radius would be what is seen all the way while the corners go back to those of a taller box.) */
     border-radius: 1.75rem !important;
 }
@@ -176,16 +177,17 @@
     justify-content: flex-end;
     min-height: 0 !important;
     overflow: hidden;
+    /* (The box is measured as it will be: a padding still on its way made it arrive 2px short and jump at the end.) */
+    transition: none !important;
 }
 
-/* As the row comes, the "+" turns into the cross and the microphone becomes the square; the send button stays where it was. */
+/* As the row comes, the "+" turns into the cross and the microphone becomes the square; the send button stays where it was. Nothing starts from nothing: a box with nothing in it
+   for a moment is seen as a blink. */
 @media (prefers-reduced-motion: no-preference) {
     .voice-bar .voice-wave,
-    .voice-bar .voice-cancel,
-    .voice-bar .voice-stop,
     .voice-bar.is-from-idle .voice-send,
     .input-wrapper[data-voice-moving="close"] > .flex.items-end > :not(#submit-btn) {
-        animation: voice-in 0.26s ease-out;
+        animation: voice-in 0.2s ease-out;
     }
 
     .voice-bar .voice-cancel svg {
@@ -199,7 +201,7 @@
 
 @keyframes voice-in {
     from {
-        opacity: 0;
+        opacity: 0.35;
     }
 }
 

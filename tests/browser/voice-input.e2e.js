@@ -76,6 +76,15 @@ const saveKey = async (page) => {
   await closeSettings(page);
 };
 
+// The height of the box at every frame: while it goes from one shape to the other it only shrinks, or only grows (no bounce at the end).
+const trace = (page) => page.evaluate(() => {
+  const box = document.querySelector('.input-wrapper');
+  window.__heights = [];
+  const tick = () => { window.__heights.push(box.getBoundingClientRect().height); window.__frame = requestAnimationFrame(tick); };
+  tick();
+});
+const traced = (page) => page.evaluate(() => { cancelAnimationFrame(window.__frame); return window.__heights; });
+const oneWay = (heights, direction) => heights.every((height, index) => index === 0 || (height - heights[index - 1]) * direction >= -0.3);
 const boxText = (page) => page.evaluate(() => document.querySelector('#message-input').value);
 const record = async (page, shot) => {
   await page.click('.voice-mic');
@@ -143,11 +152,21 @@ for (const [name, options] of [
       assert.equal(await boxText(page), '你好嗎? 明天天氣。');
       assert.equal(asked.chats.length, 0, '■ sends nothing');
 
-      // A text of several lines: the recording is still one row.
-      await page.fill('#message-input', '一\n二\n三\n四');
-      await record(page, `${name}-long`);
-      assert.ok((await page.locator('.input-wrapper').boundingBox()).height < 70, 'one row while recording');
-      await page.click('.voice-cancel');
+      // A text of several lines: the recording is still one row, and the box goes there and back without a bounce.
+      for (const words of ['', '一\n二\n三\n四']) {
+        await page.fill('#message-input', words);
+        await page.waitForTimeout(500);
+        await trace(page);
+        await record(page, words ? `${name}-long` : '');
+        const folding = await traced(page);
+        assert.ok(oneWay(folding, -1), `folding only shrinks: ${folding.join(' ')}`);
+        assert.ok((await page.locator('.input-wrapper').boundingBox()).height < 70, 'one row while recording');
+        await trace(page);
+        await page.click('.voice-cancel');
+        await page.waitForTimeout(700);
+        const unfolding = await traced(page);
+        assert.ok(oneWay(unfolding, 1), `unfolding only grows: ${unfolding.join(' ')}`);
+      }
       await page.fill('#message-input', '你好嗎? 明天天氣。');
 
       // ↑ writes and sends.

@@ -109,3 +109,6 @@
 #settings-modal .mn-root .mn-menu-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #settings-modal .mn-root .mn-menu-check { color: var(--text-primary); }
 #settings-modal .mn-root .mn-menu-back { color: var(--text-secondary); }
+
+/* The page of speech to text on a phone has no title inside its card (the page has it): the first row draws no line under one. */
+#settings-modal .settings-section[data-cp="on"] #speech-settings-card.cp-open > .pz-head + .pz-row { border-top: 0; }

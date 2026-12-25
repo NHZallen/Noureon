@@ -6,8 +6,8 @@ import { hasSound } from './voice-audio.js';
 import { wordsOfSamples } from './voice-text.js';
 import { createWave } from './voice-wave.js';
 
-const MOVE_MS = 280;
-const MOVE_CURVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const MOVE_MS = 300;
+const MOVE_CURVE = 'cubic-bezier(0.25, 0.6, 0.25, 1)';
 const svg = (body, width = 2) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = Object.freeze({
   mic: svg('<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/>'),
@@ -193,7 +193,8 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     // (Whisper in this browser is fetched the first time: the row says how far it is.)
     const unsubscribe = transcription.subscribe((state) => {
       if (session !== mine || state.status !== 'loading-model' || !bar) return;
-      bar.querySelector('.voice-status').textContent = text('voiceLoadingModel', { percent: state.done });
+      // (Once all of it is here the model is made ready and the words are written: the row says it is transcribing again.)
+      bar.querySelector('.voice-status').textContent = state.done < 100 ? text('voiceLoadingModel', { percent: state.done }) : text('voiceTranscribing');
     });
     try {
       const heard = await wordsOfSamples({ samples, transcriber: way.transcriber, language: way.language, signal: mine.abort.signal });

@@ -147,3 +147,20 @@ test('voice input: asked once for the way used, and asked again when the sound w
   await transcription.enable('gemini');
   assert.equal(transcription.dictationAgreed(), true);
 });
+
+test('a Whisper being fetched says one percentage for all its files, which never goes back', async () => {
+  const store = fakeStore({ provider: 'browser' });
+  const seen = [];
+  const createWhisper = async ({ onProgress }) => async () => {
+    for (const event of [{ status: 'progress', file: 'a', progress: 90 }, { status: 'progress_total', progress: 29.4 }, { status: 'progress', file: 'b', progress: 2 }, { status: 'progress_total', progress: 56 }, { status: 'progress_total', progress: 37 }, { status: 'progress_total', progress: 100 }]) onProgress(event);
+    return 'words';
+  };
+  const transcription = createPageTranscription({ getSettings: store.getSettings, setSettings: store.setSettings, createWhisper, logger: { warn() {} } });
+  transcription.subscribe((state) => { if (state.status === 'loading-model') seen.push(state.done); });
+  const way = transcription.dictation();
+  assert.equal(way.provider, 'browser');
+  assert.equal(await way.transcriber.transcribe({ mimeType: 'audio/wav', data: new Uint8Array(2) }), 'words');
+  way.done();
+  assert.deepEqual(seen, [29, 56, 56, 100]);
+  assert.equal(transcription.getState().status, 'idle');
+});

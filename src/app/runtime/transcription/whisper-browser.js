@@ -14,6 +14,9 @@ export function createWhisperRunner({ size = 'small', onProgress = () => {}, loa
     loading ||= (async () => {
       const [library, assets] = await Promise.all([loadLibrary(), loadAssets()]);
       library.env.allowLocalModels = false;
+      // The library would fetch the script of its WebAssembly itself and load it from a `blob:` address, which the content security policy refuses (no speech was ever turned
+      // into text in this browser). Left off, the script is loaded from its own address on this site, and the browser and the service worker keep it as any file.
+      library.env.useWasmCache = false;
       library.env.backends.onnx.wasm.numThreads = 1;
       library.env.backends.onnx.wasm.wasmPaths = { mjs: assets.ortMjs, wasm: assets.ortWasm };
       return library.pipeline('automatic-speech-recognition', whisperModelOf(size), { dtype: 'q8', device: 'wasm', progress_callback: onProgress });
