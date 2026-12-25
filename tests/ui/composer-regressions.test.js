@@ -134,7 +134,7 @@ test('desktop tools menu follows the centered or docked composer without changin
   assert.match(css, /#file-options-popover:not\(\.message-edit-shared-popover\)[^{]*\{[^}]*transform:\s*none\s*!important;[^}]*transition:\s*opacity\s+0\.16s\s+ease-out,\s*visibility\s+0\.16s\s*!important/s);
   assert.match(css, /#add-file-btn\s+svg[^{]*\{[^}]*stroke-width:\s*1\.5/s);
   assert.match(css, /#file-options-popover:not\(\.message-edit-shared-popover\)\s*>\s*button\s*>\s*\.composer-menu-icon[^{]*\{[^}]*width:\s*1\.25rem;[^}]*height:\s*1\.25rem;[^}]*object-fit:\s*contain;/s);
-  assert.match(css, /#chat-workspace:has\(#file-options-popover\.visible:not\(\.message-edit-shared-popover\)\)\s+#scroll-to-bottom-btn[^{]*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
+  assert.match(css, /#chat-workspace\s+#scroll-to-bottom-btn\[data-under-menu\][^{]*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
   assert.match(bootstrap, /cameraBtn\.addEventListener\('click',[\s\S]*imageVideoInput\.value\s*=\s*'';[\s\S]*uploadImageBtn\.addEventListener\('click',[\s\S]*imageVideoInput\.value\s*=\s*'';[\s\S]*uploadFileBtn\.addEventListener\('click',[\s\S]*fileUploadInput\.value\s*=\s*'';/s);
   assert.match(runtime01, /messageInput\?\.syncInlineModeTokens\?\.\(\)/);
   assert.match(councilMenu, /renderComposerToolIcon\('modelCouncil'\)/);

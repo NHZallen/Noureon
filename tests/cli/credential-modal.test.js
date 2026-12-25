@@ -107,6 +107,7 @@ test('the card is small and the window opens only when the person taps it; the a
   assert.equal(host.querySelectorAll('.cred-ask').length, 1, 'one card for one question');
   assert.equal(document.querySelectorAll('.cred-modal').length, 0, 'nothing jumps up over what the person is reading');
   assert.equal(cards.open, 1);
+  await flush(); // the window is loaded once a card is there
   assert.equal(host.querySelector('.cred-ask-title').textContent, 'twitter-cli needs your login');
   assert.equal(host.querySelector('.cred-ask-sub').textContent, 'Sign in to x.com');
 
@@ -138,6 +139,8 @@ test('closing the window does not refuse; "not now" on the card does, and a ques
   cards.handle({ type: 'credential', event: 'ask', id: 'ask0000000000002', tool: TWITTER, fields: TWITTER_FIELDS });
   const [enter, skip] = host.querySelectorAll('.cred-ask-button');
   enter.click();
+  await flush(); // pressed before the window was loaded: it opens as soon as it is
+  assert.equal(document.querySelectorAll('.cred-modal').length, 1);
   [...document.querySelectorAll('.cred-modal-button')].find((button) => !button.classList.contains('is-primary')).click();
   assert.equal(document.querySelector('.cred-modal'), null);
   assert.deepEqual(sent, [], 'cancelling the window answers nothing: the card is still open');
