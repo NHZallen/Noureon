@@ -209,6 +209,7 @@ export function createSettingsAuthProviderLifecycle(dependencies = {}) {
     const updateSubmitButtonState = (isGenerating) => {
         const { submitButton, submitButtonIcon } = ALL_ELEMENTS;
         setReplyPin(isGenerating, getActiveConversation()?.id); // the conversation a reply is written into stays in memory
+        submitButton.removeAttribute?.('data-idle'); // (the stop button is never hidden beside the microphone)
         if (isGenerating) {
             submitButton.disabled = false;
             submitButtonIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>`;

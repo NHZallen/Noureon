@@ -217,6 +217,30 @@ function updateEditableState(editor, disabled) {
     editor.classList.toggle('is-disabled', disabled);
 }
 
+/**
+ * Puts words into the box where the caret is (at the end when it never had one): voice input (ui/voice). `spaced(before)` gives the words as they follow what is before them.
+ * A box that does not have the focus does not take it, so a phone's keyboard stays down.
+ */
+export function insertComposerText(editor, document, spaced) {
+    if (!editor?.matches?.('[data-composer-editor]')) return false;
+    const range = getInsertionRange(editor, document);
+    range.deleteContents();
+    const before = document.createRange();
+    before.selectNodeContents(editor);
+    before.setEnd(range.startContainer, range.startOffset);
+    const words = document.createTextNode(spaced(before.toString()));
+    range.insertNode(words);
+    if (document.activeElement === editor) {
+        setCaret(editor, document, words, words.data.length);
+    } else {
+        range.setStart(words, words.data.length);
+        range.collapse(true);
+        editor.__composerSavedRange = range;
+    }
+    dispatchComposerInput(editor);
+    return true;
+}
+
 export function initializeComposerRichEditor({
     editor,
     inputIndicatorContainer,

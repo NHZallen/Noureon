@@ -30,7 +30,7 @@ test('the settings keep when and how it was agreed to; nothing is done before', 
   assert.equal(await transcription.ensureParts([part('audio/mpeg', 'a.mp3')]), 0, 'off: nothing is sent');
   assert.deepEqual(transcription.providers().map((way) => [way.name, way.current]), [['openrouter', true], ['browser', false]]);
   assert.equal(await transcription.enable('openrouter'), true);
-  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', whisperSize: 'small', language: '' });
+  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', whisperSize: 'small', language: '', dictationAt: null, dictationProvider: '' });
   assert.equal(transcription.isEnabled(), true);
   assert.equal(await transcription.setProvider('gemini'), false, 'no key for it');
   assert.equal(await transcription.setProvider('browser'), true);
@@ -128,4 +128,22 @@ test('the language chosen for the recordings goes to the server with the way, an
   assert.equal(made.transcription.language(), 'zh');
   assert.equal(await made.transcription.setLanguage(''), true);
   assert.deepEqual(made.transcription.serverAccess(), { provider: 'whisper', model: 'small' });
+});
+
+test('voice input: asked once for the way used, and asked again when the sound would go to another company; agreeing to speech to text counts', async () => {
+  const keys = { openrouter: 'or-key', gemini: 'g-key' };
+  const { transcription, store } = make({ keys });
+  assert.equal(transcription.dictationAgreed(), false);
+  assert.equal(transcription.dictation().provider, 'openrouter');
+  assert.equal(transcription.dictation().model, 'openai/whisper-large-v3');
+  await transcription.agreeDictation();
+  assert.equal(transcription.dictationAgreed(), true);
+  assert.equal(store.getSettings().enabled, false, 'attachments are still not turned into text');
+  delete keys.openrouter;
+  assert.equal(transcription.dictation().provider, 'gemini');
+  assert.equal(transcription.dictationAgreed(), false, 'another company');
+  await transcription.setProvider('browser');
+  assert.equal(transcription.dictationAgreed(), true, 'Whisper in this browser sends nothing anywhere');
+  await transcription.enable('gemini');
+  assert.equal(transcription.dictationAgreed(), true);
 });

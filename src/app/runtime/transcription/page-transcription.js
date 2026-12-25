@@ -103,6 +103,30 @@ export function createPageTranscription({
       const now = providerNow();
       return Object.keys(STT_PROVIDERS).filter((name) => name === 'browser' || hasKey(STT_PROVIDERS[name].keyProvider)).map((name) => ({ name, label: STT_PROVIDERS[name].label, model: name === 'browser' ? whisperModelOf(settings().whisperSize) : STT_PROVIDERS[name].model, current: name === now }));
     },
+    /**
+     * Voice input (ui/voice): the way a recording is turned into words now, or null when there is none. `done()` after the recording, so a model that was fetched is no longer
+     * said to be on its way.
+     */
+    dictation() {
+      const provider = providerNow();
+      if (!provider) return null;
+      const transcriber = transcriberFor(provider);
+      return {
+        provider, label: STT_PROVIDERS[provider].label, model: transcriber.model, transcriber,
+        language: settings().language || (provider === 'browser' ? getLanguage() : ''),
+        done: () => { if (state.status === 'loading-model') set({ status: 'idle', done: 0, total: 0, name: '' }); }
+      };
+    },
+    /** Whether the person agreed that a recording of theirs is turned into words this way (agreeing to speech to text in the settings counts). */
+    dictationAgreed() {
+      const now = settings();
+      const provider = providerNow();
+      if (now.enabled && (!now.provider || now.provider === provider)) return true;
+      return Boolean(now.dictationAt) && (provider === 'browser' || now.dictationProvider === provider);
+    },
+    async agreeDictation() {
+      await keep({ ...settings(), dictationAt: now(), dictationProvider: providerNow() });
+    },
     /** The settings screen gives how the settings are saved (the config is saved as a whole). */
     setSaver(next) { saver = typeof next === 'function' ? next : async () => {}; },
     /** The size of Whisper chosen ('base' or 'small'). */

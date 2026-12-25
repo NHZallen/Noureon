@@ -115,6 +115,8 @@ function chunkName(id) {
     return undefined;
   }
   if (id.includes('@supabase')) return undefined;
+  // The dictionary of the Chinese characters (about 1 MB) comes only when a dictation is in Simplified characters (ui/voice/voice-text.js).
+  if (id.includes('/node_modules/opencc-js/')) return 'vendor-opencc';
   if (id.includes('chart.js')) return 'vendor-chart';
   if (id.includes('katex')) return 'vendor-katex';
   if (id.includes('cropperjs')) return 'vendor-cropper';

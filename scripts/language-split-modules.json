@@ -164,6 +164,10 @@
     {
       "path": "src/data/i18n/parts/keyguard.js",
       "table": "default"
+    },
+    {
+      "path": "src/data/i18n/parts/voice-input.js",
+      "table": "default"
     }
   ]
 }

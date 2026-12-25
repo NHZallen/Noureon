@@ -44,6 +44,9 @@ export function createSettingsUpdateInputStateHelper({
         const tipTexts = i18n[config.uiLanguage] || {};
         const setSubmitLabel = (key) => { const label = tipTexts[key]; if (label && submitButton.getAttribute('aria-label') !== label) submitButton.setAttribute('aria-label', label); };
         setSubmitLabel(replyUnderWay(getAbortController()) && !hasContent ? 'stopReply' : 'sendMessage');
+        // Nothing to send and nothing to say why: where there is a microphone it stands alone (ui/voice/voice-input.css hides the button then).
+        const idle = (on) => submitButton.toggleAttribute?.('data-idle', on);
+        idle(false);
         // The send button while a reply is made follows the box: something in it is sent (see features/reply-steering.js), nothing stops the reply.
         replySteering.setDraft(hasContent);
         const sendIconHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="m5 12 7-7 7 7"></path></svg>`;
@@ -55,6 +58,7 @@ export function createSettingsUpdateInputStateHelper({
         }
         const conv = getActiveConversation();
         if (!conv) {
+            idle(!hasContent);
             submitButton.disabled = true;
             submitButtonIcon.innerHTML = disabledIconHTML;
             return;
@@ -97,6 +101,7 @@ export function createSettingsUpdateInputStateHelper({
             return;
         }
         if (!hasApiKey || !hasContent || (isCouncilEnabled(conv) && !councilValidation.ok)) {
+            idle(!hasContent && hasApiKey && !(isCouncilEnabled(conv) && !councilValidation.ok));
             submitButton.disabled = true;
             submitButtonIcon.innerHTML = disabledIconHTML;
         } else {

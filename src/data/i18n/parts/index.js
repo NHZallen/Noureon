@@ -23,6 +23,7 @@ import shortcuts from './shortcuts.js';
 import browserAgent from './browser-agent.js';
 import projectSharing from './project-sharing.js';
 import keyguard from './keyguard.js';
+import voiceInput from './voice-input.js';
 
 const parts = [
     login,
@@ -48,7 +49,8 @@ const parts = [
     shortcuts,
     browserAgent,
     projectSharing,
-    keyguard
+    keyguard,
+    voiceInput
 ];
 
 const mergeLocale = (locale) => Object.assign({}, ...parts.map((part) => part[locale]));

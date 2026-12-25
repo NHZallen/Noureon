@@ -157,7 +157,9 @@ const onDemandJsFiles = buildJsFiles.filter((file) => ON_DEMAND_CHUNK.test(basen
 // The update notes of one language (src/data/update-logs/translations.js), loaded only when the new-version window shows them and never
 // precached; they grow with every release, so they have a budget of their own.
 const updateNotesFiles = buildJsFiles.filter((file) => /^update-notes-/.test(basename(file.filePath)));
-const startupJsFiles = buildJsFiles.filter((file) => !onDemandJsFiles.includes(file) && file !== mathChunk && !updateNotesFiles.includes(file));
+// The dictionary that writes Simplified Chinese in Traditional characters, loaded only when a dictation needs it (ui/voice/voice-text.js).
+const chineseDictionaryChunk = buildJsFiles.find((file) => /^vendor-opencc-/.test(basename(file.filePath)));
+const startupJsFiles = buildJsFiles.filter((file) => !onDemandJsFiles.includes(file) && file !== mathChunk && file !== chineseDictionaryChunk && !updateNotesFiles.includes(file));
 // The interface texts (src/data/i18n/parts, every language side by side) are one startup chunk of their own; NOU-17 splits them by language.
 const i18nChunk = topFiles(buildJsFiles.filter((file) => /^i18n-/.test(basename(file.filePath))), 1)[0];
 const pdfWorker = distFiles.find((file) => /^pdf\.worker\.min-[^/]+\.mjs$/.test(basename(file.filePath)));
@@ -167,6 +169,7 @@ const buildBudgetDefinitions = existsSync(join(root, 'dist'))
       { label: 'startup interface texts (i18n chunk)', file: i18nChunk, transitionalLimit: bytes(300), v5Target: bytes(80), gzipTransitionalLimit: bytes(90), gzipV5Target: bytes(25) },
       { label: 'largest update notes translation', file: topFiles(updateNotesFiles, 1)[0], transitionalLimit: bytes(460), v5Target: bytes(460), gzipTransitionalLimit: bytes(96), gzipV5Target: bytes(96) },
       { label: 'largest on-demand file library chunk', file: topFiles(onDemandJsFiles, 1)[0], transitionalLimit: bytes(1100), v5Target: bytes(1000), gzipTransitionalLimit: bytes(380), gzipV5Target: bytes(360) },
+      { label: 'Chinese character dictionary', file: chineseDictionaryChunk, transitionalLimit: bytes(1100), v5Target: bytes(1100), gzipTransitionalLimit: bytes(480), gzipV5Target: bytes(480) },
       { label: 'PDF formula typesetter', file: mathChunk, transitionalLimit: bytes(1700), v5Target: bytes(1650), gzipTransitionalLimit: bytes(580), gzipV5Target: bytes(560) },
       { label: 'PDF preview worker', file: pdfWorker, transitionalLimit: bytes(1400), v5Target: bytes(1300), gzipTransitionalLimit: bytes(420), gzipV5Target: bytes(400) },
       { label: 'shell chunk', file: shellChunk, transitionalLimit: bytes(255), v5Target: bytes(260), gzipTransitionalLimit: bytes(75), gzipV5Target: bytes(75) },

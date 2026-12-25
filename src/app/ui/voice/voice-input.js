@@ -1,0 +1,220 @@
+// Voice input in the message box, after ChatGPT's phone app (Allen's recording of 2026-12-25): a microphone beside the send button (alone while nothing is written). Pressed, the box
+// becomes one row: ✕, the sound as it goes, ■ (stop and write it into the box) and ↑ (stop, write and send). While it is written down the row says so. The words go where the caret is,
+// else after what is there; nothing is sent unless ↑ was pressed. The recording is not kept. The words are taken by the way chosen for speech to text (transcription/page-transcription.js).
+
+import { hasSound } from './voice-audio.js';
+import { wordsOfSamples } from './voice-text.js';
+import { createWave } from './voice-wave.js';
+
+const svg = (body, width = 2) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const ICONS = Object.freeze({
+  mic: svg('<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/>'),
+  cancel: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  stop: svg('<rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" stroke="none"/>'),
+  send: svg('<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>', 2.6),
+  wait: '<span class="voice-spinner" aria-hidden="true"></span>'
+});
+
+/**
+ * Puts the microphone beside the send button. `capture` is mic-capture.js, `insert(words)` puts them into the box, `send()` presses send, `text(key, values)` gives the words of the screen,
+ * `confirm(message, title)` asks, `notify(message, type)` tells. Returns { cancel, finish } (for tests), or null when this browser cannot record.
+ */
+export function mountVoiceInput({ window, document, messageInput, submitButton, capture, getTranscription, getUiLanguage, conversationId = () => null, text, insert, send, notify, confirm, save = () => {}, inTraditional = async (words) => words }) {
+  const wrapper = submitButton?.closest?.('.input-wrapper');
+  if (!wrapper || !messageInput || !capture?.canRecord(window)) return null;
+
+  // (The press keeps the focus, and with it a phone's keyboard, where it is.)
+  const button = (name, label, icon) => {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = name;
+    element.title = text(label);
+    element.setAttribute('aria-label', text(label));
+    element.dataset.langKeyTitle = label;
+    element.dataset.langKeyAria = label;
+    element.innerHTML = icon;
+    element.addEventListener('mousedown', (event) => event.preventDefault());
+    return element;
+  };
+
+  const mic = button('voice-mic', 'voiceInput', ICONS.mic);
+  submitButton.before(mic);
+  wrapper.dataset.mic = 'on';
+
+  let session = null;
+  let bar = null;
+  let wave = null;
+
+  const hideBar = () => {
+    wave?.stop();
+    wave = null;
+    bar?.remove();
+    bar = null;
+    delete wrapper.dataset.voice;
+  };
+  const end = () => {
+    session = null;
+    hideBar();
+  };
+  const cancel = () => {
+    const mine = session;
+    if (!mine) return;
+    mine.abort.abort();
+    if (mine.capture) mine.capture.cancel();
+    else mine.context.close?.()?.catch?.(() => {});
+    end();
+  };
+
+  const showBar = () => {
+    bar = document.createElement('div');
+    bar.className = 'voice-bar';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', text('voiceInput'));
+    const sound = document.createElement('div');
+    sound.className = 'voice-wave';
+    const canvas = document.createElement('canvas');
+    const status = document.createElement('span');
+    status.className = 'voice-status';
+    status.setAttribute('aria-live', 'polite');
+    sound.append(canvas, status);
+    const cancelButton = button('voice-cancel', 'voiceCancel', ICONS.cancel);
+    const stopButton = button('voice-stop', 'voiceStop', ICONS.stop);
+    const sendButton = button('voice-send', 'voiceSend', ICONS.send);
+    cancelButton.addEventListener('click', cancel);
+    stopButton.addEventListener('click', () => finish(false));
+    sendButton.addEventListener('click', () => finish(true));
+    bar.append(cancelButton, sound, stopButton, sendButton);
+    wrapper.append(bar);
+    wrapper.dataset.voice = 'recording';
+    wave = createWave(canvas, window);
+    wave.start();
+  };
+
+  const showWriting = () => {
+    if (!bar) return;
+    wave?.stop();
+    wrapper.dataset.voice = 'transcribing';
+    bar.querySelector('.voice-status').textContent = text('voiceTranscribing');
+    const stopButton = bar.querySelector('.voice-stop');
+    stopButton.innerHTML = ICONS.wait;
+    stopButton.disabled = true;
+  };
+
+  const start = async () => {
+    if (session) return;
+    const transcription = getTranscription();
+    const way = transcription?.dictation?.();
+    if (!way) {
+      notify(text('voiceUnavailable'), 'warning');
+      return;
+    }
+    const mine = { state: 'asking', abort: new window.AbortController(), context: capture.createContext(window), capture: null, sendAfter: false, stopAsked: false, conversation: conversationId() };
+    session = mine;
+    if (!transcription.dictationAgreed()) {
+      const agreed = await confirm(text(way.provider === 'browser' ? 'voiceConsentBrowser' : 'voiceConsentApi', { provider: way.label, model: way.model }), text('voiceConsentTitle'));
+      if (session !== mine) return;
+      if (!agreed) {
+        cancel();
+        return;
+      }
+      await transcription.agreeDictation();
+      save();
+      if (session !== mine) return;
+    }
+    mine.state = 'starting';
+    showBar();
+    try {
+      const recording = await capture.startCapture({ window, context: mine.context, onLevel: (level) => wave?.push(level), onEnded: () => { void finish(false); } });
+      if (session !== mine) {
+        recording.cancel();
+        return;
+      }
+      mine.capture = recording;
+      mine.state = 'recording';
+      if (mine.stopAsked) await finish(mine.sendAfter);
+    } catch (error) {
+      if (session !== mine) return;
+      cancel();
+      console.warn('The microphone did not start.', error);
+      notify(text(['NotAllowedError', 'SecurityError'].includes(error?.name) ? 'voiceNoMic' : 'voiceNoDevice'), 'warning');
+    }
+  };
+
+  async function finish(thenSend) {
+    const mine = session;
+    if (!mine) return;
+    mine.sendAfter ||= Boolean(thenSend);
+    if (mine.state === 'starting') mine.stopAsked = true;
+    if (mine.state !== 'recording') return;
+    mine.state = 'transcribing';
+    const samples = mine.capture.stop();
+    showWriting();
+    if (!hasSound(samples)) {
+      end();
+      notify(text('voiceNothing'), 'warning');
+      return;
+    }
+    const transcription = getTranscription();
+    const way = transcription.dictation();
+    // (Whisper in this browser is fetched the first time: the row says how far it is.)
+    const unsubscribe = transcription.subscribe((state) => {
+      if (session !== mine || state.status !== 'loading-model' || !bar) return;
+      bar.querySelector('.voice-status').textContent = text('voiceLoadingModel', { percent: state.done });
+    });
+    try {
+      const heard = await wordsOfSamples({ samples, transcriber: way.transcriber, language: way.language, signal: mine.abort.signal });
+      if (session !== mine) return;
+      const words = heard.text && getUiLanguage() === 'zh-TW' ? await inTraditional(heard.text) : heard.text;
+      if (session !== mine) return;
+      end();
+      if (!words) {
+        notify(text('voiceNothing'), 'warning');
+        return;
+      }
+      insert(words);
+      if (heard.partial) notify(text('voicePartial'), 'warning');
+      else if (mine.sendAfter && conversationId() === mine.conversation) send();
+    } catch (error) {
+      if (session !== mine) return;
+      end();
+      console.warn('The recording could not be turned into text.', error?.message || error);
+      notify(text('voiceFailed', { detail: error?.status ? `HTTP ${error.status}` : String(error?.message || '').slice(0, 80) }), 'error');
+    } finally {
+      unsubscribe();
+      way.done();
+    }
+  }
+
+  mic.addEventListener('click', () => { void start(); });
+
+  // No microphone where nothing can be written (no key, an archived chat).
+  const follow = () => {
+    const shut = messageInput.getAttribute('aria-disabled') === 'true' || messageInput.disabled === true;
+    mic.hidden = shut;
+    if (shut) cancel();
+  };
+  new window.MutationObserver(follow).observe(messageInput, { attributes: true, attributeFilter: ['aria-disabled', 'disabled'] });
+  follow();
+  // Beside the send button, or in its place when there is nothing to send (voice-input.css).
+  const place = () => mic.classList.toggle('is-alone', submitButton.hasAttribute('data-idle'));
+  new window.MutationObserver(place).observe(submitButton, { attributes: true, attributeFilter: ['data-idle'] });
+  place();
+
+  // While the row is shown the box is out of sight: Escape takes the recording away, Enter sends it, and nothing is typed into the box.
+  // (Only while the row is on the screen: in the settings or another page, Enter and Escape are not ours.)
+  const listening = () => session && session.state !== 'asking' && bar?.getClientRects().length > 0;
+  window.addEventListener('keydown', (event) => {
+    if (!listening()) return;
+    if (event.key === 'Escape') cancel();
+    else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.target?.closest?.('.voice-bar')) void finish(true);
+    else {
+      if (event.target === messageInput && !event.metaKey && !event.ctrlKey && !event.altKey && event.key !== 'Tab') event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  messageInput.addEventListener('beforeinput', (event) => { if (listening()) event.preventDefault(); });
+
+  return { cancel, finish };
+}

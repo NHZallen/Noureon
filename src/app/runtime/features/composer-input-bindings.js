@@ -9,8 +9,15 @@ export function bindComposerInput({
     window, document, elements: ALL_ELEMENTS, setSendConfirmed, updateInputState: resolveEventsUpdateInputState, adjustTextareaHeight,
     submitChatForm, getActiveConversation, getAbortController, scheduleTimeout,
     // What a message does while a reply is running (reply-steering.js): the settings, whether the reply can be steered, and drawing the line that says a message waits.
-    getConfig = () => ({}), isSteerable = () => true, renderInputIndicators = () => {}
+    getConfig = () => ({}), isSteerable = () => true, renderInputIndicators = () => {},
+    // What voice input needs besides (ui/voice): { i18n, showNotification, confirm }. Without it there is no microphone.
+    voice = null
 }) {
+    if (voice) {
+        import('../../ui/voice/start-voice-input.js')
+            .then(({ startVoiceInput }) => startVoiceInput({ window, document, elements: ALL_ELEMENTS, getConfig, getActiveConversation, ...voice }))
+            .catch((error) => console.warn('Voice input did not start.', error));
+    }
     replySteering.configure({
         getConfig, getAbortController, submitChatForm, isSteerable,
         onChange: () => { renderInputIndicators(); resolveEventsUpdateInputState(); },

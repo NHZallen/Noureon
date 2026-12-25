@@ -15,6 +15,9 @@ export function normalizeSpeech(value) {
     provider: SPEECH_PROVIDERS.includes(raw.provider) ? raw.provider : '',
     whisperSize: WHISPER_SIZES.includes(raw.whisperSize) ? raw.whisperSize : DEFAULT_WHISPER_SIZE,
     // The language spoken in the recordings; '' follows the language of the screen (and lets the providers' own Whisper find it).
-    language: SPEECH_LANGUAGES.includes(raw.language) ? raw.language : ''
+    language: SPEECH_LANGUAGES.includes(raw.language) ? raw.language : '',
+    // Voice input of the message box: when the person agreed to it, and the way that was named then (another company is asked about again).
+    dictationAt: typeof raw.dictationAt === 'string' && !Number.isNaN(Date.parse(raw.dictationAt)) ? raw.dictationAt : null,
+    dictationProvider: SPEECH_PROVIDERS.includes(raw.dictationProvider) ? raw.dictationProvider : ''
   };
 }
