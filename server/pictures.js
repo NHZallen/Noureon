@@ -48,8 +48,10 @@ export const PICTURE_LIMITS = Object.freeze({
   allMs: 14_000,
   /** So long after the last ones three more are tried, whether those have answered or not. */
   moreMs: 1100,
-  /** What is fetched and what is unpacked at the same time, for everybody together: a picture unpacked is large. */
+  /** What is fetched and what is unpacked at the same time, for everybody together: pictures are large, pages are not. (Pages have a line of their own: a site that never answers holds its place
+      until the time is up, and six searches at once stood behind those.) */
   loads: 32,
+  pages: 120,
   /** What Wikipedia and its sisters ask for (wikitech.wikimedia.org/wiki/Robot_policy, read on 2026-12-25): two pictures at a time; pages are counted apart, fewer than ten of all kinds. */
   wikiPictures: 2,
   wikiPages: 3,
@@ -83,8 +85,9 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
       try { return await work(); } finally { busy -= 1; line.shift()?.(); }
     };
   };
-  const [others, wikiPictures, wikiPages, toUnpack] = [limits.loads, limits.wikiPictures, limits.wikiPages, limits.unpacks].map(turns);
-  const fetched = (address, options) => (!isWikimedia(address) ? others : /^https?:\/\/(?:upload|thumb)\./i.test(address) ? wikiPictures : wikiPages)(() => load(address, options()));
+  const [others, pages, wikiPictures, wikiPages, toUnpack] = [limits.loads, limits.pages, limits.wikiPictures, limits.wikiPages, limits.unpacks].map(turns);
+  const lineOf = (address, isPage) => (isWikimedia(address) ? (/^https?:\/\/(?:upload|thumb)\./i.test(address) ? wikiPictures : wikiPages) : isPage ? pages : others);
+  const fetched = (address, options, isPage = false) => lineOf(address, isPage)(() => load(address, options()));
 
   // ---- what was just looked at, until the page comes for it: as it came, only the ones that are shown are made smaller ----
   const held = new Map();
@@ -117,7 +120,7 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
     let page = isAddress(one.page) ? one.page : one.url;
     let pictures = [{ address: one.url, alone: false }];
     if (!one.url) {
-      const { bytes, url } = await fetched(one.page, () => ({ accept: 'text/html,application/xhtml+xml', maxBytes: limits.pageBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.pageMs)]) }));
+      const { bytes, url } = await fetched(one.page, () => ({ accept: 'text/html,application/xhtml+xml', maxBytes: limits.pageBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.pageMs)]) }), true);
       page = one.page;
       pictures = picturesInPage(bytes.toString('utf8'), url || one.page, words);
     }
