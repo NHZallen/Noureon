@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.4.2": [
+    "<strong>Noureon 20.4.2 Release Notes</strong>",
+    "This version sends messages and begins answers faster, makes answers smoother to follow on a phone, and fixes problems with the message box and the photos in panels.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Faster sending: </strong>after you press Send, saving the message, looking in the memory and judging which features are needed now happen at the same time. From the press until the server has the message, the first message of a new chat takes about 62% less time and each one after it about 51% less.</li><li><strong>Answers begin sooner: </strong>for questions that need no interactive panel, the first word appears in about 71% to 76% less time, and a panel nobody needs is no longer put in. The model reads how panels are made only when it wants to make one.</li><li><strong>Less waiting on the server: </strong>what is read before an answer begins, such as the memory and the connectors, is read at the same time and no longer one after the other.</li><li><strong>Smoother answers: </strong>while an answer is being written, a phone is busy for about 36% less time and stutters about 65% less often.</li><li><strong>Sync: </strong>every save used to upload all conversations and projects again; this is fixed, and only what changed is sent.</li><li><strong>Judgement model: </strong>it may take up to 1.5 seconds (1 second before), so it runs out of time less often.</li><li><strong>Message box: </strong>on an iPhone with the keyboard open, the cursor no longer drops below the text.</li><li><strong>Photos in panels: </strong>the large photo no longer jumps in size when you switch between photos of different proportions. Photos in earlier conversations that were not found, or are still the logo of a website, are looked for once more when you open them.</li><li><strong>Options in panels: </strong>on a phone, no outline appears around what you tap.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing to do; this version has no database update.</li><li>An answer that needs a panel first reads how panels are made, so it may begin a little later.</li><li>The percentages are results of tests before the release: sending and display were tested on a computer simulating a phone, the first word with DeepSeek V4.1 Flash. What you see depends on the device, the model and the network.</li></ul>"
+  ],
   "20.4.1": [
     "<strong>Noureon 20.4.1 Release Notes</strong>",
     "This version chooses the photos in panels more accurately and finds them faster, and fixes problems with search and memory.",
