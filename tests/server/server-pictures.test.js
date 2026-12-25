@@ -14,7 +14,15 @@ import { fetchPublic, siteIconDeps } from '../../src/shared/net/public-fetch.js'
 // The pictures from the web in the interactive panels (server/pictures.js): the first candidate that is really a picture is chosen, its link can only be made here, and nothing else can be fetched with it.
 
 const ORIGIN = 'https://noureon.test';
-const draw = (width, height, kind = 'png') => { const surface = createCanvas(width, height); const context = surface.getContext('2d'); context.fillStyle = '#c33'; context.fillRect(0, 0, width, height); return surface.encode(kind, 80); };
+/** Something with many shades, as a photograph has. */
+const draw = (width, height, kind = 'png') => {
+  const surface = createCanvas(width, height);
+  const context = surface.getContext('2d');
+  for (let x = 0; x < 16; x += 1) for (let y = 0; y < 16; y += 1) { context.fillStyle = `rgb(${x * 16}, ${y * 16}, ${(x * y) % 256})`; context.fillRect((x * width) / 16, (y * height) / 16, width / 16 + 1, height / 16 + 1); }
+  return surface.encode(kind, 80);
+};
+/** A sign: a word on white. */
+const sign = (width, height, kind = 'jpeg') => { const surface = createCanvas(width, height); const context = surface.getContext('2d'); context.fillStyle = '#fff'; context.fillRect(0, 0, width, height); context.fillStyle = '#e52'; context.fillRect(width * 0.3, height * 0.4, width * 0.4, height * 0.15); return surface.encode(kind, 90); };
 
 async function withPictures(run, { sites = {}, secrets = ['secret-one'], limits = PICTURE_LIMITS, now } = {}) {
   const asked = [];
@@ -33,16 +41,88 @@ async function withPictures(run, { sites = {}, secrets = ['secret-one'], limits 
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ask = (candidates, headers = { Origin: ORIGIN }) => fetch(`${base}/v1/pictures`, { method: 'POST', headers, body: JSON.stringify({ candidates }) });
+  const ask = (candidates, headers = { Origin: ORIGIN }, more = {}) => fetch(`${base}/v1/pictures`, { method: 'POST', headers, body: JSON.stringify({ candidates, ...more }) });
   try { await run({ base, ask, asked }); } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
 }
 
+const addressesIn = (...args) => picturesInPage(...args).map((one) => one.address);
 test('the pictures of a page: the one it names as its own, then those named after the words, a card with a title last', () => {
   const page = `<!doctype html><head><meta property="og:image" content="/img/cover.jpg?a=1&amp;b=2"><meta name="twitter:image" content="https://a.test/other.jpg"></head>
     <img src="data:image/gif;base64,xx" data-src="/img/Zamioculcas_zamiifolia_3.jpg"><img src="/img/plant.jpg"><img srcset="/s/zamioculcas-300.jpg 300w, /s/zamioculcas-900.jpg 900w">`;
-  assert.deepEqual(picturesInPage(page, 'https://a.test/plants/zz', 'Zamioculcas zamiifolia potted plant'), ['https://a.test/img/cover.jpg?a=1&b=2', 'https://a.test/img/Zamioculcas_zamiifolia_3.jpg', 'https://a.test/s/zamioculcas-900.jpg']);
-  assert.deepEqual(picturesInPage('<meta content="https://a.test/og/title.png" property=og:image><img src="ragdoll-2.jpg">', 'https://a.test/cats/', 'Ragdoll cat'), ['https://a.test/cats/ragdoll-2.jpg', 'https://a.test/og/title.png']);
-  for (const none of ['', null, '<p>words</p>', '<meta property="og:image" content="javascript:alert(1)">', '<meta property="og:image" content="/x.svg">']) assert.deepEqual(picturesInPage(none, 'https://a.test/', 'x'), []);
+  assert.deepEqual(addressesIn(page, 'https://a.test/plants/zz', 'Zamioculcas zamiifolia potted plant'), ['https://a.test/img/cover.jpg?a=1&b=2', 'https://a.test/img/Zamioculcas_zamiifolia_3.jpg', 'https://a.test/s/zamioculcas-900.jpg']);
+  assert.deepEqual(addressesIn('<meta content="https://a.test/og/title.png" property=og:image><img src="ragdoll-2.jpg">', 'https://a.test/cats/', 'Ragdoll cat'), ['https://a.test/cats/ragdoll-2.jpg', 'https://a.test/og/title.png']);
+  for (const none of ['', null, '<p>words</p>', '<meta property="og:image" content="javascript:alert(1)">', '<meta property="og:image" content="/x.svg">']) assert.deepEqual(addressesIn(none, 'https://a.test/', 'x'), []);
+});
+
+test('a site that names its sign for every page: the photograph further down is found by the words that stand for it, also when the page writes them in another way', () => {
+  const page = (title, alt) => `<title>${title} &gt; 臺北市 &gt; 交通部觀光署</title><meta property="og:image" content="https://www.site.test/images/ogimg.jpg?utm_source=x"><img src="/images/menu.jpg" alt="">
+    <img class="lazy" src="images/white.jpg" data-src="/att/pic_93_7.jpg" alt="${alt}"><img src="/att/pic_93_8.jpg" alt="參拜民眾">`;
+  const found = ['https://www.site.test/att/pic_93_7.jpg', 'https://www.site.test/images/ogimg.jpg'];
+  assert.deepEqual(addressesIn(page('臺北龍山寺', '臺北龍山寺'), 'https://www.site.test/m1.aspx?id=93', '龍山寺 台北'), found);
+  assert.deepEqual(addressesIn(page('艋舺龙山寺', '艋舺龙山寺'), 'https://www.site.test/m1.aspx?id=93', '龍山寺 台北'), found);
+  assert.deepEqual(picturesInPage(page('x', 'y'), 'https://www.site.test/', '龍山寺 台北'), [{ address: found[1], alone: true }], 'it is named, and stands nowhere on the page');
+  const article = '<title>台北101 - 維基百科</title><meta property="og:image" content="https://thumb.wikimedia.org/a/Taipei_101_logo.svg/1280px-Taipei_101_logo.svg.png"><img src="//thumb.wikimedia.org/a/Taipei_101_logo.svg/250px-Taipei_101_logo.svg.png"><img src="//thumb.wikimedia.org/b/From_afar.jpg/250px-From_afar.jpg"><img src="//thumb.wikimedia.org/c/Icon.png/40px-Icon.png">';
+  assert.deepEqual(addressesIn(article, 'https://zh.wikipedia.org/zh-tw/101', '台北101 外觀').slice(0, 2), ['https://thumb.wikimedia.org/b/From_afar.jpg/960px-From_afar.jpg', 'https://thumb.wikimedia.org/b/From_afar.jpg/250px-From_afar.jpg']);
+});
+
+test('the sign of a site is never shown for a thing, whatever its file is called; whoever looks for a logo gets one', async () => {
+  const logo = await sign(600, 428);
+  const photo = await draw(1000, 667, 'jpeg');
+  const sites = {
+    'https://site.test/93': Buffer.from('<meta property="og:image" content="/images/ogimg.jpg">'),
+    'https://site.test/images/ogimg.jpg': logo,
+    'https://other.test/': Buffer.from('<meta property="og:image" content="/images/gold.jpg">'),
+    'https://other.test/images/gold.jpg': logo,
+    'https://shop.test/': Buffer.from('<meta property="og:image" content="/cup.jpg"><img src="/cup.jpg">'),
+    'https://shop.test/cup.jpg': logo,
+    'https://good.test/': Buffer.from('<meta property="og:image" content="/temple.jpg">'),
+    'https://good.test/temple.jpg': photo
+  };
+  await withPictures(async ({ ask }) => {
+    const pictureFor = async (pages, words) => (await (await ask(pages.map((page) => ({ page })), undefined, { words })).json()).picture?.page ?? null;
+    assert.equal(await pictureFor(['https://site.test/93', 'https://good.test/'], '龍山寺'), 'https://good.test/');
+    assert.equal(await pictureFor(['https://site.test/93'], '龍山寺'), null);
+    assert.equal(await pictureFor(['https://other.test/'], '龍山寺'), null, 'mostly one colour, and it stands nowhere on its page');
+    assert.equal(await pictureFor(['https://shop.test/', 'https://good.test/'], 'white cup'), 'https://good.test/');
+    assert.equal(await pictureFor(['https://shop.test/'], 'white cup'), 'https://shop.test/', 'a thing on white that the page shows: when there is nothing else');
+    assert.equal(await pictureFor(['https://site.test/93'], 'Taiwan tourism logo'), 'https://site.test/93');
+  }, { sites });
+});
+
+test('when none of the first ones was right, those are left out and the slower pages get more time', async () => {
+  const photo = await draw(800, 600, 'jpeg');
+  const slow = () => new Promise((resolve) => setTimeout(() => resolve(photo), 120));
+  const sites = { 'https://quick.test/a.jpg': photo, 'https://page.test/': Buffer.from('<meta property="og:image" content="/first.jpg"><img src="/red-gate-2.jpg">'), 'https://page.test/first.jpg': photo, 'https://page.test/red-gate-2.jpg': photo, 'https://slow.test/b.jpg': slow };
+  const candidates = [{ url: 'https://quick.test/a.jpg' }, { page: 'https://page.test/' }, { url: 'https://slow.test/b.jpg' }];
+  const from = ({ link }) => Buffer.from(link.split('/').pop(), 'base64url').toString();
+  await withPictures(async ({ ask }) => {
+    const first = await (await ask(candidates, undefined, { words: 'red gate', most: 6, sheet: true })).json();
+    assert.deepEqual(first.pictures.map(from), ['https://quick.test/a.jpg', 'https://page.test/first.jpg']);
+    const more = await (await ask(candidates, undefined, { words: 'red gate', most: 6, sheet: true, without: [...first.pictures.map((one) => one.link), 'nonsense', 7] })).json();
+    assert.deepEqual(more.pictures.map(from), ['https://page.test/red-gate-2.jpg', 'https://slow.test/b.jpg']);
+  }, { sites, limits: { ...PICTURE_LIMITS, sheetGraceMs: 30 } });
+});
+
+test('several at once, the likeliest first, and small copies of them on one numbered sheet for a model that chooses', async () => {
+  const sites = Object.fromEntries(await Promise.all(Array.from({ length: 8 }, async (_none, i) => [`https://a.test/${i}.jpg`, await draw(600 + i * 10, 400, 'jpeg')])));
+  await withPictures(async ({ base, ask, asked }) => {
+    const all = Object.keys(sites).map((url, i) => ({ url, title: `Page ${i}` }));
+    const three = await (await ask(all, undefined, { most: 3 })).json();
+    assert.deepEqual([three.pictures.length, three.picture, three.sheet], [three.pictures.length, three.pictures[0], undefined]);
+    assert.ok(three.pictures.length >= 1 && three.pictures.length <= 3);
+    const looked = await (await ask([{ url: 'https://gone.test/x.jpg' }, ...all], undefined, { most: 40, sheet: true })).json();
+    assert.ok(looked.pictures.length >= 4 && looked.pictures.length <= 6, 'four are enough, six is the most');
+    assert.equal(looked.pictures[0].title, 'Page 0');
+    assert.deepEqual(pictureSize(Buffer.from(looked.sheet, 'base64')), { type: 'image/jpeg', width: 876, height: 438 });
+    const before = asked.length;
+    assert.equal((await fetch(base + looked.pictures[3].link)).status, 200);
+    assert.equal(asked.length, before);
+    assert.equal((await (await ask([{ url: 'https://gone.test/x.jpg' }], undefined, { sheet: true })).json()).sheet, undefined);
+    for (const [count, width] of [[1, 432], [3, 1308]]) {
+      const { sheet } = await (await ask(all.slice(0, count), undefined, { most: 6, sheet: true })).json();
+      assert.deepEqual(pictureSize(Buffer.from(sheet, 'base64')), { type: 'image/jpeg', width, height: 324 }, 'one row is large enough for every decision model');
+    }
+  }, { sites });
 });
 
 test('a candidate that is a page: a picture of it is taken; a card with a title only when no page has better', async () => {
@@ -111,7 +191,7 @@ test('a slow one does not hold up what is there already, a quick one keeps its p
 
 test('nothing to be had is said, and is no error', async () => {
   await withPictures(async ({ ask }) => {
-    assert.deepEqual(await (await ask([{ url: 'https://gone.test/x.jpg' }])).json(), { picture: null });
+    assert.deepEqual(await (await ask([{ url: 'https://gone.test/x.jpg' }])).json(), { picture: null, pictures: [] });
     assert.equal((await ask([])).status, 400);
     assert.equal((await ask([{ url: 'file:///etc/passwd' }, { url: 'javascript:alert(1)' }])).status, 400);
   });
@@ -147,7 +227,7 @@ test('a small file that says it is enormous is not unpacked', async () => {
   const bomb = Buffer.from(await draw(400, 400));
   bomb.writeUInt32BE(30_000, 16);
   bomb.writeUInt32BE(30_000, 20);
-  await withPictures(async ({ ask }) => { assert.deepEqual(await (await ask([{ url: 'https://a.test/bomb.png' }])).json(), { picture: null }); }, { sites: { 'https://a.test/bomb.png': bomb } });
+  await withPictures(async ({ ask }) => { assert.deepEqual(await (await ask([{ url: 'https://a.test/bomb.png' }])).json(), { picture: null, pictures: [] }); }, { sites: { 'https://a.test/bomb.png': bomb } });
 });
 
 test('a picture is held for a few minutes only, and so many are fetched at a time', async () => {
@@ -205,7 +285,7 @@ test('the app has them, without an account, and does not write down whose pictur
     assert.equal((await fetch(`${base}/v1/pictures/${'A'.repeat(27)}/${secret}`)).status, 404);
     // An address inside is refused before anything is connected to.
     const inside = await fetch(`${base}/v1/pictures`, { method: 'POST', headers: { Origin: ORIGIN }, body: JSON.stringify({ candidates: [{ url: `${base}/healthz` }, { url: 'http://localhost/x.png' }, { url: 'http://169.254.169.254/latest' }] }) });
-    assert.deepEqual([inside.status, await inside.json(), inside.headers.get('access-control-allow-origin')], [200, { picture: null }, ORIGIN]);
+    assert.deepEqual([inside.status, await inside.json(), inside.headers.get('access-control-allow-origin')], [200, { picture: null, pictures: [] }, ORIGIN]);
     assert.equal(lines.join('\n').includes(secret), false);
     assert.match(lines.join('\n'), /\/v1\/pictures\/:link/);
   } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }

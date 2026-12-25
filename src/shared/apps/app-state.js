@@ -20,11 +20,17 @@ export function codeMark(code = '') {
 
 const panelsOf = (state) => (state?.v === 1 && Array.isArray(state.panels) ? state.panels.filter((one) => one && typeof one === 'object') : []);
 
-const picturesOf = (state) => (state?.v === 1 && Array.isArray(state.pictures) ? state.pictures.filter((one) => one && typeof one.find === 'string') : []);
+/** One picture for several things (the sign of a site, as it was until 2026-12-25) is right for none of them: those count as never looked for. */
+const picturesOf = (state) => {
+  const all = state?.v === 1 && Array.isArray(state.pictures) ? state.pictures.filter((one) => one && typeof one.find === 'string') : [];
+  return all.filter((one) => !one.link || !all.some((other) => other !== one && other.link === one.link));
+};
 /** The words of a search for a picture as they are compared. */
 export const findMark = (find) => String(find ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, FIND_CHARS);
 /** What was found for these words: an entry (without a `link`: nothing), or null when they were not looked for yet. */
 export const pictureOf = (state, find) => picturesOf(state).find((one) => one.find === findMark(find)) || null;
+/** All that is kept: [{ find, link, … }]. */
+export const picturesKept = picturesOf;
 /** The words the message has looked for. */
 export const picturesLookedFor = (state) => picturesOf(state).map((one) => one.find);
 /** The state of a message with what one search found (`picture`, or null). */

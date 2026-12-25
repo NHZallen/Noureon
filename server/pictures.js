@@ -1,8 +1,10 @@
 // The pictures from the web in the interactive panels (docs/superpowers/specs/2026-12-24-intelligent-ui-design.md, §8 and §23). The page looks for them with the person's own search key; this
 // server only fetches the ones it is shown, so that the sites they are on see this server and not the person.
 //
-//   POST /v1/pictures  { words, candidates: [{ url, page, title }] }  the first of them that is really there, really a picture and large enough: { picture: { link, width, height, page, title } | null }.
-//                      One without `url` is a page: a picture of it is looked for (page-pictures.js), with the `words` that are looked for.
+//   POST /v1/pictures  { words, candidates: [{ url, page, title }], most, sheet }  those of them that are really there, really pictures and large enough, the likeliest first and `most`
+//                      at most: { pictures: [{ link, width, height, page, title }], picture: the first | null }. One without `url` is a page: a picture of it is looked for
+//                      (page-pictures.js), with the `words` that are looked for. The sign of a site is none (picture-look.js). With `sheet: true` small copies of them on one picture
+//                      (`sheet`, base64), numbered, for a model that chooses. `without`: links of pictures it has seen already; the slower pages are then given more time.
 //   GET  <link>        that picture, made smaller. The link holds the address of the picture and a mark only this server can make: it is no way to fetch anything else. The page may read its
 //                      bytes, to save it or to show it to a model.
 //
@@ -12,9 +14,10 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createRateLimiter } from './rate-limit.js';
-import { picturesInPage } from './page-pictures.js';
+import { judge, picturesInPage } from './page-pictures.js';
+import { SHEET_MOST, glance, sheetOf, shrink } from './picture-look.js';
 import { pictureSize } from './picture-size.js';
-import { isUnlikely } from '../src/shared/apps/picture-choice.js';
+import { wantsSign } from '../src/shared/apps/picture-choice.js';
 import { fetchPublic, isWikimedia } from '../src/shared/net/public-fetch.js';
 
 export const PICTURE_LIMITS = Object.freeze({
@@ -34,6 +37,12 @@ export const PICTURE_LIMITS = Object.freeze({
   /** The head of a page and what comes first in it. */
   pageBytes: 400_000,
   graceMs: 900,
+  /** The same when a model chooses: it is to have something to choose from. */
+  sheetGraceMs: 1500,
+  /** ... and when none of the first ones was right. */
+  patientMs: 4500,
+  /** So many are enough to choose from: the others are not waited for. */
+  sheetEnough: 4,
   allMs: 14_000,
   /** So long after the last ones three more are tried, whether those have answered or not. */
   moreMs: 1100,
@@ -46,26 +55,12 @@ export const PICTURE_LIMITS = Object.freeze({
   heldBytes: 40 * 1024 * 1024,
   heldMs: 5 * 60_000
 });
-const LONG_SIDE = 1200;
-const QUALITY = 80;
 const LINK = /^\/v1\/pictures\/([A-Za-z0-9_-]{27})\/([A-Za-z0-9_-]{8,2800})$/;
-
-let canvasModule;
-/** The picture at most 1200 pixels long, as WebP (which keeps clear places). */
-async function shrink(bytes) {
-  canvasModule ??= await import('@napi-rs/canvas');
-  const picture = await canvasModule.loadImage(bytes);
-  const scale = Math.min(1, LONG_SIDE / Math.max(picture.width, picture.height));
-  const [width, height] = [picture.width, picture.height].map((side) => Math.max(1, Math.round(side * scale)));
-  const surface = canvasModule.createCanvas(width, height);
-  surface.getContext('2d').drawImage(picture, 0, 0, width, height);
-  return { bytes: await surface.encode('webp', QUALITY), type: 'image/webp', width, height };
-}
 
 const isAddress = (value) => typeof value === 'string' && value.length <= PICTURE_LIMITS.urlChars && /^https?:\/\/[^\s]+$/i.test(value);
 
 /** `secrets`: the server's own secrets, the newest first (links made with an older one stay good). Returns a handler of the same form as the relay's: resolves 0 when the address is not one of these. */
-export function createPictures({ secrets = [], allowedOrigins = [], load = fetchPublic, reduce = shrink, limits = PICTURE_LIMITS, now = Date.now } = {}) {
+export function createPictures({ secrets = [], allowedOrigins = [], load = fetchPublic, limits = PICTURE_LIMITS, now = Date.now } = {}) {
   const keys = secrets.filter(Boolean).map((secret) => createHmac('sha256', secret).update('noureon picture links 1').digest());
   const mark = (key, address) => createHmac('sha256', key).update(address).digest().subarray(0, 20).toString('base64url');
   const linkTo = (address) => `/v1/pictures/${mark(keys[0], address)}/${Buffer.from(address).toString('base64url')}`;
@@ -88,74 +83,91 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
   const [others, wiki, toUnpack] = [turns(limits.loads), turns(limits.wikiLoads), turns(limits.unpacks)];
   const fetched = (address, options) => (isWikimedia(address) ? wiki : others)(() => load(address, options()));
 
-  // ---- what was just looked at, until the page comes for it ----
+  // ---- what was just looked at, until the page comes for it: as it came, only the ones that are shown are made smaller ----
   const held = new Map();
   let heldBytes = 0;
-  const drop = (address) => { heldBytes -= held.get(address)?.picture.bytes.length || 0; held.delete(address); };
-  const hold = (address, picture) => {
+  const drop = (address) => { heldBytes -= held.get(address)?.bytes.length || 0; held.delete(address); };
+  const hold = (address, bytes) => {
     drop(address);
-    held.set(address, { picture, until: now() + limits.heldMs });
-    heldBytes += picture.bytes.length;
+    held.set(address, { bytes, until: now() + limits.heldMs });
+    heldBytes += bytes.length;
     for (const [one, { until }] of held) { if (until > now() && heldBytes <= limits.heldBytes) break; drop(one); }
   };
 
-  const get = (address, signal) => {
+  /** The bytes of a picture, as it came; an error when it is none, or a button, a banner, or too large to unpack. */
+  const get = async (address, signal) => {
     const there = held.get(address);
-    if (there && there.until > now()) return Promise.resolve(there.picture);
-    return (async () => {
-      const { bytes } = await fetched(address, () => ({ accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', maxBytes: limits.maxBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.oneMs)]) }));
-      const size = pictureSize(bytes);
-      if (!size) throw new Error('not a picture');
-      const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
-      if (short < limits.minSide || long < limits.minLong || long / short > limits.longest || size.width * size.height > limits.maxPixels) throw new Error('size');
-      const picture = await toUnpack(() => { signal.throwIfAborted(); return reduce(bytes); });
-      hold(address, picture);
-      return picture;
-    })();
+    if (there && there.until > now()) return there.bytes;
+    const { bytes } = await fetched(address, () => ({ accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', maxBytes: limits.maxBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.oneMs)]) }));
+    const size = pictureSize(bytes);
+    if (!size) throw new Error('not a picture');
+    const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
+    if (short < limits.minSide || long < limits.minLong || long / short > limits.longest || size.width * size.height > limits.maxPixels) throw new Error('size');
+    hold(address, bytes);
+    return bytes;
   };
+  const unpacked = (work, signal) => toUnpack(() => { signal.throwIfAborted(); return work(); });
 
-  /** A candidate as `{ address, picture, page }`; an error when there is none. */
-  const look = async (one, words, signal) => {
-    if (one.url) return { address: one.url, picture: await get(one.url, signal), page: isAddress(one.page) ? one.page : one.url };
-    const { bytes, url } = await fetched(one.page, () => ({ accept: 'text/html,application/xhtml+xml', maxBytes: limits.pageBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.pageMs)]) }));
-    for (const address of picturesInPage(bytes.toString('utf8'), url || one.page, words)) {
-      if (!isAddress(address)) continue;
-      try { return { address, picture: await get(address, signal), page: one.page }; } catch { /* the next one */ }
+  /** A candidate as `{ address, seen, page, good }`, `seen` as picture-look.js tells it; an error when there is none. */
+  const look = async (one, words, without, signal) => {
+    const wanted = wantsSign(words);
+    let page = isAddress(one.page) ? one.page : one.url;
+    let pictures = [{ address: one.url, alone: false }];
+    if (!one.url) {
+      const { bytes, url } = await fetched(one.page, () => ({ accept: 'text/html,application/xhtml+xml', maxBytes: limits.pageBytes, signal: AbortSignal.any([signal, AbortSignal.timeout(limits.pageMs)]) }));
+      page = one.page;
+      pictures = picturesInPage(bytes.toString('utf8'), url || one.page, words);
     }
-    throw new Error('no picture');
+    let spare = null;
+    for (const { address, alone } of pictures) {
+      if (!isAddress(address) || without.has(address)) continue;
+      try {
+        const bytes = await get(address, signal);
+        const seen = await unpacked(() => glance(bytes), signal);
+        const worth = judge({ address, plain: seen.plain, alone, wanted });
+        if (worth === 'good') return { address, seen, page, good: true };
+        if (worth) spare ||= { address, seen, page, good: false };
+      } catch { signal.throwIfAborted(); /* the next one */ }
+    }
+    if (!spare) throw new Error('no picture');
+    return spare;
   };
 
   /**
-   * The first of the candidates, in their order, that can be had. Three are tried at once, another as soon as one of them has nothing, three more when they are slow. When one is there the
-   * ones before it get a moment more, no longer. A card with a title on it only when there is nothing else.
+   * The candidates that can be had, in their order, `most` at most, those that are only cards last. Three are tried at once, another as soon as one of them has nothing, three more when they
+   * are slow. When one is there the ones before it (and with a sheet the others too) get a moment more, no longer.
    */
-  const choose = (candidates, words, signal) => new Promise((resolve) => {
+  const choose = (candidates, words, { most, sheet, without }, signal) => new Promise((resolve) => {
     const stop = new AbortController();
     const either = AbortSignal.any([signal, stop.signal]);
     const got = new Array(candidates.length);
     let next = 0;
     let running = 0;
-    let spare = null;
     let grace = null;
-    const end = (found) => { clearTimeout(grace); clearInterval(more); resolve(found || null); stop.abort(); };
+    const good = () => got.filter((one) => one?.good);
+    const end = () => {
+      clearTimeout(grace);
+      clearInterval(more);
+      const had = new Set();
+      resolve([...good(), ...got.filter((one) => one && !one.good)].filter(({ address }) => !had.has(address) && had.add(address)).slice(0, most));
+      stop.abort();
+    };
     const settle = () => {
-      const at = got.findIndex(Boolean);
-      if (at >= 0 && !got.slice(0, at).includes(undefined)) end(got[at]);
-      else if (!running && (next >= candidates.length || signal.aborted)) end(got[at] || spare);
+      const at = got.findIndex((one) => one?.good);
+      if (sheet ? good().length >= Math.min(most, limits.sheetEnough) : at >= 0 && !got.slice(0, at).includes(undefined)) end();
+      else if (!running && (next >= candidates.length || signal.aborted)) end();
     };
     const start = () => {
       if (next >= candidates.length || either.aborted) return;
       const i = next;
       next += 1;
       running += 1;
-      const { title } = candidates[i];
-      look(candidates[i], words, either).then((found) => {
-        const better = !isUnlikely(found.address);
-        got[i] = better ? { ...found, title } : null;
-        if (better) grace ??= setTimeout(() => end(got.find(Boolean)), limits.graceMs); else spare ??= { ...found, title };
-      }, () => { got[i] = null; }).then(() => { running -= 1; if (!grace) start(); settle(); });
+      look(candidates[i], words, without, either).then((found) => {
+        got[i] = { ...found, title: candidates[i].title };
+        if (found.good) grace ??= setTimeout(end, !sheet ? limits.graceMs : without.size ? limits.patientMs : limits.sheetGraceMs);
+      }, () => { got[i] = null; }).then(() => { running -= 1; if (sheet || !grace) start(); settle(); });
     };
-    const three = () => { if (!grace) for (let i = 0; i < 3; i += 1) start(); };
+    const three = () => { if (sheet || !grace) for (let i = 0; i < 3; i += 1) start(); };
     const more = setInterval(three, limits.moreMs);
     three();
   });
@@ -187,10 +199,12 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* below */ }
       const candidates = (Array.isArray(body?.candidates) ? body.candidates : []).filter((one) => (one?.url ? isAddress(one.url) : isAddress(one?.page))).slice(0, limits.candidates);
       if (!candidates.length) return refuse(400, 'No addresses of pictures.');
-      const chosen = await choose(candidates, String(body.words || '').slice(0, 200), AbortSignal.any([gone.signal, AbortSignal.timeout(limits.allMs)]));
-      if (!chosen) return answer(200, { picture: null });
-      const { address: from, picture, page, title } = chosen;
-      return answer(200, { picture: { link: linkTo(from), width: picture.width, height: picture.height, page, title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 200) } });
+      const sheet = body.sheet === true;
+      const most = Math.min(SHEET_MOST, Math.max(1, Number(body.most) || 1));
+      const without = new Set((Array.isArray(body.without) ? body.without : []).slice(0, limits.candidates).map((link) => Buffer.from(LINK.exec(String(link))?.[2] || '', 'base64url').toString('utf8')).filter(Boolean));
+      const chosen = await choose(candidates, String(body.words || '').slice(0, 200), { most, sheet, without }, AbortSignal.any([gone.signal, AbortSignal.timeout(limits.allMs)]));
+      const found = chosen.map(({ address: from, seen, page, title }) => ({ link: linkTo(from), width: seen.width, height: seen.height, page, title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 200) }));
+      return answer(200, { picture: found[0] || null, pictures: found, ...(sheet && found.length ? { sheet: await sheetOf(chosen.map(({ seen }) => seen.small)) } : {}) });
     }
 
     const link = LINK.exec(url.pathname);
@@ -200,7 +214,10 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
     const given = Buffer.from(link[1]);
     if (!keys.some((key) => timingSafeEqual(given, Buffer.from(mark(key, target)))) || !isAddress(target)) return refuse(404, 'Not found.');
     let picture;
-    try { picture = await get(target, gone.signal); } catch { return refuse(404, 'The picture is not there any more.'); }
+    try {
+      const bytes = await get(target, gone.signal);
+      picture = await unpacked(() => shrink(bytes), gone.signal);
+    } catch { return refuse(404, 'The picture is not there any more.'); }
     if (response.destroyed) return 200;
     response.writeHead(200, { ...securityHeaders, 'Cache-Control': 'public, max-age=31536000, immutable', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Access-Control-Allow-Origin': '*', 'Content-Type': picture.type, 'Content-Length': picture.bytes.length });
     response.end(picture.bytes);

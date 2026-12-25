@@ -135,7 +135,7 @@ export function createDecisionService({
   };
 
   /** The answers for one request (built by `build`, read by `parse`), or null. Never rejects. */
-  const ask = async (build, parse, input = {}, { signal } = {}) => {
+  const ask = async (build, parse, input = {}, { signal, timeoutMs = DECISION_TIMEOUT_MS } = {}) => {
     try {
       const chosen = decisionModelOf(getModel());
       const apiKey = String(getApiKey(chosen.provider) || '').trim();
@@ -147,7 +147,7 @@ export function createDecisionService({
       const abort = () => controller.abort();
       if (signal?.aborted) return null;
       signal?.addEventListener?.('abort', abort, { once: true });
-      const timer = setTimer(abort, DECISION_TIMEOUT_MS);
+      const timer = setTimer(abort, timeoutMs);
       try {
         const response = await fetchImpl(provider.url, {
           method: 'POST',
@@ -174,5 +174,6 @@ export function createDecisionService({
   /** The answers about a picture request (image-decisions.js), or null. The same pause after failures as for the messages. */
   const decideImage = (input, options) => ask(buildImageDecisionRequest, parseImageDecisionResponse, input, options);
 
-  return { decide, decideImage, isPaused: () => now() < pausedUntil };
+  /** Any other typed question: `build` gives the request ({ model, state, questions }) or null, `parse` reads the answer. */
+  return { decide, decideImage, ask, isPaused: () => now() < pausedUntil };
 }
