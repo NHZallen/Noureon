@@ -215,7 +215,9 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
       if (session !== mine) return;
       end();
       console.warn('The recording could not be turned into text.', error?.message || error);
-      notify(text('voiceFailed', { detail: error?.status ? `HTTP ${error.status}` : String(error?.message || '').slice(0, 80) }), 'error');
+      // (A refused key is said as such, with whose it is; anything else as the provider said it.)
+      const refused = [401, 403].includes(error?.status) || /api key not valid|api_key_invalid/i.test(String(error?.message || ''));
+      notify(text(refused ? 'voiceBadKey' : 'voiceFailed', { provider: way.label, detail: String(error?.message || '').slice(0, 160) }), 'error');
     } finally {
       unsubscribe();
       way.done();

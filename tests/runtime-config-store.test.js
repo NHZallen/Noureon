@@ -58,7 +58,7 @@ const expectedConfig = (defaultModelId) => ({
   netRules: {},
   toolModels: { image: null },
   permissions: { imageGeneration: 'ask' },
-  speechToText: { enabled: false, consentAt: null, provider: '', whisperSize: 'small' },
+  speechToText: { enabled: false, consentAt: null, provider: '' },
   cliStamps: {},
   cliUseStamps: {},
   netStamps: {},

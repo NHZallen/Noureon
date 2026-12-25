@@ -9,13 +9,14 @@ export default {
         voiceLoadingModel: '載入語音模型 {percent}%',
         voiceNothing: '沒聽到說話，請再試一次。',
         voiceFailed: '語音轉文字失敗，請再試一次。（{detail}）',
+        voiceBadKey: '{provider} 不接受這把 API 金鑰。請到「設定 → 模型管理」檢查金鑰。',
         voicePartial: '後面有一段沒有轉成功，只放入前面的部分。',
         voiceNoMic: '沒有麥克風權限。請在瀏覽器或系統設定裡允許 Noureon 使用麥克風。',
         voiceNoDevice: '麥克風無法使用。請確認有接上麥克風，且沒有被其他程式占用。',
         voiceUnavailable: '語音輸入還沒準備好，請稍後再試。',
         voiceConsentTitle: '使用語音輸入？',
         voiceConsentApi: '錄下的聲音會用你自己的金鑰傳給 {provider} 的語音模型（{model}）轉成文字，再放進輸入欄。除了聲音不會傳別的，Noureon 不保存錄音。',
-        voiceConsentBrowser: '聲音會在這台裝置上用 Whisper 轉成文字，不會傳出去。第一次使用要從 Hugging Face 下載模型（small 約 250 MB，base 約 80 MB）。Noureon 不保存錄音。'
+        voiceConsentBrowser: '聲音會在這台裝置上用 Whisper 轉成文字，不會傳出去。第一次使用要從 Hugging Face 下載模型（約 80 MB）。Noureon 不保存錄音。'
     },
     en: {
         voiceInput: 'Voice input',
@@ -26,13 +27,14 @@ export default {
         voiceLoadingModel: 'Loading the speech model {percent}%',
         voiceNothing: 'Nothing was heard. Please try again.',
         voiceFailed: 'The recording could not be turned into text. Please try again. ({detail})',
+        voiceBadKey: '{provider} did not accept this API key. Check the key in Settings → Model Management.',
         voicePartial: 'A later part could not be turned into text; only the first part was added.',
         voiceNoMic: 'The microphone is not allowed. Allow Noureon to use it in your browser or system settings.',
         voiceNoDevice: 'The microphone cannot be used. Check that one is connected and not taken by another program.',
         voiceUnavailable: 'Voice input is not ready yet. Please try again in a moment.',
         voiceConsentTitle: 'Use voice input?',
         voiceConsentApi: 'What you record is sent with your own key to the speech model of {provider} ({model}) to be turned into text, which is put into the message box. Nothing but the sound is sent, and Noureon does not keep the recording.',
-        voiceConsentBrowser: 'The sound is turned into text with Whisper on this device and is not sent anywhere. The first time, the model is downloaded from Hugging Face (about 250 MB for small, 80 MB for base). Noureon does not keep the recording.'
+        voiceConsentBrowser: 'The sound is turned into text with Whisper on this device and is not sent anywhere. The first time, the model is downloaded from Hugging Face (about 80 MB). Noureon does not keep the recording.'
     },
     fr: {
         voiceInput: 'Saisie vocale',
@@ -43,13 +45,14 @@ export default {
         voiceLoadingModel: 'Chargement du modèle vocal {percent} %',
         voiceNothing: 'Rien n’a été entendu. Veuillez réessayer.',
         voiceFailed: 'La transcription a échoué. Veuillez réessayer. ({detail})',
+        voiceBadKey: '{provider} a refusé cette clé API. Vérifiez la clé dans Réglages → Gestion des Modèles.',
         voicePartial: 'Une partie suivante n’a pas pu être transcrite ; seul le début a été ajouté.',
         voiceNoMic: 'Le micro n’est pas autorisé. Autorisez Noureon à l’utiliser dans les réglages du navigateur ou du système.',
         voiceNoDevice: 'Le micro est inutilisable. Vérifiez qu’il est branché et qu’aucun autre programme ne l’occupe.',
         voiceUnavailable: 'La saisie vocale n’est pas encore prête. Réessayez dans un instant.',
         voiceConsentTitle: 'Utiliser la saisie vocale ?',
         voiceConsentApi: 'Ce que vous enregistrez est envoyé avec votre propre clé au modèle vocal de {provider} ({model}) pour être transcrit, puis placé dans la zone de saisie. Seul le son est envoyé, et Noureon ne conserve pas l’enregistrement.',
-        voiceConsentBrowser: 'Le son est transcrit par Whisper sur cet appareil et n’est envoyé nulle part. La première fois, le modèle est téléchargé depuis Hugging Face (environ 250 Mo pour small, 80 Mo pour base). Noureon ne conserve pas l’enregistrement.'
+        voiceConsentBrowser: 'Le son est transcrit par Whisper sur cet appareil et n’est envoyé nulle part. La première fois, le modèle est téléchargé depuis Hugging Face (environ 80 Mo). Noureon ne conserve pas l’enregistrement.'
     },
     ru: {
         voiceInput: 'Голосовой ввод',
@@ -60,13 +63,14 @@ export default {
         voiceLoadingModel: 'Загрузка речевой модели {percent}%',
         voiceNothing: 'Ничего не слышно. Попробуйте ещё раз.',
         voiceFailed: 'Не удалось превратить запись в текст. Попробуйте ещё раз. ({detail})',
+        voiceBadKey: '{provider} не принял этот ключ API. Проверьте ключ в «Настройки → Управление моделями».',
         voicePartial: 'Одну из следующих частей не удалось расшифровать; добавлено только начало.',
         voiceNoMic: 'Нет доступа к микрофону. Разрешите Noureon использовать его в настройках браузера или системы.',
         voiceNoDevice: 'Микрофон недоступен. Проверьте, что он подключён и не занят другой программой.',
         voiceUnavailable: 'Голосовой ввод ещё не готов. Попробуйте через несколько секунд.',
         voiceConsentTitle: 'Использовать голосовой ввод?',
         voiceConsentApi: 'Записанный звук отправляется с вашим ключом речевой модели {provider} ({model}), превращается в текст и вставляется в поле сообщения. Кроме звука ничего не отправляется, и Noureon не хранит запись.',
-        voiceConsentBrowser: 'Звук превращается в текст моделью Whisper на этом устройстве и никуда не отправляется. В первый раз модель загружается с Hugging Face (около 250 МБ для small, 80 МБ для base). Noureon не хранит запись.'
+        voiceConsentBrowser: 'Звук превращается в текст моделью Whisper на этом устройстве и никуда не отправляется. В первый раз модель загружается с Hugging Face (около 80 МБ). Noureon не хранит запись.'
     },
     es: {
         voiceInput: 'Entrada de voz',
@@ -77,12 +81,13 @@ export default {
         voiceLoadingModel: 'Cargando el modelo de voz {percent} %',
         voiceNothing: 'No se ha oído nada. Inténtalo de nuevo.',
         voiceFailed: 'No se ha podido convertir la grabación en texto. Inténtalo de nuevo. ({detail})',
+        voiceBadKey: '{provider} no ha aceptado esta clave API. Revisa la clave en Ajustes → Gestión de modelos.',
         voicePartial: 'Una parte posterior no se ha podido convertir; solo se ha añadido el principio.',
         voiceNoMic: 'El micrófono no está permitido. Permite que Noureon lo use en los ajustes del navegador o del sistema.',
         voiceNoDevice: 'No se puede usar el micrófono. Comprueba que está conectado y que no lo usa otro programa.',
         voiceUnavailable: 'La entrada de voz aún no está lista. Inténtalo en un momento.',
         voiceConsentTitle: '¿Usar la entrada de voz?',
         voiceConsentApi: 'Lo que grabas se envía con tu propia clave al modelo de voz de {provider} ({model}) para convertirlo en texto, que se pone en el cuadro de mensaje. Solo se envía el sonido y Noureon no guarda la grabación.',
-        voiceConsentBrowser: 'El sonido se convierte en texto con Whisper en este dispositivo y no se envía a ningún sitio. La primera vez se descarga el modelo desde Hugging Face (unos 250 MB para small, 80 MB para base). Noureon no guarda la grabación.'
+        voiceConsentBrowser: 'El sonido se convierte en texto con Whisper en este dispositivo y no se envía a ningún sitio. La primera vez se descarga el modelo desde Hugging Face (unos 80 MB). Noureon no guarda la grabación.'
     }
 };

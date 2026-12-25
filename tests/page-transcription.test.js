@@ -30,7 +30,7 @@ test('the settings keep when and how it was agreed to; nothing is done before', 
   assert.equal(await transcription.ensureParts([part('audio/mpeg', 'a.mp3')]), 0, 'off: nothing is sent');
   assert.deepEqual(transcription.providers().map((way) => [way.name, way.current]), [['openrouter', true], ['browser', false]]);
   assert.equal(await transcription.enable('openrouter'), true);
-  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', whisperSize: 'small', language: '', dictationAt: null, dictationProvider: '' });
+  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', language: '', dictationAt: null, dictationProvider: '' });
   assert.equal(transcription.isEnabled(), true);
   assert.equal(await transcription.setProvider('gemini'), false, 'no key for it');
   assert.equal(await transcription.setProvider('browser'), true);
@@ -38,12 +38,9 @@ test('the settings keep when and how it was agreed to; nothing is done before', 
   await transcription.disable();
   assert.equal(transcription.isEnabled(), false);
   assert.equal(normalizeSpeech({ enabled: true }).enabled, false, 'no consent time, not on');
-  assert.equal(await transcription.setWhisperSize('base'), true);
-  assert.equal(transcription.whisperSize(), 'base');
-  assert.equal(await transcription.setWhisperSize('large'), false, 'only the sizes that can be run');
   const saved = [];
   transcription.setSaver(async () => { saved.push(true); });
-  await transcription.setWhisperSize('small');
+  await transcription.setLanguage('zh');
   assert.equal(saved.length, 1, 'the settings are saved when they change');
 });
 
@@ -163,4 +160,25 @@ test('a Whisper being fetched says one percentage for all its files, which never
   way.done();
   assert.deepEqual(seen, [29, 56, 56, 100]);
   assert.equal(transcription.getState().status, 'idle');
+});
+
+test('when the library could not learn the sizes beforehand, the percentage is counted from the two big files; the browser runs the small download', async () => {
+  const store = fakeStore({ provider: 'browser' });
+  const seen = [];
+  const sizes = [];
+  const createWhisper = async ({ size, onProgress }) => {
+    sizes.push(size);
+    return async () => {
+      for (const [file, loaded, total] of [['config.json', 2000, 2000], ['encoder', 5e6, 20e6], ['decoder', 1e6, 60e6], ['encoder', 20e6, 20e6], ['decoder', 60e6, 60e6]]) onProgress({ status: 'progress', file, loaded, total });
+      return 'words';
+    };
+  };
+  const transcription = createPageTranscription({ getSettings: store.getSettings, setSettings: store.setSettings, createWhisper, logger: { warn() {} } });
+  transcription.subscribe((state) => { if (state.status === 'loading-model') seen.push(state.done); });
+  await transcription.dictation().transcriber.transcribe({ mimeType: 'audio/wav', data: new Uint8Array(2) });
+  assert.deepEqual(seen, [25, 25, 26, 100]);
+  assert.deepEqual(sizes, ['base']);
+  await transcription.setProvider('browser');
+  await transcription.enable('browser');
+  assert.deepEqual(transcription.serverAccess(), { provider: 'whisper', model: 'small' }, 'the server, which downloads nothing to a device, keeps the bigger one');
 });

@@ -5,7 +5,7 @@
 
 import { normalizeSpeech } from '../../../data/speech-settings.js';
 import { createTranscriber, pickSttProvider, STT_PROVIDERS } from './stt-clients.js';
-import { whisperModelOf } from './whisper-audio.js';
+import { BROWSER_WHISPER_SIZE, DEFAULT_WHISPER_SIZE, whisperModelOf } from './whisper-audio.js';
 import { transcribeMedia } from './transcribe-file.js';
 
 const isTimed = (mimeType) => /^(audio|video)\//i.test(String(mimeType || ''));
@@ -20,7 +20,7 @@ export function createPageTranscription({
   getApiKeyForProvider = () => '',
   getLanguage = () => 'en',
   getToolbox = async () => (await import('../projects/ffmpeg-wasm.js')).mediaToolbox,
-  createWhisper = async (options) => (await import('./whisper-browser.js')).createWhisperRunner(options),
+  createWhisper = async (options) => (await import('./whisper-client.js')).createWorkerWhisper(options),
   fetchImpl,
   now = () => new Date().toISOString(),
   logger = console
@@ -28,7 +28,6 @@ export function createPageTranscription({
   const listeners = new Set();
   let state = { status: 'idle', done: 0, total: 0, name: '', model: '' };
   let whisper = null;
-  let whisperSize = '';
   let saver = async () => {};
   const inflight = new Map();
   const set = (patch) => {
@@ -49,19 +48,28 @@ export function createPageTranscription({
 
   const transcriberFor = (provider) => {
     if (provider === 'browser') {
-      // The model is the size chosen in the settings; a runner of another size is made again.
-      if (!whisper || whisperSize !== settings().whisperSize) {
-        whisperSize = settings().whisperSize;
-        // The model is several files fetched at once: the percentage said is that of all of them together, and it never goes back (a file whose size is learnt late would pull it down).
+      if (!whisper) {
+        // The model is several files fetched at once: the percentage said is that of all of them together, and it never goes back. The library says the total when it
+        // could learn the size of every file beforehand; when it could not, the two big ones (the weights) are counted here.
+        const files = new Map();
+        let whole = false;
         let loaded = 0;
-        whisper = createWhisper({ size: whisperSize, onProgress: (event) => {
-          if (event?.status !== 'progress_total') return;
-          loaded = Math.max(loaded, Math.min(100, Math.floor(event.progress || 0)));
-          set({ status: 'loading-model', name: event.name || '', done: loaded, total: 100 });
+        whisper = createWhisper({ size: BROWSER_WHISPER_SIZE, onProgress: (event) => {
+          let percent;
+          if (event?.status === 'progress_total') {
+            whole = true;
+            percent = event.progress;
+          } else if (!whole && event?.status === 'progress' && event.total >= 10_000_000) {
+            files.set(event.file, [event.loaded, event.total]);
+            const [got, of] = [...files.values()].reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0]);
+            percent = (got / of) * 100;
+          } else return;
+          loaded = Math.max(loaded, Math.min(100, Math.floor(percent || 0)));
+          set({ status: 'loading-model', name: event.file || '', done: loaded, total: 100 });
         } });
       }
       const runner = whisper;
-      return createTranscriber({ provider, model: whisperModelOf(whisperSize), runWhisper: async (audio, options) => (await runner)(audio, options) });
+      return createTranscriber({ provider, model: whisperModelOf(BROWSER_WHISPER_SIZE), runWhisper: async (audio, options) => (await runner)(audio, options) });
     }
     return createTranscriber({ provider, getApiKey: () => getApiKeyForProvider(STT_PROVIDERS[provider].keyProvider), fetchImpl });
   };
@@ -100,14 +108,14 @@ export function createPageTranscription({
       const provider = providerNow();
       if (!enabled() || !provider) return null;
       const language = settings().language;
-      if (provider === 'browser') return { provider: 'whisper', model: settings().whisperSize, ...(language ? { language } : {}) };
+      if (provider === 'browser') return { provider: 'whisper', model: DEFAULT_WHISPER_SIZE, ...(language ? { language } : {}) };
       const key = getApiKeyForProvider(STT_PROVIDERS[provider].keyProvider);
       return key ? { provider, key, ...(language ? { language } : {}) } : null;
     },
     /** The ways that can be used ([{ name, label, model, current }]): the ones the person has a key for, and Whisper in this browser. */
     providers() {
       const now = providerNow();
-      return Object.keys(STT_PROVIDERS).filter((name) => name === 'browser' || hasKey(STT_PROVIDERS[name].keyProvider)).map((name) => ({ name, label: STT_PROVIDERS[name].label, model: name === 'browser' ? whisperModelOf(settings().whisperSize) : STT_PROVIDERS[name].model, current: name === now }));
+      return Object.keys(STT_PROVIDERS).filter((name) => name === 'browser' || hasKey(STT_PROVIDERS[name].keyProvider)).map((name) => ({ name, label: STT_PROVIDERS[name].label, model: name === 'browser' ? whisperModelOf(BROWSER_WHISPER_SIZE) : STT_PROVIDERS[name].model, current: name === now }));
     },
     /**
      * Voice input (ui/voice): the way a recording is turned into words now, or null when there is none. `done()` after the recording, so a model that was fetched is no longer
@@ -135,8 +143,6 @@ export function createPageTranscription({
     },
     /** The settings screen gives how the settings are saved (the config is saved as a whole). */
     setSaver(next) { saver = typeof next === 'function' ? next : async () => {}; },
-    /** The size of Whisper chosen ('base' or 'small'). */
-    whisperSize: () => settings().whisperSize,
     /** The language chosen for the recordings ('' follows the screen). */
     language: () => settings().language,
     async setLanguage(code) {
@@ -159,12 +165,6 @@ export function createPageTranscription({
     async setProvider(name) {
       if (!STT_PROVIDERS[name] || (name !== 'browser' && !hasKey(STT_PROVIDERS[name].keyProvider))) return false;
       await keep({ ...settings(), provider: name });
-      return true;
-    },
-    async setWhisperSize(size) {
-      const next = normalizeSpeech({ ...settings(), whisperSize: size });
-      if (next.whisperSize !== size) return false;
-      await keep({ ...settings(), whisperSize: size });
       return true;
     },
     /** Whether a part is a recording or a video that has no transcript yet and can be turned into text. */

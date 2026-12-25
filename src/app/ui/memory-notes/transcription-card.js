@@ -1,6 +1,6 @@
 // The card of the settings for speech to text (docs/superpowers/specs/2026-11-02-chat-video-audio-design.md, §3), as rows like the other settings: a switch for the attached recordings
 // (off until the person reads where the sound goes and agrees: to the speech model of a provider they have a key for, a piece of a minute at a time, or nowhere when Whisper runs in this
-// browser), and the way, the size of Whisper and the language spoken. The last three are used by voice input too, so they are there with the switch off.
+// browser), and the way and the language spoken. The last two are used by voice input too, so they are there with the switch off.
 // Drawn with textContent only. The page gives `transcription` (runtime/transcription/page-transcription.js) and the helpers of the settings screen.
 
 // The names of the languages are the ones the people who speak them use.
@@ -71,10 +71,6 @@ export function renderTranscriptionCard({ transcription, el, text, ask, showNoti
 
   if (!current) return card;
   select(text('mnSttProviderTitle'), text('mnSttProviderDesc'), 'provider', ways.map((way) => [way.name, way.label]), current.name, (name) => transcription.setProvider(name));
-  // Whisper has two sizes: the bigger writes down far better (above all Chinese) and is slower and heavier.
-  if (current.name === 'browser') {
-    select(text('mnSttSizeTitle'), text('mnSttSizeDesc'), 'size', [['small', text('mnSttSizeSmall')], ['base', text('mnSttSizeBase')]], transcription.whisperSize(), (size) => transcription.setWhisperSize(size));
-  }
   // The language spoken: the hint Whisper needs (and the providers' own Whisper is told it too).
   select(text('mnSttLangTitle'), text('mnSttLangDesc'), 'language', ['', ...Object.keys(LANGUAGE_NAMES)].map((code) => [code, code ? LANGUAGE_NAMES[code] : text('mnSttLangAuto')]), transcription.language(), (code) => transcription.setLanguage(code));
   return card;
