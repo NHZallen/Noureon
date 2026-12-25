@@ -6,7 +6,7 @@
 
 import { normalizeVisualReplies } from './visual-replies.js';
 
-const WHEN = Object.freeze({
+export const WHEN = Object.freeze({
   default: 'Whenever it gives the person more than text: to try, to see how something works, to plan, to practise, to choose, to keep track, to play, to look at things. You decide. Plain facts, a translation of a word, comfort, an opinion, a letter or code stay text.',
   concise: 'The person has chosen short answers. The answer is text: a few sentences, or a short list. An app only when they ask for something to use or to play, or when it cannot be understood without seeing it; then one, small and to the point.'
 });

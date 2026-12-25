@@ -3,6 +3,7 @@ import { createModelSwitcherLifecycle } from '../features/model-switcher-lifecyc
 import { createResponseProgressRenderers } from '../reply/response-progress-renderers.js';
 import { createSingleModelResponseLifecycle } from '../reply/single-model-response-lifecycle.js';
 import { createSubmitInputPreparationLifecycle } from '../features/submit-input-preparation-lifecycle.js';
+import { beginReply } from '../reply/begin-early.js';
 import { finalizeAssistantResponse, persistAssistantResponseError } from '../reply/assistant-response-finalization.js';
 import { runCouncilResponseRenderLifecycle } from '../council/council-response-render-lifecycle.js';
 import { runSubmitFinalCleanupLifecycle } from '../reply/submit-final-cleanup-lifecycle.js';
@@ -320,6 +321,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     getConfig: getLiveConfig,
     supportsToolCalling: modelSupportsToolCalling,
     supportsVision: modelSupportsVision,
+    getApiKeyForProvider,
     webResearch,
     serverReply,
     // The pictures a text model draws are put in the reply once made (reply/mount-pictures.js).
@@ -350,16 +352,10 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     getAutoWebSearchEnabled: () => getLiveConfig().enableAutoWebSearch,
     requestDecisions,
     canAutoEnableWebSearch: (conversation) => {
-      const modelInfo = normalizeConversationModel(conversation);
-      if (isCouncilEnabled(conversation)) {
-        const { synthesizer } = getCouncilSelectedModels(conversation);
-        if (!hasCouncilWebSearchAccess(synthesizer || modelInfo)) return false;
-        if (modelUsesTavilySearch(synthesizer || modelInfo) && !getApiKeyForProvider(getSearchProvider(getLiveConfig()))) return false;
-        return true;
-      }
-      if (!hasSingleWebSearchAccess(modelInfo)) return false;
-      if (modelUsesTavilySearch(modelInfo) && !getApiKeyForProvider(getSearchProvider(getLiveConfig()))) return false;
-      return true;
+      const council = isCouncilEnabled(conversation);
+      const modelInfo = (council && getCouncilSelectedModels(conversation).synthesizer) || normalizeConversationModel(conversation);
+      if (!(council ? hasCouncilWebSearchAccess : hasSingleWebSearchAccess)(modelInfo)) return false;
+      return !modelUsesTavilySearch(modelInfo) || Boolean(getApiKeyForProvider(getSearchProvider(getLiveConfig())));
     },
     canModelDecideWebSearch: (conversation) => !isCouncilEnabled(conversation) && webResearch.canUse(normalizeConversationModel(conversation)),
     getAutoSearchNotice: () => i18n[getLiveConfig().uiLanguage].autoSearchNotice || '自動啟用網路搜尋。',
@@ -372,6 +368,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     buildQuotedUserParts,
     clearQuoteReference,
     beginFirstSubmit,
+    beginEarly: (message) => beginReply({ serverReply, ...message }),
     onConversationStarted
   });
 

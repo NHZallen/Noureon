@@ -257,6 +257,58 @@ test('trusted identical baseline skips every upsert and performs an empty verifi
   });
 });
 
+test('what waits for the cloud to have a message does not wait for it to be read back', async () => {
+  const remoteRows = await remoteRowsFor();
+  const calls = [];
+  let readBack = null;
+  let failing = false;
+  const repository = {
+    paginatedSnapshotsAreComplete: true,
+    probe: async () => ({ schema_version: 2, migration_state: 'ready' }),
+    fetchTombstones: async () => [],
+    fetchWorkspace: async () => structuredClone(remoteRows),
+    setMigrationState: async () => {},
+    upsertFolders: async () => calls.push('folders'),
+    upsertConversations: async () => calls.push('conversations'),
+    upsertMessages: async () => { if (failing) throw new Error('offline'); calls.push('messages'); },
+    upsertAstras: async () => calls.push('astras'),
+    verify: async () => { calls.push('verify'); await new Promise((resolve) => { readBack = resolve; if (calls.filter((call) => call === 'verify').length === 1) resolve(); }); return true; }
+  };
+  const sync = createConversationShadowSync({
+    repository,
+    readWorkspace: async () => structuredClone(workspace),
+    commitWorkspace: async () => structuredClone(workspace),
+    userId,
+    cryptoProvider: webcrypto,
+    logger: { warn() {}, info() {}, error() {} },
+    schedule: () => 1,
+    cancel: () => {}
+  });
+  await sync.initialize();
+  calls.length = 0;
+  const next = structuredClone(workspace);
+  next.conversations[0].messages.push({ role: 'user', parts: [{ text: 'A new question' }], createdAt: '2026-07-06T03:00:00.000Z' });
+  calls.push('verify');
+  sync.captureWorkspace(next);
+  await sync.flushSent();
+  assert.ok(calls.includes('messages'), 'the message is in the cloud');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(calls.filter((call) => call === 'verify').length, 2, 'the reading back goes on by itself');
+  let settled = false;
+  const whole = sync.flush().then(() => { settled = true; });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(settled, false, 'flush() still waits for all of it');
+  readBack();
+  await whole;
+
+  // An upload that fails does not keep anyone waiting for ever.
+  failing = true;
+  next.conversations[0].messages.push({ role: 'model', parts: [{ text: 'An answer' }], createdAt: '2026-07-06T03:01:00.000Z' });
+  sync.captureWorkspace(structuredClone(next));
+  await sync.flushSent();
+  assert.equal(sync.getStatus().state, 'retry');
+});
+
 test('trusted baseline uploads only one new message and then only one new folder', async () => {
   const remoteRows = await remoteRowsFor();
   const uploads = [];

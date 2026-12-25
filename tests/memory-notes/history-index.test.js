@@ -128,6 +128,42 @@ test('the slip asks the vectors only when the keywords found nothing, waits at m
   assert.equal((await memory.contextWithMeaning({ question: 'translate this into French' })).slipText, '');
 });
 
+test('the look by meaning is begun at the press of Send and used once, for the same question only', async () => {
+  const data = new Map([['noureon.memoryNotes.v1.tester', JSON.stringify({ version: 1, rows: [] })]]);
+  const memory = createNotesMemory({ storage: { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value); } }, logger: { warn() {} } });
+  memory.beginContext({ question: 'puppy destroys furniture when alone' });
+  await memory.attach({ username: 'tester' });
+  const history = createPageHistory({ getConversations: () => [OLD] });
+  memory.setHistorySearch((question, options) => history.search(question, options));
+  const asks = [];
+  const nearest = { conversationId: 'old', at: '2026-03-01T00:00:00.000Z', role: 'user', text: 'my dog keeps ripping up the couch cushions', meaning: true };
+  let answer = async () => [nearest];
+  memory.setHistoryMeaning((question) => { asks.push(question); return answer(); });
+
+  const question = { question: 'puppy destroys furniture when alone', excludeConversationId: 'now' };
+  memory.beginContext(question);
+  assert.equal(asks.length, 1);
+  assert.deepEqual((await memory.contextWithMeaning(question)).historyIds, ['old']);
+  assert.equal(asks.length, 1, 'asked once');
+  await memory.contextWithMeaning(question);
+  assert.equal(asks.length, 2, 'what was begun counts for one reply');
+
+  memory.beginContext(question);
+  await memory.contextWithMeaning({ question: 'translate this into French' });
+  assert.equal(asks.length, 4, 'another question is asked for itself');
+
+  memory.beginContext({ question: 'how to stop my Shiba Inu Mochi chewing the sofa', excludeConversationId: 'now' });
+  assert.equal(asks.length, 4, 'the keywords are enough');
+
+  // One that never answers holds the reply no longer than it was told, and a failure is no failure of the reply.
+  answer = () => new Promise(() => {});
+  memory.beginContext(question);
+  assert.equal((await memory.contextWithMeaning(question, { waitMs: 5 })).slipText, '');
+  answer = async () => { throw new Error('offline'); };
+  memory.beginContext(question);
+  assert.equal((await memory.contextWithMeaning(question)).slipText, '');
+});
+
 test('the history waits for the vectors only as long as it was told, and marks what they found', async () => {
   const history = createPageHistory({ getConversations: () => [OLD] });
   assert.deepEqual(await history.meaning('anything'), [], 'no vectors set');

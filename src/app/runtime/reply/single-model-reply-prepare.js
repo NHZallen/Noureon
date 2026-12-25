@@ -14,6 +14,8 @@ import { mayNeedFileGuidance } from '../../ui/files/file-intent.js';
 import { combineLoaders } from '../../../data/combine-loaders.js';
 import { getNotesMemory, getPageHistory, getPageVectors } from '../memory-store/memory-ref.js';
 import { resetTrace } from '../memory-store/memory-trace.js';
+import { SEARCH_PROVIDERS } from '../kernel/search-provider.js';
+import { normalizeVisualReplies } from '../../../shared/apps/visual-replies.js';
 
 export const textOfParts = (parts = []) => parts.map((part) => part?.text || '').join('\n');
 
@@ -28,10 +30,10 @@ const conversationHasFiles = (conversation) => (conversation?.messages || []).so
 ));
 
 /**
- * What kind of reply this is. `deps`: { getConfig, supportsToolCalling, webResearch, serverReply, getWindow }; `request`: the arguments of
+ * What kind of reply this is. `deps`: { getConfig, getApiKeyForProvider, supportsToolCalling, webResearch, serverReply, getWindow }; `request`: the arguments of
  * the reply (userParts, modelInfo, conversation, webSearchEnabled, resumeRun, synthesis, assistantMessageId).
  */
-export async function prepareReply({ getConfig, supportsToolCalling, webResearch, serverReply, getWindow }, {
+export async function prepareReply({ getConfig, getApiKeyForProvider = () => '', supportsToolCalling, webResearch, serverReply, getWindow }, {
   userParts, modelInfo, conversation, webSearchEnabled, resumeRun, synthesis, assistantMessageId, projectFiles = null, transcribes = false
 }) {
   const replyMode = supportsToolCalling ? resolveReplyMode({
@@ -72,7 +74,15 @@ export async function prepareReply({ getConfig, supportsToolCalling, webResearch
   const memoryTools = memoryAccess && canCallTools && !ownSearchReply ? memoryAccess : null;
   if (memoryTools) resetTrace(conversation?.id, { toolsOffered: true });
   const uiLanguage = getConfig().uiLanguage;
-  const makeSkillLoader = (lookup = lookupSkill) => combineLoaders(createSkillLoader ? createSkillLoader({ available: availableSkills, lookup, readFile: readSkillFile }) : null, memoryTools ? memoryTools.make(uiLanguage) : null, projectFiles ? projectFiles.make(uiLanguage) : null);
+  // The interactive panels: a model with tools is told of them in a few lines and asks for the guide when it makes one (shared/apps/panel-tool.js). The others have the guide in their instructions.
+  // (A council's synthesis is told with the council's own instructions, as before.)
+  const panels = canCallTools && !ownSearchReply && !synthesis
+    ? { mode: normalizeVisualReplies(getConfig().visualReplies), pictures: SEARCH_PROVIDERS.some((name) => Boolean(getApiKeyForProvider(name))) }
+    : null;
+  // (A reply the server makes needs no guide here: it is fetched beside, and only a reply made here waits for it, `panelsReady`.)
+  let createPanelLoader = null;
+  const panelsReady = panels ? import('../../../shared/apps/panel-tool.js').then((module) => { createPanelLoader = module.createPanelLoader; }).catch(() => {}) : null;
+  const makeSkillLoader = (lookup = lookupSkill) => combineLoaders(panels ? createPanelLoader?.(panels) : null, createSkillLoader ? createSkillLoader({ available: availableSkills, lookup, readFile: readSkillFile }) : null, memoryTools ? memoryTools.make(uiLanguage) : null, projectFiles ? projectFiles.make(uiLanguage) : null);
   // Advanced mode is the default, so most replies are "advanced" by the setting alone. Python is only needed when the request is
   // about files or data, or the conversation already has some; any other reply is the same without it, and the server makes it.
   // The CLI tools chosen with "@" (and those the person lets the model use by itself) run in the same sandbox, so they need it whatever the
@@ -108,6 +118,8 @@ export async function prepareReply({ getConfig, supportsToolCalling, webResearch
     availableSkills,
     memoryAccess,
     memoryTools,
+    panels,
+    panelsReady,
     makeSkillLoader,
     readsAddresses,
     hasAddresses,

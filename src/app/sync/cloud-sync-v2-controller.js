@@ -118,6 +118,8 @@ function createSyncState() {
     timer: null,
     // The operation under way (each one waits for the one before it).
     work: Promise.resolve(),
+    // The same, resolved as soon as what it uploads is in the cloud (not read back yet).
+    sent: Promise.resolve(),
     backupMarker: null,
     migrationPending: true,
     // What was deleted forever in the cloud (never brought back by an upload).
@@ -250,6 +252,12 @@ export function createConversationShadowSync({
     return drain();
   }
 
+  /** Like `flush`, but resolves once what was waiting is in the cloud: reading it back and comparing goes on by itself. */
+  function flushSent() {
+    const work = flush();
+    return Promise.race([work, state.enabled ? state.sent : work]).then(() => state.status);
+  }
+
   async function retry() {
     try {
       if (!online()) return ctx.setStatus({ state: 'offline', enabled: state.enabled, pending: pendingNow() });
@@ -280,15 +288,18 @@ export function createConversationShadowSync({
     const assertCurrent = () => {
       if (state.generation !== pending.generation) throw new ShadowSyncStoppedError();
     };
+    let onSent;
+    const sent = new Promise((resolve) => { onSent = resolve; });
     state.work = state.work
       .catch(() => {})
-      .then(() => capture.captureNow(pending.workspace, false, assertCurrent, null, pending.metadata))
+      .then(() => capture.captureNow(pending.workspace, false, assertCurrent, null, pending.metadata, onSent))
       .catch(error => {
         if (error instanceof ShadowSyncStoppedError) return stoppedStatus();
         logger.warn('Noureon Sync V2 shadow upload will retry after the next local save or reload.', error);
         // (Resolves nothing: the upload is retried by the next save.)
         retryStatus(error, { pending: false });
       });
+    state.sent = Promise.race([sent, state.work]);
     return state.work;
   }
 
@@ -432,6 +443,7 @@ export function createConversationShadowSync({
     retry,
     diagnose: () => diagnoseSync(ctx),
     flush,
+    flushSent,
     stop,
     getStatus: () => state.status
   };

@@ -16,6 +16,7 @@ import { briefingPart, runSearchBriefing } from '../src/app/runtime/sandbox/sear
 import { CLI_PLATFORM, cliInstallCommand, cliPipCommands, getCliTool, isCliReady } from '../src/data/cli-catalog.js';
 import { effectiveNetPolicy } from '../src/data/cli-net.js';
 import { createSkillLoader } from '../src/data/skill-tool.js';
+import { createPanelLoader } from '../src/shared/apps/panel-tool.js';
 import { prepareToolCredentials, scrubResult, scrubSecrets } from './cli-credentials.js';
 import { runSandboxReply } from '../src/app/runtime/sandbox/sandbox-reply.js';
 import { createImageToolLoader } from './image-tool.js';
@@ -467,7 +468,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // (`loops`: the reply has a loop of its own whatever its loaders are. One that has none is one request, and nothing can be added to it.)
   /** @param {{ loops?: boolean, lookup?: any }} [options] */
   const makeSkillLoader = ({ loops = false, ...options } = {}) => {
-    const loaders = [makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, lateFiles ? null : projectFilesLoader];
+    // (The guide of the interactive panels, for a model that asks for it. Not with Gemini's own search: its instructions hold the guide.)
+    const panelLoader = spec.tools.panels && mode !== 'grounding' ? createPanelLoader(spec.tools.panels) : null;
+    const loaders = [panelLoader, makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, lateFiles ? null : projectFilesLoader];
     return combineLoaders(...loaders, lateFiles && (loops || loaders.some(Boolean)) ? projectFilesLoader : null);
   };
   // A skill being loaded is a row of the step list the pages show (the other steps of a reply without Python are not).

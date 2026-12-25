@@ -10,6 +10,7 @@ import { IMAGE_ASPECT_RATIOS, IMAGE_RESOLUTIONS } from '../src/app/runtime/image
 import { SKILL_DESCRIPTION_MAX, isSkillName } from '../src/data/skill-format.js';
 import { MAX_LISTED_SKILLS, listedSkills } from '../src/data/skill-tool.js';
 import { IMAGE_PERMISSIONS } from '../src/data/tool-models.js';
+import { VISUAL_REPLIES } from '../src/shared/apps/visual-replies.js';
 import { LANGUAGES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { custom, integer, listOf, literal, object, optional, reportTo, string } from '../src/app/runtime/utils/schema.js';
 
@@ -296,6 +297,8 @@ function checkSkillsAndConnectors(tools, fail) {
   }
   // The connectors the person has logged in to may be used (not in a temporary chat): the server reads which ones from the person's own connections.
   if (tools.connectors !== undefined && typeof tools.connectors !== 'boolean') fail('tools.connectors', 'must be true or false');
+  // The interactive panels as a tool (src/shared/apps/panel-tool.js): how much the person wants to see of them, and whether photos can be looked for.
+  if (tools.panels !== undefined && (!isObject(tools.panels) || !VISUAL_REPLIES.includes(tools.panels.mode) || (tools.panels.pictures !== undefined && typeof tools.panels.pictures !== 'boolean'))) fail('tools.panels', 'must have a mode and, if given, whether there are pictures');
   // The browser (server/browser-tools.js): the conversation has it switched on. Whether the person may use it is decided by the server, not by this field.
   if (tools.browser !== undefined && typeof tools.browser !== 'boolean') fail('tools.browser', 'must be true or false');
   // The message is a task for the browser (the page's judgement): the reply begins with it, not with a web search or code (server/browser-tools.js).
@@ -712,6 +715,7 @@ export function validateRunSpec(input) {
         ...(tools.advanced === true && isObject(tools.net) ? { net: { mode: normalizeNetMode(tools.net.mode), rules: normalizeNetRules(tools.net.rules), ...(tools.net.enabled === false ? { enabled: false } : {}) } } : {}),
         ...(Array.isArray(tools.skills) && listedSkills(tools.skills).length ? { skills: listedSkills(tools.skills) } : {}),
         ...(tools.connectors === true ? { connectors: true } : {}),
+        ...(tools.panels ? { panels: { mode: tools.panels.mode, pictures: tools.panels.pictures === true } } : {}),
         ...(tools.browser === true ? { browser: true } : {}),
         ...(tools.browser === true && tools.browserFirst === true ? { browserFirst: true } : {}),
         ...(tools.browser === true && tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}),

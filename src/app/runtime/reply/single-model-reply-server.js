@@ -17,7 +17,7 @@ const DOCUMENT_STAGES = { reading: 'fileReading', pdf: 'makingPdf', translating:
  */
 export async function handOverToServer({ serverReply, getConfig, supportsVision }, request, prep) {
   const { conversation, modelInfo, userParts, uiLanguage, assistantMessageId, sequence, onMemoryContextResolved, getHistorySourceIds, requestParts } = request;
-  const { plan, canCallTools, cli, replyMode, ownSearchReply, availableSkills, memoryAccess, memoryTools, serverPrepares, hasAddresses, skillOptions } = prep;
+  const { plan, canCallTools, cli, replyMode, ownSearchReply, availableSkills, memoryAccess, memoryTools, panels, serverPrepares, hasAddresses, skillOptions } = prep;
   // A tool was chosen but cannot be used for this reply: the person is told (the reply is made without it).
   if (!canCallTools && cliIdsForReply(getConfig(), userParts).chosen.length) serverReply.notify('cli-tool-model', uiLanguage);
   else if (!plan.ok && cli.chosen.length) serverReply.notify('cli-local', uiLanguage);
@@ -46,6 +46,8 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
     skills: ownSearchReply ? [] : availableSkills,
     // The connectors of the person (a model that calls tools, not with the provider's own search): the server reads which ones are connected.
     connectors: canCallTools && !ownSearchReply,
+    // The interactive panels as a tool: the server gives the guide when the model asks for it.
+    panels: panels || null,
     // The memory of notes: whether the reply may write to it and what the person said in this conversation (the server reads the notes from the person's table).
     memory: memoryAccess ? memoryAccess.snapshot({ curator: !memoryTools }) : null,
     // The files of the project the model may look into by itself (the server reads them from the cloud).
@@ -64,7 +66,7 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
     sequence,
     uiLanguage,
     config: getConfig(),
-    requestOptions: { onMemoryContextResolved, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, projectFilesCatalog: request.projectFiles?.catalogText || '', ...skillOptions },
+    requestOptions: { onMemoryContextResolved, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, panelTool: Boolean(panels), projectFilesCatalog: request.projectFiles?.catalogText || '', ...skillOptions },
     getHistorySourceIds
   });
   if (started.ok) return { serverRun: started.run, madeHere: false };

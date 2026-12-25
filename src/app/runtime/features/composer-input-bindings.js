@@ -4,6 +4,7 @@
 import { removeLastComposerIndicatorOnDelete } from './composer-indicator-keyboard.js';
 import { replySteering } from './reply-steering.js';
 import { watchComposerGrowth } from './composer-growth-watch.js';
+import { warmReply } from '../reply/begin-early.js';
 
 export function bindComposerInput({
     window, document, elements: ALL_ELEMENTS, setSendConfirmed, updateInputState: resolveEventsUpdateInputState, adjustTextareaHeight,
@@ -96,6 +97,7 @@ export function bindComposerInput({
     };
 
     ALL_ELEMENTS.messageInput.addEventListener('focus', handleInputFocus);
+    ALL_ELEMENTS.messageInput.addEventListener('focus', () => { void warmReply(); }, { once: true });
 
     ALL_ELEMENTS.messageInput.addEventListener('input', () => {
         const conv = getActiveConversation();

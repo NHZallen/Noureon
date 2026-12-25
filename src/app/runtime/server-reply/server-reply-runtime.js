@@ -108,9 +108,19 @@ export function createBrowserServerReply({
   };
   const FAILURE_TEXT = { time_limit: 'timeLimit', server_restarted: 'serverRestarted', sandbox_unavailable: 'sandboxUnavailable', image_not_saved: 'imageNotSaved' };
 
-  const flushSync = async () => {
+  // The conversation has to be in the cloud before the server writes into it; that it was read back is not waited for.
+  const upload = async () => {
     await saveAppData();
-    await getSync()?.flush?.();
+    const sync = getSync();
+    await (sync?.flushSent ? sync.flushSent() : sync?.flush?.());
+  };
+  // Begun when the person pressed Send (`presend`), while the judgements are asked for: the reply then finds it done, or nearly.
+  let early = null;
+  const flushSync = async (conversation = null) => {
+    const mine = early && conversation && early.id === conversation.id && early.count === conversation.messages?.length ? early.done : null;
+    early = null;
+    if (mine && await mine.then(() => true, () => false)) return;
+    await upload();
   };
 
   const serverReply = createServerReply({
@@ -233,6 +243,13 @@ export function createBrowserServerReply({
     watchRun: (...args) => serverReply.watchRun(...args),
     hydrateParts: (parts) => hydrateParts(parts),
     flushSync: () => flushSync(),
+    /** The person pressed Send: the message goes to the cloud now, while the rest is made ready. */
+    presend(conversation) {
+      if (!conversation?.id || !hasAccount()) return;
+      const done = upload();
+      done.catch(() => {});
+      early = { id: conversation.id, count: conversation.messages?.length, done };
+    },
     notify,
     localizeError: localizeServerError
   };

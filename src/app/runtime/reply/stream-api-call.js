@@ -714,7 +714,8 @@ export function createStreamApiCall({
       deckDesign: conversation?.deckDesign,
       documentDesign: conversation?.documentDesign
     });
-    const visualReplyGuidance = instructionGiven || requestOptions.skipConversationSystemContext ? '' : await getRuntimeVisualReplyGuidance({
+    // (A model that has the panels as a tool asks for the guide itself: shared/apps/panel-tool.js.)
+    const visualReplyGuidance = instructionGiven || requestOptions.panelTool || requestOptions.skipConversationSystemContext ? '' : await getRuntimeVisualReplyGuidance({
       config, inputText: getMessageTextForGuidance(currentMessageForApi), history: historyForApi, requestPurpose: requestOptions.requestPurpose,
       getApiKeyForProvider
     });

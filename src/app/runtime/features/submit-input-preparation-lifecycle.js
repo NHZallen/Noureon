@@ -47,6 +47,8 @@ export function createSubmitInputPreparationLifecycle({
   buildQuotedUserParts = ({ question }) => question ? [{ text: question }] : [],
   clearQuoteReference = () => {},
   beginFirstSubmit = () => false,
+  // What can be begun while the judgements are asked for: the message on its way to the cloud, the look into the memory ({ conversation, userParts }).
+  beginEarly = () => {},
   onConversationStarted = () => {}
 }) {
   const buildUserParts = (userMessage, uploadedFiles) => {
@@ -204,6 +206,7 @@ export function createSubmitInputPreparationLifecycle({
     // something on the web. Without one, only the automatic search does, and only for what needs current facts.
     // Except when the address is for a CLI tool the person chose with "@" and the model calls tools: the address is the tool's (a post to
     // download), reading it first is a wait for nothing, and the model has the search and the page reading at hand if the work needs them.
+    beginEarly({ conversation, userParts });
     // The loading message is already on the screen, so the wait for the judgements (at most their time limit) is not a blank wait.
     const decisions = await decisionsPromise;
     sendMarks.mark('decisions');

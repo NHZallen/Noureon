@@ -71,6 +71,8 @@ export function createSingleModelResponseLifecycle({
   supportsToolCalling = null,
   // (modelInfo) => whether the model can look at images: the automatic visual check of presentations is asked of the server for those.
   supportsVision = null,
+  // The keys the person has set: whether photos can be looked for on the web (the panels of an answer).
+  getApiKeyForProvider = () => '',
   // The model's own web searching ({ canUse(modelInfo), searchWeb, openPage }, see web-research-reply.js). Without it a search is
   // a packet in front of the request.
   webResearch = null,
@@ -208,7 +210,7 @@ export function createSingleModelResponseLifecycle({
     };
 
     // 1. What kind of reply this is.
-    const prep = await prepareReply({ getConfig, supportsToolCalling, webResearch, serverReply, getWindow }, request);
+    const prep = await prepareReply({ getConfig, getApiKeyForProvider, supportsToolCalling, webResearch, serverReply, getWindow }, request);
     sendMarks.mark('prepared');
     const { replyMode, researchByModel, serverSearches, serverPrepares } = prep;
     // The server makes the speech into text when it makes the reply and prepares the files; the videos looked at with the tool are then done from the copy in the cloud.
@@ -258,9 +260,10 @@ export function createSingleModelResponseLifecycle({
       getRunStartedAt: () => runStartedAt,
       onStepsShown: () => { stepsShown = true; }
     });
-    const streamOptions = { projectFilesCatalog: projectFiles?.catalogText || '', modelInfo, conversation, webSearchEnabled, onMemoryContextResolved, onSources: reply.addSearchSources, onSupports: (supports) => { reply.groundingSupports = supports; }, onFinishKind: (kind) => { reply.finishKind = kind; }, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, ...prep.skillOptions,
+    const streamOptions = { panelTool: Boolean(prep.panels), projectFilesCatalog: projectFiles?.catalogText || '', modelInfo, conversation, webSearchEnabled, onMemoryContextResolved, onSources: reply.addSearchSources, onSupports: (supports) => { reply.groundingSupports = supports; }, onFinishKind: (kind) => { reply.finishKind = kind; }, requestPurpose: NOURAS_REQUEST_PURPOSE.USER_VISIBLE_ANSWER, ...prep.skillOptions,
       ...(synthesis ? { historyForApi: [], ignoreConversationWebSearch: true, requestPurpose: NOURAS_REQUEST_PURPOSE.COUNCIL_SYNTHESIS, additionalSystemInstruction: [prep.skillOptions.additionalSystemInstruction, synthesis.instruction].filter(Boolean).join('\n\n') } : {}) };
     // 3. Made here, or followed from the server.
+    if (!serverRun) await prep.panelsReady;
     const local = createLocalReply({ streamApiCall, buildSingleModelTranslatedRequestParts, getConfig, webResearch, now }, { request, prep, reply, view, streamOptions });
     // A text model that may draw pictures: the words before a picture, the picture and the words after it are drawn in that order as they come (picture-flow.js).
     // (A page that joins the reply late is told where each picture stands, so it draws the same.)

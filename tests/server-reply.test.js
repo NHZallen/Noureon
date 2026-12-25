@@ -791,6 +791,42 @@ test('the browser\'s wiring: the translator set in Settings decides whether the 
   assert.equal(sent[0].secrets.translatorKey, 'gem-key');
 });
 
+test('the message begins its way to the cloud at the press of Send, and the reply does not send it a second time', async () => {
+  const { createBrowserServerReply } = await import('../src/app/runtime/server-reply/server-reply-runtime.js');
+  const log = [];
+  let fail = false;
+  const reply = createBrowserServerReply({
+    getApiKeyForProvider: (name) => ({ openrouter: KEY }[name] || ''),
+    getModelApiId: (model) => model.id,
+    getDefaultGenConfig: () => ({}),
+    describeRequest: async () => ({}),
+    saveAppData: async () => { log.push('save'); },
+    getSync: () => ({ getStatus: () => ({ enabled: true }), flush: async () => { log.push('whole'); }, flushSent: async () => { log.push('sent'); if (fail) throw new Error('offline'); } }),
+    getClient: async () => ({ auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } }),
+    fetchImpl: async () => { log.push('post'); return new Response(JSON.stringify({ runId: 'r' }), { status: 202 }); },
+    document: null
+  });
+  reply.presend(CONVERSATION);
+  assert.equal((await reply.start(startArgs())).ok, true);
+  assert.deepEqual(log, ['save', 'sent', 'post'], 'once, and not read back first');
+
+  // A conversation that changed in between is saved again; so is one whose early save failed, and one that was never begun.
+  log.length = 0;
+  reply.presend({ ...CONVERSATION, messages: CONVERSATION.messages.slice(0, -1) });
+  await reply.start(startArgs());
+  assert.equal(log.filter((entry) => entry === 'sent').length, 2);
+  log.length = 0;
+  fail = true;
+  reply.presend(CONVERSATION);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  fail = false;
+  await reply.start(startArgs());
+  assert.deepEqual(log, ['save', 'sent', 'save', 'sent', 'post']);
+  log.length = 0;
+  await reply.start(startArgs());
+  assert.deepEqual(log, ['save', 'sent', 'post'], 'what was begun counts for one reply only');
+});
+
 test('the key for a search by meaning goes among the secrets of the request, once, and not in the memory part', async () => {
   const { reply, calls } = harness();
   await reply.start(startArgs({ memory: { canWrite: true, history: true, vector: { provider: 'gemini' }, embeddingKey: 'g-embed-key', messages: [] } }));

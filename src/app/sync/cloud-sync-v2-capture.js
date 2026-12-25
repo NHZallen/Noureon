@@ -88,7 +88,8 @@ export function createCapture(ctx, remote) {
   }
 
   // The rows sent and read back. The baseline becomes what the cloud now holds (when it was trusted before), else it is dropped.
-  async function sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, assertCurrent }) {
+  // `onSent`: they are in the cloud (whoever only needs that does not wait for the reading back).
+  async function sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, assertCurrent, onSent }) {
     try {
       if (writeMigrationState) {
         await repository.setMigrationState('shadow', state.backupMarker);
@@ -110,6 +111,7 @@ export function createCapture(ctx, remote) {
         await repository.upsertAstras(uploadRows.astras);
         assertCurrent();
       }
+      onSent();
       const verification = await repository.verify(uploadRows);
       assertCurrent();
       const verified = typeof verification === 'boolean' ? verification : verification?.verified === true;
@@ -141,7 +143,7 @@ export function createCapture(ctx, remote) {
    * Uploads `workspace` now. `allowDisabled`: while the sync starts (it is not enabled yet). `resolvedCapture`: the capture state already
    * read. Resolves the status; throws when the upload failed (the caller puts the sync in 'retry').
    */
-  async function captureNow(workspace, allowDisabled = false, assertCurrent = () => {}, resolvedCapture = null, metadata = null) {
+  async function captureNow(workspace, allowDisabled = false, assertCurrent = () => {}, resolvedCapture = null, metadata = null, onSent = () => {}) {
     if ((!state.enabled && !allowDisabled) || !workspace || !options.online()) {
       return ctx.setStatus({ state: options.online() ? 'idle' : 'offline' });
     }
@@ -194,7 +196,7 @@ export function createCapture(ctx, remote) {
       hint: undefined
     });
     assertCurrent();
-    await sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, assertCurrent });
+    await sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, assertCurrent, onSent });
     // The journal is told what was sent (not while a folder change waits: that one is not in the cloud yet). A journal changed meanwhile
     // keeps its dirty mark, and the workspace is queued again.
     let acknowledgement = null;

@@ -32,6 +32,10 @@ export function createNotesMemory({ getSupabase = () => null, storage = null, no
   // (question, { excludeConversationId }) -> pieces of past conversations that bear on it (memory-notes/history-index.js), set by the page; none by default.
   let historySearch = null;
   let historyMeaning = null;
+  // The look by meaning begun when the person pressed Send ({ key, found }).
+  let begun = null;
+  const keyOf = ({ question = '', excludeConversationId = '', scopeId = '', projectId = '' } = {}) => JSON.stringify([question, excludeConversationId, scopeId, projectId]);
+  const askMeaning = (options, waitMs) => historyMeaning(options.question || '', { excludeConversationId: options.excludeConversationId || '', scopeId: options.scopeId || '', projectId: options.projectId || '', waitMs });
 
   const open = async (user) => {
     const userId = String(user?.supabaseUserId || '');
@@ -125,14 +129,31 @@ export function createNotesMemory({ getSupabase = () => null, storage = null, no
      * (the vectors never delay a reply longer than that, and a failure just leaves the slip as `contextFor` made it).
      */
     async contextWithMeaning(options = {}, { waitMs = 700 } = {}) {
+      const mine = begun?.key === keyOf(options) ? begun.found : null;
+      begun = null;
       const first = compose(options, null);
       if (first.historyIds.length || !historyMeaning || !store?.isLoaded() || !store.getSettings().use) return first;
       try {
-        const found = await historyMeaning(options.question || '', { excludeConversationId: options.excludeConversationId || '', scopeId: options.scopeId || '', projectId: options.projectId || '', waitMs });
+        const found = await (mine ? Promise.race([mine, new Promise((resolve) => { setTimeout(() => resolve([]), waitMs); })]) : askMeaning(options, waitMs));
         return Array.isArray(found) && found.length ? compose(options, found) : first;
       } catch (error) {
         logger.warn?.('The search by meaning for the slip failed.', error);
         return first;
+      }
+    },
+    /**
+     * The person pressed Send: the look by meaning that `contextWithMeaning` will want is begun now, beside the other things a reply waits for. (The keywords come first here too: when
+     * they find something nothing is asked.) Never throws.
+     */
+    beginContext(options = {}, { waitMs = 2000 } = {}) {
+      begun = null;
+      try {
+        if (!historyMeaning || !store?.isLoaded() || !store.getSettings().use || compose(options, null).historyIds.length) return;
+        const found = Promise.resolve(askMeaning(options, waitMs));
+        found.catch(() => {});
+        begun = { key: keyOf(options), found };
+      } catch (error) {
+        logger.warn?.('The search by meaning could not be begun early.', error);
       }
     },
     /** The notes of the slip were given to the model: when and how often they were used (for fading and for the person to see). Never throws. */

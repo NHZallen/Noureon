@@ -24,8 +24,8 @@ export { DECISION_THRESHOLD, verdictOf };
 
 export const DECISION_URL = DECISION_PROVIDERS.openrouter.url;
 export const DECISION_MODEL = 'typesafe/jev-1.16';
-/** A call that takes longer is given up (the message goes on with the word lists). */
-export const DECISION_TIMEOUT_MS = 1000;
+/** A call that takes longer is given up (the message goes on with the word lists). 1.5 s since 2026-12-25: at 1 s about half of the calls of a phone were given up a moment too soon. */
+export const DECISION_TIMEOUT_MS = 1500;
 /** After this many failures in a row no call is made for DECISION_PAUSE_MS. */
 export const DECISION_FAILURES_BEFORE_PAUSE = 2;
 export const DECISION_PAUSE_MS = 10 * 60 * 1000;

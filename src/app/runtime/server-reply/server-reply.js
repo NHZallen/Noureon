@@ -253,7 +253,7 @@ export function createServerReply({
    * Hands a reply to the server. Resolves { ok: true, run } when it was accepted (the server has it now) or { ok: false, reason,
    * notify } when it was not and the reply is to be made here ('notify' is true when the person should be told).
    */
-  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [] }) => {
+  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, panels = null, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [] }) => {
     const providerKey = getApiKeyForProvider(modelInfo?.provider);
     if (!providerKey) return { ok: false, reason: 'no-key', notify: false };
     // The key for the question of a search by meaning goes in `secrets`, not in the memory part of the request.
@@ -332,6 +332,7 @@ export function createServerReply({
         ...(skills.length ? { skills } : {}),
         // The connectors the person logged in to may be used (the server reads which ones from the person's own connections).
         ...(connectors ? { connectors: true } : {}),
+        ...(panels ? { panels } : {}),
         // The browser (a temporary switch for the test site; the server decides who may use it).
         ...(browserAsked(modelInfo, conversation.id) ? { browser: true, ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
         // The memory of notes: the server gives the model search_memory and memory_write (it reads the notes from the table, checks a write and saves it there).
@@ -350,7 +351,7 @@ export function createServerReply({
 
     // The conversation has to be in the cloud before the server writes into it.
     try {
-      await flushSync();
+      await flushSync(conversation);
     } catch (error) {
       warn('Saving the conversation before the server starts failed.', error);
     }

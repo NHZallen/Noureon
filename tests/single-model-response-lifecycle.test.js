@@ -299,7 +299,7 @@ test('a model that calls tools searches and opens pages by itself, and the pages
   assert.deepEqual(searches, ['a/b releases']);
   assert.deepEqual(opened, ['https://github.com/a/b/releases']);
   assert.equal(requests.length, 3);
-  assert.deepEqual(requests[0].options.tools.map((tool) => tool.name), ['web_search', 'open_page', 'find_in_page']);
+  assert.deepEqual(requests[0].options.tools.map((tool) => tool.name), ['web_search', 'open_page', 'find_in_page', 'panel_guide']);
   assert.equal(requests[2].options.toolTurns.length, 2);
   assert.equal(calls.some((entry) => entry[0] === 'translate' && entry[2]?.webSearchEnabled), false, 'no search packet is made before the model');
   const { run, text } = liftSandboxRunBlock(result.fullResponse);
@@ -785,7 +785,7 @@ test('the server lost its Python before it had an answer: the reply is made here
     sequence: 2
   });
   assert.equal(serverReply.record.starts.length, 1, 'the server was asked first');
-  assert.deepEqual(asked, [['run_python']], 'then the page made the reply, with Python');
+  assert.deepEqual(asked, [['run_python', 'panel_guide']], 'then the page made the reply, with Python');
   assert.equal(liftSandboxRunBlock(result.fullResponse).text, 'Made here.');
 });
 
@@ -983,7 +983,8 @@ test('skills the model may load by itself: a plain reply gets the small loop wit
     const harness = make();
     await harness.lifecycle.run({ targetElement: harness.targetElement, userParts: [{ text: 'tidy these notes' }], modelInfo: { id: 'model', name: 'Model' }, conversation: { model: 'model' }, signal: harness.signal, uiLanguage: 'en' });
     const options = harness.calls.find((call) => call[0] === 'api')[4];
-    assert.deepEqual((options.tools || []).map((tool) => tool.name), ['load_skill']);
+    assert.deepEqual((options.tools || []).map((tool) => tool.name), ['panel_guide', 'load_skill']);
+    assert.equal(options.panelTool, true, 'the guide of the panels is then not in the instructions');
     assert.match(options.additionalSystemInstruction, /- meeting-notes: Turns a transcript into decisions\./);
     assert.equal(rounds.length, 0);
 

@@ -757,6 +757,10 @@
       "note": "Reviewed 2026-12-24: plain text and objects in, plain text and objects out; no browser globals."
     },
     {
+      "path": "src/shared/apps/panel-tool.js",
+      "note": "Reviewed 2026-12-25: no browser globals (the interactive panels as a tool: a few lines, and the guide when the model asks for it; docs/superpowers/specs/2026-12-24-intelligent-ui-design.md, §28)."
+    },
+    {
       "path": "src/shared/apps/picture-choice.js",
       "note": "Reviewed 2026-12-25: addresses in, addresses out; no browser globals (which picture of the web is likely the one asked for)."
     },
