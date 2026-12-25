@@ -30,7 +30,7 @@ test('the settings keep when and how it was agreed to; nothing is done before', 
   assert.equal(await transcription.ensureParts([part('audio/mpeg', 'a.mp3')]), 0, 'off: nothing is sent');
   assert.deepEqual(transcription.providers().map((way) => [way.name, way.current]), [['openrouter', true], ['browser', false]]);
   assert.equal(await transcription.enable('openrouter'), true);
-  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', whisperSize: 'small', language: '', dictationAt: null, dictationProvider: '' });
+  assert.deepEqual({ ...store.getSettings() }, { enabled: true, consentAt: '2026-11-02T00:00:00.000Z', provider: 'openrouter', geminiModel: 'gemini-transcribe-1', whisperSize: 'small', language: '', dictationAt: null, dictationProvider: '' });
   assert.equal(transcription.isEnabled(), true);
   assert.equal(await transcription.setProvider('gemini'), false, 'no key for it');
   assert.equal(await transcription.setProvider('browser'), true);
@@ -108,7 +108,7 @@ test('a reply the server makes is told the way and the key for that reply; the b
   const withKey = make({ keys: { openrouter: 'or-key', gemini: 'sk' } });
   assert.equal(withKey.transcription.serverAccess(), null, 'off');
   await withKey.transcription.enable('gemini');
-  assert.deepEqual(withKey.transcription.serverAccess(), { provider: 'gemini', key: 'sk' });
+  assert.deepEqual(withKey.transcription.serverAccess(), { provider: 'gemini', key: 'sk', geminiModel: 'gemini-transcribe-1' });
   await withKey.transcription.setProvider('browser');
   assert.deepEqual(withKey.transcription.serverAccess(), { provider: 'whisper', model: 'small' });
   const noKey = make({ keys: {} });
@@ -121,7 +121,7 @@ test('the language chosen for the recordings goes to the server with the way, an
   await made.transcription.enable('gemini');
   assert.equal(made.transcription.language(), '');
   assert.equal(await made.transcription.setLanguage('zh'), true);
-  assert.deepEqual(made.transcription.serverAccess(), { provider: 'gemini', key: 'sk', language: 'zh' });
+  assert.deepEqual(made.transcription.serverAccess(), { provider: 'gemini', key: 'sk', geminiModel: 'gemini-transcribe-1', language: 'zh' });
   await made.transcription.setProvider('browser');
   assert.deepEqual(made.transcription.serverAccess(), { provider: 'whisper', model: 'small', language: 'zh' });
   assert.equal(await made.transcription.setLanguage('klingon'), false);
@@ -214,4 +214,18 @@ test('the size chosen is the one run, here and on the server; a model that is re
   await speak();
   assert.equal(made.length, 3, 'loaded again the next time');
   assert.deepEqual(removed, ['small', 'base']);
+});
+
+test('the Gemini model chosen is the one asked, on the page and, in a field of its own, for a reply the server makes', async () => {
+  const store = fakeStore({ provider: 'gemini' });
+  const { transcription } = make({ keys: { gemini: 'g-key' }, store });
+  assert.equal(transcription.dictation().model, 'gemini-transcribe-1');
+  await transcription.enable('gemini');
+  assert.deepEqual(transcription.serverAccess(), { provider: 'gemini', key: 'g-key', geminiModel: 'gemini-transcribe-1' });
+  assert.equal(await transcription.setGeminiModel('gemini-helium'), true);
+  assert.equal(await transcription.setGeminiModel('gemini-of-tomorrow'), false);
+  assert.equal(transcription.geminiModel(), 'gemini-helium');
+  assert.equal(transcription.dictation().model, 'gemini-helium');
+  assert.deepEqual(transcription.providers().map((way) => [way.name, way.model]), [['gemini', 'gemini-helium'], ['browser', 'onnx-community/whisper-small']]);
+  assert.equal(transcription.serverAccess().geminiModel, 'gemini-helium');
 });

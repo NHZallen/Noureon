@@ -1,11 +1,13 @@
 // Speech to text for the recordings and the videos a person attaches (docs/superpowers/specs/2026-11-02-chat-video-audio-design.md, §3): a short piece of sound (16 kHz mono WAV, a minute) goes
 // to the speech model of a provider with the person's own key, and the words come back. Three ways, all with the same shape `transcribe({ mimeType, data (Uint8Array) }, { signal, language }) -> text`:
-// OpenRouter (Whisper large v3 by default), Gemini (a prompt with the sound), and Whisper run in this browser (nothing leaves the device). Page only: the fetch and the
+// OpenRouter (Whisper large v3 by default), Gemini (its transcription model, or a general model asked with a sentence), and Whisper run in this browser (nothing leaves the device). Page only: the fetch and the
 // pipeline of the browser are given from outside, so the tests need neither.
+
+import { GEMINI_STT_MODELS } from '../../../data/speech-settings.js';
 
 export const STT_PROVIDERS = Object.freeze({
   openrouter: Object.freeze({ model: 'openai/whisper-large-v3', keyProvider: 'openrouter', label: 'OpenRouter' }),
-  gemini: Object.freeze({ model: 'gemini-helium', keyProvider: 'gemini', label: 'Gemini' }),
+  gemini: Object.freeze({ model: GEMINI_STT_MODELS[0], keyProvider: 'gemini', label: 'Gemini' }),
   browser: Object.freeze({ model: 'onnx-community/whisper-base', keyProvider: '', label: 'Whisper' })
 });
 
@@ -31,11 +33,14 @@ const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
 async function failure(response, label) {
   let detail = '';
-  try { detail = String((await response.text()) || '').slice(0, 120); } catch { /* The status is enough. */ }
+  try { detail = String((await response.text()) || '').replace(/\s+/g, ' ').slice(0, 160); } catch { /* The status is enough. */ }
   const error = new Error(`${label} transcription failed (${response?.status || 'unknown'})${detail ? `: ${detail}` : ''}`);
   error.status = response?.status || 0;
   return error;
 }
+
+// The language hint of Gemini's transcription model. Chinese is left to it: it offers one code for Mandarin, with simplified characters, and finds Cantonese by itself only without one.
+const GEMINI_CODES = Object.freeze({ en: 'en-US', ja: 'ja-JP', ko: 'ko-KR', fr: 'fr-FR', ru: 'ru-RU', es: 'es-US', de: 'de-DE' });
 
 const formatOf = (mimeType) => (/wav/i.test(mimeType) ? 'wav' : /mpeg|mp3/i.test(mimeType) ? 'mp3' : /flac/i.test(mimeType) ? 'flac' : /ogg/i.test(mimeType) ? 'ogg' : 'wav');
 
@@ -75,6 +80,25 @@ export function createTranscriber({ provider, getApiKey = () => '', model = '', 
     return clean((await response.json())?.text);
   }
 
+  // The model made for transcription is asked through the Interactions API. `store: false`: by default Google keeps each such request for days.
+  // (The `Api-Revision` header of Google's examples is not sent: a browser is refused before the request.)
+  async function geminiTranscribe({ mimeType, data }, { signal, language }) {
+    const code = GEMINI_CODES[language];
+    const response = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() },
+      body: JSON.stringify({ model: used, input: [{ type: 'audio', data: toBase64(data), mime_type: mimeType }], store: false, ...(code ? { generation_config: { transcription_config: { language_codes: [code] } } } : {}) }),
+      signal
+    });
+    if (!response?.ok) throw await failure(response, 'Gemini');
+    const body = await response.json();
+    if (body?.status === 'failed') throw new Error('Gemini transcription failed.');
+    const content = Array.isArray(body?.steps) ? body.steps.filter((step) => step?.type === 'model_output').flatMap((step) => step.content || []) : body?.outputs;
+    // (A finished answer with nothing in it is a piece with no speech; any other shape is an error, not silence.)
+    if (!Array.isArray(content) && body?.status !== 'completed') throw new Error('Gemini answered in a form that is not known.');
+    return clean((content || []).map((part) => part?.text || '').join(' '));
+  }
+
   async function gemini({ mimeType, data }, { signal }) {
     const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${used}:generateContent`, {
       method: 'POST',
@@ -89,7 +113,7 @@ export function createTranscriber({ provider, getApiKey = () => '', model = '', 
 
   const once = async (audio, { signal, language }) => {
     if (provider === 'openrouter') return openRouter(audio, { signal, language });
-    if (provider === 'gemini') return gemini(audio, { signal });
+    if (provider === 'gemini') return used.includes('transcribe') ? geminiTranscribe(audio, { signal, language }) : gemini(audio, { signal });
     if (typeof runWhisper !== 'function') throw new Error('Whisper in this browser is not available.');
     return clean(await runWhisper(audio, { signal, language }));
   };

@@ -43,19 +43,40 @@ test('OpenRouter takes the sound as JSON; a route that wants the form of OpenAI 
   await assert.rejects(() => createTranscriber({ provider: 'openrouter', getApiKey: () => '', fetchImpl }).transcribe(AUDIO), /key is needed/);
 });
 
-test('Gemini is called with a prompt and the sound, and the browser with its own pipeline', async () => {
+test('the general Gemini model is called with a prompt and the sound, and the browser with its own pipeline', async () => {
   const seen = [];
   const fetchImpl = async (url, options) => {
     seen.push({ url, body: options.body });
     return Response.json({ candidates: [{ content: { parts: [{ text: 'from ' }, { text: 'gemini' }] } }] });
   };
-  assert.equal(await createTranscriber({ provider: 'gemini', getApiKey: () => 'g', fetchImpl }).transcribe(AUDIO), 'from gemini');
+  assert.equal(await createTranscriber({ provider: 'gemini', model: 'gemini-helium', getApiKey: () => 'g', fetchImpl }).transcribe(AUDIO), 'from gemini');
   assert.match(seen[0].url, /models\/gemini-helium:generateContent$/);
   assert.equal(JSON.parse(seen[0].body).contents[0].parts[1].inline_data.mime_type, 'audio/wav');
   assert.equal(JSON.parse(seen[0].body).generationConfig.thinkingConfig.thinkingLevel, 'low', 'words are written down with little thinking');
   const browser = createTranscriber({ provider: 'browser', runWhisper: async (audio) => ` words of ${audio.data.length} bytes ` });
   assert.equal(await browser.transcribe(AUDIO), 'words of 7 bytes');
   await assert.rejects(() => createTranscriber({ provider: 'browser' }).transcribe(AUDIO), /not available/);
+});
+
+test('Gemini\'s transcription model is asked through the Interactions API, with nothing kept by Google, and told the language except Chinese', async () => {
+  const seen = [];
+  const answer = { status: 'completed', steps: [{ type: 'thought', content: [{ type: 'text', text: 'hmm' }] }, { type: 'model_output', content: [{ type: 'text', text: 'Hello ' }, { type: 'text', text: 'world' }] }] };
+  const fetchImpl = async (url, options) => { seen.push({ url, headers: options.headers, body: JSON.parse(options.body) }); return Response.json(answer); };
+  const stt = createTranscriber({ provider: 'gemini', getApiKey: () => 'g-key', fetchImpl });
+  assert.equal(stt.model, 'gemini-transcribe-1', 'the one used when none was chosen');
+  assert.equal(await stt.transcribe(AUDIO, { language: 'fr' }), 'Hello world');
+  assert.equal(seen[0].url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
+  assert.deepEqual(seen[0].headers, { 'Content-Type': 'application/json', 'x-goog-api-key': 'g-key' }, 'no header that a browser would be refused for');
+  assert.deepEqual(seen[0].body, { model: 'gemini-transcribe-1', input: [{ type: 'audio', data: Buffer.from(AUDIO.data).toString('base64'), mime_type: 'audio/wav' }], store: false, generation_config: { transcription_config: { language_codes: ['fr-FR'] } } });
+  await stt.transcribe(AUDIO, { language: 'zh' });
+  await stt.transcribe(AUDIO);
+  assert.equal(seen[1].body.generation_config, undefined, 'Chinese is left to the model');
+  assert.equal(seen[2].body.generation_config, undefined);
+  const gives = (body, init) => createTranscriber({ provider: 'gemini', getApiKey: () => 'k', fetchImpl: async () => Response.json(body, init) }).transcribe(AUDIO);
+  assert.equal(await gives({ status: 'completed', steps: [] }), '', 'no speech');
+  await assert.rejects(() => gives({ surprise: true }), /not known/, 'a shape that is not known is not taken for silence');
+  await assert.rejects(() => gives({ status: 'failed' }), /failed/);
+  await assert.rejects(() => gives([{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } }], { status: 400 }), (error) => error.status === 400 && /API key not valid/.test(error.message));
 });
 
 test('a file is cut into pieces of a minute (at most an hour), and the transcript is lines with the time each piece starts at', () => {

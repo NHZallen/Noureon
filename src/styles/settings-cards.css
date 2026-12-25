@@ -6,6 +6,8 @@
 #settings-modal .pz .pz-card + .pz-card { margin-top: 1rem; }
 #settings-modal .pz .pz-head { padding: 1.1rem 1.15rem 0.6rem; }
 #settings-modal .pz .pz-head h3 { margin: 0; font-size: 1rem; font-weight: var(--astra-font-semibold) !important; }
+/* A line of advice between the title of a card and its first row: the same sides as the rows, and room before the line under it. */
+#settings-modal .pz .pz-card > .pz-intro { margin: 0; padding: 0 1.15rem 0.9rem; line-height: 1.6; }
 #settings-modal .pz .pz-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1.15rem; border-top: 1px solid var(--border-color); }
 #settings-modal .pz .pz-row.hidden { display: none; }
 #settings-modal .pz .pz-text { min-width: 0; }

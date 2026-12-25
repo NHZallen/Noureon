@@ -6,4 +6,6 @@
   #settings-modal .settings-section[data-cp="on"] .pz-card:not(.cp-open) > .pz-head h3 { font-size: 1rem; font-weight: var(--astra-font-medium); }
   #settings-modal .settings-section[data-cp="on"][data-cp-page="open"] .pz-card:not(.cp-open) { display: none; }
   #settings-modal .settings-section[data-cp="on"] .pz-card.cp-open > .pz-head { display: none; }
+  /* With the title gone to the top of the page, a line of advice is the first thing in the card. */
+  #settings-modal .settings-section[data-cp="on"] .pz-card.cp-open > .pz-head + .pz-intro { padding-top: 0.9rem; }
 }

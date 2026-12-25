@@ -42,6 +42,14 @@
 - 可以刪除下載的模型：設定的卡片列出瀏覽器裡已下載的大小（`transformers-cache`，`whisper-cache.js`），刪除前先問；刪到正在用的那個時一併放掉記憶體裡的模型。
 - 真的模型在內容安全政策下實測 base 與 small 都能下載、轉寫、列出、刪除。
 
+### 第四輪
+
+- Gemini 可以選模型：`gemini-transcribe-1`（預設，Google 專門轉文字的模型）或 `gemini-helium`。OpenRouter 不變。
+- Transcribe 走 Interactions API（`/v1beta/interactions`），帶 `store: false`（預設 Google 會把請求存 55 天／免費 1 天）。不帶 Google 範例裡的 `Api-Revision` 標頭：瀏覽器的預檢會被擋（403）。不開 smart 模式：它會把口述裡的指令直接執行。中文不送語言代碼（只有簡體普通話一個代碼），讓模型自己判斷。
+- 伺服器作答時，選的模型用 `tools.transcription.geminiModel` 送（舊伺服器會忽略，不會拒絕整個回覆；`model` 欄位只給 Whisper）。伺服器要更新後才會用到。
+- API 金鑰管理卡片上方的提醒文字加了內距。
+- 沒有用真的 Gemini 金鑰呼叫過；請求格式照官方文件，只用假金鑰確認過端點與瀏覽器可直接呼叫。
+
 ## 還沒在真機上驗的
 
 iPhone 上的收音、鍵盤在錄音時的行為、切到別的 App 再回來，以及真的供應商對繁體中文的辨識品質。自動測試用 Chromium 的假麥克風。

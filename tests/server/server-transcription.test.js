@@ -44,6 +44,9 @@ test('the request may ask the server for speech to text: which way, and the key 
   assert.equal(validateRunSpec(specFor({ parts, transcription: { provider: 'whisper' } })).ok, true);
   const ok = validateRunSpec(specFor({ parts, transcription: { provider: 'gemini' }, secrets: { sttKey: 'g-key' } }));
   assert.deepEqual(ok.spec.tools.transcription, { provider: 'gemini' });
+  const named = (geminiModel) => validateRunSpec(specFor({ parts, transcription: { provider: 'gemini', geminiModel }, secrets: { sttKey: 'g-key' } })).spec.tools.transcription;
+  assert.deepEqual(named('gemini-helium'), { provider: 'gemini', geminiModel: 'gemini-helium' });
+  assert.deepEqual(named('gemini-of-tomorrow'), { provider: 'gemini' }, 'one the server does not know is left out, and the reply goes on');
   assert.equal(ok.spec.secrets.sttKey, 'g-key');
   assert.equal(validateRunSpec(specFor({ parts, transcription: { provider: 'openai' }, secrets: { sttKey: 'sk-openai' } })).ok, false, 'OpenAI is no provider of speech to text any more');
   assert.deepEqual(validateRunSpec(specFor({ parts, transcription: { provider: 'whisper', model: 'base', language: 'ja' } })).spec.tools.transcription, { provider: 'whisper', model: 'base', language: 'ja' }, 'the language spoken is kept');

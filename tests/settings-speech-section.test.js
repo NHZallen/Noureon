@@ -8,7 +8,7 @@ import { normalizeSpeech } from '../src/data/speech-settings.js';
 
 // Speech to text in the Models settings, below the API keys: not in the memory, and it does not need the memory to be on.
 
-const TEXTS = { mnSttTitle: 'Speech to text', mnSttSwitch: 'Attachments', mnSttLangTitle: 'Lang', mnSttLangDesc: 'd', mnSttLangAuto: 'auto', mnSttIsBrowser: 'On: Whisper', mnSttIs: 'On: {provider} ({model})', mnSttSizeTitle: 'Size', mnSttSizeDesc: 'd', mnSttSizeSmall: 'small', mnSttSizeBase: 'base', mnSttModelRow: 'Downloaded: {model}', mnSttModelSize: '{mb} MB', mnSttModelDelete: 'Delete', mnSttModelDeleteTitle: 'Delete?', mnSttModelDeleteBody: 'remove {model} {mb}', mnSttModelDeleted: 'deleted', mnSttModelDeleteFailed: 'failed', mnSttConsentBrowser: 'consent {model}', mnSttConsentApi: 'consent api', mnSttConsentTitle: 'Turn on?', mnSttConsentOk: 'Agree', mnSttNotReady: 'no', mnSttOffDone: 'off', mnSttProviderTitle: 'How', mnSttProviderDesc: 'x', mnSttDesc: 'desc', mnCancel: 'Cancel', mnConfirm: 'OK' };
+const TEXTS = { mnSttTitle: 'Speech to text', mnSttSwitch: 'Attachments', mnSttLangTitle: 'Lang', mnSttLangDesc: 'd', mnSttLangAuto: 'auto', mnSttIsBrowser: 'On: Whisper', mnSttIs: 'On: {provider} ({model})', mnSttGeminiTitle: 'Model', mnSttGeminiDesc: 'd', mnSttGeminiTranscribe: 'Transcribe', mnSttSizeTitle: 'Size', mnSttSizeDesc: 'd', mnSttSizeSmall: 'small', mnSttSizeBase: 'base', mnSttModelRow: 'Downloaded: {model}', mnSttModelSize: '{mb} MB', mnSttModelDelete: 'Delete', mnSttModelDeleteTitle: 'Delete?', mnSttModelDeleteBody: 'remove {model} {mb}', mnSttModelDeleted: 'deleted', mnSttModelDeleteFailed: 'failed', mnSttConsentBrowser: 'consent {model}', mnSttConsentApi: 'consent api', mnSttConsentTitle: 'Turn on?', mnSttConsentOk: 'Agree', mnSttNotReady: 'no', mnSttOffDone: 'off', mnSttProviderTitle: 'How', mnSttProviderDesc: 'x', mnSttDesc: 'desc', mnCancel: 'Cancel', mnConfirm: 'OK' };
 
 test('the card is drawn below the API keys of the Models settings; turning it on asks first, keeps the choice in the config and saves it; the size of Whisper can be chosen', async () => {
   const window = new Window({ url: 'https://noureon.test/' });
@@ -69,4 +69,21 @@ test('each downloaded model has a row that says what it takes; it is removed onl
   await tick();
   assert.deepEqual(rows().map((row) => row.getAttribute('data-stt-model')), ['small']);
   assert.deepEqual(told, ['deleted']);
+});
+
+test('with Gemini the model can be chosen; OpenRouter has no model to choose', async () => {
+  const window = new Window({ url: 'https://noureon.test/' });
+  const { document } = window;
+  document.body.innerHTML = '<div id="model-management-section"><div class="pz"></div></div>';
+  const config = { speechToText: normalizeSpeech({ provider: 'gemini' }) };
+  const transcription = createPageTranscription({ getSettings: () => config.speechToText, setSettings: (next) => { config.speechToText = next; }, getApiKeyForProvider: () => 'key', logger: { warn() {} } });
+  createSpeechSettings({ document, getTranscription: () => transcription, getText: (key) => TEXTS[key], showNotification() {}, showCustomDialog: async () => true }).mount();
+  const selects = () => [...document.querySelectorAll('#speech-settings-card select')].map((node) => node.getAttribute('data-stt'));
+  const choose = async (name, value) => { const node = document.querySelector(`#speech-settings-card select[data-stt="${name}"]`); node.value = value; node.dispatchEvent(new window.Event('change')); await new Promise((resolve) => setTimeout(resolve, 10)); };
+  assert.deepEqual(selects(), ['provider', 'model', 'language']);
+  assert.deepEqual([...document.querySelector('[data-stt="model"]').options].map((option) => [option.value, option.textContent]), [['gemini-transcribe-1', 'Transcribe'], ['gemini-helium', 'Gemini Helium']]);
+  await choose('model', 'gemini-helium');
+  assert.equal(config.speechToText.geminiModel, 'gemini-helium');
+  await choose('provider', 'openrouter');
+  assert.deepEqual(selects(), ['provider', 'language']);
 });

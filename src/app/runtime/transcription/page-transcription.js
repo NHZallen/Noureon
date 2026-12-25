@@ -47,6 +47,7 @@ export function createPageTranscription({
   };
   const hasKey = (name) => Boolean(getApiKeyForProvider(name));
   const providerNow = () => pickSttProvider({ chosen: settings().provider, hasKey });
+  const modelOf = (name) => (name === 'browser' ? whisperModelOf(settings().whisperSize) : name === 'gemini' ? settings().geminiModel : STT_PROVIDERS[name].model);
   const enabled = () => settings().enabled === true && Boolean(providerNow());
 
   // Lets go of the model held in memory (its worker ends once nothing waits for it); the next recording loads the chosen one.
@@ -85,7 +86,7 @@ export function createPageTranscription({
       const runner = whisper;
       return createTranscriber({ provider, model: whisperModelOf(whisperSize), runWhisper: async (audio, options) => (await runner)(audio, options) });
     }
-    return createTranscriber({ provider, getApiKey: () => getApiKeyForProvider(STT_PROVIDERS[provider].keyProvider), fetchImpl });
+    return createTranscriber({ provider, model: modelOf(provider), getApiKey: () => getApiKeyForProvider(STT_PROVIDERS[provider].keyProvider), fetchImpl });
   };
 
   async function transcribePart(part, { signal, onProgress }) {
@@ -124,12 +125,13 @@ export function createPageTranscription({
       const language = settings().language;
       if (provider === 'browser') return { provider: 'whisper', model: settings().whisperSize, ...(language ? { language } : {}) };
       const key = getApiKeyForProvider(STT_PROVIDERS[provider].keyProvider);
-      return key ? { provider, key, ...(language ? { language } : {}) } : null;
+      // (A field of its own for Gemini's model: a server that does not know it yet ignores it, where `model` is refused for any way but Whisper.)
+      return key ? { provider, key, ...(provider === 'gemini' ? { geminiModel: settings().geminiModel } : {}), ...(language ? { language } : {}) } : null;
     },
     /** The ways that can be used ([{ name, label, model, current }]): the ones the person has a key for, and Whisper in this browser. */
     providers() {
       const now = providerNow();
-      return Object.keys(STT_PROVIDERS).filter((name) => name === 'browser' || hasKey(STT_PROVIDERS[name].keyProvider)).map((name) => ({ name, label: STT_PROVIDERS[name].label, model: name === 'browser' ? whisperModelOf(settings().whisperSize) : STT_PROVIDERS[name].model, current: name === now }));
+      return Object.keys(STT_PROVIDERS).filter((name) => name === 'browser' || hasKey(STT_PROVIDERS[name].keyProvider)).map((name) => ({ name, label: STT_PROVIDERS[name].label, model: modelOf(name), current: name === now }));
     },
     /**
      * Voice input (ui/voice): the way a recording is turned into words now, or null when there is none. `done()` after the recording, so a model that was fetched is no longer
@@ -163,6 +165,14 @@ export function createPageTranscription({
       const next = normalizeSpeech({ ...settings(), whisperSize: size });
       if (next.whisperSize !== size) return false;
       await keep({ ...settings(), whisperSize: size });
+      return true;
+    },
+    /** The Gemini model that writes speech down. */
+    geminiModel: () => settings().geminiModel,
+    async setGeminiModel(model) {
+      const next = normalizeSpeech({ ...settings(), geminiModel: model });
+      if (next.geminiModel !== model) return false;
+      await keep(next);
       return true;
     },
     /** The Whisper models this browser has kept: [{ size, bytes }] (bytes is 0 when it cannot be learnt). */

@@ -4,6 +4,7 @@
 
 import { normalizeSourceUrl } from '../src/data/project-source-url.js';
 import { SPEECH_LANGUAGES, WHISPER_SIZES } from '../src/app/runtime/transcription/whisper-audio.js';
+import { GEMINI_STT_MODELS } from '../src/data/speech-settings.js';
 import { getCliTool, isCliReady } from '../src/data/cli-catalog.js';
 import { NET_MAX_RULES, NET_MODES, NET_RULES, normalizeNetHost, normalizeNetMode, normalizeNetRules } from '../src/data/cli-net.js';
 import { IMAGE_ASPECT_RATIOS, IMAGE_RESOLUTIONS } from '../src/app/runtime/images/image-generation-config.js';
@@ -722,7 +723,7 @@ export function validateRunSpec(input) {
         ...(projectFileEntries(tools.projectFiles)?.length || tools.projectFiles?.media?.length ? { projectFiles: normalizeProjectFiles(tools.projectFiles) } : {}),
         ...(isObject(tools.memory) ? { memory: { canWrite: tools.memory.canWrite === true, ...(text(tools.memory.scope, 80) ? { scope: tools.memory.scope } : {}), ...(text(tools.memory.project, 80) ? { project: tools.memory.project } : {}), ...(tools.memory.sharedProject ? { sharedProject: String(tools.memory.sharedProject).toLowerCase() } : {}), ...(tools.memory.curator === true ? { curator: true } : {}), ...(tools.memory.history === true ? { history: true } : {}), ...(isObject(tools.memory.vector) ? { vector: { provider: tools.memory.vector.provider } } : {}), messages: tools.memory.messages.map((message) => ({ id: message.id, text: message.text, ...(message.at ? { at: message.at } : {}) })) } } : {}),
         ...(imageGeneration ? { imageGeneration } : {}),
-        ...(isObject(tools.transcription) ? { transcription: { provider: tools.transcription.provider, ...(tools.transcription.model ? { model: tools.transcription.model } : {}), ...(tools.transcription.language ? { language: tools.transcription.language } : {}) } } : {}),
+        ...(isObject(tools.transcription) ? { transcription: { provider: tools.transcription.provider, ...(tools.transcription.model ? { model: tools.transcription.model } : {}), ...(GEMINI_STT_MODELS.includes(tools.transcription.geminiModel) ? { geminiModel: tools.transcription.geminiModel } : {}), ...(tools.transcription.language ? { language: tools.transcription.language } : {}) } } : {}),
         ...(tools.inputs?.length ? { inputs: tools.inputs.map((file) => ({ name: file.name, mimeType: file.mimeType || '', data: file.data })) } : {})
       },
       ...(input.documents ? { documents: { linkedPages: input.documents.linkedPages === true, ...(translator ? { translator } : {}) } } : {}),

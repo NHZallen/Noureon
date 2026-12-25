@@ -1,6 +1,6 @@
 // The card of the settings for speech to text (docs/superpowers/specs/2026-11-02-chat-video-audio-design.md, §3), as rows like the other settings: a switch for the attached recordings
 // (off until the person reads where the sound goes and agrees: to the speech model of a provider they have a key for, a piece of a minute at a time, or nowhere when Whisper runs in this
-// browser), the way, the size of Whisper and the language spoken (used by voice input too, so they are there with the switch off), and the models this
+// browser), the way, the model of Gemini or the size of Whisper, and the language spoken (used by voice input too, so they are there with the switch off), and the models this
 // browser keeps, which can be removed.
 // Drawn with textContent only. The page gives `transcription` (runtime/transcription/page-transcription.js) and the helpers of the settings screen.
 
@@ -99,6 +99,9 @@ export function renderTranscriptionCard({ transcription, el, text, ask, showNoti
     return card;
   }
   select(text('mnSttProviderTitle'), text('mnSttProviderDesc'), 'provider', ways.map((way) => [way.name, way.label]), current.name, (name) => transcription.setProvider(name));
+  if (current.name === 'gemini') {
+    select(text('mnSttGeminiTitle'), text('mnSttGeminiDesc'), 'model', [['gemini-transcribe-1', text('mnSttGeminiTranscribe')], ['gemini-helium', 'Gemini Helium']], transcription.geminiModel(), (model) => transcription.setGeminiModel(model));
+  }
   if (current.name === 'browser') {
     select(text('mnSttSizeTitle'), text('mnSttSizeDesc'), 'size', [['small', text('mnSttSizeSmall')], ['base', text('mnSttSizeBase')]], transcription.whisperSize(), (size) => transcription.setWhisperSize(size));
   }

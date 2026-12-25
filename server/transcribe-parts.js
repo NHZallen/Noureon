@@ -31,7 +31,7 @@ export async function transcribeServerParts({ parts, spec, key = '', signal, loa
   if (!wanted.length && !videos.length) return parts;
   const transcriber = setting.provider === 'whisper'
     ? createTranscriber({ provider: 'browser', model: whisperModelOf(size), runWhisper: (audio, options) => createRunner()(audio, { ...options, size }) })
-    : createTranscriber({ provider: setting.provider, getApiKey: () => key, fetchImpl });
+    : createTranscriber({ provider: setting.provider, model: setting.provider === 'gemini' ? setting.geminiModel : '', getApiKey: () => key, fetchImpl });
   onPhase();
   const done = async (bytes, name, mime) => {
     const media = await toolbox.open({ data: bytes, name, mime });
