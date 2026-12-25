@@ -432,6 +432,11 @@
         pointer-events: none;
         transition: opacity 0.3s ease, transform 0.3s ease, bottom 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
     }
+    /* (Smaller on a phone, as in the reference app: Allen, 2026-12-25. Its way with the message box is played by ui/composer/box-lines.js: a `bottom` on its way lays the page out at every picture.) */
+    @media (max-width: 768px) {
+        #scroll-to-bottom-btn { width: 32px; height: 32px; transition-property: opacity, background-color; }
+        #scroll-to-bottom-btn svg { width: 1rem; height: 1rem; }
+    }
     #scroll-to-bottom-btn.visible {
         opacity: 1;
         transform: scale(1);

@@ -1,22 +1,40 @@
-/* The message box of a phone on its way between one line and two rows (box-lines.js).
-   important-audit: required: mobile override - the smallest heights, paddings and transitions the layouts give the box are important (mobile.css, input-polish.css); while it moves none may hold it. */
+/* The message box of a phone on its way between one line and two rows (box-lines.js): what is seen of the box is a ground of its own, under what is in it.
+   important-audit: required: mobile override - the ground, the frame and the shadow the layouts give the box are important (chat.css, input-polish.css); while it moves they are those of the ground. */
 
-/* What is in it stands at its foot, and what does not fit yet is out of sight. (The class is repeated to hold over the layouts.) */
 #input-bar-container .input-wrapper.input-wrapper.input-wrapper.input-wrapper[data-box-moving] {
-    align-content: end;
-    min-height: 0 !important;
-    overflow: hidden;
-    border-radius: 1.75rem !important;
-    transition: none !important;
+    isolation: isolate;
+    border-color: transparent !important;
+    background: transparent !important;
+    box-shadow: none !important;
 }
 
-/* (The words that ask pass over the row they come from: the box that is typed in does not cut them.) */
-#input-bar-container .input-wrapper[data-box-moving] #message-input:empty { overflow: visible !important; }
-#input-bar-container .input-wrapper[data-box-moving] #message-input:empty::before {
-    display: block;
-    overflow: visible;
-    white-space: nowrap;
+/* (The words that ask are the ones on the ground; so is the caret, which would stand above a box that has not come so far.) */
+#input-bar-container .input-wrapper[data-box-moving] #message-input { caret-color: transparent; }
+#input-bar-container .input-wrapper[data-box-moving] #message-input:empty::before { visibility: hidden; }
+
+/* (Against the box inside its frame, so it is moved out by the frame.) */
+.box-ground {
+    position: absolute;
+    right: calc(var(--edge) * -1);
+    bottom: calc(var(--edge) * -1);
+    left: calc(var(--edge) * -1);
+    z-index: -1;
+    pointer-events: none;
 }
+.box-head-room { position: absolute; inset: 0 0 var(--foot); overflow: hidden; }
+.box-head,
+.box-foot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    box-sizing: border-box;
+    border: var(--edge) solid var(--of-edge);
+    background: var(--of-box);
+}
+.box-head { top: 0; border-bottom: 0; border-radius: 1.75rem 1.75rem 0 0; will-change: transform; }
+.box-foot { height: var(--foot); border-top: 0; border-radius: 0 0 1.75rem 1.75rem; }
+.box-words { position: absolute; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; will-change: transform; }
 
 /* The model's name as it goes. */
 #model-council-control .box-ghost {

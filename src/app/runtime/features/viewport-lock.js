@@ -17,7 +17,9 @@
 // page is not told of it, so that much does not count as seen.
 
 import { scrolledBy, seenPageTop, slidesForKeyboard } from '../../ui/motion/phone-slide.js';
+import { isPickingFiles } from '../../ui/composer/type-again.js';
 import { KEYBOARD_CURVE, KEYBOARD_MS, createKeyboardMotion } from './keyboard-motion.js';
+import { createKeyboardSwipe } from './keyboard-swipe.js';
 import { createTypingLayers } from './typing-layers.js';
 
 const KEYBOARD_MIN_HEIGHT = 100; // what the visible height must lose before it is taken for a keyboard
@@ -172,7 +174,7 @@ export function installViewportLock(win = window, doc = document) {
     layers.takeRoom();
     if (box) {
       // Its keyboard was hidden: it is left, so that the next press on it is one that begins to type.
-      if (slides && wasUp) box.blur?.();
+      if (slides && wasUp && !isPickingFiles()) box.blur?.();
       return;
     }
     if (top) {
@@ -218,7 +220,7 @@ export function installViewportLock(win = window, doc = document) {
       goes();
       // Chrome's own button hides the keyboard and leaves the box the one that is typed in: it is left as soon as that is sure, or it stood open for half a second at the foot of the
       // page before it became one line again (Allen's recording of 22:47).
-      if (motion.inComposer(box)) win.setTimeout(() => { if (goneAt && typedIn() === box && !heightLost()) box.blur?.(); }, GONE_MS);
+      if (motion.inComposer(box)) win.setTimeout(() => { if (goneAt && typedIn() === box && !heightLost() && !isPickingFiles()) box.blur?.(); }, GONE_MS);
     }
     // Nothing is typed in and yet a keyboard's height is missing: the phone still tells of the one that has just gone.
     if (slides && lost && !box) {
@@ -294,6 +296,8 @@ export function installViewportLock(win = window, doc = document) {
     motion.keep();
   };
 
+  const swipe = createKeyboardSwipe(win, doc, { isUp: () => Boolean(typedIn()) && heightLost() });
+
   // A finger that would drag the whole page is held, but only while the page can be dragged at all (the keyboard is up: the page is taller than
   // what is seen) and is not zoomed. Sideways moves and two fingers are left alone.
   let lastX = 0;
@@ -305,11 +309,13 @@ export function installViewportLock(win = window, doc = document) {
   const onTouchStart = (event) => {
     const touch = event.touches?.[0];
     if (!touch) return;
+    swipe.start(event);
     touching = true;
     lastX = touch.clientX;
     lastY = touch.clientY;
   };
   const onTouchEnd = (event) => {
+    swipe.end(event);
     touching = Boolean(event.touches?.length);
     if (touching) return;
     // A press on the field that is still the one typed in, though its keyboard has gone: it begins again, and nothing else tells of it.
@@ -318,6 +324,7 @@ export function installViewportLock(win = window, doc = document) {
     whenAtRest();
   };
   const onTouchMove = (event) => {
+    swipe.move(event);
     const touch = event.touches?.[0];
     if (!touch || event.touches.length > 1) return;
     const dx = touch.clientX - lastX;

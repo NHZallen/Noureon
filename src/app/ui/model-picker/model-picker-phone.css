@@ -71,6 +71,18 @@
         background: color-mix(in srgb, var(--text-primary) 9%, var(--input-field-bg));
         box-shadow: var(--shadow-sm);
         touch-action: none;
+        container-type: inline-size;
+    }
+    /* What follows the finger is moved, not laid out anew at every picture (100cqw: the width of the frame). */
+    #model-council-control .mp-slider-wrap .mp-thumb {
+        left: calc(var(--mp-inset) + var(--mp-thumb) / 2);
+        transform: translate(calc(-50% + (100cqw - var(--mp-inset) * 2 - var(--mp-thumb)) * var(--mp-p)), -50%);
+        will-change: transform;
+    }
+    #model-council-control .mp-slider-wrap .mp-slider-fill {
+        width: 100%;
+        transform: translateX(calc((100cqw - var(--mp-inset) * 2 - var(--mp-thumb)) * (var(--mp-p) - 1) - var(--mp-thumb) / 2));
+        will-change: transform;
     }
     /* While the finger holds it the thumb is where the finger is, at once. */
     #model-council-control .mp-slider-wrap[data-dragging] { transition: none; }
@@ -99,7 +111,7 @@
     /* While the slider is up the message box gives way to it: what is in it fades and so do its ground and its frame, whose ends stood beside the slider like brackets.
        What is seen in its place is the haze. */
     #input-bar-container .input-wrapper {
-        transition: background-color 180ms ease-out, border-color 180ms ease-out, border-radius 300ms var(--ease-out), padding-top 300ms var(--ease-out);
+        transition: background-color 180ms ease-out, border-color 180ms ease-out;
     }
     #input-bar-container .input-wrapper > .flex.items-end > :not(#model-council-control) { transition: opacity 160ms ease-out; }
     #input-bar-container .input-wrapper.input-wrapper:has(.mp-depth-panel.visible:not(.is-leaving)) {
@@ -111,29 +123,30 @@
     /* (Its name is the one above the slider now.) */
     #model-council-control:has(.mp-depth-panel.visible) .mp-trigger { opacity: 0; }
 
-    /* The haze: a patch of the box's own ground with soft edges all round, that blurs what is behind it, measured on the reference app: from just above the model's name
-       down to the foot of the app, across almost the whole width, the corners very round. Its foot fades behind the slider, so that no edge shows where the app ends.
-       The conversation above stays clear. (Placed against the message box.) */
+    /* The haze behind the slider, as the reference app has it (Allen's picture of 2026-12-25): across the whole width, it begins as a slight blur of the conversation some 150 px above the slider
+       and gets stronger on its way down, until behind the model's name nothing can be read; its foot fades behind the slider, so that no edge shows where the app ends. Three layers, each higher
+       one weaker (what blurs cannot get stronger by itself along the way). Placed against the message box, which is 8 px in from the sides of the screen. */
     #model-council-control .mp-haze {
-        --across: linear-gradient(to right, transparent, var(--text-primary) 1.1rem, var(--text-primary) calc(100% - 1.1rem), transparent);
-        --down: linear-gradient(to bottom, transparent, var(--text-primary) 1.6rem, var(--text-primary) calc(100% - 3.25rem), transparent calc(100% - 0.1rem));
-        --soft: var(--across), var(--down);
+        --soft: linear-gradient(to bottom, transparent, var(--text-primary) var(--in), var(--text-primary) calc(100% - 3.25rem), transparent calc(100% - 0.1rem));
         position: absolute;
-        right: -0.45rem;
+        right: -0.5rem;
         bottom: -0.5rem;
-        left: -0.45rem;
-        height: 9.2rem;
+        left: -0.5rem;
         z-index: 60;
-        border-radius: 2.75rem;
-        background: linear-gradient(to bottom, color-mix(in srgb, var(--chat-bg) 35%, transparent), color-mix(in srgb, var(--input-field-bg) 82%, transparent) 42%);
         /* (The prefixed lines first: written after, the build keeps them alone, and only Apple's browsers read them.) */
-        -webkit-backdrop-filter: blur(14px);
-        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(var(--blur));
+        backdrop-filter: blur(var(--blur));
         -webkit-mask-image: var(--soft);
-        -webkit-mask-composite: source-in;
         mask-image: var(--soft);
-        mask-composite: intersect;
         pointer-events: none;
+    }
+    #model-council-control .mp-haze.is-far { --blur: 1.5px; --in: 2.5rem; height: 15rem; }
+    #model-council-control .mp-haze.is-mid { --blur: 4px; --in: 2.5rem; height: 12rem; }
+    #model-council-control .mp-haze.is-near {
+        --blur: 16px;
+        --in: 2.25rem;
+        height: 9.75rem;
+        background: linear-gradient(to bottom, color-mix(in srgb, var(--chat-bg) 25%, transparent), color-mix(in srgb, var(--input-field-bg) 78%, transparent) 55%);
     }
 
     #model-council-control .mp-depth-panel:not(.visible) ~ .mp-scrim,

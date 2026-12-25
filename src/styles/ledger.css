@@ -254,6 +254,7 @@
 .ledger-thought::after,
 .ledger-code::after,
 .ledger-output::after {
+    --end-room: inherit;
     content: '';
     display: block;
     height: var(--end-room, 0px);

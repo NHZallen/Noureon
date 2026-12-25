@@ -124,20 +124,12 @@
         margin-right: 0 !important;
     }
 
-    #input-indicator-container {
-        display: none !important;
-    }
-
     #reasoning-depth-control {
         grid-area: reasoning;
     }
 
     #submit-btn {
         grid-area: submit;
-    }
-
-    #input-indicator-container:empty {
-        display: none !important;
     }
 
     #message-input[data-composer-editor] {
@@ -152,57 +144,65 @@
         content: attr(data-placeholder);
         pointer-events: none;
     }
-
-    #message-input .composer-inline-mode-token {
-        display: inline-flex;
-        align-items: center;
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        color: var(--button-primary-bg);
-        font: inherit;
-        line-height: inherit;
-        vertical-align: baseline;
-        white-space: nowrap;
-        user-select: text;
-        -webkit-user-select: text;
-    }
-
-    @media (hover: hover) { #message-input .composer-inline-mode-token:hover { background: transparent; color: var(--button-primary-bg); }
-    }
-
-    #message-input .composer-inline-mode-token .input-indicator-content {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-    }
-
-    #message-input .composer-inline-mode-token .input-indicator-leading {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 0.9rem;
-        height: 0.9rem;
-        flex: 0 0 0.9rem;
-    }
-
-    #message-input .composer-inline-mode-token .input-indicator-mode-icon {
-        display: block;
-        width: 0.9rem;
-        height: 0.9rem;
-        max-width: 0.9rem;
-        object-fit: contain;
-    }
-
-    #message-input .composer-inline-mode-separator {
-        white-space: pre;
-        user-select: text;
-        -webkit-user-select: text;
-    }
 }
 
+/* What is turned on (the search, a deep research, a skill…) stands at the start of what is typed, on a computer and on a phone alike: with it there are no words that ask, and the box of a phone
+   shows its two rows (as in the reference app, Allen 2026-12-25). The row of tags is what it is made from, and is not seen. */
+#input-indicator-container {
+    display: none !important;
+}
+
+#message-input .composer-inline-mode-token {
+    display: inline-flex;
+    align-items: center;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--button-primary-bg);
+    font: inherit;
+    line-height: inherit;
+    vertical-align: baseline;
+    white-space: nowrap;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+@media (hover: hover) { #message-input .composer-inline-mode-token:hover { background: transparent; color: var(--button-primary-bg); }
+}
+
+#message-input .composer-inline-mode-token .input-indicator-content {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+#message-input .composer-inline-mode-token .input-indicator-leading {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.9rem;
+    height: 0.9rem;
+    flex: 0 0 0.9rem;
+}
+
+#message-input .composer-inline-mode-token .input-indicator-mode-icon {
+    display: block;
+    width: 0.9rem;
+    height: 0.9rem;
+    max-width: 0.9rem;
+    object-fit: contain;
+}
+
+#message-input .composer-inline-mode-separator {
+    white-space: pre;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+/* (On a phone as in the reference app: the sign in the accent colour, its name in the colour of the text.) */
 @media (max-width: 768px) {
-    #input-bar-container .input-wrapper.has-indicators {
-        padding-top: 2.9rem !important;
-    }
+    /* (As high as a line and laid on its top: by its own baseline, that of the sign, its name stood 3px above the words after it and the box got taller.) */
+    #message-input .composer-inline-mode-token { height: 1.5rem; color: var(--text-primary); vertical-align: top; }
+    #message-input .composer-inline-mode-token .input-indicator-leading { width: 1.1rem; height: 1.1rem; flex-basis: 1.1rem; }
+    #message-input .composer-inline-mode-token .input-indicator-mode-icon { width: 1.1rem; height: 1.1rem; max-width: 1.1rem; color: var(--button-primary-bg); }
 }

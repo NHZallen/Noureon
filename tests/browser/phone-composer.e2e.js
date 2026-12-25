@@ -36,9 +36,9 @@ before(async () => {
   await page.waitForSelector('#model-picker-btn .mp-trigger-level');
   await page.evaluate(() => {
     const input = document.querySelector('#message-input');
-    input.classList.remove('is-disabled');
-    input.contentEditable = 'true';
-    input.removeAttribute('aria-disabled');
+    input.disabled = false;
+    // (And stays so, whatever the page finds out about its keys.)
+    Object.defineProperty(input, 'disabled', { configurable: true, get: () => false, set: () => {} });
     const list = document.querySelector('#message-list');
     list.replaceChildren(...Array.from({ length: 20 }, (_, index) => Object.assign(document.createElement('p'), { textContent: `Line ${index} of a chat that is longer than the screen, to see whether it stays in its place.`, style: 'padding: 12px 4px' })));
     const chat = document.querySelector('#chat-container');
@@ -58,8 +58,10 @@ const watch = (act, ms = 600) => page.evaluate(async ([act, ms]) => {
   const last = document.querySelector('#message-list').lastElementChild;
   const seen = [];
   const look = () => {
+    // (The box has its new size at once; what is seen on the way is the ground under it.)
     const rect = box.getBoundingClientRect();
-    seen.push({ height: rect.height, foot: rect.bottom, gap: rect.top - last.getBoundingClientRect().bottom, moving: box.dataset.boxMoving || '' });
+    const top = (box.querySelector('.box-head') || box).getBoundingClientRect().top;
+    seen.push({ height: rect.bottom - top, size: rect.height, foot: rect.bottom, gap: top - last.getBoundingClientRect().bottom, moving: box.dataset.boxMoving || '' });
   };
   look();
   const input = document.querySelector('#message-input');
@@ -84,6 +86,7 @@ const smooth = (seen, from, to) => {
   // (A chat that stood a few pixels before its end is taken to its end on the way.)
   assert.ok(Math.max(...gaps) - Math.min(...gaps) < 12 && gaps.every((gap, index) => !index || Math.abs(gap - gaps[index - 1]) < 5), `the chat goes along with it: ${gaps.map(Math.round).join(' ')}`);
   assert.equal(seen.at(-1).moving, '');
+  assert.ok(Math.max(...seen.map((one) => one.size)) < Math.max(from, to) + 2, 'it is never taller than it will be');
 };
 
 test('the box opens to two rows and becomes one line again without a jump, and a chat at its end goes along', { timeout: 60_000 }, async () => {
@@ -91,7 +94,7 @@ test('the box opens to two rows and becomes one line again without a jump, and a
   assert.equal(await page.locator('#model-picker-btn').isVisible(), true);
   smooth(await watch('blur'), 95, 53);
   assert.equal(await page.locator('#model-picker-btn').isVisible(), false);
-  assert.equal(await page.locator('.box-ghost').count(), 0);
+  assert.equal(await page.locator('.box-ghost, .box-ground').count(), 0);
 });
 
 test('the slider grows out of the button and goes back into it', { timeout: 60_000 }, async () => {
@@ -115,7 +118,7 @@ test('the slider grows out of the button and goes back into it', { timeout: 60_0
   assert.ok(down[0] > 300 && down.at(-1) === 0 && new Set(down).size >= 5, down.join(' '));
 });
 
-test('the list comes after the keyboard has gone, takes the notice of the council with it, and leaves the box open on what was chosen', { timeout: 60_000 }, async () => {
+test('the list comes after the keyboard has gone, and leaves the box open on what was chosen', { timeout: 60_000 }, async () => {
   await page.tap('#model-picker-btn');
   await page.waitForTimeout(500);
   await page.tap('.mp-quick-title');
@@ -132,9 +135,6 @@ test('the list comes after the keyboard has gone, takes the notice of the counci
   assert.ok(came > 60, `not at once: ${came}`);
   await page.waitForTimeout(600);
   assert.equal(await page.locator('.mp-sheet .mp-row-name').filter({ hasText: ' · ' }).count(), 0, 'the provider is said under the name');
-  await page.tap('.mp-sheet [data-mp-tab="council"]');
-  await page.waitForTimeout(500);
-  assert.equal(await page.locator('.notification').count(), 0, 'nothing lies over the title of the list');
   await page.tap('.mp-sheet-done');
   await page.waitForTimeout(700);
   assert.equal(await page.locator('.bs-root').count(), 0);
@@ -143,5 +143,93 @@ test('the list comes after the keyboard has gone, takes the notice of the counci
   await page.mouse.click(200, 300);
   await page.waitForTimeout(500);
   assert.equal(await page.locator('#model-picker-btn').isVisible(), false, 'until something else is pressed');
+});
+
+const phoneBox = () => page.evaluate(() => ({
+  height: Math.round(document.querySelector('.input-wrapper').getBoundingClientRect().height),
+  typed: document.activeElement.id === 'message-input',
+  tags: [...document.querySelectorAll('#message-input .composer-inline-mode-token')].map((tag) => tag.textContent.trim()),
+  model: Boolean(document.querySelector('#model-picker-btn').offsetWidth)
+}));
+
+test('the slider stays whole when the keyboard is sent away under it, and the box is one line after it', { timeout: 60_000 }, async () => {
+  await page.tap('#message-input');
+  await page.waitForTimeout(400);
+  await page.tap('#model-picker-btn');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(500);
+  const slider = await page.locator('.mp-slider-wrap').boundingBox();
+  assert.ok(slider.width > 300 && slider.x > 0, JSON.stringify(slider));
+  await page.touchscreen.tap(200, 200);
+  await page.waitForTimeout(800);
+  assert.deepEqual(await phoneBox(), { height: 53, typed: false, tags: [], model: false });
+});
+
+test('a tool chosen from the "+" stands in the line of the text with the box open and typed in, and goes with the delete key', { timeout: 60_000 }, async () => {
+  await page.tap('#add-file-btn');
+  await page.locator('.ps-row').filter({ hasText: '學習' }).tap();
+  await page.waitForTimeout(700);
+  const chosen = await phoneBox();
+  assert.deepEqual([chosen.typed, chosen.tags.length, chosen.model, chosen.height], [true, 1, true, 95]);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(500);
+  assert.equal((await phoneBox()).height, chosen.height, 'the keyboard may go: the box keeps its two rows');
+  await page.tap('#message-input');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  assert.deepEqual((await phoneBox()).tags, []);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(500);
+  assert.equal((await phoneBox()).height, 53);
+});
+
+test('a council chosen in the list is followed by writing, and its notice waits for the list to go', { timeout: 60_000 }, async () => {
+  await page.tap('#message-input');
+  await page.waitForTimeout(400);
+  await page.tap('#model-picker-btn');
+  await page.waitForTimeout(400);
+  await page.tap('.mp-quick-title');
+  await page.tap('.mp-sheet [data-mp-tab="council"]');
+  await page.waitForTimeout(500);
+  // (A press on the box of this page tells that there is no key: that is not what is looked for.)
+  assert.deepEqual((await page.locator('.notification').allTextContents()).filter((text) => !text.includes('API')), [], 'nothing lies over the title of the list');
+  await page.tap('.mp-sheet-done');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.bs-root').count(), 0);
+  const chosen = await phoneBox();
+  assert.deepEqual([chosen.typed, chosen.tags.length, chosen.model], [true, 1, true]);
   assert.deepEqual(problems, []);
+});
+
+test('a pull down from the chat to the keyboard sends it away, one that starts on the box does not', { timeout: 60_000 }, async () => {
+  // (There is no keyboard here: the page is told of one, and brings the box above it.)
+  await page.evaluate(() => {
+    window.keyboard = false;
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => (window.keyboard ? 500 : window.innerHeight) });
+    document.activeElement.blur();
+  });
+  const touch = await page.context().newCDPSession(page);
+  /** From one place to another, both counted from the edge of the keyboard. */
+  const pull = async (above, below) => {
+    await page.evaluate(() => {
+      document.querySelector('#message-input').focus();
+      window.keyboard = true;
+      window.visualViewport.dispatchEvent(new Event('resize'));
+    });
+    await page.waitForTimeout(500);
+    const edge = await page.evaluate(() => document.querySelector('.input-wrapper').getBoundingClientRect().bottom);
+    const [from, to] = [edge + above, edge + below];
+    const at = (type, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 120, y }] });
+    await at('touchStart', from);
+    for (let y = from; y <= to; y += 50) await at('touchMove', y);
+    await at('touchMove', to);
+    const during = (await phoneBox()).typed;
+    await at('touchEnd');
+    return during;
+  };
+  assert.equal(await pull(-250, -40), true, 'not at the keyboard yet');
+  assert.equal(await pull(-30, 200), true, 'from the box');
+  assert.equal(await pull(-250, 60), false);
 });

@@ -82,20 +82,18 @@
     /* Nothing typed or added and the keyboard down: one line, as the reference app has it ("+", the words asking, the microphone). A press on the line raises the
        keyboard and the box opens to its two rows, the model's name among them. By style alone, so that it is open at the very moment the phone looks where the box
        stands (keyboard-motion.js keeps a chat that was at its end at its end); how it goes from one to the other is played by ui/composer/box-lines.js, which reads
-       `--box-line`. `data-rows` keeps it open for a moment with the keyboard down: after the list of models, to show what was chosen (council-controls-phone.js). */
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):has(#message-input:empty:not(.is-disabled)) {
+       `--box-line`. `data-rows` keeps it open for a moment with the keyboard down: after the list of models, to show what was chosen (council-controls-phone.js). While the slider
+       stands over the box it keeps its two rows as well: the keyboard may be sent away under it, and in a box of one line nothing is left for the slider to stand on. */
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) {
         --box-line: 1;
         --box-columns: auto minmax(0, 1fr) auto;
         --box-areas: "file input submit";
         --box-padding: 0.35rem 0.55rem;
-        --box-radius: var(--line-radius, 9999px);
+        --box-radius: 9999px;
         min-height: 3.25rem;
     }
-    /* (With the tag of a mode above the line it is no pill.) */
-    #input-bar-container .input-wrapper.has-indicators { --line-radius: 1.75rem; }
-
     /* (The button goes, not its box: the sheet of the list of models stands in that box.) */
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):has(#message-input:empty:not(.is-disabled)) #model-council-control {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #model-council-control {
         position: absolute;
         bottom: 0;
         left: 0;
@@ -103,14 +101,14 @@
         width: 0;
         height: 0;
     }
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):has(#message-input:empty:not(.is-disabled)) #model-council-control .mp-trigger {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #model-council-control .mp-trigger {
         display: none;
     }
 
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):has(#message-input:empty:not(.is-disabled)) #message-input {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #message-input {
         text-align: center;
     }
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):has(#message-input:empty:not(.is-disabled)) #message-input::before {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #message-input::before {
         display: block;
         overflow: hidden;
         text-overflow: ellipsis;

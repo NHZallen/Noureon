@@ -58,8 +58,11 @@ html:not(.ac-chart-styles-ready) .ac-chart {
     visibility: hidden;
 }
 
-/* Room kept empty below a message just sent, so that its bubble can stand at the top of the chat while the reply is written under it (features/send-anchor.js). */
+/* Room kept empty below a message just sent, so that its bubble can stand at the top of the chat while the reply is written under it (features/send-anchor.js).
+   (Not handed down to the messages, as --end-room in chat-edge-fade.css.) */
+@property --send-room { syntax: '<length>'; inherits: false; initial-value: 0px; }
 #message-list::after {
+    --send-room: inherit;
     content: "";
     display: block;
     height: var(--send-room, 0px);

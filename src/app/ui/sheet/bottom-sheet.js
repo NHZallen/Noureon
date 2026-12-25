@@ -4,17 +4,18 @@
 // what a caller brings is what goes inside: the parts of the card, which of them is the handle and which the scrolling body.
 //
 //   const sheet = createBottomSheet({ document, parts: [grip, head, body], handles: [grip, head], body, label, onClose });
-//   sheet.snap('large')  /  sheet.refit()  /  sheet.close()
+//   sheet.snap('large')  /  sheet.refit()  /  sheet.close()  /  sheet.leave() (out of the way at once: something else comes)
 //
 // Medium height: as tall as what it holds, up to a share of the screen (MEDIUM_FRACTION). At that height the body does not scroll: a
 // pull on it moves the card (up makes it larger, as iOS sheets do); at the large height the body scrolls and the handle moves the card.
 // A sheet that cannot grow (`expandable: false`) scrolls its body at every height and only closes.
 
 import { dropKeyboard, whenKeyboardGone } from '../motion/phone-slide.js';
-import { MEDIUM_FRACTION, decideRelease, geometry, resist, springStep, velocityOf } from './sheet-physics.js';
+import { MEDIUM_FRACTION, decideRelease, geometry, resist, springPath, springStep, velocityOf } from './sheet-physics.js';
 
 const NO_DRAG = 'input, textarea, select, [data-no-drag]';
 const THRESHOLD = 6;
+const LEAVE = { duration: 170, easing: 'cubic-bezier(0.4, 0, 0.7, 1)', fill: 'forwards' };
 let current = null;
 
 export const closeBottomSheet = () => current?.close();
@@ -30,6 +31,7 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   const root = document.createElement('div');
   root.className = 'bs-root';
   root.style.visibility = 'hidden';
+  root.style.pointerEvents = 'none';
   if (zIndex) root.style.zIndex = String(zIndex);
   const backdrop = document.createElement('div');
   backdrop.className = 'bs-backdrop';
@@ -40,6 +42,8 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   if (label) card.setAttribute('aria-label', label);
   card.tabIndex = -1;
   card.append(...parts);
+  // (Below the screen until it comes: what is in it may be made visible by styles of its own.)
+  card.style.transform = 'translate3d(0, 200vh, 0)';
   // The body scrolls with the finger at every height (the card takes the touch over where a list would stop: see the pull below).
   body.style.overflowY = 'auto';
   body.style.touchAction = 'pan-y';
@@ -54,19 +58,23 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   let top = 0;
   let stops = { medium: 0, large: 0, height: 0, screen: 0, sideGap: 8, bottomGap: 8 };
   let frame = 0;
+  // A movement the phone draws by itself: { animations, path }.
+  let playing = null;
   let closed = false;
   let waiting = true;
   let drag = null;
   let suppressClick = false;
 
   // The gap under the card follows the home bar of the phone (the reference keeps the card above it); the top follows the status bar.
-  const probe = (property, css) => {
+  // (Asked at once and outside the sheet: a node that comes and goes among the rows of a long list has all of them look at their styles again, four times over.)
+  const edges = () => {
     const node = document.createElement('div');
-    node.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;${property}:${css}`;
-    root.append(node);
-    const value = parseFloat(win.getComputedStyle(node)[property]) || 0;
+    node.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top, 0px);padding-bottom:calc(var(--safe-bottom, 0px) - 12px)';
+    document.body.append(node);
+    const { paddingTop, paddingBottom } = win.getComputedStyle(node);
+    const found = { top: parseFloat(paddingTop) || 0, bottom: parseFloat(paddingBottom) || 0 };
     node.remove();
-    return value;
+    return found;
   };
 
   // How tall the card would be if it were as tall as its content: measured with the body let go of its box.
@@ -83,8 +91,9 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
 
   const measure = () => {
     const screen = root.clientHeight || win.innerHeight;
-    const bottomGap = Math.max(8, probe('paddingBottom', 'calc(var(--safe-bottom, 0px) - 12px)'));
-    const largeTop = Math.max(probe('paddingTop', 'env(safe-area-inset-top, 0px)'), 16) - 1;
+    const edge = edges();
+    const bottomGap = Math.max(8, edge.bottom);
+    const largeTop = Math.max(edge.top, 16) - 1;
     const height = Math.min(naturalHeight(), Math.round(screen * cap));
     stops = { screen, height, bottomGap, sideGap: 8, large: largeTop, medium: Math.max(largeTop, screen - bottomGap - height) };
   };
@@ -105,6 +114,39 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   const stopFrame = () => {
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
+    if (!playing) return;
+    // (Taken hold of on its way: from where it is.)
+    const { animations, path } = playing;
+    playing = null;
+    paint(path.at(Number(animations[0].currentTime) || 0));
+    for (const animation of animations) animation.cancel();
+  };
+
+  // A card that only comes and goes, at its medium size, is moved and nothing in it changes: the whole way of the spring is worked out first and the phone draws it by itself, also while the
+  // page is busy with what the sheet brings or leaves behind.
+  const slide = (to, velocity, done) => {
+    // (The box it has at its medium size, which may have just changed.)
+    paint(top);
+    const path = springPath(top, velocity, to);
+    const shiftOf = (value) => Math.max(0, value - stops.medium);
+    const timing = { duration: path.duration, easing: 'linear', fill: 'forwards' };
+    const mine = {
+      path,
+      animations: [
+        card.animate(path.places.map((value) => ({ transform: `translate3d(0, ${shiftOf(value)}px, 0)` })), timing),
+        backdrop.animate(path.places.map((value) => ({ opacity: Math.max(0, 1 - shiftOf(value) / Math.max(1, stops.height)) })), timing)
+      ]
+    };
+    playing = mine;
+    const over = () => {
+      if (playing !== mine) return;
+      playing = null;
+      paint(to);
+      for (const animation of mine.animations) animation.cancel();
+      done();
+    };
+    mine.animations[0].finished.then(over, () => {});
+    win.setTimeout(over, path.duration + 150);
   };
 
   // Moves the card to a stop with the spring (it jumps there with reduced motion).
@@ -114,6 +156,10 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
     if (waiting) { if (target === 'close') done(); return; }
     const to = target === 'large' ? stops.large : target === 'medium' ? stops.medium : stops.screen + 12;
     if (reduced()) { paint(to); done(); return; }
+    if (typeof card.animate === 'function' && target !== 'large' && top >= stops.medium && velocity > -200) {
+      slide(to, velocity, done);
+      return;
+    }
     let motion = { x: top, v: velocity };
     const began = win.performance.now();
     let last = began;
@@ -141,7 +187,7 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
     card.dataset.state = state;
   };
 
-  const close = (velocity = 0) => {
+  const close = (velocity = 0, quick = false) => {
     if (closed) return;
     closed = true;
     win.removeEventListener('keydown', onKey, true);
@@ -150,8 +196,14 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
     card.classList.add('is-closing');
     if (current === api) current = null;
     const finish = () => { stopFrame(); root.remove(); };
-    settle('close', velocity, finish);
-    try { opener?.focus?.({ preventScroll: true }); } catch { /* the opener is gone */ }
+    if (quick && !waiting && !reduced() && typeof card.animate === 'function') {
+      stopFrame();
+      const from = `translate3d(0, ${Math.max(0, top - stops.medium)}px, 0)`;
+      root.animate([{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], LEAVE).finished.then(finish, finish);
+      card.animate([{ transform: from }, { transform: `translate3d(0, ${stops.screen - stops.medium + 12}px, 0)` }], LEAVE);
+      win.setTimeout(finish, LEAVE.duration + 150);
+    } else settle('close', velocity, finish);
+    if (!quick) try { opener?.focus?.({ preventScroll: true }); } catch { /* the opener is gone */ }
     onClose();
   };
 
@@ -181,7 +233,15 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
     event.stopPropagation();
     if (closable) close();
   };
-  const onResize = () => { if (!drag && !waiting) { measure(); paint(state === 'large' ? stops.large : stops.medium); } };
+  const onResize = () => {
+    if (drag || waiting) return;
+    // (The phone tells of its height late, also while the card is on its way: it goes on to where its stop is now.)
+    const moving = Boolean(playing || frame);
+    stopFrame();
+    measure();
+    if (moving) settle(state);
+    else paint(state === 'large' ? stops.large : stops.medium);
+  };
   win.addEventListener('keydown', onKey, true);
   win.addEventListener('resize', onResize);
   backdrop.addEventListener('click', () => { if (closable) close(); });
@@ -266,7 +326,7 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   body.addEventListener('touchcancel', touchEnd);
   card.addEventListener('click', (event) => { if (suppressClick) { event.stopPropagation(); event.preventDefault(); } }, true);
 
-  const api = { close, dispose, snap, refit, element: root, card, state: () => state };
+  const api = { close, leave: () => close(0, true), dispose, snap, refit, element: root, card, state: () => state };
   current = api;
   setState(initial);
   whenKeyboardGone(win, () => {
@@ -274,7 +334,7 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
     // (Measured now: the screen is as high as it will be.)
     measure();
     paint(stops.screen + 12);
-    root.style.visibility = '';
+    root.style.visibility = root.style.pointerEvents = '';
     win.requestAnimationFrame(() => {
       waiting = false;
       if (closed) return;

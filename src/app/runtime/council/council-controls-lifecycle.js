@@ -110,7 +110,8 @@ export function createCouncilControlsLifecycle(deps) {
     panel.style.maxHeight = `${Math.round(Math.max(220, Math.min(640, room)))}px`;
   };
 
-  const isPanelOpen = (container) => Boolean(container?.querySelector('#model-picker-popover')?.classList.contains('visible'));
+  const isNarrow = () => Boolean(document.defaultView?.matchMedia?.('(max-width: 768px)')?.matches);
+  const isPanelOpen = (container) => Boolean(container?.querySelector('#model-picker-popover:not([data-left])')?.classList.contains('visible'));
   const isDepthOpen = (container) => Boolean(container?.querySelector('#model-depth-popover')?.classList.contains('visible'));
 
   // How the panel last looked (single or council, which page), so a change of page can ease in.
@@ -186,7 +187,9 @@ export function createCouncilControlsLifecycle(deps) {
     state.depthOpen = depthOpen;
     const ctx = { t, escape: escapeHTML };
     const depthMarkup = state.depth ? `<div class="mp-anchor">${renderDepthTrigger(state, ctx)}${renderDepthPanel(state, ctx)}</div>` : '';
-    const markup = `<div class="mp-anchor">${renderPickerTrigger(state, ctx)}${renderPickerPanel(state, ctx)}</div>${depthMarkup}`;
+    // (A phone's list is drawn when it is asked for: its rows, all the models there are, were drawn again with every press on the button.)
+    const listed = wasOpen || !isNarrow();
+    const markup = `<div class="mp-anchor">${renderPickerTrigger(state, ctx)}${listed ? renderPickerPanel(state, ctx) : ''}</div>${depthMarkup}`;
     // The panel can be closed from outside (a click elsewhere) without a render, so
     // what is on screen is only reused while it still agrees with what would be drawn.
     const screenMatches = isPanelOpen(container) === wasOpen
@@ -194,7 +197,7 @@ export function createCouncilControlsLifecycle(deps) {
       && container.querySelector('#model-picker-btn')?.getAttribute('aria-expanded') === String(wasOpen)
       && (!state.depth || container.querySelector('#model-depth-btn')?.getAttribute('aria-expanded') === String(depthOpen));
     if (
-      existingPanel
+      (existingPanel || !listed)
       && screenMatches
       && cachedContainer === container
       && cachedConversation === conversation
@@ -251,11 +254,11 @@ export function createCouncilControlsLifecycle(deps) {
   let phoneLoading = null;
   const syncPhone = (container, open, layout) => {
     if (phone) phone.sync(container, open, layout);
-    else if (document.defaultView?.matchMedia?.('(max-width: 768px)')?.matches) {
+    else if (isNarrow()) {
       phoneLoading ||= loadPhonePicker().then(({ createPhonePicker }) => {
         phone = createPhonePicker({
           document, setPanelOpen, paintDepth, commitDepth, getLanguage: () => getConfig().uiLanguage,
-          onClosed: () => { ui.view = 'main'; ui.query = ''; renderCouncilControls({ open: false }); }
+          onClosed: () => { ui.view = 'main'; ui.query = ''; renderCouncilControls(); }
         });
         phone.bind(container);
         renderCouncilControls();

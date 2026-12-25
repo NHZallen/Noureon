@@ -113,6 +113,28 @@ test('on a touched screen the keyboard goes before the sheet rises, and is not r
   assert.equal(third.element.isConnected, false);
 });
 
+test('on a touched screen what is chosen is followed by writing: the box is typed in again within the press', () => {
+  const choose = (name, more = {}) => {
+    const { document, window, ctx, pressed } = page(more);
+    window.matchMedia = (query) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} });
+    const editor = document.getElementById('message-input');
+    editor.textContent = 'words';
+    const sheet = openPlusSheet(ctx);
+    let typed = null;
+    document.addEventListener('click', () => { typed = document.activeElement === editor; });
+    [...document.querySelectorAll('.ps-tile, .ps-row')].find((row) => row.textContent.includes(name)).click();
+    assert.equal(pressed.length, 1);
+    assert.equal(document.documentElement.classList.contains('source-sheet-open'), false);
+    const after = document.activeElement === editor;
+    sheet.element.remove();
+    return [typed, after];
+  };
+  assert.deepEqual(choose('Search'), [true, true], 'a tool that is turned on');
+  assert.deepEqual(choose('Files'), [true, true], 'files: typed in before the chooser opens');
+  assert.deepEqual(choose('Learning', { active: ['learning-mode-btn'] }), [false, false], 'a tool that is turned off');
+  assert.deepEqual(choose('Council'), [false, false], 'the council opens the list of models first');
+});
+
 test('where there is no keyboard on the screen the box is typed in again after the sheet', async () => {
   const { document, ctx } = page();
   const editor = document.getElementById('message-input');

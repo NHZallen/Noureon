@@ -7,6 +7,7 @@
 // whether its button is shown and active, and pressing it presses that button, so what the menu did still does (the same handlers,
 // the same saving). It is loaded when the "+" is first touched (runtime/features/plus-sheet-entry.js).
 
+import { typeAfterPicking, typeInComposer } from '../composer/type-again.js';
 import { dropKeyboard, isTouched } from '../motion/phone-slide.js';
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
 import { renderComposerToolIcon } from '../../composer-tool-icons.js';
@@ -70,11 +71,17 @@ export function openPlusSheet(ctx) {
   let pulled = false;
   let building = 0;
 
-  const press = (button, { keepFocus = false } = {}) => {
+  // What was chosen is followed by writing: the box is typed in again within the press (an iPhone raises its keyboard for nothing else) and the sheet gets out of the way of the page, which slides up
+  // with the keyboard. `writes`: 'now' for a tool that is turned on, 'after' for what opens the phone's chooser of files.
+  const press = (button, { keepFocus = false, writes = '' } = {}) => {
+    const touched = Boolean(writes) && isTouched(window);
+    if (touched && writes === 'after') typeAfterPicking(document, ['image-video-input', 'file-upload-input'].map((id) => document.getElementById(id)).filter(Boolean));
+    else if (touched) typeInComposer(document);
     // Pressed inside this click, so a file chooser, the camera or Google's window still counts as opened by the person.
     button.click();
     restoreFocus = keepFocus;
-    sheet.close();
+    if (touched) sheet.leave();
+    else sheet.close();
   };
 
   const tile = (id, iconName, label) => {
@@ -83,7 +90,7 @@ export function openPlusSheet(ctx) {
     button.disabled = !shown(document.getElementById(id));
     button.innerHTML = renderComposerToolIcon(iconName, 'ps-icon');
     button.append(label);
-    button.addEventListener('click', () => press(document.getElementById(id)));
+    button.addEventListener('click', () => press(document.getElementById(id), { writes: 'after' }));
     return button;
   };
 
@@ -134,7 +141,9 @@ export function openPlusSheet(ctx) {
       for (const [id, iconName] of TOOLS) {
         const button = document.getElementById(id);
         if (!shown(button)) continue;
-        list.append(row(renderComposerToolIcon(iconName, 'ps-icon'), labelOf(button), { on: button.classList.contains('is-active'), onClick: () => press(button, { keepFocus: true }) }));
+        const on = button.classList.contains('is-active');
+        // (The council opens the list of models, where its members are chosen: the keyboard comes after that, council-controls-phone.js.)
+        list.append(row(renderComposerToolIcon(iconName, 'ps-icon'), labelOf(button), { on, onClick: () => press(button, { keepFocus: true, writes: on || iconName === 'modelCouncil' ? '' : 'now' }) }));
       }
       const design = document.getElementById('deck-design-control');
       if (design && design.style.display !== 'none') {

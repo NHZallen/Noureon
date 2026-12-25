@@ -52,8 +52,12 @@
 }
 
 /* Room at the end of the chat: an empty block after the messages whose height is set by the script
-   (reader-scroll-guard.js) to take a chat that has come to rest on its end off it, without moving anything on screen. */
+   (reader-scroll-guard.js) to take a chat that has come to rest on its end off it, without moving anything on screen.
+   (The value is taken by this block alone: handed down as a variable usually is, each change of it had every element of a conversation look at its styles again, 130 ms on a slow
+   phone each time the message box opened or closed.) */
+@property --end-room { syntax: '<length>'; inherits: false; initial-value: 0px; }
 #chat-container::after {
+    --end-room: inherit;
     content: "";
     display: block;
     height: var(--end-room, 0px);

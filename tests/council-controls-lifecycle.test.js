@@ -715,7 +715,7 @@ const onPhone = async (overrides = {}) => {
   harness.lifecycle.renderCouncilControls();
   await wait();
   const $ = (selector) => harness.document.querySelector(selector);
-  return { ...harness, sheets, wait, $, open: (selector) => $(selector).classList.contains('visible') };
+  return { ...harness, sheets, wait, $, open: (selector) => Boolean($(selector)?.classList.contains('visible')) };
 };
 
 test('on a phone the level stands in the button of the model, which raises the slider; the name above the slider opens the list as a sheet', async () => {
@@ -726,6 +726,7 @@ test('on a phone the level stands in the button of the model, which raises the s
     assert.match($('#model-picker-btn').title, /Model A · Gemini/);
     $('#model-picker-btn').click();
     assert.deepEqual([open('#model-depth-popover'), open('#model-picker-popover')], [true, false], 'the slider first, not the list');
+    assert.equal($('#model-picker-popover'), null, 'which is not drawn before it is asked for');
     assert.equal($('.mp-quick-title').textContent, 'Model AMedium');
     $('.mp-scrim').click();
     assert.equal(open('#model-depth-popover'), false, 'a press on the blurred page closes it');

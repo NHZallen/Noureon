@@ -1,4 +1,5 @@
 import { createLinkChipElement, splitAtAddresses } from '../../ui/links/link-chip.js';
+import { isTouched } from '../../ui/motion/phone-slide.js';
 import { findAddresses } from '../reply/linked-pages.js';
 
 const LINK_SELECTOR = '.composer-link-token';
@@ -169,7 +170,15 @@ function insertTokenAtCaret(editor, document, token, separator) {
     range.insertNode(separator);
     range.insertNode(token);
     const parent = separator.parentNode;
-    setCaret(editor, document, parent, Array.prototype.indexOf.call(parent.childNodes, separator) + 1);
+    const after = Array.prototype.indexOf.call(parent.childNodes, separator) + 1;
+    if (document.activeElement === editor || !isTouched(document.defaultView)) {
+        setCaret(editor, document, parent, after);
+        return;
+    }
+    // (A caret that is set gives the box the focus: on a phone that is not typed in it is only noted, for the next time.)
+    range.setStart(parent, after);
+    range.collapse(true);
+    editor.__composerSavedRange = range;
 }
 
 // Text with web addresses in it as nodes: the text, and a link chip (icon and short link) for each address. A chip is
@@ -328,7 +337,6 @@ export function initializeComposerRichEditor({
             activeIndicatorIds: Array.from(inputIndicatorContainer.children)
                 .filter((indicator) => indicator.matches('.input-indicator-item:not(.exit)'))
                 .map((indicator) => indicator.id),
-            desktop: editor.ownerDocument.defaultView.matchMedia?.('(min-width: 769px)').matches !== false,
             document
         });
         editor.syncInlineModeTokens = syncFromIndicators;
@@ -339,8 +347,6 @@ export function initializeComposerRichEditor({
                 { attributes: true, attributeFilter: ['class'], childList: true, subtree: true }
             );
         }
-        const desktopQuery = editor.ownerDocument.defaultView.matchMedia?.('(min-width: 769px)');
-        desktopQuery?.addEventListener?.('change', syncFromIndicators);
         syncFromIndicators();
     }
     return true;
@@ -350,7 +356,6 @@ export function syncComposerInlineModeTokens({
     editor,
     inputIndicatorContainer,
     activeIndicatorIds = [],
-    desktop = true,
     document = editor?.ownerDocument
 } = {}) {
     if (!editor?.matches?.('[data-composer-editor]')) return false;
@@ -358,43 +363,41 @@ export function syncComposerInlineModeTokens({
     let changed = false;
 
     editor.querySelectorAll(TOKEN_SELECTOR).forEach((token) => {
-        if (desktop && activeIds.has(token.dataset.indicatorId)) return;
+        if (activeIds.has(token.dataset.indicatorId)) return;
         const separator = token.nextSibling?.matches?.(SEPARATOR_SELECTOR) ? token.nextSibling : null;
         separator?.remove();
         token.remove();
         changed = true;
     });
 
-    if (desktop) {
-        activeIndicatorIds.forEach((indicatorId) => {
-            const source = inputIndicatorContainer?.querySelector(`#${indicatorId} .input-indicator-content`);
-            if (!source) return;
-            const sourceHtml = source.innerHTML;
-            const existingToken = editor.querySelector(`${TOKEN_SELECTOR}[data-indicator-id="${indicatorId}"]`);
-            if (existingToken) {
-                if (existingToken.dataset.sourceHtml !== sourceHtml) {
-                    existingToken.replaceChildren(source.cloneNode(true));
-                    existingToken.dataset.sourceHtml = sourceHtml;
-                    changed = true;
-                }
-                return;
+    activeIndicatorIds.forEach((indicatorId) => {
+        const source = inputIndicatorContainer?.querySelector(`#${indicatorId} .input-indicator-content`);
+        if (!source) return;
+        const sourceHtml = source.innerHTML;
+        const existingToken = editor.querySelector(`${TOKEN_SELECTOR}[data-indicator-id="${indicatorId}"]`);
+        if (existingToken) {
+            if (existingToken.dataset.sourceHtml !== sourceHtml) {
+                existingToken.replaceChildren(source.cloneNode(true));
+                existingToken.dataset.sourceHtml = sourceHtml;
+                changed = true;
             }
+            return;
+        }
 
-            const token = document.createElement('span');
-            token.className = 'composer-inline-mode-token';
-            token.dataset.indicatorId = indicatorId;
-            token.dataset.sourceHtml = sourceHtml;
-            token.contentEditable = 'false';
-            token.appendChild(source.cloneNode(true));
+        const token = document.createElement('span');
+        token.className = 'composer-inline-mode-token';
+        token.dataset.indicatorId = indicatorId;
+        token.dataset.sourceHtml = sourceHtml;
+        token.contentEditable = 'false';
+        token.appendChild(source.cloneNode(true));
 
-            const separator = document.createElement('span');
-            separator.className = 'composer-inline-mode-separator';
-            separator.contentEditable = 'false';
-            separator.textContent = ' ';
-            insertTokenAtCaret(editor, document, token, separator);
-            changed = true;
-        });
-    }
+        const separator = document.createElement('span');
+        separator.className = 'composer-inline-mode-separator';
+        separator.contentEditable = 'false';
+        separator.textContent = ' ';
+        insertTokenAtCaret(editor, document, token, separator);
+        changed = true;
+    });
 
     if (changed) {
         dispatchComposerInput(editor);

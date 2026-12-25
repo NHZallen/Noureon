@@ -90,7 +90,7 @@ export function createPickerChoices({
     if (tick && wrap && wrap.dataset.mpLevel !== undefined && Number(wrap.dataset.mpLevel) !== position) {
       try { document.defaultView?.navigator?.vibrate?.(6); } catch { /* no haptics here */ }
     }
-    if (wrap) wrap.dataset.mpLevel = String(position);
+    if (wrap && Number.isInteger(position)) wrap.dataset.mpLevel = String(position);
     const last = Math.max(1, Number(input.max));
     wrap?.style.setProperty('--mp-p', String(Math.min(1, Math.max(0, position / last))));
     const labels = JSON.parse(input.closest('[data-mp-depth]')?.dataset.mpLabels || '[]');
@@ -104,7 +104,7 @@ export function createPickerChoices({
         value.animate([{ opacity: 0.3, transform: 'translateY(5px) scale(0.92)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' });
       }
     }
-    input.setAttribute('aria-valuetext', label);
+    if (input.getAttribute('aria-valuetext') !== label) input.setAttribute('aria-valuetext', label);
     // The button in the composer follows the thumb while it is dragged, not only when it lands (its width does not change: it keeps the longest name).
     const shown = input.closest('#model-council-control')?.querySelector('.mp-depth-trigger-value');
     if (shown && shown.textContent !== label) {

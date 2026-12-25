@@ -4,10 +4,13 @@
 // the list goes into its sheet, and the slider follows the finger. Loaded on a phone only.
 
 import { installBoxLines } from '../../ui/composer/box-lines.js';
+import { typeInComposer } from '../../ui/composer/type-again.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
 import { lowerSlider, raiseSlider } from '../../ui/model-picker/slider-motion.js';
 import { dropKeyboard } from '../../ui/motion/phone-slide.js';
 
+/** The sheet of the list is out of sight so long after it was closed. */
+const GONE_MS = 320;
 const KEEPS_KEYBOARD = '#model-picker-btn, .mp-quick-title, .mp-scrim, [data-mp-slider]';
 const NEXT = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>';
 
@@ -47,7 +50,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
 
   // The level in the button of the model and above the slider.
   const sayLevel = (container, label) => {
-    for (const place of container.querySelectorAll('.mp-trigger-level, .mp-quick-level')) place.textContent = label;
+    for (const place of container.querySelectorAll('.mp-trigger-level, .mp-quick-level')) if (place.textContent !== label) place.textContent = label;
   };
 
   // What a phone has that the drawing has not: the level beside the model's name, the name above the slider, and behind it the veil and the haze.
@@ -71,12 +74,18 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     veil.tabIndex = -1;
     veil.setAttribute('aria-label', modelPickerText(getLanguage(), 'done'));
     // (The veil only takes the presses outside; what is blurred is the haze behind the slider and over the message box.)
-    panel.after(veil, node('div', 'mp-haze'));
+    panel.after(veil, ...['far', 'mid', 'near'].map((name) => node('div', `mp-haze is-${name}`)));
   };
 
+  // (The list that goes with its sheet is not the open one any more. It is told by a mark no style looks at: its rows need not be drawn again on their way out.)
+  const leaves = (current) => {
+    current?.body.querySelector('.mp-panel')?.setAttribute('data-left', '');
+    current?.button()?.setAttribute('aria-expanded', 'false');
+  };
   const closeSheet = () => {
     const current = sheet;
     sheet = null;
+    leaves(current);
     current?.api?.close();
   };
 
@@ -102,7 +111,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       if (layout) sheet.layout = layout;
       return;
     }
-    const current = { body: node('div', ''), api: null, layout };
+    const current = { body: node('div', ''), api: null, layout, button: () => container.querySelector('#model-picker-btn') };
     sheet = current;
     holdRows(container);
     if (panel) current.body.append(panel);
@@ -111,13 +120,24 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       current.api = openModelSheet({
         document, mount: container, body: current.body,
         label: modelPickerText(getLanguage(), 'modelPicker'), doneLabel: modelPickerText(getLanguage(), 'done'),
+        // (A council is a way to ask that was just chosen, as the search is: what comes next is to write.)
+        onDone: () => Boolean(container.querySelector('#model-picker-btn.is-council')) && typeInComposer(document),
         onClose: () => {
           if (sheet !== current) return;
           sheet = null;
-          onClosed();
+          leaves(current);
           const say = later;
           later = null;
-          say?.();
+          // (Once it is out of sight: what is drawn then would hold up its way.)
+          document.defaultView.setTimeout(() => {
+            // (Opened again in the meantime: what is to be said waits for that one.)
+            if (sheet) {
+              later ||= say;
+              return;
+            }
+            onClosed();
+            say?.();
+          }, GONE_MS);
         }
       });
     }).catch((error) => {

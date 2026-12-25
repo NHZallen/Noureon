@@ -56,6 +56,21 @@ export function springStep({ x, v }, target, dt, { stiffness = STIFFNESS } = {})
   return { x: x + velocity * dt, v: velocity };
 }
 
+/** The whole way of that spring from `from` to `to`, a place for every 120th of a second: { places, duration (ms), at(ms) }. It ends at rest, within half a pixel. */
+export function springPath(from, velocity, to, options) {
+  const step = 1 / 120;
+  const places = [from];
+  let motion = { x: from, v: velocity };
+  while (places.length < 240) {
+    motion = springStep(springStep(motion, to, step / 2, options), to, step / 2, options);
+    if (Math.abs(motion.x - to) < 0.5 && Math.abs(motion.v) < 12) break;
+    places.push(motion.x);
+  }
+  places.push(to);
+  const at = (ms) => places[Math.min(places.length - 1, Math.max(0, Math.round((ms / 1000) / step)))];
+  return { places, duration: (places.length - 1) * step * 1000, at };
+}
+
 /** A speed from the last touches ([{ t (ms), y }]): the slope over the final 100 ms, px per second. */
 export function velocityOf(samples) {
   if (samples.length < 2) return 0;

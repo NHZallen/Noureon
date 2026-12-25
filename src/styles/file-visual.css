@@ -38,7 +38,10 @@
 .ac-attach-card[data-openable="false"] { cursor: default; }
 @media (hover: hover) { .ac-attach-card:hover { border-color: color-mix(in srgb, var(--text-primary) 28%, transparent); }
 }
-.ac-attach-card:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
+/* (For the keys of a computer: a finger sees what it presses.) */
+.ac-attach-card:focus-visible { outline: none; }
+@media (hover: hover) { .ac-attach-card:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
+}
 
 .ac-attach-thumb {
     position: relative;
@@ -187,7 +190,9 @@
 button.message-file-row { cursor: pointer; transition: border-color 0.15s ease; }
 @media (hover: hover) { button.message-file-row:hover { border-color: color-mix(in srgb, var(--text-primary) 28%, transparent); }
 }
-button.message-file-row:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
+button.message-file-row:focus-visible { outline: none; }
+@media (hover: hover) { button.message-file-row:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
+}
 .message-file-row .ac-kind-icon { width: 1.7rem; height: 1.7rem; }
 .message-file-copy {
     display: flex;

@@ -17,7 +17,7 @@ const parts = (container) => {
     title: panel?.querySelector('.mp-quick-title'),
     name: panel?.querySelector('.mp-quick-name'),
     slider: panel?.querySelector('.mp-slider-wrap'),
-    haze: container.querySelector('.mp-haze')
+    haze: [...container.querySelectorAll('.mp-haze')]
   };
 };
 
@@ -47,7 +47,8 @@ export function raiseSlider(container, win) {
   at.slider.animate([{ ...from.slider, opacity: 0 }, { opacity: 1, offset: 0.22 }, { ...REST, opacity: 1 }], OPEN);
   at.title.animate([from.title, REST], OPEN);
   at.title.querySelector('svg')?.animate([{ opacity: 0 }, { opacity: 1 }], OPEN);
-  at.haze?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  // (Each layer by itself: one that is less than whole around them would leave them nothing to blur.)
+  for (const layer of at.haze) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
 }
 
 /** Plays the slider back into its button, then `done()` (at once where nothing moves). */
@@ -64,7 +65,7 @@ export function lowerSlider(container, win, done) {
   const timing = { ...CLOSE, fill: 'forwards' };
   at.title.animate([{ ...REST, opacity: 1 }, { opacity: 1, offset: 0.7 }, { ...to.title, opacity: 0.4 }], timing);
   at.title.querySelector('svg')?.animate([{ opacity: 1 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], timing);
-  at.haze?.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+  for (const layer of at.haze) layer.animate([{ opacity: 1 }, { opacity: 0 }], timing);
   const last = at.slider.animate([{ ...REST, opacity: 1 }, { opacity: 1, offset: 0.55 }, { ...to.slider, opacity: 0 }], timing);
   let over = false;
   const end = () => {

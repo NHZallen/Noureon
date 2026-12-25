@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decideRelease, geometry, resist, springStep, velocityOf, SIDE_GAP, BOTTOM_GAP } from '../src/app/ui/sheet/sheet-physics.js';
+import { decideRelease, geometry, resist, springPath, springStep, velocityOf, SIDE_GAP, BOTTOM_GAP } from '../src/app/ui/sheet/sheet-physics.js';
 
 // The reference screen (a 393 × 852 phone): the medium height has its top edge at 402, the large one at 58.
 const SCREEN = { medium: 402, large: 58, mediumHeight: 442 };
@@ -61,6 +61,18 @@ test('the card slows down into its stop and does not bounce', () => {
   // The reference, frame by frame (50 ms apart): 434 426 419 414 412 410 409 on the way back to 409: each step keeps about 0.6 of the distance.
   const ratio = (back.find((p) => p.t >= 0.05).x - 402) / 25;
   assert.ok(ratio > 0.5 && ratio < 0.8, `keeps ${ratio.toFixed(2)} of the distance after 50 ms`);
+});
+
+test('the whole way of the card is known before it goes, and where it is when it is taken hold of', () => {
+  const path = springPath(655, 0, 402);
+  assert.equal(path.places[0], 655);
+  assert.equal(path.places.at(-1), 402);
+  assert.ok(path.duration > 300 && path.duration < 800, `${path.duration} ms`);
+  assert.ok(path.places.every((place, index) => !index || place <= path.places[index - 1]), 'it only goes one way');
+  // The same way as step by step.
+  const same = run(655, 402).find((point) => point.t >= 0.0999).x;
+  assert.ok(Math.abs(path.at(104) - same) < 8, `${path.at(104)} and ${same}`);
+  assert.equal(path.at(5000), 402);
 });
 
 test('the speed of a touch is the slope of its last 100 ms', () => {
