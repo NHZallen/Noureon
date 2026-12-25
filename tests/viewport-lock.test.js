@@ -217,16 +217,6 @@ test('from the box to a field in the chat with the keyboard up: the page is left
   t.dispose();
 });
 
-test('a panel laid over the chat looks after itself: the app stays fixed, and is told where the seen area starts and ends', async () => {
-  const t = phone();
-  t.document.getElementById('other').focus();
-  t.keyboard(true);
-  t.slide(90);
-  await wait(450);
-  assert.deepEqual([t.typing(), t.asked.length, value(t, '--vv-top'), value(t, '--vv-bottom'), value(t, '--vv-page-bottom')], [false, 0, '90px', '490px', '700px']);
-  t.dispose();
-});
-
 test('a page left slid when the keyboard has gone is put back, twice at most; another height that lasts is no keyboard', async () => {
   const t = phone();
   t.box.focus();
@@ -285,25 +275,31 @@ test('the page a visitor sees, a finger on the page and a zoomed page are not pu
   for (const t of [visitor, zoomed, finger]) t.dispose();
 });
 
-test('Chrome on iPhone keeps its own bar over the foot of the page while a box is typed in: that much is left free, and only then', () => {
+test('an iPhone writes nothing on <html> while something is typed in, and the height it tells while the page still slides back is not taken for more', () => {
   const chrome = page({ userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605 CriOS/130 Mobile Safari/604' });
-  installViewportLock(chrome.window, chrome.document);
+  const dispose = installViewportLock(chrome.window, chrome.document);
   chrome.viewport.height = 450;
   chrome.document.getElementById('editor').focus();
   chrome.listeners.resize();
-  assert.equal(value(chrome, '--vv-bottom'), '402px');
-
-  const safari = page();
-  installViewportLock(safari.window, safari.document);
-  safari.viewport.height = 450;
-  safari.document.getElementById('editor').focus();
-  safari.listeners.resize();
-  assert.equal(value(safari, '--vv-bottom'), '450px', 'other browsers have no such bar');
-
+  assert.deepEqual([value(chrome, '--vv-bottom'), value(chrome, '--vv-top')], ['800px', '0px']);
   chrome.document.getElementById('editor').blur();
+  chrome.viewport.height = 800;
+  chrome.viewport.offsetTop = 146;
+  chrome.listeners.resize();
+  assert.equal(value(chrome, '--vv-bottom'), '800px', 'the search was 146 px too high for a moment');
+  chrome.viewport.offsetTop = 0;
   chrome.viewport.height = 760;
   chrome.listeners.resize();
   assert.equal(value(chrome, '--vv-bottom'), '760px', 'a small change of height, or nothing typed in, is not a keyboard');
+  dispose();
+
+  const other = page();
+  const end = installViewportLock(other.window, other.document);
+  other.viewport.height = 450;
+  other.document.getElementById('editor').focus();
+  other.listeners.resize();
+  assert.equal(value(other, '--vv-bottom'), '450px', 'elsewhere what is laid over the app ends where the seen area ends');
+  end();
 });
 
 test('a page the person has zoomed is left as it is, and the lock lets go when it is taken off', () => {

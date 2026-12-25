@@ -277,10 +277,6 @@
 
 @media (max-width: 768px) {
     body.search-modal-open {
-        position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
         overflow: hidden;
         overscroll-behavior: none;
     }
@@ -303,18 +299,19 @@
 
     #search-modal > div {
         position: absolute;
-        top: var(--search-viewport-top, 0px);
+        /* What is seen of the screen, above the keyboard of an Android phone; on an iPhone the phone slides it all (features/viewport-lock.js). */
+        top: var(--vv-top, 0px);
         right: auto;
         bottom: auto;
-        left: var(--search-viewport-left, 0px);
+        left: 0;
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-rows: minmax(0, 1fr) auto;
         grid-template-areas:
             "results results"
             "toolbar close";
-        width: var(--search-viewport-width, 100vw) !important;
-        height: var(--search-viewport-height, 100dvh) !important;
+        width: 100% !important;
+        height: calc(var(--vv-bottom, 100%) - var(--vv-top, 0px)) !important;
         max-width: none !important;
         max-height: none !important;
         background: var(--modal-bg) !important;

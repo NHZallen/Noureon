@@ -50,3 +50,9 @@
 - 設定視窗還有一條帶 id 的規則（`#settings-modal button:not(#submit-btn) svg`）把所有圖示塗成固定色，連 `path`、`circle` 的描邊也被 `:not(.toggle-label)` 那條塗掉；放在黑底（或深色模式的淺底）上的圖示與文字，選擇器要用 `#settings-modal #元件id …` 加 `svg`、`svg *`、`span` 一起設成 `inherit !important`，並且淺色、深色模式各看一次截圖。
 - 選中的膠囊要避開列右邊淡出的那一段（捲動時把它捲進來），否則它的 ⋯ 會被淡掉。
 
+
+## 能打字的地方與手機鍵盤（2026-12-25）
+
+- 新的整頁畫面或視窗**不要自己處理鍵盤**（不量 `visualViewport`、不跟著改高度、不把頁面捲回去）：升起和收起都是 iPhone 自己的滑動，`runtime/features/viewport-lock.js` 和 `typing-layers.js` 會處理所有 `position: fixed` 的畫面。自己動了就會跳。
+- 最下面的按鈕要在鍵盤上方看得到，加 `data-keyboard-foot`（要有自己的底色）。
+- 為什麼、量到什麼：`2026-12-03-performance-plan.md`「所有能打字的地方」。

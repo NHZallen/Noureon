@@ -162,20 +162,12 @@ export function openSheet({ document, root, title, label, body, footer = null, a
   root.appendChild(backdrop);
   let closed = false;
   const opener = document.activeElement;
-  const viewport = win.visualViewport || null;
-  // The keyboard of a phone covers the foot of the page: the sheet is made as high as what is left above it, so the button stays above the keyboard.
-  const fit = () => {
-    if (!viewport) return;
-    backdrop.style.top = `${Math.round(viewport.offsetTop)}px`;
-    backdrop.style.height = `${Math.round(viewport.height)}px`;
-    backdrop.style.bottom = 'auto';
-  };
+  // The keyboard of a phone covers the foot of the page: the button comes up above it (features/typing-layers.js).
+  if (footer && !dialog) footer.setAttribute('data-keyboard-foot', '');
   const close = () => {
     if (closed) return;
     closed = true;
     win.removeEventListener('keydown', onKey, true);
-    viewport?.removeEventListener('resize', fit);
-    viewport?.removeEventListener('scroll', fit);
     (dialog ? leaving.dialog : leaving.page)(backdrop);
     backdrop.remove();
     try { opener?.focus?.(); } catch { /* the opener may be gone */ }
@@ -193,9 +185,6 @@ export function openSheet({ document, root, title, label, body, footer = null, a
   // (A tap outside closes it on the click, not on the press: a close on the press lets the click that follows land on the button under it, which opens the same sheet again.)
   if (dialog) backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
   win.addEventListener('keydown', onKey, true);
-  viewport?.addEventListener('resize', fit);
-  viewport?.addEventListener('scroll', fit);
-  fit();
   if (body) body(content, { close });
   // (Only a field takes the focus when a sheet opens: a button that did would be drawn with the ring of the keyboard.)
   const first = sheet.querySelector('input, textarea');

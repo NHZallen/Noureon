@@ -372,22 +372,14 @@ test('desktop sidebar remains closed on startup and manual toggle wiring remains
   assert.ok(harness.calls.includes('toggleSidebar:false'));
 });
 
-test('search controls expose the natural-language Enter hint and follow the visual viewport', async () => {
+test('the search listens to no keyboard of its own: it is done in one place for every layer (viewport-lock.js)', async () => {
   const harness = createLifecycleHarness();
   const { initChatApp } = createAppBootstrapLifecycle(harness.dependencies);
 
   await initChatApp();
-  harness.window.visualViewport.width = 360;
-  harness.window.visualViewport.height = 510;
-  harness.window.visualViewport.offsetTop = 10;
-  harness.window.visualViewport.offsetLeft = 3;
-  findListener(harness.listeners, 'visualViewport', 'resize')();
 
-  assert.ok(harness.calls.includes('style:searchModal:--search-viewport-width:360px'));
-  assert.ok(harness.calls.includes('style:searchModal:--search-viewport-height:510px'));
-  assert.ok(harness.calls.includes('style:searchModal:--search-viewport-top:10px'));
-  assert.ok(harness.calls.includes('style:searchModal:--search-viewport-left:3px'));
-  assert.equal(findListener(harness.listeners, 'visualViewport', 'scroll') instanceof Function, true);
+  assert.deepEqual(harness.listeners.filter(({ id }) => id === 'visualViewport'), []);
+  assert.deepEqual(harness.calls.filter((call) => String(call).startsWith('style:searchModal:')), []);
 });
 
 test('search opens and focuses within one animation frame without scrolling the page', async () => {
@@ -555,21 +547,10 @@ function setupSearch({ scope = 'keyword-title' } = {}) {
     performSearchBtn: byId('perform-search-btn')
   };
   elements.modalSearchScopeSelect.value = scope;
-  const frames = [];
-  const viewportListeners = [];
   const timers = [];
   let searches = 0;
-  const fakeWindow = {
-    innerWidth: 1280,
-    innerHeight: 800,
-    visualViewport: {
-      width: 1280, height: 800, offsetTop: 0, offsetLeft: 0,
-      addEventListener: (type, handler) => viewportListeners.push({ type, handler })
-    },
-    requestAnimationFrame: (handler) => frames.push(handler)
-  };
   setupConversationSearchModal({
-    window: fakeWindow, document, elements, i18n: { en: {} }, config: { uiLanguage: 'en' },
+    document, elements, i18n: { en: {} }, config: { uiLanguage: 'en' },
     toggleModal: () => {}, performSearchAndRenderResults: () => { searches += 1; },
     scheduleAnimationFrame: (handler) => handler(),
     scheduleTimeout: (handler, delay) => timers.push(delay),
@@ -577,9 +558,7 @@ function setupSearch({ scope = 'keyword-title' } = {}) {
     loadStyles: async () => {}
   });
   const hint = document.querySelector('.conversation-search-enter-hint');
-  const style = (name) => elements.searchModal.style.getPropertyValue(`--search-viewport-${name}`);
-  const fireViewport = (type) => viewportListeners.filter((entry) => entry.type === type).forEach((entry) => entry.handler());
-  return { ...dom, elements, frames, viewport: fakeWindow.visualViewport, fireViewport, timers, hint, style, getSearches: () => searches };
+  return { ...dom, elements, timers, hint, getSearches: () => searches };
 }
 
 test('the search dialog shows the Enter hint only when searching by meaning, and searches by meaning only on Enter', () => {
@@ -601,28 +580,6 @@ test('the search dialog shows the Enter hint only when searching by meaning, and
     assert.deepEqual(timers, [180]);
     elements.modalSearchInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
     assert.equal(search.getSearches(), 1);
-  } finally {
-    search.cleanup();
-  }
-});
-
-test('the search dialog follows the visual viewport in whole pixels, once per animation frame and without timers', () => {
-  const search = setupSearch();
-  try {
-    assert.equal(search.style('height'), '800px');
-    Object.assign(search.viewport, { width: 360.4, height: 510.6, offsetTop: 10.2, offsetLeft: -3 });
-    search.fireViewport('resize');
-    search.fireViewport('scroll');
-    search.fireViewport('resize');
-
-    assert.equal(search.frames.length, 1);
-    assert.equal(search.style('height'), '800px');
-    search.frames[0]();
-    assert.equal(search.style('width'), '360px');
-    assert.equal(search.style('height'), '511px');
-    assert.equal(search.style('top'), '10px');
-    assert.equal(search.style('left'), '0px');
-    assert.deepEqual(search.timers, []);
   } finally {
     search.cleanup();
   }

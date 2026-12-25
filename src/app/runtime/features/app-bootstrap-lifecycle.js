@@ -131,7 +131,7 @@ export function createAppBootstrapLifecycle({
         enhanceSettingsLogoutButton();
         const settingsDesktopLogoutBtn = ensureSettingsDesktopLogoutButton();
         setupConversationSearchModal({
-            window, document, elements: ALL_ELEMENTS, i18n, config, toggleModal, performSearchAndRenderResults,
+            document, elements: ALL_ELEMENTS, i18n, config, toggleModal, performSearchAndRenderResults,
             scheduleAnimationFrame, scheduleTimeout, clearScheduledTimeout
         });
         await startNewChat();

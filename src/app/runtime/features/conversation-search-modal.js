@@ -1,8 +1,8 @@
-// The dialog that searches the conversations: the three ways to search (titles, contents, by meaning), the field with its magnifier, and
-// the dialog kept within the part of the screen a phone's keyboard leaves visible.
+// The dialog that searches the conversations: the three ways to search (titles, contents, by meaning), and the field with its magnifier. (What a phone's keyboard does to it is in
+// viewport-lock.js, as for every layer.)
 
 export function setupConversationSearchModal({
-    window, document, elements: ALL_ELEMENTS, i18n, config, toggleModal, performSearchAndRenderResults,
+    document, elements: ALL_ELEMENTS, i18n, config, toggleModal, performSearchAndRenderResults,
     scheduleAnimationFrame, scheduleTimeout, clearScheduledTimeout,
     // The dialog's stylesheet loads the first time it opens, not with the page; it opens plain if the sheet cannot be loaded.
     loadStyles = () => import('../../../styles/conversation-search.css'),
@@ -80,55 +80,7 @@ export function setupConversationSearchModal({
     searchToolbar?.insertBefore(searchInputWrap, ALL_ELEMENTS.modalSearchInput);
     searchInputWrap.appendChild(ALL_ELEMENTS.modalSearchInput);
     syncSearchModeControl();
-    const previousSearchViewportGeometry = {
-        top: '',
-        left: '',
-        width: '',
-        height: ''
-    };
-    const syncSearchViewport = () => {
-        const visualViewport = window.visualViewport;
-        const fallbackViewportWidth =
-        Number(document.documentElement?.clientWidth)
-        || Number(window.innerWidth)
-        || 0;
-        const fallbackViewportHeight =
-        Number(document.documentElement?.clientHeight)
-        || Number(window.innerHeight)
-        || 0;
-        const visibleViewportWidth = Number(visualViewport?.width) || fallbackViewportWidth;
-        const visibleViewportHeight = Number(visualViewport?.height) || fallbackViewportHeight;
-        const visibleViewportOffsetTop = Math.max(0, Number(visualViewport?.offsetTop) || 0);
-        const visibleViewportOffsetLeft = Math.max(0, Number(visualViewport?.offsetLeft) || 0);
-        const nextGeometry = {
-            top: `${Math.round(visibleViewportOffsetTop)}px`,
-            left: `${Math.round(visibleViewportOffsetLeft)}px`,
-            width: `${Math.round(visibleViewportWidth)}px`,
-            height: `${Math.round(visibleViewportHeight)}px`
-        };
-        Object.entries(nextGeometry).forEach(([property, value]) => {
-            if (previousSearchViewportGeometry[property] === value) return;
-            ALL_ELEMENTS.searchModal.style.setProperty(`--search-viewport-${property}`, value);
-            previousSearchViewportGeometry[property] = value;
-        });
-    };
-    let searchViewportSyncFrame = null;
-    const queueSearchViewportSync = () => {
-        if (typeof window.requestAnimationFrame !== 'function') {
-            syncSearchViewport();
-            return;
-        }
-        if (searchViewportSyncFrame !== null) return;
-        searchViewportSyncFrame = window.requestAnimationFrame(() => {
-            searchViewportSyncFrame = null;
-            syncSearchViewport();
-        });
-    };
-    syncSearchViewport();
-    window.visualViewport?.addEventListener('resize', queueSearchViewportSync);
-    window.visualViewport?.addEventListener('scroll', queueSearchViewportSync);
     ALL_ELEMENTS.openSearchBtn.addEventListener('click', () => ensureStyles().then(() => {
-        syncSearchViewport();
         toggleModal(ALL_ELEMENTS.searchModal, true);
         ALL_ELEMENTS.openSearchBtn.classList.add('active'); // <-- ✨ 加上這一行
         ALL_ELEMENTS.modalSearchInput.value = '';
@@ -139,7 +91,6 @@ export function setupConversationSearchModal({
             } catch {
                 ALL_ELEMENTS.modalSearchInput.focus();
             }
-            queueSearchViewportSync();
         });
     }));
     ALL_ELEMENTS.closeSearchModalBtn.addEventListener('click', () => {
@@ -152,7 +103,6 @@ export function setupConversationSearchModal({
             performSearchAndRenderResults();
         }
     });
-    ALL_ELEMENTS.modalSearchInput.addEventListener('focus', queueSearchViewportSync);
     let searchTypingTimer = null;
     ALL_ELEMENTS.modalSearchInput.addEventListener('input', () => {
         if (ALL_ELEMENTS.modalSearchScopeSelect.value === 'natural') return;
