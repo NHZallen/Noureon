@@ -26,6 +26,7 @@ import { createSkillBundleStore } from './skill-bundles.js';
 import { createDerivedPdfStore } from './derived-pdf-store.js';
 import { createOfficePdfConverter, setOfficePdfConverter } from './office-pdf.js';
 import { createServiceClient } from './supabase-rest.js';
+import { createSessionKeys } from './session-keys.js';
 import { createBrowserService } from './browser-service.js';
 import { createShares } from './shares.js';
 import { createProjectReader } from './project-reader.js';
@@ -119,12 +120,14 @@ if (config.runsConfigured) {
   }
 }
 
-const server = createServer(createApp({ config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser }));
+const sessionKeys = createSessionKeys({ supabaseUrl: config.supabaseUrl, log });
+const server = createServer(createApp({ sessionKeys, config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser }));
 // A long request (a reply that streams) is never cut by these; the replies themselves run apart from the request.
 server.requestTimeout = 60_000;
 server.headersTimeout = 30_000;
 server.listen(config.port, () => {
   log('listening', { instance, port: config.port, build: config.build, runs: Boolean(runs), sandbox: Boolean(config.sandboxUrl) });
+  sessionKeys.start();
   void checkRunsStore();
   void checkSandbox();
   setInterval(() => { void checkSandbox(); }, SANDBOX_CHECK_MS).unref();
@@ -139,6 +142,7 @@ server.listen(config.port, () => {
 const stop = async (signal) => {
   log('stopping', { signal });
   server.close();
+  sessionKeys.stop();
   sweeper?.stop();
   shares?.stop();
   // The replies that are running are put down where they are and handed over for the next process to take up.

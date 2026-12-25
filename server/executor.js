@@ -328,6 +328,12 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // The skills the model may load by itself: not with Gemini's own search (the provider refuses its tools next to that search).
   const skillList = skills && mode !== 'grounding' ? spec.tools.skills || [] : [];
   const makeSkillsOnly = ({ lookup = (name) => skills.body(userId, name) } = {}) => (skillList.length ? createSkillLoader({ available: skillList, lookup, readFile: skills.readFile ? (name, path) => skills.readFile(userId, name, path) : null }) : null);
+  // What is read before the model is asked is read at the same time, not one after the other: which connectors there are and whether the browser may be used, beside the notes.
+  const begin = (/** @type {() => any} */ read) => { const work = Promise.resolve().then(read); work.catch(() => {}); return work; };
+  const wantsConnectors = Boolean(connectors && spec.tools.connectors === true && mode !== 'grounding' && userId);
+  const wantsBrowser = Boolean(browser && spec.tools.browser === true && mode !== 'grounding' && userId);
+  const connectorsRead = wantsConnectors ? begin(() => connectors.forRun(userId)) : null;
+  const browserAllowed = wantsBrowser ? begin(() => browser.mayUse(userId)) : null;
   // The memory of notes: the notes are read from the table now (not from the page), and an accepted write goes straight into it. Not with Gemini's own search (it refuses the tools beside it).
   let memoryLoader = null;
   const afterSteps = [];
@@ -489,9 +495,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let emitEvent = (event) => onLive({ ev: { ...event, t: Math.max(0, now() - startedAt) } });
   let connectorLoader = null;
   const connectorClients = new Map();
-  if (connectors && spec.tools.connectors === true && mode !== 'grounding' && userId) {
+  if (wantsConnectors) {
     try {
-      const available = await connectors.forRun(userId);
+      const available = await connectorsRead;
       if (available.length) {
         const asker = createConnectorAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (connectorControl) connectorControl.answer = asker.answer;
@@ -514,9 +520,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   }
   // The browser (server/browser-tools.js): a real browser the model works for the person. Only when the request asks for it, the person may use it (the list of the settings), and the page said the model can see pictures.
   let browserLoader = null;
-  if (browser && spec.tools.browser === true && mode !== 'grounding' && userId) {
+  if (wantsBrowser) {
     try {
-      if (await browser.mayUse(userId)) {
+      if (await browserAllowed) {
         // The questions to the person (a confirmation, a login, a code): the reply waits, and the time it waits is not the reply's time.
         const browserAsker = createBrowserAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (browserControl) browserControl.answer = browserAsker.answer;

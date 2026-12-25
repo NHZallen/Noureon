@@ -249,6 +249,7 @@ export function createRunManager({
 
   /** Records that a run is over. Never throws: the message is written by now, and a record that fails must not touch it. */
   const close = async (runId, ending) => {
+    await active.get(runId)?.opened;
     for (let attempt = 0; ; attempt += 1) {
       try {
         await store.finish(runId, ending);
@@ -275,7 +276,8 @@ export function createRunManager({
     }
   }
 
-  async function run({ runId, userId, spec, secrets, resume, decks = new Map() }) {
+  // (`saved`: the request being written into the record of the run, which the model does not wait for.)
+  async function run({ runId, userId, spec, secrets, resume, decks = new Map(), saved = null }) {
     const isVision = spec.kind === 'vision';
     const isResearch = spec.kind === 'research';
     const isImage = spec.kind === 'image';
@@ -304,7 +306,9 @@ export function createRunManager({
     const live = { holding: false, answer: '', thought: { text: '', kind: 'model', ended: false, ms: 0, first: null }, sources: [], elapsedFrom: 0, elapsedAt: now(), steps: { events: [], chars: 0 }, vision: { events: [], chars: 0 }, research: { state: null, activity: [] }, searching: '', documents: '', council: null, councilAt: 0, subscribers: new Set() };
     // What the person adds while an ordinary reply is made is taken at the next boundary of its loop (reply/steer-queue.js), where the reply is cut (below).
     const steer = isVision || isResearch || isImage || isCouncil ? null : createSteerQueue({ now });
-    active.set(runId, { steer, controller, userId, live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, councilControl, naming });
+    // The record says that the run is under way, and holds the request. Nothing waits for that but what is written into the record after it (it would be written over).
+    const opened = Promise.all([saved, store.markRunning(runId).catch((error) => log('mark_running_failed', { runId, message: String(error?.message || '').slice(0, 160) }))]);
+    active.set(runId, { opened, steer, controller, userId, live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, councilControl, naming });
     let finalStatus = 'error';
     // The message the reply is being written into now. A reply that takes messages of the person is cut at the boundary that took them: the message so far is finished,
     // the person's messages are written after it, and the rest of the reply goes into a new message (`cut`). Writes into the new message wait until the cut is whole.
@@ -384,6 +388,7 @@ export function createRunManager({
             // What came with these messages can still be looked at after a restart.
             ...(media.length ? { tools: { ...kept.tools, projectFiles: { entries: [], ...kept.tools?.projectFiles, media: [...(kept.tools?.projectFiles?.media || []), ...media], canView: true } } } : {})
           };
+          await opened;
           await checkpointing;
           await store.goOnIn(runId, next.messageId, kept);
         } catch (error) {
@@ -412,7 +417,6 @@ export function createRunManager({
       if (!controller.signal.aborted) controller.abort(reason);
     };
     try {
-      await store.markRunning(runId);
       beat = setRepeating(async () => {
         try {
           if (await store.heartbeat(runId)) abort('stopped');
@@ -725,13 +729,10 @@ export function createRunManager({
         if (code === ERROR_CODES.internal) log('start_failed', { message: String(error?.message || '').slice(0, 160) });
         throw new RunError(code, code === ERROR_CODES.internal ? 'The reply could not be started.' : String(error.message || code));
       }
-      try {
-        // What a run needs to be taken up again (everything but the keys).
-        await db.update('server_runs', { id: `eq.${runId}` }, { spec: rest });
-      } catch (error) {
-        log('spec_save_failed', { runId, message: String(error?.message || '').slice(0, 160) });
-      }
-      void run({ runId, userId, spec: rest, secrets, resume: null });
+      // What a run needs to be taken up again (everything but the keys). Written while the model is already asked.
+      const saved = db.update('server_runs', { id: `eq.${runId}` }, { spec: rest })
+        .catch((error) => log('spec_save_failed', { runId, message: String(error?.message || '').slice(0, 160) }));
+      void run({ runId, userId, spec: rest, secrets, resume: null, saved });
       return runId;
     },
 
@@ -932,9 +933,12 @@ export function createRunManager({
       draining = true;
       if (sweeper) clearRepeating(sweeper);
       const ids = [...active.keys()];
+      const opening = [...active.values()].map((entry) => entry.opened);
       for (const [, entry] of active) entry.controller.abort(RESTART);
       if (ids.length) {
         try {
+          // (A record still being opened would be made "alive" again after it was handed over.)
+          await Promise.race([Promise.all(opening), closeWait(2000)]);
           await store.release(ids);
         } catch (error) {
           log('release_failed', { message: String(error?.message || '').slice(0, 160) });

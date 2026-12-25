@@ -347,6 +347,18 @@ test('a reply does not wait for a list of tools that is old: it is given at once
   assert.equal(world.state.listCalls, asked + 1, 'fresh again: not asked on every reply');
 });
 
+test('the old lists of one person are asked for one after the other, behind the reply', async () => {
+  let time = 20_000_000;
+  const { db, world, service } = setup({ now: () => time });
+  await login(service);
+  await db.upsert('user_mcp_connections', { ...(await db.select('user_mcp_connections', { filters: { user_id: `eq.${USER}` } }))[0], connector_id: 'notion' }, { onConflict: 'user_id,connector_id' });
+  time += 61 * 60 * 1000;
+  const asked = world.state.listCalls;
+  assert.equal((await service.forRun(USER)).length, 2);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(world.state.listCalls, asked + 1, 'one that fails (this row holds the login of another service) does not keep the next one from being asked');
+});
+
 test('what a reply is given: only the connected connectors, with the person\'s states; nothing at all costs one query', async () => {
   const { db, service } = setup();
   let asked = 0;
@@ -355,6 +367,12 @@ test('what a reply is given: only the connected connectors, with the person\'s s
   assert.deepEqual(await counting.forRun(USER), []);
   assert.equal(asked, 1);
   await login(service);
+  // Two connections, still one query (each used to be read once more, before the model was asked).
+  await db.upsert('user_mcp_connections', { ...(await db.select('user_mcp_connections', { filters: { user_id: `eq.${USER}` } }))[0], connector_id: 'notion' }, { onConflict: 'user_id,connector_id' });
+  asked = 0;
+  assert.deepEqual((await counting.forRun(USER)).map((one) => one.id).sort(), ['linear', 'notion']);
+  assert.equal(asked, 1);
+  await db.remove('user_mcp_connections', { user_id: `eq.${USER}`, connector_id: 'eq.notion' });
   await service.setPermissions(USER, 'linear', { create_issue: 'allow', list_issues: 'deny' });
   const given = await service.forRun(USER);
   assert.equal(given.length, 1);

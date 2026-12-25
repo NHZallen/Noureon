@@ -285,6 +285,7 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
    */
   // The lists being asked for again in the background (one for each person and service at a time).
   const refreshingTools = new Map();
+  const refreshingLast = new Map();
   async function refreshTools(userId, connectorId, { first = false } = {}) {
     const connector = connectorOf(connectorId);
     const row = await getRow(userId, connectorId);
@@ -401,17 +402,17 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
      * state }] }]. A connector with no tool is left out. Never throws (a connector that cannot be read now is left out and the reply goes on without it).
      */
     async forRun(userId) {
-      // One read for the person: the many replies of people who have connected nothing cost one query each, and no more.
-      let connected;
+      // One read for the person, whether they connected nothing or everything: the model is not asked before it is back (one for each connector took a second with ten of them).
+      let rows;
       try {
-        connected = new Set(asArray(await db.select(TABLE, { filters: { user_id: `eq.${userId}`, status: 'eq.connected' }, select: 'connector_id', limit: CONNECTORS.length + 5 })).map((row) => row.connector_id));
+        rows = new Map(asArray(await db.select(TABLE, { filters: { user_id: `eq.${userId}`, status: 'eq.connected' }, limit: CONNECTORS.length + 5 })).map((row) => [row.connector_id, row]));
       } catch (error) {
         log('connector_for_run_failed', { code: error?.code || error?.name || 'error' });
         return [];
       }
-      const found = await Promise.all(CONNECTORS.filter((connector) => connected.has(connector.id)).map(async (connector) => {
+      const found = await Promise.all(CONNECTORS.filter((connector) => rows.has(connector.id)).map(async (connector) => {
         try {
-          const connection = await service.connectionForRun(userId, connector.id);
+          const connection = await service.connectionForRun(userId, connector.id, { connector, row: rows.get(connector.id) });
           if (!connection) return null;
           const tools = asArray(connection.row.tools).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, kind: tool.kind === 'read' ? 'read' : 'write', state: effectiveState(connector, connection.row, tool.name) }));
           return tools.length ? { id: connector.id, name: connector.name, tools } : null;
@@ -425,16 +426,22 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
     /**
      * The connection a reply starts with. A list of tools that is more than an hour old is still given at once and asked for again in the background (a reply used to wait
      * for every service to answer, ten seconds or more after a quiet hour, before the model was even asked); only a connection with no list at all is waited for.
+     * (`known`: the connection as it was just read. The lists of one person are asked for one after the other: the reply that is beginning needs the line more than they do.)
      */
-    async connectionForRun(userId, connectorId) {
-      const found = await service.connection(userId, connectorId);
+    async connectionForRun(userId, connectorId, known = null) {
+      const found = known || await service.connection(userId, connectorId);
       if (!found) return null;
       const checked = Date.parse(found.row.tools_checked_at || 0);
       if (found.row.tools_checked_at && now() - checked < TOOLS_KEEP_MS) return found;
       if (!asArray(found.row.tools).length) return service.freshConnection(userId, connectorId);
       const key = `${userId}:${connectorId}`;
       if (!refreshingTools.has(key)) {
-        refreshingTools.set(key, refreshTools(userId, connectorId)
+        const before = refreshingLast.get(userId) || Promise.resolve();
+        const mine = before.then(() => refreshTools(userId, connectorId));
+        const last = mine.catch(() => {});
+        refreshingLast.set(userId, last);
+        void last.then(() => { if (refreshingLast.get(userId) === last) refreshingLast.delete(userId); });
+        refreshingTools.set(key, mine
           .catch((error) => { log('connector_tools_failed', { connector: connectorId, code: error?.code || error?.name || 'error' }); })
           .finally(() => { refreshingTools.delete(key); }));
       }

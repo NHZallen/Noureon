@@ -263,6 +263,38 @@ const specOf = () => ({
 const settle = () => new Promise((resolve) => setTimeout(resolve, 15));
 const messageWrites = (db) => db.log.rpcs.filter((call) => call.name === 'server_upsert_workspace_message').map((call) => call.args.p_row);
 
+test('the model is asked before the record of the run is written, and what comes after it in the record waits for it', async () => {
+  const db = fakeDatabase();
+  const order = [];
+  const held = [];
+  const update = db.update;
+  db.update = async (table, filters, values, options) => {
+    const what = values.spec ? 'request' : values.status === 'running' ? 'running' : values.status === 'done' ? 'done' : '';
+    if (what === 'request' || what === 'running') await new Promise((resolve) => { held.push(resolve); });
+    if (what) order.push(what);
+    return update(table, filters, values, options);
+  };
+  const { manager } = managerHarness({ db, execute: async () => { order.push('asked'); return { parts: [{ text: 'answer' }], status: 'done', run: {}, toolCalls: 0 }; } });
+  assert.equal(await manager.start({ userId: USER, spec: specOf() }), 'run-1');
+  await settle();
+  assert.deepEqual(order, ['asked'], 'neither write was waited for');
+  assert.equal(messageWrites(db).at(-1).status, 'complete', 'nor by the message');
+  held.splice(0).forEach((resolve) => resolve());
+  await settle();
+  assert.deepEqual(order, ['asked', 'request', 'running', 'done'], 'the end is written last, or the run would look as if it were still going');
+  assert.equal(manager.activeCount, 0);
+
+  // A record that cannot be marked is no reason to fail the reply.
+  const broken = fakeDatabase();
+  const plain = broken.update;
+  broken.update = async (table, filters, values, options) => { if (values.status === 'running') throw new Error('offline'); return plain(table, filters, values, options); };
+  const second = managerHarness({ db: broken, execute: async () => ({ parts: [{ text: 'answer' }], status: 'done', run: {}, toolCalls: 0 }) });
+  await second.manager.start({ userId: USER, spec: specOf() });
+  await settle();
+  assert.equal(messageWrites(broken).at(-1).status, 'complete');
+  assert.ok(second.logs.some((line) => line.includes('mark_running_failed')));
+});
+
 test('a reply is accepted, run, written, and finished, and its key goes with it', async () => {
   const seen = [];
   const { manager, db, vault } = managerHarness({

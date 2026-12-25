@@ -109,8 +109,8 @@ export function clientAddress(request) {
 }
 
 /** Returns the function that answers one request: `(request, response) => Promise<void>`. */
-export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null } = {}) {
-  const verify = createTokenVerifier({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetchImpl, now });
+export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null, sessionKeys = null } = {}) {
+  const verify = createTokenVerifier({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetchImpl, now, sessionKeys });
   const startLimiter = createRateLimiter({ limit: LIMITS.createPerMinute, windowMs: 60_000, now });
   const credentialLimiter = createRateLimiter({ limit: 30, windowMs: 60_000, now });
   const connectorLimiter = createRateLimiter({ limit: 30, windowMs: 60_000, now });
@@ -137,15 +137,21 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   };
   const fail = (response, code, message, origin, extra = {}) => send(response, STATUS_FOR[code] || 400, { error: { code, message, ...extra } }, origin);
 
-  const authenticate = async (request) => {
+  const signedIn = async (check) => {
     let user;
     try {
-      user = await verify(bearerToken(request.headers.authorization));
+      user = await check;
     } catch {
       throw new RequestError(ERROR_CODES.internal, 'Sign-in could not be checked right now.');
     }
     if (!user) throw new RequestError(ERROR_CODES.unauthorized, 'Sign in again.');
     return user;
+  };
+  const authenticate = (request) => signedIn(verify(bearerToken(request.headers.authorization)));
+  // Only for the start of a reply (server/auth.js `quick`): everything else waits for the word of the sign-in service.
+  const authenticateQuick = async (request) => {
+    const asking = verify.quick(bearerToken(request.headers.authorization));
+    return { user: await signedIn(asking.then((found) => found.user)), confirmed: (await asking).confirmed };
   };
 
   return async function handle(request, response) {
@@ -227,7 +233,9 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
       const runPath = /^\/v1\/runs\/([0-9a-f-]{36})(\/stop|\/stream|\/start|\/hold|\/release|\/plan|\/steer|\/pause|\/resume|\/net|\/credential|\/connector|\/image|\/browser|\/naming|\/member)?$/i.exec(url.pathname);
       if (route === 'POST /v1/runs' || route === 'POST /v1/research') {
         const deep = route === 'POST /v1/research';
-        const user = await authenticate(request);
+        const { user, confirmed } = await authenticateQuick(request);
+        let signedOut = false;
+        void confirmed.then((stands) => { signedOut = !stands; });
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
         if (!startLimiter.take(user.id)) throw new RequestError(ERROR_CODES.rateLimited, 'Too many requests; wait a minute.');
         const result = validateRunSpec(await readJson(request, LIMITS.maxRequestBytes));
@@ -241,8 +249,10 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         if (result.spec.kind === 'image' && !runs.imageAvailable?.()) throw new RequestError(ERROR_CODES.unsupportedMode, 'Images are not made on the server.');
         // A visual check asked for again needs the server to draw slides; without it the browser makes the check itself.
         if (result.spec.kind === 'vision' && !(await runs.visionAvailable?.())) throw new RequestError(ERROR_CODES.unsupportedMode, 'Visual checks are not made on the server.');
+        if (signedOut) throw new RequestError(ERROR_CODES.unauthorized, 'Sign in again.');
         try {
           const runId = await runs.start({ userId: user.id, spec: result.spec });
+          void confirmed.then((stands) => (stands ? null : runs.stop({ userId: user.id, runId }))).catch(() => {});
           // Whether the check of a presentation it writes is made here too (otherwise the page makes it, as it always did).
           // (A council's: its synthesizer's, made as a reply.)
           const vision = result.spec.kind !== 'vision' && Boolean(result.spec.tools.visionCheck || result.spec.tools.synthesis?.visionCheck) && Boolean(await runs.visionAvailable?.());
