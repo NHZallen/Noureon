@@ -3,6 +3,8 @@
 // version of the model that made it: another model means another index, so the old one is thrown away. `createMemoryBackend` is the same thing in memory (for tests and for a browser with
 // no IndexedDB); `createIdbBackend` is the real one. No `window`: the page gives the `indexedDB` it has.
 
+import { openDatabase } from '../kernel/idb-open.js';
+
 const DB_VERSION = 1;
 const VECTORS = 'vectors';
 const META = 'meta';
@@ -35,14 +37,11 @@ export function createIdbBackend({ indexedDB, name }) {
   let opening = null;
   const open = () => {
     if (!opening) {
-      opening = new Promise((resolve, reject) => {
-        const request = indexedDB.open(name, DB_VERSION);
-        request.onupgradeneeded = () => {
-          request.result.createObjectStore(VECTORS, { keyPath: 'id' });
-          request.result.createObjectStore(META);
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('IndexedDB could not be opened'));
+      opening = openDatabase(indexedDB, name, DB_VERSION, {
+        upgrade: (made) => {
+          made.createObjectStore(VECTORS, { keyPath: 'id' });
+          made.createObjectStore(META);
+        }
       });
       opening.catch(() => { opening = null; });
     }

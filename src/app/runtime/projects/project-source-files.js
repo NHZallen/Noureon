@@ -5,6 +5,8 @@
 // reply, and each member of a council, looks into them by itself (the vectors find which file and which part, view_project_file shows it: project-files-access.js).
 // The page gives what it has through `setProjectFileDeps`; nothing here touches `window`.
 
+import { openDatabase } from '../kernel/idb-open.js';
+
 const toBase64 = (bytes) => {
   let binary = '';
   for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
@@ -31,12 +33,7 @@ export function createIdbFileBackend({ indexedDB, name }) {
   let opening = null;
   const open = () => {
     if (!opening) {
-      opening = new Promise((resolve, reject) => {
-        const request = indexedDB.open(name, 1);
-        request.onupgradeneeded = () => { request.result.createObjectStore('files', { keyPath: 'id' }); };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('IndexedDB could not be opened'));
-      });
+      opening = openDatabase(indexedDB, name, 1, { upgrade: (made) => { made.createObjectStore('files', { keyPath: 'id' }); } });
       opening.catch(() => { opening = null; });
     }
     return opening;

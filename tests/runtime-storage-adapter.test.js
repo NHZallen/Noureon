@@ -508,3 +508,37 @@ test('applyAtomic validates its input before opening IndexedDB and ignores an em
   await assert.rejects(() => adapter.applyAtomic({ removes: [1] }), /array of strings/i);
   assert.equal(fake.calls.open, 0);
 });
+
+// After an iPhone had ended the page and loaded it again, `indexedDB.open` told neither success nor error, and the page stood at "preparing the workspace" for good (2026-12-25).
+const quiet = ({ silentOpens = 0, silentReads = 0, value = 'someone' } = {}) => {
+  const calls = { opens: 0, reads: 0, closed: 0, poked: 0 };
+  const database = () => ({
+    close: () => { calls.closed += 1; },
+    transaction: () => ({ objectStore: () => ({ get: () => { const request = {}; calls.reads += 1; if (calls.reads > silentReads) queueMicrotask(() => { request.result = { value }; request.onsuccess(); }); return request; } }) })
+  });
+  return {
+    calls,
+    factory: {
+      databases: async () => { calls.poked += 1; return []; },
+      open: () => { const request = {}; calls.opens += 1; if (calls.opens > silentOpens) queueMicrotask(() => request.onsuccess({ target: { result: database() } })); return request; }
+    }
+  };
+};
+
+test('a storage that does not answer is asked again, whether it is silent when it is opened or at the first thing read', async () => {
+  const opening = quiet({ silentOpens: 2 });
+  assert.equal(await createRuntimeStorageAdapter({ indexedDBFactory: opening.factory, silenceMs: 15 }).getItem('chat_lastUser'), 'someone');
+  assert.deepEqual([opening.calls.opens, opening.calls.poked], [3, 2]);
+  const reading = quiet({ silentReads: 1 });
+  assert.equal(await createRuntimeStorageAdapter({ indexedDBFactory: reading.factory, silenceMs: 15 }).getItem('chat_lastUser'), 'someone');
+  assert.deepEqual([reading.calls.opens, reading.calls.closed], [2, 1]);
+});
+
+test('one that never answers is an error that says so, not a page that waits for good; many who ask at once open it once', async () => {
+  const dead = quiet({ silentOpens: Infinity });
+  await assert.rejects(createRuntimeStorageAdapter({ indexedDBFactory: dead.factory, silenceMs: 5 }).getItem('chat_lastUser'), { code: 'storage-silent' });
+  const fine = quiet();
+  const storage = createRuntimeStorageAdapter({ indexedDBFactory: fine.factory, silenceMs: 50 });
+  await Promise.all(['a', 'b', 'c'].map((key) => storage.getItem(key)));
+  assert.equal(fine.calls.opens, 1);
+});

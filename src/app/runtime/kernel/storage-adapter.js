@@ -1,4 +1,5 @@
 import { LocalKeyError, sealRuleOf } from '../security/local-key-rules.js';
+import { StorageSilentError, answerOrSilence, openDatabase } from './idb-open.js';
 
 // The seal does the cryptography and is loaded the first time one of the sealed keys is read or written (most pages of the app never need it before the keys are read).
 const lazySeal = (make) => {
@@ -16,30 +17,47 @@ export function createRuntimeStorageAdapter({
   dbName = 'ChatAppDB',
   storeName = 'keyValue',
   version = 1,
+  // How long the storage may say nothing before it is asked again (ms).
+  silenceMs = 1500,
   // The values of some keys (the API keys, the remembered unlock of the sync vault) are sealed at rest: see security/local-key-seal.js. The page's own browser
   // storage shares one seal; a storage that is given another factory (tests) has its own.
   seal = lazySeal((module) => (indexedDBFactory === globalThis.indexedDB ? module.getSharedLocalKeySeal() : module.createLocalKeySeal({ indexedDBFactory })))
 } = {}) {
   let db;
+  let opening = null;
+  // Whether the storage has answered to anything yet: until then a silence is taken for one that lasts.
+  let answered = false;
 
   async function openDB() {
     if (db) return db;
-    return new Promise((resolve, reject) => {
-      const request = indexedDBFactory.open(dbName, version);
-      request.onupgradeneeded = (event) => {
-        const idb = event.target.result;
-        idb.createObjectStore(storeName, { keyPath: 'key' });
-      };
-      request.onsuccess = (event) => {
-        db = event.target.result;
-        resolve(db);
-      };
-      request.onerror = (event) => reject(event.target.error);
-    });
+    opening ||= openDatabase(indexedDBFactory, dbName, version, {
+      upgrade: (idb) => idb.createObjectStore(storeName, { keyPath: 'key' }),
+      waitMs: silenceMs
+    }).then((idb) => {
+      db = idb;
+      // The browser has closed it by itself: the next one who asks opens it again.
+      idb.onclose = () => { if (db === idb) db = undefined; };
+      return idb;
+    }).finally(() => { opening = null; });
+    return opening;
   }
 
   async function getRaw(key) {
-    const idb = await openDB();
+    for (let tries = 3; !answered && tries > 0; tries -= 1) {
+      const idb = await openDB();
+      const answer = await answerOrSilence(() => readRaw(idb, key), silenceMs);
+      if (!answer.silent || answered) {
+        answered = true;
+        return answer.silent ? readRaw(await openDB(), key) : answer.value;
+      }
+      if (db === idb) db = undefined;
+      idb.close?.();
+    }
+    if (!answered) throw new StorageSilentError(dbName);
+    return readRaw(await openDB(), key);
+  }
+
+  function readRaw(idb, key) {
     return new Promise((resolve, reject) => {
       const transaction = idb.transaction(storeName, 'readonly');
       const store = transaction.objectStore(storeName);

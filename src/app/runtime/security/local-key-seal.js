@@ -15,6 +15,7 @@ const KEY_ID = 'device-v1';
 export const DEVICE_PREFIX = 'nd1';
 export const VAULT_PREFIX = 'nv1';
 
+import { openDatabase } from '../kernel/idb-open.js';
 import { LocalKeyError, markLocalKeysUnreadable, readProtection, sealRuleOf, sensitiveKeyOwner } from './local-key-rules.js';
 import { getUnlockedSyncVaultKey } from '../../sync/sync-vault.js';
 
@@ -60,16 +61,10 @@ export function createLocalKeySeal({
     }
   };
 
-  const openDatabase = () => new Promise((resolve, reject) => {
-    const opening = indexedDBFactory.open(DATABASE, 1);
-    opening.onupgradeneeded = () => opening.result.createObjectStore(STORE, { keyPath: 'id' });
-    opening.onsuccess = () => resolve(opening.result);
-    opening.onerror = () => reject(opening.error);
-  });
 
   async function loadOrCreateDeviceKey() {
     if (!indexedDBFactory?.open || !cryptoProvider?.subtle) return null;
-    const database = await openDatabase();
+    const database = await openDatabase(indexedDBFactory, DATABASE, 1, { upgrade: (made) => made.createObjectStore(STORE, { keyPath: 'id' }) });
     const read = () => request(database.transaction(STORE, 'readonly').objectStore(STORE).get(KEY_ID));
     const found = await read();
     if (found?.key) return found.key;

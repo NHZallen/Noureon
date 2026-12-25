@@ -18,11 +18,11 @@ export function dismissStartupSkeleton(documentTarget = globalThis.document) {
 
 // The app's words are not loaded when the app fails to start, so the two lines of the failure are kept here, in the language the person last used.
 const STARTUP_FAILURE_TEXTS = Object.freeze({
-  'zh-TW': { withMessage: '載入失敗：{message}', retry: '載入失敗，請重新整理後再試。' },
-  en: { withMessage: 'Failed to load: {message}', retry: 'Failed to load. Refresh the page and try again.' },
-  fr: { withMessage: 'Échec du chargement : {message}', retry: 'Échec du chargement. Actualisez la page et réessayez.' },
-  ru: { withMessage: 'Не удалось загрузить: {message}', retry: 'Не удалось загрузить. Обновите страницу и повторите попытку.' },
-  es: { withMessage: 'No se pudo cargar: {message}', retry: 'No se pudo cargar. Actualiza la página e inténtalo de nuevo.' }
+  'zh-TW': { withMessage: '載入失敗：{message}', retry: '載入失敗，請重新整理後再試。', silent: '讀不到這台裝置裡的資料。請關掉這個分頁，再重新打開。' },
+  en: { withMessage: 'Failed to load: {message}', retry: 'Failed to load. Refresh the page and try again.', silent: 'The data on this device cannot be read. Close this tab and open it again.' },
+  fr: { withMessage: 'Échec du chargement : {message}', retry: 'Échec du chargement. Actualisez la page et réessayez.', silent: 'Les données de cet appareil sont illisibles. Fermez cet onglet, puis rouvrez-le.' },
+  ru: { withMessage: 'Не удалось загрузить: {message}', retry: 'Не удалось загрузить. Обновите страницу и повторите попытку.', silent: 'Не удаётся прочитать данные на этом устройстве. Закройте эту вкладку и откройте её снова.' },
+  es: { withMessage: 'No se pudo cargar: {message}', retry: 'No se pudo cargar. Actualiza la página e inténtalo de nuevo.', silent: 'No se pueden leer los datos de este dispositivo. Cierra esta pestaña y vuelve a abrirla.' }
 });
 
 const startupLanguage = () => {
@@ -56,7 +56,8 @@ export function showStartupFailure(error, documentTarget = globalThis.document) 
   status?.setAttribute('aria-busy', 'false');
   if (message) {
     const text = STARTUP_FAILURE_TEXTS[startupLanguage()];
-    message.textContent = error?.message
+    if (error?.code === 'storage-silent') message.textContent = text.silent; // (kernel/idb-open.js)
+    else message.textContent = error?.message
       ? text.withMessage.replace('{message}', error.message)
       : text.retry;
   }
