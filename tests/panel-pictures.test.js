@@ -238,6 +238,7 @@ test('the question to the decision model: the sheet as a picture, whether each s
   assert.match(request.questions.shows_4.instructions, /number 4 in its corner \(lower row, left\)/);
   assert.deepEqual(Object.keys(request.questions.best.criteria), ['picture_1', 'picture_2', 'picture_3', 'picture_4']);
   assert.equal(buildPictureDecisionRequest({ find: 'x', titles: [], sheet: 'x' }), null);
+  assert.deepEqual(Object.keys(buildPictureDecisionRequest({ find: 'x', titles: ['a'], sheet: 'x' }).questions), ['shows_1'], 'one picture is no choice');
   assert.deepEqual(parsePictureDecisionResponse(answers([0.2, 0.8, 0.9], [0.1, 0.6, 0.3])), { fit: [1, 2] });
   assert.deepEqual(parsePictureDecisionResponse(answers([0.2, 0.1, 0.4], [0.1, 0.6, 0.3])), { fit: [] });
   for (const none of [null, {}, { answers: {} }, { answers: { best: { choice: 'picture_1' } } }]) assert.equal(parsePictureDecisionResponse(none), null);

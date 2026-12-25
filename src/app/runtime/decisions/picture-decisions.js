@@ -27,7 +27,8 @@ export function buildPictureDecisionRequest({ find, titles = [], sheet, model = 
     ],
     questions: {
       ...Object.fromEntries(places.map((place, at) => [`shows_${at + 1}`, { type: 'noul', instructions: `Look at ${place}: it is a picture of ${wanted} itself, so that somebody who has never seen it would know it by this picture. It is not if it shows something else, only a small detail, or is a logo, a map, a poster or a card with writing (unless that is what was looked for).` }])),
-      best: { type: 'choice', instructions: `Which of the pictures shows ${wanted} best? Clear, whole, typical and beautiful is better than dark, cut off or crowded.`, criteria: Object.fromEntries(places.map((place, at) => [`picture_${at + 1}`, place])) }
+      // Google takes no choice of one.
+      ...(places.length > 1 ? { best: { type: 'choice', instructions: `Which of the pictures shows ${wanted} best? Clear, whole, typical and beautiful is better than dark, cut off or crowded.`, criteria: Object.fromEntries(places.map((place, at) => [`picture_${at + 1}`, place])) } } : {})
     }
   };
 }

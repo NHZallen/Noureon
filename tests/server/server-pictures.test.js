@@ -247,7 +247,7 @@ test('a picture is held for a few minutes only, and so many are fetched at a tim
   }, { sites, limits: { ...PICTURE_LIMITS, loads: 2 }, now: () => time });
 });
 
-test('Wikipedia is told who asks and is asked for two things at a time; a page is asked for packed', async () => {
+test('Wikipedia is told who asks and is asked for two pictures and three pages at a time; a page is asked for packed', async () => {
   const saved = { ...siteIconDeps };
   const sent = [];
   siteIconDeps.lookup = async () => [{ address: '93.184.216.34', family: 4 }];
@@ -260,9 +260,13 @@ test('Wikipedia is told who asks and is asked for two things at a time; a page i
   let open = 0;
   let most = 0;
   const small = await draw(800, 600, 'jpeg');
-  const sites = Object.fromEntries(Array.from({ length: 6 }, (_none, i) => [`https://upload.wikimedia.org/${i}.jpg`, async () => { open += 1; most = Math.max(most, open); await new Promise((resolve) => setTimeout(resolve, 5)); open -= 1; return small; }]));
-  await withPictures(async ({ ask }) => { await Promise.all(Object.keys(sites).map(async (url) => (await ask([{ url }])).json())); }, { sites });
-  assert.equal(most, 2);
+  const counted = (answer) => async () => { open += 1; most = Math.max(most, open); await new Promise((resolve) => setTimeout(resolve, 5)); open -= 1; return answer; };
+  for (const [host, limit, answer] of [['upload.wikimedia.org', 2, small], ['thumb.wikimedia.org', 2, small], ['zh.wikipedia.org', 3, Buffer.from('<p>')]]) {
+    most = 0;
+    const sites = Object.fromEntries(Array.from({ length: 8 }, (_none, i) => [`https://${host}/${i}.jpg`, counted(answer)]));
+    await withPictures(async ({ ask }) => { await Promise.all(Object.keys(sites).map(async (address) => (await ask([host.startsWith('zh') ? { page: address } : { url: address }])).json())); }, { sites });
+    assert.equal(most, limit, host);
+  }
 });
 
 test('slow ones are not waited for: three more are tried beside them', async () => {

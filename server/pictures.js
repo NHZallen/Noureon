@@ -43,13 +43,16 @@ export const PICTURE_LIMITS = Object.freeze({
   patientMs: 4500,
   /** So many are enough to choose from: the others are not waited for. */
   sheetEnough: 4,
+  /** So many are looked at from the beginning when there is to be something to choose from: a page and its picture on the other side of the world take two seconds. */
+  sheetAtOnce: 6,
   allMs: 14_000,
   /** So long after the last ones three more are tried, whether those have answered or not. */
   moreMs: 1100,
   /** What is fetched and what is unpacked at the same time, for everybody together: a picture unpacked is large. */
   loads: 32,
-  /** What Wikipedia and its sisters ask for (their robot policy). */
-  wikiLoads: 2,
+  /** What Wikipedia and its sisters ask for (wikitech.wikimedia.org/wiki/Robot_policy, read on 2026-12-25): two pictures at a time; pages are counted apart, fewer than ten of all kinds. */
+  wikiPictures: 2,
+  wikiPages: 3,
   unpacks: 3,
   waiting: 200,
   heldBytes: 40 * 1024 * 1024,
@@ -80,8 +83,8 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
       try { return await work(); } finally { busy -= 1; line.shift()?.(); }
     };
   };
-  const [others, wiki, toUnpack] = [turns(limits.loads), turns(limits.wikiLoads), turns(limits.unpacks)];
-  const fetched = (address, options) => (isWikimedia(address) ? wiki : others)(() => load(address, options()));
+  const [others, wikiPictures, wikiPages, toUnpack] = [limits.loads, limits.wikiPictures, limits.wikiPages, limits.unpacks].map(turns);
+  const fetched = (address, options) => (!isWikimedia(address) ? others : /^https?:\/\/(?:upload|thumb)\./i.test(address) ? wikiPictures : wikiPages)(() => load(address, options()));
 
   // ---- what was just looked at, until the page comes for it: as it came, only the ones that are shown are made smaller ----
   const held = new Map();
@@ -134,8 +137,8 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
   };
 
   /**
-   * The candidates that can be had, in their order, `most` at most, those that are only cards last. Three are tried at once, another as soon as one of them has nothing, three more when they
-   * are slow. When one is there the ones before it (and with a sheet the others too) get a moment more, no longer.
+   * The candidates that can be had, in their order, `most` at most, those that are only cards last. Three are tried at once (six for a sheet), another as soon as one of them has nothing, three
+   * more when they are slow. When one is there the ones before it (and with a sheet the others too) get a moment more, no longer.
    */
   const choose = (candidates, words, { most, sheet, without }, signal) => new Promise((resolve) => {
     const stop = new AbortController();
@@ -167,9 +170,9 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
         if (found.good) grace ??= setTimeout(end, !sheet ? limits.graceMs : without.size ? limits.patientMs : limits.sheetGraceMs);
       }, () => { got[i] = null; }).then(() => { running -= 1; if (sheet || !grace) start(); settle(); });
     };
-    const three = () => { if (sheet || !grace) for (let i = 0; i < 3; i += 1) start(); };
-    const more = setInterval(three, limits.moreMs);
-    three();
+    const some = (count) => { if (sheet || !grace) for (let i = 0; i < count; i += 1) start(); };
+    const more = setInterval(some, limits.moreMs, 3);
+    some(sheet ? limits.sheetAtOnce : 3);
   });
 
   return async function pictures(request, response, { url, address, origin, corsHeaders, securityHeaders }) {
