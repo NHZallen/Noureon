@@ -700,9 +700,9 @@ test('the menu item opens the panel on the council page', async () => {
 
 // On a phone (council-controls-phone.js): one button for the model and its level, a large slider behind it, and the list as a sheet. The sheet itself is a stand-in
 // here (its styles cannot be loaded outside the build); the real one is in the browser tests of the sheet engine.
-const onPhone = async (overrides = {}) => {
+const onPhone = async ({ sheetAfter = 0, ...overrides } = {}) => {
   const sheets = [];
-  const loadSheet = async () => ({ openModelSheet: (options) => {
+  const loadSheet = async () => (sheetAfter && await new Promise((resolve) => setTimeout(resolve, sheetAfter)), { openModelSheet: (options) => {
     const api = { options, open: true, refits: 0, refit() { this.refits += 1; }, close() { if (!this.open) return; this.open = false; options.onClose(); } };
     options.mount.append(options.body);
     sheets.push(api);
@@ -775,6 +775,24 @@ test('on a phone the thumb follows the finger between the dots and lands on the 
     assert.equal(conversation.reasoningEffort, 'high');
     assert.equal(slider.style.getPropertyValue('--mp-p'), '1.0000'.slice(0, slider.style.getPropertyValue('--mp-p').length));
     assert.equal(open('#model-depth-popover'), true, 'the slider stays until it is closed');
+  } finally {
+    cleanup();
+  }
+});
+
+test('on a phone the list comes though something is drawn again while its sheet is still being loaded', async () => {
+  const { cleanup, sheets, lifecycle, wait, $, document } = await onPhone({ sheetAfter: 20 });
+  try {
+    assert.equal(await lifecycle.openModelPicker({ council: true }), true);
+    lifecycle.renderCouncilControls();
+    await wait();
+    assert.equal(sheets.length, 0);
+    assert.equal(document.querySelectorAll('#model-picker-popover').length, 1);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(sheets.length, 1);
+    assert.equal(sheets[0].options.body.hidden, false);
+    assert.equal(sheets[0].open, true);
+    assert.equal($('#model-picker-btn').getAttribute('aria-expanded'), 'true');
   } finally {
     cleanup();
   }

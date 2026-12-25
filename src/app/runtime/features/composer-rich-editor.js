@@ -1,6 +1,7 @@
 import { createLinkChipElement, splitAtAddresses } from '../../ui/links/link-chip.js';
 import { isTouched } from '../../ui/motion/phone-slide.js';
 import { findAddresses } from '../reply/linked-pages.js';
+import { keepCaretPlace, withoutPlace } from './composer-caret-place.js';
 
 const LINK_SELECTOR = '.composer-link-token';
 const TOKEN_SELECTOR = '.composer-inline-mode-token';
@@ -24,7 +25,7 @@ const dispatchComposerInput = (editor) => editor.dispatchEvent(
 );
 
 function serializeComposerNode(node) {
-    if (node?.nodeType === 3) return node.data || '';
+    if (node?.nodeType === 3) return withoutPlace(node.data);
     if (isLink(node)) return node.dataset.url || '';
     if (!isElement(node) || isToken(node)) return '';
     if (isSeparator(node)) return ' ';
@@ -35,33 +36,6 @@ function serializeComposerNode(node) {
         const isBlock = isElement(child) && BLOCK_ELEMENTS.has(child.tagName);
         if (isBlock && value && !value.endsWith('\n')) value += '\n';
         value += serializeComposerNode(child);
-        if (isBlock && index < children.length - 1 && !value.endsWith('\n')) value += '\n';
-    });
-    return value.replace(/\u00a0/g, ' ');
-}
-
-function serializeComposerDisplayNode(node) {
-    if (isLink(node)) return node.dataset.url || '';
-    if (isToken(node)) {
-        if (node.dataset.indicatorId === 'model-council-indicator') return '';
-        const icons = {
-            'search-indicator': '🌐',
-            'learning-mode-indicator': '📖',
-            'astras-input-indicator': '✦'
-        };
-        const label = getTokenLabel(node);
-        return `${icons[node.dataset.indicatorId] || ''}${icons[node.dataset.indicatorId] ? ' ' : ''}${label}`;
-    }
-    if (isSeparator(node)) return ' ';
-    if (node?.nodeType === 3) return node.data || '';
-    if (!isElement(node)) return '';
-    if (node.tagName === 'BR') return '\n';
-
-    let value = '';
-    Array.from(node.childNodes).forEach((child, index, children) => {
-        const isBlock = isElement(child) && BLOCK_ELEMENTS.has(child.tagName);
-        if (isBlock && value && !value.endsWith('\n')) value += '\n';
-        value += serializeComposerDisplayNode(child);
         if (isBlock && index < children.length - 1 && !value.endsWith('\n')) value += '\n';
     });
     return value.replace(/\u00a0/g, ' ');
@@ -93,7 +67,7 @@ function serializeComposerDisplaySegments(node, segments = []) {
         return segments;
     }
     if (node?.nodeType === 3) {
-        appendText((node.data || '').replace(/\u00a0/g, ' '));
+        appendText(withoutPlace(node.data).replace(/\u00a0/g, ' '));
         return segments;
     }
     if (!isElement(node)) return segments;
@@ -111,6 +85,11 @@ function serializeComposerDisplaySegments(node, segments = []) {
     });
     return segments;
 }
+
+const MODE_SIGNS = { 'search-indicator': '🌐 ', 'learning-mode-indicator': '📖 ', 'astras-input-indicator': '✦ ' };
+/** The same as one text, with a sign before the name of a function that has one. */
+const displayText = (editor) => serializeComposerDisplaySegments(editor)
+    .map((segment) => (segment.type === 'mode' ? `${MODE_SIGNS[segment.indicatorId] || ''}${segment.label}` : segment.url ?? segment.text)).join('');
 
 function setCaret(editor, document, node, offset) {
     const selection = document.getSelection?.();
@@ -169,8 +148,9 @@ function insertTokenAtCaret(editor, document, token, separator) {
     range.deleteContents();
     range.insertNode(separator);
     range.insertNode(token);
-    const parent = separator.parentNode;
-    const after = Array.prototype.indexOf.call(parent.childNodes, separator) + 1;
+    const place = keepCaretPlace(editor, document);
+    const parent = place || separator.parentNode;
+    const after = place ? place.data.length : Array.prototype.indexOf.call(parent.childNodes, separator) + 1;
     if (document.activeElement === editor || !isTouched(document.defaultView)) {
         setCaret(editor, document, parent, after);
         return;
@@ -205,7 +185,7 @@ function chipTypedAddress(editor, document) {
     const { startContainer: node, startOffset: offset } = selection.getRangeAt(0);
     if (node?.nodeType !== 3 || !containsNode(editor, node) || node.parentNode?.closest?.(LINK_SELECTOR)) return false;
     const before = node.data.slice(0, offset);
-    const word = /(\S+)\s$/.exec(before)?.[1];
+    const word = /([^\s\u200b]+)\s$/.exec(before)?.[1];
     if (!word) return false;
     const [found] = findAddresses(word);
     if (!found || found.start !== 0 || found.end !== word.length) return false;
@@ -237,7 +217,7 @@ export function insertComposerText(editor, document, spaced) {
     const before = document.createRange();
     before.selectNodeContents(editor);
     before.setEnd(range.startContainer, range.startOffset);
-    const words = document.createTextNode(spaced(before.toString()));
+    const words = document.createTextNode(spaced(withoutPlace(before.toString())));
     range.insertNode(words);
     if (document.activeElement === editor) {
         setCaret(editor, document, words, words.data.length);
@@ -259,6 +239,22 @@ export function initializeComposerRichEditor({
 
     const initialPlaceholder = String(editor.placeholder || editor.dataset.placeholder || '');
     let disabled = editor.getAttribute('aria-disabled') === 'true';
+    // Where the caret was after the last tag, it is in the place that is made there.
+    const caretAfterTags = () => {
+        const place = keepCaretPlace(editor, document);
+        const selection = place && document.activeElement === editor && document.getSelection?.();
+        if (selection?.isCollapsed && selection.anchorNode === editor && editor.childNodes[selection.anchorOffset - 1] === place.previousSibling) setCaret(editor, document, place, place.data.length);
+    };
+    // The words that ask stand on the form on a phone (mobile-composer-layout.css): it is told what they are, and the box is told when they are to be seen. (Told, not left to the styles: WebKit
+    // goes on showing what a `:has(:empty)` put there when the box has got its first word.)
+    const form = editor.closest?.('#chat-form');
+    const asking = editor.closest?.('.input-wrapper') || form;
+    const askOnForm = () => {
+        if (!form) return;
+        const words = editor.dataset.placeholder || '';
+        if (form.dataset.placeholder !== words) form.dataset.placeholder = words;
+        asking.toggleAttribute('data-asks', !editor.firstChild && !disabled);
+    };
     Object.defineProperties(editor, {
         value: {
             configurable: true,
@@ -268,11 +264,12 @@ export function initializeComposerRichEditor({
                 editor.replaceChildren(...inlineNodes);
                 const text = String(nextValue ?? '');
                 if (text) editor.append(...nodesWithLinkChips(document, text));
+                caretAfterTags();
             }
         },
         displayValue: {
             configurable: true,
-            get: () => serializeComposerDisplayNode(editor)
+            get: () => displayText(editor)
         },
         displaySegments: {
             configurable: true,
@@ -285,6 +282,7 @@ export function initializeComposerRichEditor({
                 const next = String(value ?? '');
                 if (editor.dataset.placeholder === next) return;
                 editor.dataset.placeholder = next;
+                askOnForm();
                 // A long notice wraps: the box is sized again for it, as it is for what is typed.
                 editor.dispatchEvent(new editor.ownerDocument.defaultView.Event('composerplaceholderchange'));
             }
@@ -295,11 +293,15 @@ export function initializeComposerRichEditor({
             set: (value) => {
                 disabled = Boolean(value);
                 updateEditableState(editor, disabled);
+                askOnForm();
             }
         }
     });
+    const { MutationObserver } = editor.ownerDocument.defaultView;
+    if (form && MutationObserver) new MutationObserver(askOnForm).observe(editor, { childList: true });
 
     editor.placeholder = initialPlaceholder;
+    askOnForm();
     editor.disabled = disabled;
     editor.dataset.composerReady = 'true';
     ['focus', 'keyup', 'mouseup'].forEach((eventName) => {
@@ -312,9 +314,11 @@ export function initializeComposerRichEditor({
             editor.replaceChildren();
             setCaret(editor, document, editor, 0);
         } else {
+            if (!event?.isComposing) caretAfterTags();
             saveSelection(editor, document);
         }
     });
+    editor.addEventListener('compositionend', caretAfterTags);
     editor.addEventListener('paste', (event) => {
         const plainText = event.clipboardData?.getData('text/plain');
         if (plainText == null) return;
@@ -409,7 +413,8 @@ function adjacentNode(editor, range, direction) {
     let node = range.startContainer;
     let offset = range.startOffset;
     if (node.nodeType === 3) {
-        if ((direction < 0 && offset > 0) || (direction > 0 && offset < node.data.length)) return null;
+        // (The place of the caret is nothing to delete.)
+        if (withoutPlace(direction < 0 ? node.data.slice(0, offset) : node.data.slice(offset))) return null;
     } else {
         const childIndex = direction < 0 ? offset - 1 : offset;
         if (node.childNodes[childIndex]) return node.childNodes[childIndex];
@@ -451,7 +456,13 @@ export function removeInlineComposerTokenOnDelete({ event, editor, inputIndicato
     }
 
     const direction = event.key === 'Backspace' ? -1 : 1;
-    const adjacent = adjacentNode(editor, range, direction);
+    let adjacent = adjacentNode(editor, range, direction);
+    // On a phone a tag goes with one press: nothing was seen to happen at the first, which took only the space after it.
+    if (direction < 0 && isSeparator(adjacent) && isToken(adjacent.previousSibling) && isTouched(editor.ownerDocument.defaultView)) {
+        const space = adjacent;
+        adjacent = space.previousSibling;
+        space.remove();
+    }
     if (isSeparator(adjacent)) {
         event.preventDefault();
         const parent = adjacent.parentNode;

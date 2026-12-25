@@ -118,13 +118,22 @@ test('the slider grows out of the button and goes back into it', { timeout: 60_0
   assert.ok(down[0] > 300 && down.at(-1) === 0 && new Set(down).size >= 5, down.join(' '));
 });
 
+/** The page is told of a keyboard that covers the lower part of the screen, or that it has gone. */
+const tellKeyboard = (up) => page.evaluate((up) => {
+  window.keyboard = up;
+  Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => (window.keyboard ? 400 : window.innerHeight) });
+  window.visualViewport.dispatchEvent(new Event('resize'));
+}, up);
+
 test('the list comes after the keyboard has gone, and leaves the box open on what was chosen', { timeout: 60_000 }, async () => {
+  await tellKeyboard(true);
   await page.tap('#model-picker-btn');
   await page.waitForTimeout(500);
   await page.tap('.mp-quick-title');
   assert.notEqual(await page.evaluate(() => document.activeElement.id), 'message-input');
   const came = await page.evaluate(async () => {
     const began = performance.now();
+    setTimeout(() => { window.keyboard = false; window.visualViewport.dispatchEvent(new Event('resize')); }, 300);
     while (performance.now() - began < 3000) {
       const card = document.querySelector('.mp-sheet');
       if (card && getComputedStyle(card).visibility === 'visible' && card.getBoundingClientRect().top < window.innerHeight - 20) return performance.now() - began;
@@ -132,7 +141,7 @@ test('the list comes after the keyboard has gone, and leaves the box open on wha
     }
     return -1;
   });
-  assert.ok(came > 60, `not at once: ${came}`);
+  assert.ok(came > 300 && came < 700, `as soon as the height comes back: ${came}`);
   await page.waitForTimeout(600);
   assert.equal(await page.locator('.mp-sheet .mp-row-name').filter({ hasText: ' · ' }).count(), 0, 'the provider is said under the name');
   await page.tap('.mp-sheet-done');
@@ -180,6 +189,21 @@ test('a tool chosen from the "+" stands in the line of the text with the box ope
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(300);
   assert.deepEqual((await phoneBox()).tags, []);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(500);
+  assert.equal((await phoneBox()).height, 53);
+});
+
+test('files come first, then the keyboard: nothing is typed in while the phone shows its chooser', { timeout: 60_000 }, async () => {
+  await page.tap('#add-file-btn');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.ps-tile').nth(2).tap()]);
+  await page.waitForTimeout(500);
+  assert.deepEqual(await phoneBox(), { height: 53, typed: false, tags: [], model: false });
+  await chooser.setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('words') });
+  await page.waitForFunction(() => document.activeElement.id === 'message-input');
+  assert.equal(await page.locator('.input-media-preview > *').count(), 1, 'the file is in the box by then');
+  assert.equal(await page.locator('[data-keyboard-holder]').count(), 0);
+  await page.locator('.input-media-preview button').first().tap();
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(500);
   assert.equal((await phoneBox()).height, 53);

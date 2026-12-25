@@ -215,6 +215,45 @@ test('a function can be inserted immediately after the previous message clears',
 
   assert.equal(editor.value.trim(), '');
   assert.equal(editor.querySelector('.composer-inline-mode-token')?.dataset.indicatorId, 'search-indicator');
-  assert.equal(editor.textContent.trim(), '網頁搜尋');
+  // (After it the character without width that the caret stands in: composer-caret-place.js.)
+  assert.equal(editor.textContent.trim().replace(/ \u200b$/, ''), '網頁搜尋');
+  window.close();
+});
+
+test('the caret has a place after a tag, which is part of no text and goes with the tag', () => {
+  const window = new Window({ url: 'https://example.test/' });
+  const { document } = window;
+  document.body.innerHTML = `<form id="chat-form"><div id="message-input" data-composer-editor contenteditable="false" aria-disabled="true" data-placeholder="Ask"></div></form><div id="input-indicator-container"></div>`;
+  const editor = document.getElementById('message-input');
+  const form = document.getElementById('chat-form');
+  const inputIndicatorContainer = document.getElementById('input-indicator-container');
+  initializeComposerRichEditor({ editor, inputIndicatorContainer, document });
+  assert.deepEqual([form.dataset.placeholder, form.hasAttribute('data-asks')], ['Ask', false], 'a box that is shut keeps its words');
+  editor.disabled = false;
+  assert.equal(form.hasAttribute('data-asks'), true);
+  inputIndicatorContainer.innerHTML = '<div id="search-indicator" class="input-indicator-item"><span class="input-indicator-content"><span>Search</span></span><button id="close-search-btn-input" type="button">close</button></div>';
+  editor.syncInlineModeTokens();
+  const last = () => editor.lastChild;
+  assert.equal(last().nodeType, 3, 'WebKit draws no caret after what cannot be edited');
+  assert.equal(last().data, '\u200b');
+  assert.deepEqual([editor.value, editor.displayValue], [' ', '🌐 Search ']);
+  last().data = '\u200bwords';
+  assert.equal(editor.value, ' words');
+  editor.value = '';
+  assert.equal(last().data, '\u200b', 'also after a message was sent');
+
+  // On a phone one press takes the tag, and the box is empty again.
+  window.matchMedia = (query) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} });
+  document.getElementById('close-search-btn-input').addEventListener('click', () => document.getElementById('search-indicator').remove());
+  const selection = document.getSelection();
+  const range = document.createRange();
+  range.setStart(last(), 1);
+  range.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const event = new window.KeyboardEvent('keydown', { key: 'Backspace', cancelable: true });
+  assert.equal(removeLastComposerIndicatorOnDelete({ event, messageInput: editor, inputIndicatorContainer }), true);
+  assert.equal(editor.childNodes.length, 0);
+  assert.equal(editor.value, '');
   window.close();
 });

@@ -13,7 +13,7 @@ import { activeSkills, canModelUseSkill, resolveSkillBodies } from './skill-stat
 
 const escapeHTML = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
 // "/" and what is typed after it, at the end of the text before the caret, at the start or after a space.
-const SLASH = /(^|\s)\/([^\s/]{0,40})$/u;
+const SLASH = /(^|[\s\u200b])\/([^\s/]{0,40})$/u;
 
 /**
  * `skillStore` (skill-store.js) holds the skills the person pasted; `openStore(kind)` opens the Extensions page; `getConfig` the settings;

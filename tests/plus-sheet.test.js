@@ -130,9 +130,27 @@ test('on a touched screen what is chosen is followed by writing: the box is type
     return [typed, after];
   };
   assert.deepEqual(choose('Search'), [true, true], 'a tool that is turned on');
-  assert.deepEqual(choose('Files'), [true, true], 'files: typed in before the chooser opens');
+  assert.deepEqual(choose('Files'), [false, false], 'files: the keyboard would lie over the chooser of the phone');
   assert.deepEqual(choose('Learning', { active: ['learning-mode-btn'] }), [false, false], 'a tool that is turned off');
   assert.deepEqual(choose('Council'), [false, false], 'the council opens the list of models first');
+});
+
+test('the sheet rises as the phone gives the height back, however long that takes, and at once where no keyboard was up', async () => {
+  const { document, window, ctx } = page();
+  window.matchMedia = (query) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} });
+  Object.defineProperty(window, 'screen', { configurable: true, value: { width: 393, height: 852 } });
+  window.visualViewport = { height: 339, pageTop: 0 };
+  const editor = document.getElementById('message-input');
+  editor.focus();
+  const sheet = openPlusSheet(ctx);
+  await new Promise((resolve) => setTimeout(resolve, 420));
+  assert.equal(sheet.element.style.visibility, 'hidden', 'the phone has not told yet');
+  window.visualViewport.height = 664;
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(sheet.element.style.visibility, '');
+  sheet.close();
+  editor.focus();
+  assert.equal(openPlusSheet(ctx).element.style.visibility, '', 'typed in, but with no keyboard on the screen');
 });
 
 test('where there is no keyboard on the screen the box is typed in again after the sheet', async () => {

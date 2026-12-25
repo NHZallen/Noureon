@@ -7,7 +7,7 @@
 // whether its button is shown and active, and pressing it presses that button, so what the menu did still does (the same handlers,
 // the same saving). It is loaded when the "+" is first touched (runtime/features/plus-sheet-entry.js).
 
-import { typeAfterPicking, typeInComposer } from '../composer/type-again.js';
+import { typeInComposer } from '../composer/type-again.js';
 import { dropKeyboard, isTouched } from '../motion/phone-slide.js';
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
 import { renderComposerToolIcon } from '../../composer-tool-icons.js';
@@ -17,6 +17,7 @@ import { plusSheetText } from './plus-sheet-texts.js';
 import { buildDesignPage } from './plus-sheet-design.js';
 import { buildAdvancedPage, buildRatioPage, buildResolutionPage, labelOfControl } from './plus-sheet-images.js';
 import { element, icon } from './plus-sheet-dom.js';
+import { typeAfterPicking } from './type-after-files.js';
 
 const TOOLS = Object.freeze([
   ['web-search-popover-btn', 'webSearch'],

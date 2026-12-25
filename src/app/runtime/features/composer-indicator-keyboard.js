@@ -15,6 +15,8 @@ export function removeLastComposerIndicatorOnDelete({
         inputIndicatorContainer
     })) return true;
     if (!messageInput || messageInput.value.length > 0 || !inputIndicatorContainer) return false;
+    // (Where the tags stand in the text, one that is not there has been taken away already: the next press, or a key that is held, switched its function on again.)
+    if (messageInput.syncInlineModeTokens) return false;
 
     const activeIndicators = Array.from(inputIndicatorContainer.children)
         .filter((element) => element.matches('.input-indicator-item:not(.exit)'));

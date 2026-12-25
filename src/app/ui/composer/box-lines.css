@@ -8,9 +8,8 @@
     box-shadow: none !important;
 }
 
-/* (The words that ask are the ones on the ground; so is the caret, which would stand above a box that has not come so far.) */
-#input-bar-container .input-wrapper[data-box-moving] #message-input { caret-color: transparent; }
-#input-bar-container .input-wrapper[data-box-moving] #message-input:empty::before { visibility: hidden; }
+/* (The words that ask are the ones on the ground. The caret is left as it is: an iPhone asks for its colour as the box is typed in, and would keep one that is not seen.) */
+#input-bar-container .input-wrapper[data-box-moving] #chat-form::before { visibility: hidden; }
 
 /* (Against the box inside its frame, so it is moved out by the frame.) */
 .box-ground {

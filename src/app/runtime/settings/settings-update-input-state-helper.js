@@ -101,7 +101,8 @@ export function createSettingsUpdateInputStateHelper({
             return;
         }
         if (!hasApiKey || !hasContent || (isCouncilEnabled(conv) && !councilValidation.ok)) {
-            idle(!hasContent && hasApiKey && !(isCouncilEnabled(conv) && !councilValidation.ok));
+            // (Nor is anything said while the keys may still arrive: the button showed itself shut for a moment at each loading of the page.)
+            idle(!hasContent && (!keysSettled() || (hasApiKey && !(isCouncilEnabled(conv) && !councilValidation.ok))));
             submitButton.disabled = true;
             submitButtonIcon.innerHTML = disabledIconHTML;
         } else {

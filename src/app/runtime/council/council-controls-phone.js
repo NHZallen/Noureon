@@ -86,6 +86,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     const current = sheet;
     sheet = null;
     leaves(current);
+    if (current && !current.api) current.body.remove();
     current?.api?.close();
   };
 
@@ -115,8 +116,13 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     sheet = current;
     holdRows(container);
     if (panel) current.body.append(panel);
+    // (In the page at once, though not seen: whoever asks meanwhile whether the list is open finds it. When the sheet had still to be loaded, the drawing that follows a new council took the list
+    // for closed, and it never came: Allen's recording of 2026-12-26.)
+    current.body.hidden = true;
+    container.append(current.body);
     loadSheet().then(({ openModelSheet }) => {
       if (sheet !== current) return;
+      current.body.hidden = false;
       current.api = openModelSheet({
         document, mount: container, body: current.body,
         label: modelPickerText(getLanguage(), 'modelPicker'), doneLabel: modelPickerText(getLanguage(), 'done'),
@@ -142,6 +148,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       });
     }).catch((error) => {
       console.error('The model list could not be opened:', error);
+      current.body.remove();
       if (sheet === current) sheet = null;
     });
   };
@@ -154,6 +161,8 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
 
   const bind = (container) => {
     installBoxLines({ window: document.defaultView, document, wrapper: box(container) });
+    // (Loaded before it is asked for, once the page has settled: the first press on it waited for the network.)
+    document.defaultView.setTimeout(() => loadSheet().catch(() => {}), 1500);
     // Presses that are a phone's own, taken before the picker's handler sees them.
     container.addEventListener('click', (event) => {
       if (!isPhone()) return;

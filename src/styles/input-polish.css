@@ -97,6 +97,11 @@
 #submit-btn {
     flex: 0 0 auto;
 }
+/* With nothing written there is nothing to send, and the microphone stands alone (ui/voice). It holds from the first picture of the page, before the microphone is there: the button was seen for a
+   moment, shut, each time the page was loaded. */
+#input-bar-container #submit-btn[data-idle] {
+    display: none;
+}
 #file-input-container {
     display: flex;
     align-items: center;

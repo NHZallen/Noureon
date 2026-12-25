@@ -13,7 +13,7 @@ import { rememberNetAnswer } from './net-state.js';
 
 const escapeHTML = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
 // "@" and what is typed after it, at the end of the text before the caret, at the start or after a space.
-const MENTION = /(^|\s)@([^\s@]{0,40})$/u;
+const MENTION = /(^|[\s\u200b])@([^\s@]{0,40})$/u;
 const ENTRY_ID = 'open-cli-store-btn';
 
 // `isLocked` is true in a temporary chat, which has no CLI tools: no "@" list, no chips, and a tool chosen before is let go.

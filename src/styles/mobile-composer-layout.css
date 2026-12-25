@@ -82,9 +82,9 @@
     /* Nothing typed or added and the keyboard down: one line, as the reference app has it ("+", the words asking, the microphone). A press on the line raises the
        keyboard and the box opens to its two rows, the model's name among them. By style alone, so that it is open at the very moment the phone looks where the box
        stands (keyboard-motion.js keeps a chat that was at its end at its end); how it goes from one to the other is played by ui/composer/box-lines.js, which reads
-       `--box-line`. `data-rows` keeps it open for a moment with the keyboard down: after the list of models, to show what was chosen (council-controls-phone.js). While the slider
+       `--box-line`. `data-asks` says that the box is empty and may be typed in (composer-rich-editor.js; WebKit does not always look again at a `:has(:empty)`). `data-rows` keeps it open for a moment with the keyboard down: after the list of models, to show what was chosen (council-controls-phone.js). While the slider
        stands over the box it keeps its two rows as well: the keyboard may be sent away under it, and in a box of one line nothing is left for the slider to stand on. */
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice])[data-asks]:not(:has(.mp-depth-panel.visible)) {
         --box-line: 1;
         --box-columns: auto minmax(0, 1fr) auto;
         --box-areas: "file input submit";
@@ -93,7 +93,7 @@
         min-height: 3.25rem;
     }
     /* (The button goes, not its box: the sheet of the list of models stands in that box.) */
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #model-council-control {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice])[data-asks]:not(:has(.mp-depth-panel.visible)) #model-council-control {
         position: absolute;
         bottom: 0;
         left: 0;
@@ -101,17 +101,30 @@
         width: 0;
         height: 0;
     }
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #model-council-control .mp-trigger {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice])[data-asks]:not(:has(.mp-depth-panel.visible)) #model-council-control .mp-trigger {
         display: none;
     }
 
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #message-input {
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice])[data-asks]:not(:has(.mp-depth-panel.visible)) #chat-form::before {
         text-align: center;
     }
-    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice]):not(:has(.mp-depth-panel.visible)):has(#message-input:empty:not(.is-disabled)) #message-input::before {
-        display: block;
+
+    /* The words that ask lie over the box that is typed in and not in it: with something in the box, though it is nobody's text, an iPhone draws the caret of an empty box at the top of the
+       line and not in its middle, 3 px above the words (Allen's recording, 2026-12-26). A box that is shut has no caret, and its notice may take several lines: it stays in it. */
+    .input-wrapper[data-asks] #message-input[data-composer-editor]:empty::before {
+        content: none;
+    }
+    .input-wrapper[data-asks] #chat-form::before {
+        content: attr(data-placeholder);
+        position: absolute;
+        inset: 0;
         overflow: hidden;
+        padding: 0.5rem;
+        color: var(--text-secondary);
+        font-size: 1rem;
+        line-height: 1.5rem;
         text-overflow: ellipsis;
         white-space: nowrap;
+        pointer-events: none;
     }
 }

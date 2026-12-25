@@ -71,6 +71,19 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
     return button;
   }
 
+  // Whether this person has a place, asked once and kept for a minute. (One question at a time: the press on the row takes the answer that is on its way.)
+  let asking = null;
+  const askAccess = () => {
+    if (access && now() - askedAt <= ACCESS_KEPT_MS) return Promise.resolve(access);
+    asking ||= Promise.resolve(client.getAccess()).then((answer) => { access = answer; askedAt = now(); return answer; }, () => ({ ok: false })).finally(() => { asking = null; });
+    return asking;
+  };
+  /** Asked as the menu opens, so that the row answers at once when it is pressed: its tag came half a second after the press. */
+  const warm = () => {
+    const conversation = getActiveConversation();
+    if (conversation && conversation.retentionMode !== 'ephemeral' && !isBrowserOn(conversation.id) && visionOf(conversation)) void askAccess();
+  };
+
   // The chip of the box draws again (browser-chip.js).
   const tellSwitchChanged = () => { try { (document.defaultView || globalThis).dispatchEvent(new (document.defaultView || globalThis).CustomEvent(BROWSER_SWITCH_EVENT)); } catch { /* the chip follows at the next change of the box */ } };
 
@@ -81,11 +94,9 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
     const on = isBrowserOn(conversation.id);
     // Turning it off needs no answer from the server; turning it on asks whether this person has a place (kept for a minute).
     if (!on) {
-      if (!access || now() - askedAt > ACCESS_KEPT_MS) {
-        try { access = await client.getAccess(); askedAt = now(); } catch { access = { ok: false }; }
-      }
-      if (!access.ok) { access = null; showNotification(text('baMenuUnavailable'), 'warning'); return; }
-      if (!access.allowed) { showNotification(text('baMenuNeedInvite'), 'warning'); return; }
+      const answer = await askAccess();
+      if (!answer.ok) { access = null; showNotification(text('baMenuUnavailable'), 'warning'); return; }
+      if (!answer.allowed) { showNotification(text('baMenuNeedInvite'), 'warning'); return; }
     }
     const kept = setBrowserOn(conversation.id, !on);
     sync();
@@ -102,18 +113,16 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
   async function autoEnable(messageText, conversation = getActiveConversation(), decisions = null) {
     if (!conversation || conversation.retentionMode === 'ephemeral' || isBrowserOn(conversation.id) || !wantsBrowser(messageText, decisions)) return false;
     if (!visionOf(conversation)) { showNotification(text('baMenuNoVision'), 'warning'); return false; }
-    if (!access || now() - askedAt > ACCESS_KEPT_MS) {
-      try { access = await client.getAccess(); askedAt = now(); } catch { access = { ok: false }; }
-    }
-    if (!access.ok) { access = null; return false; }
-    if (!access.allowed) { showNotification(text('baMenuNeedInvite'), 'warning'); return false; }
+    const answer = await askAccess();
+    if (!answer.ok) { access = null; return false; }
+    if (!answer.allowed) { showNotification(text('baMenuNeedInvite'), 'warning'); return false; }
     const kept = setBrowserOn(conversation.id, true);
     sync();
     if (kept) tellSwitchChanged();
     return kept;
   }
 
-  return { sync, toggle, autoEnable, wantsBrowser };
+  return { sync, warm, toggle, autoEnable, wantsBrowser };
 }
 
 /** Starts the row: it is put up to date whenever the "＋" button is pressed (before the menu or the sheet reads it), and once now. Returns the menu. */
@@ -122,7 +131,7 @@ export function startBrowserAgentMenu({ document, configAccess, i18n, getActiveC
   const text = (key) => String((i18n[language()] || i18n['zh-TW'] || {})[key] ?? key);
   const menu = createBrowserAgentMenu({ document, getActiveConversation, normalizeConversationModel, text, client, showNotification });
   // On the document and in the capture phase, so the row is ready before anything that opens the menu or the sheet runs (the sheet of a phone stops the press at the container of the button, so a listener on the button itself never hears it).
-  document.addEventListener('click', (event) => { if (event.target?.closest?.('[id="add-file-btn"]')) menu.sync(); }, true);
+  document.addEventListener('click', (event) => { if (event.target?.closest?.('[id="add-file-btn"]')) { menu.sync(); menu.warm(); } }, true);
   menu.sync();
   // The tag of a finished task counts down the idle time of the browser and says when the host closed it (browser-idle-watch.js); the words come with the texts of the card, loaded the first time.
   let sandboxTexts = null;
