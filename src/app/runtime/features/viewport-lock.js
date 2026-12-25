@@ -26,8 +26,6 @@ const CHROME_IOS_ACCESSORY_BAR = 48;
 const SEEN_GAP = 8;
 /** The seen area is at rest when it has not moved for this long. */
 const REST_MS = 160;
-/** So much is left for what the phone tells right after (that the page is scrolled, 14 to 30 ms later). */
-const SOON_MS = 50;
 /** The phone tells of a keyboard that has gone once more (for 117 ms, measured): a missing height that lasts longer than this is no keyboard. */
 const STALE_MS = 700;
 /** So often is the page put back after the keyboard came or went: a phone that insists on its scroll is let be, or the two would pull at the page in turn. */
@@ -90,16 +88,22 @@ export function installViewportLock(win = window, doc = document) {
     const notices = doc.getElementById?.('notification-container');
     if (notices) notices.style.marginTop = px ? `${Math.round(px)}px` : '';
   };
-  // The keyboard goes: what was brought into view goes back while the page still slides.
+  // The keyboard has gone, or the field was left.
   const goes = () => {
     if (motion.showsRoom()) motion.takeRoom();
-    layers.takeRoom(true);
+    layers.takeRoom();
     noticesAt(0);
     uncover(null);
   };
   /** What is typed in and yet covered comes into view with all that stands around it: the phone does not always slide the page as far as it takes. */
   let raised = null;
+  let raisedAt = 0;
   const uncover = (box, top = 0, end = 0) => {
+    // (Measured only when it stands still: a place on its way gave a move that was too large, and the menu under the search showed; Allen's recording of 15:52.)
+    if (box && Date.now() - raisedAt < KEYBOARD_MS + REST_MS) {
+      whenAtRest();
+      return;
+    }
     const by = Number.parseFloat(raised?.style.translate.split(' ')[1]) || 0;
     const part = box && (box.closest('.input-wrapper') || box);
     const place = part?.getBoundingClientRect();
@@ -109,7 +113,9 @@ export function installViewportLock(win = window, doc = document) {
     const px = covered > 0 ? Math.max(0, Math.round(Math.min(covered + SEEN_GAP, place.top + down - SEEN_GAP - top))) : 0;
     if (!px && !by) return;
     raised ||= layers.layerOf() || doc.getElementById?.('app-container');
-    if (!raised) return;
+    if (!raised || px === -by) return;
+    raisedAt = Date.now();
+    if (box) whenAtRest();
     Object.assign(raised.style, { transition: `translate ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}`, translate: px ? `0px ${-px}px` : '0px 0px' });
   };
   const settled = () => {
@@ -174,9 +180,9 @@ export function installViewportLock(win = window, doc = document) {
     layers.leave();
     root.removeAttribute('data-typing');
   };
-  const whenAtRest = (ms = REST_MS) => {
+  const whenAtRest = () => {
     if (rest) win.clearTimeout(rest);
-    rest = win.setTimeout(atRest, ms);
+    rest = win.setTimeout(atRest, REST_MS);
   };
 
   const sync = () => {
@@ -201,11 +207,6 @@ export function installViewportLock(win = window, doc = document) {
       if (Date.now() - goneAt >= STALE_MS) {
         wasUp = true;
         goneAt = 0;
-        // Told in one go when the slide is over: there is no more to wait for.
-        if (toldAll() && !touching) {
-          stood = pageTop();
-          whenAtRest(SOON_MS);
-        }
       }
       return;
     }

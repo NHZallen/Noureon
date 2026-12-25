@@ -55,4 +55,5 @@
 
 - 新的整頁畫面或視窗**不要自己處理鍵盤**（不量 `visualViewport`、不跟著改高度、不把頁面捲回去）：升起和收起都是 iPhone 自己的滑動，`runtime/features/viewport-lock.js` 和 `typing-layers.js` 會處理所有 `position: fixed` 的畫面。自己動了就會跳。
 - 最下面的按鈕要在鍵盤上方看得到，加 `data-keyboard-foot`（要有自己的底色）。
+- **一邊打字一邊要看的清單，搜尋欄放最上面**（Allen 2026-12-25）。放在最下面，iPhone 會把整頁往上推，結果就被推出畫面。
 - 為什麼、量到什麼：`2026-12-03-performance-plan.md`「所有能打字的地方」。

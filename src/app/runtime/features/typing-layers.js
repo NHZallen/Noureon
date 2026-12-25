@@ -4,10 +4,11 @@
 //                   screen is left behind by the slide (the caret is drawn too low), and in Chrome it gets lower by the height of the browser's bars as the keyboard comes, so that a
 //                   dialog in its middle jumps.
 //   keepSizes()     a box in them that is as tall as a share of the screen keeps its size, for the same reason.
-//   fit()           once nothing moves: what can be scrolled gets room above and below, as much as is covered there, so that all of it can still be reached; a list that stands at its start
-//                   comes down into view; the buttons at the foot (`data-keyboard-foot`) come up above the keyboard; and the layer is told (`keyboardroom`: where the seen part of the page
-//                   starts and ends) for what it does by itself.
-//   takeRoom(true)  the keyboard goes: what was brought into view goes back while the page slides. The rest waits until nothing moves.
+//   fit()           once nothing moves: what can be scrolled gets room above and below, as much as is covered there, so that all of it can still be reached, and nothing on the screen moves
+//                   with it; the buttons at the foot (`data-keyboard-foot`) come up above the keyboard.
+//   takeRoom()      the keyboard has gone: the buttons go down again and the room goes.
+// Nothing else is brought into view, and nothing goes back: while the phone slides it shows what the page looked like before, and what the page does then is seen at once and late, as a jump
+// (Allen's recording of 15:52: the results of the search went away, jumped back, and jumped again when the keyboard went). A layer that is read while one types has its field at the top.
 //   leave()         the keyboard has gone: everything is as it was.
 
 import { scrolledBy } from '../../ui/motion/phone-slide.js';
@@ -18,6 +19,7 @@ const SHARES = ['max-height', 'min-height', 'padding-top'];
 /** A box that is lower than this is not a list or a page. */
 const LOWEST = 80;
 const MOST_CHILDREN = 60;
+const LATE_MS = 180;
 
 export function createTypingLayers(win, doc) {
   // element → what its own style said of it before.
@@ -53,6 +55,8 @@ export function createTypingLayers(win, doc) {
     // (By its style, never by where it is seen: for a while after a keyboard has gone an iPhone still tells where a fixed thing stood while the page was slid.)
     const style = styleOf(layer);
     let [left, top] = [style.left, style.top].map((value) => Number.parseFloat(value) || 0);
+    // Its own ground goes on under its end: the phone may show a little more than the page, and what lies under the layer is not to be seen there.
+    if (!/^rgba\(.*, 0\)$|^transparent$/.test(style.backgroundColor)) say(layer, { 'box-shadow': `0 50vh 0 0 ${style.backgroundColor}` });
     say(layer, Object.fromEntries(PLACE.map((name) => [name, { position: 'absolute', width: `${offsetWidth}px`, height: `${offsetHeight}px`, margin: '0', 'box-sizing': 'border-box' }[name] || 'auto'])));
     // It may now stand in another box than the page.
     for (let box = layer.offsetParent; box && box !== doc.body && box !== doc.documentElement; box = box.offsetParent) {
@@ -105,39 +109,28 @@ export function createTypingLayers(win, doc) {
     scroller.style.paddingTop = above ? `${room.pad[0] + above}px` : room.own[0];
     scroller.style.paddingBottom = below ? `${room.pad[1] + below}px` : room.own[1];
     Object.assign(room, { above, below });
-    const went = place() - was;
-    room.given += went;
-    return went;
+    return place() - was;
   };
   const makeRoom = (scroller, above, below) => {
     if (!rooms.has(scroller)) {
       const style = styleOf(scroller);
       rooms.set(scroller, {
         own: [scroller.style.paddingTop, scroller.style.paddingBottom], pad: [style.paddingTop, style.paddingBottom].map((value) => Number.parseFloat(value) || 0),
-        above: 0, below: 0, given: 0, down: 0
+        above: 0, below: 0
       });
     }
     const room = rooms.get(scroller);
     if (Math.abs(room.above - above) < 2 && Math.abs(room.below - below) < 2) return;
     const top = scroller.scrollTop;
-    const went = setRoom(scroller, above, below);
-    // What is typed in must not move under the finger; a list that stands at its start shows its start.
-    const down = top <= 1 && !scroller.contains(typedIn) ? went : 0;
-    room.down += down;
-    scroller.scrollTop = Math.max(0, top + went - down);
-    if (Math.abs(down) > 1) for (const part of parts(scroller)) playOn(win, part, [{ transform: `translateY(${-Math.round(down)}px)` }, { transform: 'translateY(0)' }]);
+    scroller.scrollTop = Math.max(0, top + setRoom(scroller, above, below));
   };
   const endRoom = (scroller) => {
-    const { given, down } = rooms.get(scroller);
-    const shown = scroller.scrollTop < given - 1;
     const top = scroller.scrollTop;
     const probe = scroller.firstElementChild;
     const stood = probe?.getBoundingClientRect().top || 0;
-    const went = setRoom(scroller, 0, 0);
-    scroller.scrollTop = Math.max(0, top + went + (shown ? down : 0));
+    scroller.scrollTop = Math.max(0, top + setRoom(scroller, 0, 0));
     rooms.delete(scroller);
-    // It goes to its own place from where it stood: a list that was brought into view, or one that was scrolled into the room below. (The page hears that the keyboard goes when the phone has
-    // slid it back already, so nothing else moves then.)
+    // (One that was scrolled into its room goes to its own end from where it stood.)
     const moved = probe ? Math.round(probe.getBoundingClientRect().top - stood) : 0;
     if (Math.abs(moved) > 1) for (const part of parts(scroller)) playOn(win, part, [{ transform: `translateY(${-moved}px)` }, { transform: 'translateY(0)' }]);
   };
@@ -145,13 +138,9 @@ export function createTypingLayers(win, doc) {
   const lift = (foot, px) => {
     if (!lifts.has(foot)) lifts.set(foot, { px: 0, transform: foot.style.transform, transition: foot.style.transition });
     lifts.get(foot).px = px;
-    foot.style.transition = win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'none' : `transform ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}`;
+    // (What the page does as it hears that the keyboard has gone is shown a fifth of a second late: a movement that began at once would be over by then.)
+    foot.style.transition = win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'none' : `transform ${KEYBOARD_MS}ms ${KEYBOARD_CURVE} ${px ? 0 : LATE_MS}ms`;
     foot.style.transform = px ? `translateY(${-px}px)` : 'none';
-  };
-  let told = false;
-  const tell = (top, bottom) => {
-    told = Boolean(bottom);
-    root?.dispatchEvent(new win.CustomEvent('keyboardroom', { detail: { top, bottom } }));
   };
 
   /** `top`, `end`: where the seen part of the page starts and ends. */
@@ -178,14 +167,12 @@ export function createTypingLayers(win, doc) {
       const [above, below] = [Math.max(0, Math.round(top - box.top)), Math.max(0, Math.round(box.bottom - floor))];
       if (above || below || rooms.has(scroller)) makeRoom(scroller, above, below);
     }
-    tell(top, end);
   };
-  const takeRoom = (now = false) => {
+  const takeRoom = () => {
     for (const foot of lifts.keys()) if (lifts.get(foot).px) lift(foot, 0);
-    if (told) tell(0, 0);
-    for (const [scroller, room] of rooms) {
-      if (!scroller.isConnected) rooms.delete(scroller);
-      else if (!now || scroller.scrollTop < room.given - 1) endRoom(scroller);
+    for (const scroller of [...rooms.keys()]) {
+      if (scroller.isConnected) endRoom(scroller);
+      else rooms.delete(scroller);
     }
   };
   const leave = () => {

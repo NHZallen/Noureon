@@ -181,7 +181,7 @@ test('the top of the chat, slid above the screen, can be scrolled into view whil
   t.dispose();
 });
 
-test('a chat too short to be seen above the keyboard comes down into view, and is back at its own place as soon as the box is left', async () => {
+test('a short chat goes up and comes down with the page like any other: it is not brought into view and taken back', async () => {
   const t = phone();
   t.end = 120;
   t.chat.scrollTop = 6;
@@ -189,19 +189,14 @@ test('a chat too short to be seen above the keyboard comes down into view, and i
   t.box.focus();
   t.keyboard(true);
   t.slide(300);
-  assert.ok(t.screen('before') < 0, 'slid away');
+  const slid = t.screen('before');
   await wait(450);
-  assert.equal(t.screen('before'), text);
-  assert.deepEqual(t.glides, [['message-list', 'translateY(-300px)']]);
+  assert.equal(t.screen('before'), slid);
   t.box.blur();
-  await wait(20);
-  assert.deepEqual([t.room(), t.chat.scrollTop], ['', 6], 'while the page still slides');
-  assert.equal(t.glides.length, 2, 'its messages come in again');
   t.slide(0);
   t.keyboard(false);
   await wait(450);
-  assert.equal(t.screen('before'), text);
-  assert.equal(t.glides.length, 2);
+  assert.deepEqual([t.screen('before'), t.chat.scrollTop, t.room(), t.glides], [text, 6, '', []]);
   t.dispose();
 });
 

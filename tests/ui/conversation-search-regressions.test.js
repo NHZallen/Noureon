@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { readUiSource } from '../helpers/source-guards.js';
 
-test('conversation search keeps mobile controls above the keyboard and aligns desktop actions', () => {
+test('conversation search has its field at the top on a phone, where the keyboard moves nothing, and aligns desktop actions', () => {
   const css = readUiSource('src/styles/conversation-search.css');
   const html = readUiSource('index.html');
 
@@ -13,10 +13,10 @@ test('conversation search keeps mobile controls above the keyboard and aligns de
   assert.match(css, /body\.search-modal-open\s*\{[^}]*overflow:\s*hidden;[^}]*overscroll-behavior:\s*none;/s);
   assert.doesNotMatch(css, /body\.search-modal-open\s*\{[^}]*position:/s, 'the phone slides the page for its keyboard: a body fixed to the screen is left behind');
   assert.match(css, /#search-modal\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*width:\s*100%;[^}]*height:\s*100%;[^}]*background:\s*[^;]+?\s*!important;[^}]*transform:\s*none;/s);
-  assert.match(css, /#search-modal > div\s*\{[^}]*position:\s*absolute;[^}]*top:\s*var\(--vv-top,\s*0px\);[^}]*left:\s*0;[^}]*grid-template-areas:\s*"results results"\s*"toolbar close";[^}]*width:\s*100%\s*!important;[^}]*height:\s*calc\(var\(--vv-bottom,\s*100%\) - var\(--vv-top,\s*0px\)\)\s*!important;[^}]*contain:\s*layout paint;[^}]*transition:\s*none;/s);
-  assert.match(css, /#close-search-modal-btn\s*\{[^}]*position:\s*static;[^}]*grid-area:\s*close;[^}]*align-self:\s*end;[^}]*background:\s*[^;]+?;/s);
-  assert.match(css, /\.conversation-search-toolbar\s*\{[^}]*position:\s*static;[^}]*grid-area:\s*toolbar;[^}]*align-self:\s*end;[^}]*transform:\s*none;/s);
-  assert.match(css, /grid-template-areas:\s*"hint"\s*"modes"\s*"input"/s);
+  assert.match(css, /#search-modal > div\s*\{[^}]*position:\s*absolute;[^}]*top:\s*var\(--vv-top,\s*0px\);[^}]*left:\s*0;[^}]*grid-template-areas:\s*"toolbar close"\s*"results results";[^}]*width:\s*100%\s*!important;[^}]*height:\s*calc\(var\(--vv-bottom,\s*100%\) - var\(--vv-top,\s*0px\)\)\s*!important;[^}]*contain:\s*layout paint;[^}]*transition:\s*none;/s);
+  assert.match(css, /#close-search-modal-btn\s*\{[^}]*position:\s*static;[^}]*grid-area:\s*close;[^}]*align-self:\s*start;[^}]*background:\s*[^;]+?;/s);
+  assert.match(css, /\.conversation-search-toolbar\s*\{[^}]*position:\s*static;[^}]*grid-area:\s*toolbar;[^}]*align-self:\s*start;[^}]*transform:\s*none;/s);
+  assert.match(css, /grid-template-areas:\s*"input"\s*"modes"\s*"hint"/s);
   assert.match(css, /\.conversation-search-enter-hint\s*\{[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;/s);
   assert.match(css, /\.conversation-search-enter-hint\.is-visible\s*\{[^}]*opacity:\s*1;[^}]*visibility:\s*visible;/s);
   assert.match(css, /\.conversation-search-mode-control button:focus,[\s\S]*outline:\s*none;/s);

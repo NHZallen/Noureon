@@ -702,6 +702,15 @@ test('the ⋯ of a project (on the list and on its page) and of a chat closes it
   } finally { await t.finish(); }
 });
 
+test('on a phone the search of the projects is above the list, under the title: the keyboard then moves nothing', async () => {
+  const t = setup();
+  try {
+    t.open();
+    assert.deepEqual([...t.$('.pj').children].map((part) => part.className.split(' ')[0]), ['pj-head', 'pj-top', 'pj-body']);
+    assert.ok(t.$('.pj-top .pj-search-input'));
+  } finally { await t.finish(); }
+});
+
 test('the list of the projects on a computer keeps what the list has (pills, search, +, pin, count, ⋯) with the search and the + in the title bar', async () => {
   const t = setup({ wide: true });
   try {

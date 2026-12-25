@@ -235,9 +235,10 @@ export function openProjectsPage({ document, text, actions, chats = {}, openChat
     } else {
       const head = header({ left: round('back', text('pjBack'), () => { if (!backOut()) close({ viaBack: true }); }), title, right: plus });
       body.append(tabBar, listBody);
-      const foot = make(document, 'footer', 'pj-foot');
-      foot.appendChild(makeSearch());
-      root.replaceChildren(head, body, foot);
+      // (At the top: the phone has nothing to slide for its keyboard then, and the projects stay where they are while one types.)
+      const top = make(document, 'div', 'pj-top');
+      top.appendChild(makeSearch());
+      root.replaceChildren(head, top, body);
     }
     drawListBody();
   };

@@ -4,7 +4,7 @@
   --pv-ground: color-mix(in srgb, var(--on-color) 16%, var(--media-black)); --pv-raised: color-mix(in srgb, var(--on-color) 22%, var(--media-black)); --pv-quiet: color-mix(in srgb, var(--on-color) 66%, var(--media-black)); --pv-bar: calc(4.25rem + env(safe-area-inset-top, 0px)); }
 .pv::backdrop { background: none; }
 /* With the keyboard of an iPhone up it stands on the page (features/typing-layers.js), and Chrome shows a little of what is under the end of the page. */
-.pv[data-on-page] { box-shadow: 0 4rem 0 var(--media-black); }
+.pv[data-on-page] { box-shadow: 0 50vh 0 0 var(--media-black); }
 .pv.is-leaving { pointer-events: none; }
 .pv-veil { position: absolute; inset: 0; background: var(--media-black); }
 /* What can be seen of the page: with the keyboard up it ends above it (features/viewport-lock.js). */

@@ -306,10 +306,11 @@
         left: 0;
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-rows: minmax(0, 1fr) auto;
+        /* The field at the top (Allen, 2026-12-25): the phone then has nothing to slide for its keyboard, and the results stay where they are while one types. */
+        grid-template-rows: auto minmax(0, 1fr);
         grid-template-areas:
-            "results results"
-            "toolbar close";
+            "toolbar close"
+            "results results";
         width: 100% !important;
         height: calc(var(--vv-bottom, 100%) - var(--vv-top, 0px)) !important;
         max-width: none !important;
@@ -332,8 +333,8 @@
     #search-modal #close-search-modal-btn {
         position: static;
         grid-area: close;
-        align-self: end;
-        margin: 0 1rem max(1.5rem, env(safe-area-inset-bottom)) 0.75rem;
+        align-self: start;
+        margin: max(0.75rem, env(safe-area-inset-top)) 1rem 0 0.75rem;
         z-index: 4;
         width: 3rem;
         height: 3rem;
@@ -355,16 +356,16 @@
     #search-modal .conversation-search-toolbar {
         position: static;
         grid-area: toolbar;
-        align-self: end;
+        align-self: start;
         z-index: 3;
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
-            "hint"
+            "input"
             "modes"
-            "input";
+            "hint";
         gap: 0.45rem;
         min-width: 0;
-        margin: 0 0 max(1.5rem, env(safe-area-inset-bottom)) 1rem;
+        margin: max(0.75rem, env(safe-area-inset-top)) 0 0 1rem;
         padding: 0;
         border: 0;
         transform: none;
@@ -429,7 +430,7 @@
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: max(1rem, env(safe-area-inset-top)) 1rem 1rem;
+        padding: 0.25rem 1rem max(1rem, env(safe-area-inset-bottom));
         background: var(--modal-bg);
     }
 

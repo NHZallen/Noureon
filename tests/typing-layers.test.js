@@ -35,7 +35,9 @@ const layered = ({ field = 'box', scrolled = 0, userAgent = CHROME } = {}) => {
   const place = (id, top, height) => {
     Object.defineProperty(at(id), 'offsetHeight', { configurable: true, get: () => height });
     Object.defineProperty(at(id), 'offsetWidth', { configurable: true, get: () => 390 });
-    at(id).getBoundingClientRect = () => ({ top: top() - slid, bottom: top() + height - slid, left: 0, width: 390, height });
+    // (With what its layer has been lifted.)
+    const y = () => top() - slid + (Number.parseFloat(at('layer').style.translate?.split(' ')[1]) || 0);
+    at(id).getBoundingClientRect = () => ({ top: y(), bottom: y() + height, left: 0, width: 390, height });
     at(id).animate = (frames) => { moves.push([id, Object.values(frames[0])[0]]); return { cancel() {} }; };
   };
   place('layer', () => 0, 700);
@@ -47,13 +49,11 @@ const layered = ({ field = 'box', scrolled = 0, userAgent = CHROME } = {}) => {
   place('box', () => 600, 100);
   let top = scrolled;
   Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => top, set: (value) => { top = Math.max(0, value); } });
-  const told = [];
-  at('layer').addEventListener('keyboardroom', ({ detail }) => told.push([detail.top, detail.bottom]));
   const dispose = installViewportLock(window, document);
   const slide = (to) => { slid = to; window.visualViewport.offsetTop = to; window.visualViewport.pageTop = to; listeners.scroll(); };
   const keyboard = (up) => { window.visualViewport.height = up ? 400 : 700; window.innerHeight = up ? 567 : 700; listeners.resize(); };
   return {
-    window, document, at, list, moves, told, asked, dispose, slide, keyboard, tell: (name) => listeners[name](),
+    window, document, at, list, moves, asked, dispose, slide, keyboard, tell: (name) => listeners[name](),
     screen: (id) => at(id).getBoundingClientRect().top,
     styles: () => ({ layer: at('layer').getAttribute('style'), page: at('page').getAttribute('style'), list: list.getAttribute('style') }),
     async up(to) { at(field).focus(); slide(to / 2); slide(to); keyboard(true); await wait(450); },
@@ -88,16 +88,21 @@ test('a box as tall as a share of the screen keeps its size when Chrome gives th
   t.dispose();
 });
 
-test('a list above the box comes down into view when it stands at its start, all of it can be scrolled to, and it is back as soon as the box is left', async () => {
+// (Until 15:52 of 25 December such a list was brought down into view and taken back: Allen saw two jumps.)
+test('a list above the box is left to the slide of the phone: it only gets the room to be scrolled to its start, and nothing on the screen moves with it, up or down', async () => {
   const t = layered();
-  await t.up(300);
+  t.at('box').focus();
+  t.slide(300);
+  const row = t.screen('first');
+  t.keyboard(true);
+  await wait(450);
   assert.equal(t.list.style.paddingTop, '260px', 'as much as is slid away of it (250), and what it had');
-  assert.equal(t.screen('first'), 10, 'at the top of what is seen');
-  assert.deepEqual(t.moves.filter(([id]) => id === 'first'), [['first', 'translateY(-250px)']]);
-  t.at('box').blur();
-  await wait(20);
-  assert.equal(t.list.style.paddingTop, '10px', 'while the page still slides');
-  assert.deepEqual(t.moves.at(-1), ['inside', 'translateY(250px)'], 'its rows go to their own place from where they stood');
+  assert.equal(t.screen('first'), row);
+  t.list.scrollTop = 0;
+  assert.equal(t.screen('first'), 10, 'all of it can be reached');
+  t.list.scrollTop = 250;
+  await t.down();
+  assert.deepEqual([t.screen('first'), t.list.scrollTop, t.list.style.paddingTop, t.moves], [60, 0, '10px', []]);
   t.dispose();
 });
 
@@ -130,11 +135,10 @@ test('the buttons at the foot come up above the keyboard, the list above them ca
   // What is seen of the page ends at 100 + 400, less the bar of Chrome: 452. The foot ends at 600.
   assert.equal(t.at('foot').style.transform, 'translateY(-148px)');
   assert.equal(t.list.style.paddingBottom, '148px', 'the list ends at 540, the foot now starts at 392');
-  assert.deepEqual(t.told, [[100, 452]]);
   t.at('inside').blur();
   await wait(20);
   assert.equal(t.at('foot').style.transform, 'none');
-  assert.deepEqual(t.told.at(-1), [0, 0], 'the layer is told, for what it does by itself');
+  assert.match(t.at('foot').style.transition, /180ms$/, 'what the page does then is shown late: a movement that began at once would be over');
   await t.down();
   assert.deepEqual([t.at('foot').style.transform, t.list.style.paddingBottom], ['', '']);
   t.dispose();
@@ -250,9 +254,9 @@ test('Chrome that tells all that is covered: nothing more is taken off for its b
   t.window.innerHeight = 400;
   t.window.visualViewport.pageTop = 100;
   t.tell('resize');
-  await wait(90);
+  await wait(450);
   // Seen: 100 to 500. The foot ends at 600.
-  assert.equal(t.at('foot').style.transform, 'translateY(-100px)', 'soon: it is told when the slide is over');
+  assert.equal(t.at('foot').style.transform, 'translateY(-100px)');
   assert.equal(t.at('notification-container').style.marginTop, '');
   t.dispose();
 });
@@ -264,8 +268,30 @@ test('a box that the phone slid 36 px too little is brought out from under the b
   Object.assign(t.window.visualViewport, { offsetTop: 0, pageTop: 264, height: 400 });
   t.window.innerHeight = 400;
   t.tell('resize');
-  await wait(90);
+  await wait(450);
   // Seen to 664, the box ends at 700.
   assert.equal(t.at('layer').style.translate, '0px -44px');
+  t.dispose();
+});
+
+// Allen's recording of 15:52: the search was lifted too far while the page was still on its way, and the menu under it showed below its end.
+test('a covered field is measured only when all stands still, and what was too much is taken back; under the end of a layer its own ground goes on', async () => {
+  const t = layered();
+  t.at('layer').style.backgroundColor = 'rgb(20, 20, 20)';
+  t.at('box').focus();
+  assert.match(t.at('layer').style.boxShadow, /^0 50vh 0 0 rgb\(20, 20, 20\)$/);
+  t.slide(150);
+  Object.assign(t.window.visualViewport, { offsetTop: 0, height: 400 });
+  t.window.innerHeight = 400;
+  t.tell('resize');
+  await wait(120);
+  assert.equal(t.at('layer').style.translate || '', '', 'the page is on its way');
+  t.slide(264);
+  await wait(400);
+  assert.equal(t.at('layer').style.translate, '0px -44px');
+  // The phone slides the rest after all.
+  t.slide(300);
+  await wait(900);
+  assert.equal(t.at('layer').style.translate, '0px 0px');
   t.dispose();
 });

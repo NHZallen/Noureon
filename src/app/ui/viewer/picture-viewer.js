@@ -206,8 +206,6 @@ export async function openPictures({ pictures, at = 0, language, gifSpeed = '', 
     const dark = Number(getComputedStyle(veil).opacity);
     image.getAnimations().forEach((one) => one.cancel());
     Object.assign(image.style, { transition: 'none', transform: '' });
-    // (On its way back it leaves from its own place; going away where it is, it stays there.)
-    if (how === 'back') Object.assign(track.style, { transition: 'none', transform: '' });
     const end = how === 'back' && !calm ? overPlace(standing(image), place) : null;
     dom.classList.add('is-leaving');
     fade(chrome, { opacity: 0 }, { duration: 120 });
@@ -249,28 +247,9 @@ export async function openPictures({ pictures, at = 0, language, gifSpeed = '', 
     const slid = here.slid - then.slid;
     const [a, b] = [then.image, here.image];
     const [dy, ds] = [a.top + a.height / 2 + slid - b.top - b.height / 2, a.height / (b.height || 1)];
-    if (!track.style.transform && (Math.abs(dy) > 1 || Math.abs(ds - 1) > 0.01)) images[now].animate([{ transform: `translate(0px, ${dy}px) scale(${ds})` }, { transform: 'translate(0px, 0px) scale(1)' }], { duration: 280, easing: GROW.easing });
+    if (Math.abs(dy) > 1 || Math.abs(ds - 1) > 0.01) images[now].animate([{ transform: `translate(0px, ${dy}px) scale(${ds})` }, { transform: 'translate(0px, 0px) scale(1)' }], { duration: 280, easing: GROW.easing });
     const down = then.foot + slid - here.foot;
     if (Math.abs(down) > 1) foot.animate([{ transform: `translateY(${down}px)` }, { transform: 'none' }], { duration: 280, easing: GROW.easing });
-  });
-
-  // There the picture is carried out of sight: it comes into what is left above the box, as large as fits, and is on its way back to its place as soon as the box is left.
-  dom.addEventListener('keyboardroom', ({ detail }) => {
-    if (leaving || near.s > 1) return;
-    const was = track.style.transform;
-    if (!detail.bottom) {
-      track.style.transform = '';
-      return;
-    }
-    Object.assign(track.style, { transition: 'none', transform: '' });
-    const [picture, frame] = [standing(), track.getBoundingClientRect()];
-    const down = scrolledBy(globalThis);
-    const [from, to] = [detail.top + 12, foot.getBoundingClientRect().top + down - 12];
-    const s = Math.min(1, Math.max(0.2, (to - from) / picture.height));
-    const middle = picture.top + picture.height / 2;
-    Object.assign(track.style, { transform: was, transformOrigin: `${picture.left + picture.width / 2 - frame.left}px ${middle - frame.top}px` });
-    void track.offsetWidth;
-    Object.assign(track.style, { transition: calm ? 'none' : `transform 280ms ${GROW.easing}`, transform: `translateY(${(from + to) / 2 - middle - down}px) scale(${s})` });
   });
 
   // ---- fingers ----
