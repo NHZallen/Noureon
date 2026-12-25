@@ -269,6 +269,7 @@ export function installViewportLock(win = window, doc = document) {
       // (At once: the phone looks at where the box stands right after this.)
       if (box.closest('#app-container')) root.setAttribute('data-typing', '');
       layers.enter(box);
+      if (motion.inComposer(box)) motion.followEnd();
       if (motion.inChat(box)) motion.hold(box);
     }
     queue();

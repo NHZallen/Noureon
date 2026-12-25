@@ -52,6 +52,11 @@ export function createKeyboardMotion(win, doc) {
     held.top = box.scrollTop;
   };
   const letGo = () => { held = null; };
+  // The message box of a phone opens to two rows as it is typed in (mobile-composer-layout.css), which takes a row from the chat: a chat that stood at its end stays there.
+  const followEnd = () => {
+    const box = chat();
+    if (box && box.scrollHeight - box.scrollTop - box.clientHeight <= 56) box.scrollTop = box.scrollHeight;
+  };
 
   // The room that is there, and how far the messages really stand down for it (a margin takes in the one before it).
   let room = 0;
@@ -96,6 +101,7 @@ export function createKeyboardMotion(win, doc) {
     hold,
     keep,
     letGo,
+    followEnd,
     makeRoom,
     takeRoom,
     showsRoom,

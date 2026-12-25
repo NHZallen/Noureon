@@ -399,3 +399,17 @@ test('the panels over the app start where the seen area starts while a box is ty
   t.listeners.resize();
   assert.equal(value(t, '--vv-top'), '0px', 'nothing typed in: the panels are at the top');
 });
+
+test('the message box opens to two rows as it is typed in: a chat that stood at its end stays there, one that was scrolled up is left where it is', async () => {
+  const t = phone();
+  // (The row the box took: the chat ends 44 px short of its end.)
+  t.chat.scrollTop = 5000 - 550 - 44;
+  t.box.focus();
+  assert.equal(t.chat.scrollTop, 5000);
+  t.box.blur();
+  await wait(450);
+  t.chat.scrollTop = 800;
+  t.box.focus();
+  assert.equal(t.chat.scrollTop, 800);
+  t.dispose();
+});

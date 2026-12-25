@@ -20,7 +20,7 @@ export const closeBottomSheet = () => current?.close();
 // A sheet that is asked for while another is open takes its place at once (no slide out for the one that goes).
 const replaceCurrent = () => current?.dispose();
 
-export function createBottomSheet({ document, parts, handles = [], body, label = '', expandable = true, closable = true, cap = MEDIUM_FRACTION, initial = 'medium', zIndex = 0, onClose = () => {} }) {
+export function createBottomSheet({ document, parts, handles = [], body, label = '', expandable = true, closable = true, cap = MEDIUM_FRACTION, initial = 'medium', zIndex = 0, mount = null, onClose = () => {} }) {
   replaceCurrent();
   const win = document.defaultView;
   const reduced = () => Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -41,7 +41,8 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
   body.style.touchAction = 'pan-y';
   body.style.overscrollBehavior = 'contain';
   root.append(backdrop, card);
-  document.body.append(root);
+  // (`mount`: a caller whose styles are tied to its own box puts the sheet there; it is fixed to the screen all the same.)
+  (mount || document.body).append(root);
   document.documentElement.classList.add('source-sheet-open');
 
   const opener = document.activeElement;

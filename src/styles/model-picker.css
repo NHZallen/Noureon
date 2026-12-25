@@ -632,30 +632,7 @@
     #model-council-control .mp-trigger { max-width: 9.5rem; padding: 0 0.5rem; }
 }
 
-/* On a phone the panel opens the way the design picker does (deck-design-control.js): above the
-   composer box, starting at the first button and shifted in from the right edge, with the same
-   width and distance from the box (the "+" menu does the same, mobile-composer-layout.css). It is
-   positioned against the composer box, so the control itself stays unpositioned. */
-@media (max-width: 768px) {
-    #model-council-control,
-    #model-council-control .mp-anchor:first-child { position: static; }
-
-    #model-council-control .mp-panel:not(.mp-depth-panel) {
-        --mp-phone-width: max(200px, min(400px, calc(100vw - 24px)));
-        position: absolute;
-        right: auto;
-        bottom: calc(100% + 0.75rem);
-        left: min(0.55rem, calc(100vw - 21px - var(--mp-phone-width)));
-        width: var(--mp-phone-width);
-        /* A fixed size: searching does not shrink the panel, and the on-screen keyboard does not
-           resize it (following the keyboard made it shake as the keyboard slid in and out). The height
-           is set when it opens (council-controls-lifecycle.js): from just above the composer box up to
-           just under the row of buttons at the top; without it, a share of the screen. */
-        height: var(--mp-phone-height, min(70vh, 34rem));
-        max-height: var(--mp-phone-height, min(70vh, 34rem));
-        transform-origin: bottom left;
-    }
-}
+.mp-root { display: contents; }
 
 @media (prefers-reduced-motion: reduce) {
     #model-council-control .mp-panel,

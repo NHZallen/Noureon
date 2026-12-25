@@ -66,7 +66,8 @@ export function createCouncilControlsLifecycle(deps) {
     saveConfig = async () => {},
     seedCouncilParticipants = () => {},
     showCustomDialog = async () => true,
-    showNotification = () => {}
+    showNotification = () => {},
+    loadPhonePicker = () => import('./council-controls-phone-open.js')
   } = deps || {};
 
   // What the panel is showing besides the conversation: which page of the
@@ -99,7 +100,7 @@ export function createCouncilControlsLifecycle(deps) {
     const view = document.defaultView;
     if (!panel || !trigger || !view) return;
     if (view.innerWidth <= 768) {
-      // A phone panel keeps one size (model-picker.css), whatever the keyboard or the search results do.
+      // A phone's list is a sheet, sized by the sheet.
       panel.style.maxHeight = '';
       panel.style.height = '';
       return;
@@ -154,6 +155,8 @@ export function createCouncilControlsLifecycle(deps) {
     if (!container) {
       container = document.createElement('div');
       container.id = 'model-council-control';
+      // What is drawn goes in a box of its own, so that the sheet of a phone, beside it, stays.
+      container.append(Object.assign(document.createElement('div'), { className: 'mp-root' }));
       bindEvents(container);
     }
     // Next to the send controls; where there is no such button, after the attach button.
@@ -164,8 +167,10 @@ export function createCouncilControlsLifecycle(deps) {
     }
 
     const conversation = getActiveConversation();
+    const root = container.firstElementChild;
     if (!conversation) {
-      container.innerHTML = '';
+      root.innerHTML = '';
+      syncPhone(container, false);
       ui.view = 'main';
       ui.query = '';
       dropMarkupCache();
@@ -196,9 +201,10 @@ export function createCouncilControlsLifecycle(deps) {
       && cachedMarkup === markup
     ) {
       if (wasOpen) fitPanel(container);
+      syncPhone(container, wasOpen);
       return;
     }
-    container.innerHTML = markup;
+    root.innerHTML = markup;
     cachedContainer = container;
     cachedConversation = conversation;
     cachedMarkup = markup;
@@ -218,6 +224,7 @@ export function createCouncilControlsLifecycle(deps) {
     const scroller = container.querySelector('[data-mp-scroll]');
     if (scroller && previousScroll) scroller.scrollTop = previousScroll;
     if (refocusSlider) container.querySelector('[data-mp-depth-input]')?.focus();
+    syncPhone(container, wasOpen, layout);
   };
 
   const applySearch = (container) => applyModelSearch(container.querySelector('#model-picker-popover'), ui.query);
@@ -239,22 +246,21 @@ export function createCouncilControlsLifecycle(deps) {
     return container;
   };
 
-  // On a phone the model panel is a fixed height (searching does not shrink it) that reaches from just above the composer box up to just under the row of buttons at the
-  // top of the screen, as the design panel does (deck-design-control.js); measured once when it opens, from where the box is then.
-  const PHONE_PANEL_TOP_ROOM = 56;
-  const PHONE_PANEL_GAP = 12;
-  const PHONE_PANEL_MAX = 544;
-  const PHONE_PANEL_MIN = 200;
-  const fitPhonePanel = (container) => {
-    const view = document.defaultView;
-    if (!container || !view || view.innerWidth > 768) {
-      container?.style.removeProperty('--mp-phone-height');
-      return;
+  // What a phone does with the picker (the large slider, the list as a sheet) is loaded on a phone only, when the picker is first drawn there.
+  let phone = null;
+  let phoneLoading = null;
+  const syncPhone = (container, open, layout) => {
+    if (phone) phone.sync(container, open, layout);
+    else if (document.defaultView?.matchMedia?.('(max-width: 768px)')?.matches) {
+      phoneLoading ||= loadPhonePicker().then(({ createPhonePicker }) => {
+        phone = createPhonePicker({
+          document, setPanelOpen, paintDepth, commitDepth, getLanguage: () => getConfig().uiLanguage,
+          onClosed: () => { ui.view = 'main'; ui.query = ''; renderCouncilControls({ open: false }); }
+        });
+        phone.bind(container);
+        renderCouncilControls();
+      }).catch((error) => console.error('The phone part of the model picker did not load:', error));
     }
-    const box = container.closest('.input-wrapper');
-    if (!box) return;
-    const room = box.getBoundingClientRect().top - PHONE_PANEL_GAP - PHONE_PANEL_TOP_ROOM;
-    container.style.setProperty('--mp-phone-height', `${Math.round(Math.max(PHONE_PANEL_MIN, Math.min(PHONE_PANEL_MAX, room)))}px`);
   };
 
   // Opens the model panel or the thinking panel, or closes both. Only one is open at a time.
@@ -265,12 +271,12 @@ export function createCouncilControlsLifecycle(deps) {
         ui.view = 'main';
         ui.query = '';
       }
-      if (which === 'model') fitPhonePanel(container);
       renderCouncilControls({ open: which });
+      // (Under a finger nothing takes the focus: the keyboard of a phone stays as it is.)
+      if (document.defaultView?.matchMedia?.('(pointer: coarse)')?.matches) return;
       if (which === 'model') {
         const search = container.querySelector('[data-mp-search]');
-        const coarse = document.defaultView?.matchMedia?.('(pointer: coarse)')?.matches;
-        if (search && !coarse) requestFrame(() => search.focus({ preventScroll: true }));
+        if (search) requestFrame(() => search.focus({ preventScroll: true }));
       } else {
         container.querySelector('[data-mp-depth-input]')?.focus({ preventScroll: true });
       }
@@ -371,7 +377,6 @@ export function createCouncilControlsLifecycle(deps) {
     closeAllPopovers();
     ui.view = 'main';
     ui.query = '';
-    fitPhonePanel(container);
     renderCouncilControls({ open: 'model' });
     return true;
   };

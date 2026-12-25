@@ -1,0 +1,185 @@
+/* The model picker on a phone (council-controls-phone.js): one button for the model and its level, a large slider over the blurred page, and the list of models as a
+   sheet from the bottom. Loaded with that part (council-controls-phone-open.js), on a phone only. The sheet stands inside #model-council-control, so the rules of
+   model-picker.css reach what is in it.
+   important-audit: required: override - the page's rules for popovers set their ground, frame, padding and blur as important (settings.css, model-council.css). */
+
+/* What the phone part adds is not shown on a wide screen (a window made wider keeps it until it is drawn again). */
+.mp-trigger-level,
+#model-council-control .mp-quick-title,
+#model-council-control .mp-scrim,
+#model-council-control .mp-haze { display: none; }
+
+@media (max-width: 768px) {
+    #model-council-control,
+    #model-council-control .mp-anchor { position: static; }
+
+    #model-council-control .mp-root #model-picker-popover,
+    #model-council-control .mp-depth-trigger { display: none; }
+
+    #model-council-control .mp-haze { display: block; }
+    #model-council-control .mp-trigger-level { display: inline; flex: none; color: var(--text-tertiary); font-weight: 400; }
+
+    /* Where and how large the reference app has it (measured on Allen's recording, 2026-12-25): over the message box, its foot at the foot of the page, the slider
+       71 px tall and about 29 px from the sides of the screen. (The box, .input-wrapper, is 8 px in from them.) */
+    #model-council-control .mp-panel.mp-depth-panel {
+        right: 1.3rem;
+        bottom: -0.5rem;
+        left: 1.3rem;
+        z-index: 61;
+        width: auto;
+        overflow: visible !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        /* It grows out of the button it came from, which it covers. */
+        transform-origin: 18% 78%;
+        transform: scale(0.6);
+    }
+
+    #model-council-control .mp-panel.mp-depth-panel.visible {
+        transform: none;
+        transition: opacity 160ms var(--ease-out), transform 260ms var(--ease-drawer), visibility 0s;
+    }
+
+    #model-council-control .mp-depth { padding: 0; }
+    #model-council-control .mp-depth-head,
+    #model-council-control .mp-depth-ends { display: none; }
+
+    #model-council-control .mp-quick-title {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        width: 100%;
+        min-height: 2.75rem;
+        margin: 0 0 1.3rem;
+        padding: 0 0.75rem;
+        border: 0;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: 1.25rem;
+        font-weight: 500;
+        cursor: pointer;
+    }
+    .mp-quick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mp-quick-level { flex: none; color: var(--text-secondary); font-weight: 400; }
+    #model-council-control .mp-quick-title svg { flex: none; color: var(--text-secondary); }
+
+    #model-council-control .mp-slider-wrap {
+        --mp-inset: 0.65rem;
+        --mp-thumb: 3rem;
+        margin: 0;
+        background: var(--modal-bg);
+        box-shadow: var(--shadow-sm);
+        touch-action: none;
+    }
+    /* While the finger holds it the thumb is where the finger is, at once. */
+    #model-council-control .mp-slider-wrap[data-dragging] { transition: none; }
+    #model-council-control .mp-slider { pointer-events: none; }
+    .mp-dot { width: 6px; height: 6px; margin: 0 -3px; }
+
+    #model-council-control .mp-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: block;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        transform: none;
+    }
+
+    /* Only a patch around the slider is blurred, measured on the reference app: from just above the model's name, 64 px above the slider, to far below it, past the
+       foot of the page, across almost the whole width, the corners very round. The top and the sides fade over a short way, the foot over a long one.
+       The conversation above stays clear. (Placed against the message box, which is 8 px in from the sides of the screen.) */
+    #model-council-control .mp-haze {
+        --across: linear-gradient(to right, transparent, var(--text-primary) 0.9rem, var(--text-primary) calc(100% - 0.9rem), transparent);
+        --down: linear-gradient(to bottom, transparent, var(--text-primary) 1.4rem, var(--text-primary) calc(100% - 3.5rem), transparent);
+        --soft: var(--across), var(--down);
+        position: absolute;
+        right: -0.45rem;
+        bottom: -9.75rem;
+        left: -0.45rem;
+        height: 17.75rem;
+        z-index: 60;
+        border-radius: 2.75rem;
+        background: color-mix(in srgb, var(--chat-bg) 30%, transparent);
+        /* (The prefixed lines first: written after, the build keeps them alone, and only Apple's browsers read them.) */
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        -webkit-mask-image: var(--soft);
+        -webkit-mask-composite: source-in;
+        mask-image: var(--soft);
+        mask-composite: intersect;
+        pointer-events: none;
+        transition: opacity 200ms var(--ease-out), visibility 0s;
+    }
+
+    #model-council-control .mp-depth-panel:not(.visible) ~ .mp-scrim { visibility: hidden; pointer-events: none; }
+    #model-council-control .mp-depth-panel:not(.visible) ~ .mp-haze {
+        visibility: hidden;
+        opacity: 0;
+        transition: opacity 150ms var(--ease-out), visibility 150ms;
+    }
+}
+
+/* The sheet (the card, its handle and how it is pulled are the shared ones, ui/sheet/). The panel inside gives up its frame and its own scrolling. */
+.mp-sheet { background: var(--modal-bg); color: var(--text-primary); }
+
+.mp-sheet-head { position: relative; flex: none; height: 3.75rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+.mp-sheet-grip { position: absolute; top: 0.5rem; left: 50%; width: 2.4rem; height: 0.3rem; transform: translateX(-50%); border-radius: 9999px; background: var(--active-bg); }
+.mp-sheet-title { margin: 0; padding: 1.5rem 1rem 0; font-size: 1.0625rem; font-weight: 500; text-align: center; }
+
+.mp-sheet-body { flex: 1 1 auto; min-height: 0; padding: 0 0.75rem 0.5rem; -webkit-overflow-scrolling: touch; }
+
+#model-council-control .mp-sheet-body .mp-panel {
+    position: static;
+    display: flex;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: none;
+}
+#model-council-control .mp-sheet-body .mp-view { flex: none; }
+#model-council-control .mp-sheet-body .mp-scroll { flex: none; overflow: visible; margin: 0; padding: 0; }
+#model-council-control .mp-sheet-body .mp-search { position: sticky; top: 0; z-index: 1; height: 2.75rem; border-radius: 0.875rem; background: var(--modal-bg); }
+#model-council-control .mp-sheet-body .mp-search input { font-size: 1rem; }
+#model-council-control .mp-sheet-body .mp-tab { height: 2.25rem; }
+#model-council-control .mp-sheet-body .mp-row { min-height: 3.25rem; padding-inline: 0.75rem; border-radius: 0.875rem; }
+#model-council-control .mp-sheet-body .mp-row-name { font-size: 1rem; }
+
+.mp-sheet-foot { flex: none; padding: 0.5rem 0.75rem calc(0.75rem + var(--safe-bottom, 0px)); }
+#model-council-control .mp-sheet-done {
+    width: 100%;
+    height: 3rem;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--text-primary);
+    color: var(--modal-bg);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 500;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #model-council-control .mp-haze { transition: none; }
+}

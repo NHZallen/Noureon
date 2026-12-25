@@ -39,8 +39,10 @@ test('the model picker is one panel with a bounded, quietly scrolling list and a
   assert.match(css, /--mp-thumb:\s*2\.15rem;/);
   assert.match(css, /\.mp-slider-track\s*\{[^}]*inset:\s*var\(--mp-inset\);/s);
   assert.match(css, /\.mp-slider-fill\s*\{[^}]*opacity:\s*clamp\(0,/s);
-  // A phone gets the panel where the design picker opens: the same width and bottom edge, just above the composer box (the '+' menu too).
-  assert.match(css, /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*\.mp-panel:not\(\.mp-depth-panel\)\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*calc\(100% \+ 0\.75rem\);[^}]*width:\s*var\(--mp-phone-width\);[^}]*height:\s*var\(--mp-phone-height,\s*min\(70vh,\s*34rem\)\);[^}]*max-height:\s*var\(--mp-phone-height,\s*min\(70vh,\s*34rem\)\);/);
+  // A phone draws no panel in the composer: the list is a sheet from the bottom (model-picker-phone.css), over the same rows.
+  const phone = readUiSource('src/app/ui/model-picker/model-picker-phone.css');
+  assert.match(phone, /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*\.mp-root #model-picker-popover,[^{]*\{\s*display:\s*none;\s*\}/);
+  assert.match(phone, /\.mp-sheet-body \.mp-scroll\s*\{[^}]*overflow:\s*visible;/);
   // The thinking control is small: its own button and a narrow panel, not part of the model list.
   assert.match(css, /\.mp-panel\.mp-depth-panel\s*\{[^}]*width:\s*min\(14\.5rem,/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
@@ -54,13 +56,14 @@ test('closing popovers from outside also collapses the model and thinking button
   assert.match(triggers, /#model-council-control \.mp-trigger\[aria-expanded="true"\][\s\S]*setAttribute\('aria-expanded',\s*'false'\)/);
 });
 
-test('on a phone the "+" menu, the design panel and the model panel all end just above the composer box', async () => {
+test('on a phone the "+" menu, the design panel and the thinking slider all end just above the composer box', async () => {
   const { readFileSync } = await import('node:fs');
   const layout = readFileSync(new URL('../../src/styles/mobile-composer-layout.css', import.meta.url), 'utf8');
   // The two controls that hold the first two have no position of their own, so the box (.input-wrapper, positioned) is what they hang from.
   assert.match(layout, /@media \(max-width: 768px\) \{[\s\S]*#file-input-container,\s*#deck-design-control \{\s*position: static;\s*\}/);
   assert.match(layout, /#file-options-popover:not\(\.message-edit-shared-popover\) \{[^}]*left: 0\.2rem;[^}]*margin-bottom: 0\.75rem;/);
-  // The model panel hangs from the same edge with the same distance.
-  const picker = readFileSync(new URL('../../src/styles/model-picker.css', import.meta.url), 'utf8');
-  assert.match(picker, /\.mp-panel:not\(\.mp-depth-panel\) \{[^}]*bottom: calc\(100% \+ 0\.75rem\)/);
+  // The slider of how much the model thinks lies over the message box, at the foot of the page; the list of models is a sheet from the bottom there.
+  const picker = readFileSync(new URL('../../src/app/ui/model-picker/model-picker-phone.css', import.meta.url), 'utf8');
+  assert.match(picker, /\.mp-panel\.mp-depth-panel \{[^}]*bottom: -0\.5rem;/);
+  assert.match(picker, /\.mp-root #model-picker-popover,[^{]*\{ display: none; \}/);
 });

@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { createDom } from './behaviours/helpers/create-dom.js';
 import { createCouncilControlsLifecycle } from '../src/app/runtime/council/council-controls-lifecycle.js';
+import { createPhonePicker } from '../src/app/runtime/council/council-controls-phone.js';
 import { MODEL_PICKER_LANGUAGES, MODEL_PICKER_TEXT_KEYS, modelPickerText } from '../src/app/ui/model-picker/model-picker-texts.js';
 
 const projectFile = (path) => new URL(`../${path}`, import.meta.url);
@@ -115,6 +116,7 @@ const createHarness = (overrides = {}) => {
       if (!target.council.participantModelIds?.length) target.council.participantModelIds = ['model-a'];
     },
     showCustomDialog: async (options) => { dialogs.push(options); return true; },
+    ...(overrides.loadPhonePicker ? { loadPhonePicker: overrides.loadPhonePicker } : {}),
     showNotification: overrides.showNotification || ((message, type) => calls.push(['showNotification', message, type]))
   });
   return { calls, cleanup, config, conversation, document, lifecycle };
@@ -696,36 +698,101 @@ test('the menu item opens the panel on the council page', async () => {
   }
 });
 
-test('on a phone the model panel is as tall as the room above the composer box up to just under the top row of buttons, and a wide screen is left to the style', async () => {
-  const { cleanup, document, lifecycle } = createHarness({ conversation: singleConversation() });
+// On a phone (council-controls-phone.js): one button for the model and its level, a large slider behind it, and the list as a sheet. The sheet itself is a stand-in
+// here (its styles cannot be loaded outside the build); the real one is in the browser tests of the sheet engine.
+const onPhone = async (overrides = {}) => {
+  const sheets = [];
+  const loadSheet = async () => ({ openModelSheet: (options) => {
+    const api = { options, open: true, refits: 0, refit() { this.refits += 1; }, close() { if (!this.open) return; this.open = false; options.onClose(); } };
+    options.mount.append(options.body);
+    sheets.push(api);
+    return api;
+  } });
+  const harness = createHarness({ conversation: singleConversation({ reasoningEffort: 'medium' }), ...overrides,
+    loadPhonePicker: async () => ({ createPhonePicker: (deps) => createPhonePicker({ ...deps, loadSheet }) }) });
+  Object.defineProperty(harness.document.defaultView, 'innerWidth', { configurable: true, value: 393 });
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
+  harness.lifecycle.renderCouncilControls();
+  await wait();
+  const $ = (selector) => harness.document.querySelector(selector);
+  return { ...harness, sheets, wait, $, open: (selector) => $(selector).classList.contains('visible') };
+};
+
+test('on a phone the level stands in the button of the model, which raises the slider; the name above the slider opens the list as a sheet', async () => {
+  const { cleanup, conversation, sheets, wait, $, open, document } = await onPhone();
   try {
-    const view = document.defaultView;
-    const box = document.createElement('div');
-    box.className = 'input-wrapper';
-    document.body.append(box);
-    box.append(document.querySelector('#input-controls'));
-    let top = 520;
-    box.getBoundingClientRect = () => ({ top, bottom: top + 89, left: 8, right: 385, width: 377, height: 89 });
-    const set = (name, value) => Object.defineProperty(view, name, { configurable: true, value });
-    const height = () => document.querySelector('#model-council-control').style.getPropertyValue('--mp-phone-height');
+    assert.equal($('#model-picker-btn .mp-trigger-level').textContent, 'Medium');
+    assert.equal($('#model-picker-btn .mp-trigger-name').textContent, 'Model A', 'no provider after the name: the list says it');
+    assert.match($('#model-picker-btn').title, /Model A · Gemini/);
+    $('#model-picker-btn').click();
+    assert.deepEqual([open('#model-depth-popover'), open('#model-picker-popover')], [true, false], 'the slider first, not the list');
+    assert.equal($('.mp-quick-title').textContent, 'Model AMedium');
+    $('.mp-scrim').click();
+    assert.equal(open('#model-depth-popover'), false, 'a press on the blurred page closes it');
+    $('#model-picker-btn').click();
+    $('#model-picker-btn').click();
+    assert.equal(open('#model-depth-popover'), false, 'so does the button again');
 
-    set('innerWidth', 393);
-    assert.equal(await lifecycle.openModelPicker({}), true);
-    assert.equal(height(), `${520 - 12 - 56}px`, 'from just above the box up to just under the top row of buttons');
-    top = 900;
-    document.querySelector('#model-picker-popover')?.classList.remove('visible');
-    assert.equal(await lifecycle.openModelPicker({}), true);
-    assert.equal(height(), '544px', 'never taller than the panel was');
+    $('#model-picker-btn').click();
+    $('.mp-quick-title').click();
+    await wait();
+    assert.equal(sheets.length, 1);
+    assert.equal(open('#model-depth-popover'), false);
+    assert.equal(sheets[0].options.body.querySelector('#model-picker-popover') !== null, true, 'the list is in the sheet');
+    assert.equal(document.querySelectorAll('#model-picker-popover').length, 1);
+    assert.equal(sheets[0].options.doneLabel, 'Done');
+    sheets[0].options.body.querySelector('[data-mp-model="vendor/model-c"]').click();
+    await settle();
+    await wait();
+    assert.equal(conversation.model, 'vendor/model-c', 'the picker answers from inside the sheet');
+    assert.equal(sheets[0].open, false, 'and the sheet goes');
+  } finally {
+    cleanup();
+  }
+});
 
-    top = 120;
-    document.querySelector('#model-picker-popover')?.classList.remove('visible');
-    assert.equal(await lifecycle.openModelPicker({}), true);
-    assert.equal(height(), '200px', 'and never so short that it cannot be used');
+test('on a phone the thumb follows the finger between the dots and lands on the nearest level, without taking the keyboard away', async () => {
+  const { cleanup, conversation, $, open, document, wait } = await onPhone();
+  try {
+    const win = document.defaultView;
+    $('#model-picker-btn').click();
+    const slider = $('[data-mp-slider]');
+    const input = $('[data-mp-depth-input]');
+    input.getBoundingClientRect = () => ({ left: 0, right: 220, width: 220, top: 0, bottom: 40, height: 40 });
+    Object.defineProperty($('.mp-thumb'), 'offsetWidth', { configurable: true, value: 20 });
+    const finger = (type, x) => slider.dispatchEvent(Object.assign(new win.Event(type, { bubbles: true, cancelable: true }), { pointerId: 1, clientX: x, button: 0 }));
+    const press = new win.Event('mousedown', { bubbles: true, cancelable: true });
+    slider.dispatchEvent(press);
+    assert.equal(press.defaultPrevented, true, 'the focus stays in the message box');
+    finger('pointerdown', 110);
+    finger('pointermove', 180);
+    assert.equal(slider.style.getPropertyValue('--mp-p'), '0.85', 'where the finger is, between two dots');
+    assert.deepEqual([$('.mp-quick-level').textContent, $('.mp-trigger-level').textContent], ['High', 'High']);
+    assert.equal(conversation.reasoningEffort, 'medium', 'nothing is kept while it is held');
+    finger('pointerup', 180);
+    await wait();
+    assert.equal(conversation.reasoningEffort, 'high');
+    assert.equal(slider.style.getPropertyValue('--mp-p'), '1.0000'.slice(0, slider.style.getPropertyValue('--mp-p').length));
+    assert.equal(open('#model-depth-popover'), true, 'the slider stays until it is closed');
+  } finally {
+    cleanup();
+  }
+});
 
-    set('innerWidth', 1024);
-    document.querySelector('#model-picker-popover')?.classList.remove('visible');
-    assert.equal(await lifecycle.openModelPicker({}), true);
-    assert.equal(height(), '', 'a wide screen has the style\'s own height');
+test('on a phone a model with no levels, and the council asked for from the "+" menu, go straight to the list', async () => {
+  const { cleanup, sheets, lifecycle, wait, $ } = await onPhone({ noReasoning: true });
+  try {
+    assert.equal($('.mp-trigger-level'), null);
+    $('#model-picker-btn').click();
+    await wait();
+    assert.equal(sheets.length, 1);
+    sheets[0].close();
+    await wait();
+    assert.equal($('#model-picker-btn').getAttribute('aria-expanded'), 'false', 'closing the sheet closes the picker');
+    assert.equal(await lifecycle.openModelPicker({ council: true }), true);
+    await wait();
+    assert.equal(sheets.length, 2);
+    assert.ok(sheets[1].options.body.querySelector('[data-mp-remove], [data-mp-open="members"]'), 'the council page');
   } finally {
     cleanup();
   }
@@ -754,7 +821,7 @@ test('missing conversation clears the picker', () => {
   const missing = createHarness({ noConversation: true });
   try {
     missing.lifecycle.renderCouncilControls();
-    assert.equal(missing.document.querySelector('#model-council-control').innerHTML, '');
+    assert.equal(missing.document.querySelector('#model-council-control').innerHTML, '<div class="mp-root"></div>');
   } finally {
     missing.cleanup();
   }

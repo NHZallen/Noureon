@@ -5,15 +5,13 @@
        A single row leaves the editor a few pixels wide next to the model picker. */
     #input-bar-container .input-wrapper {
         display: grid !important;
-        grid-template-columns: auto minmax(0, 1fr) auto auto;
-        grid-template-areas:
-            "preview preview preview preview"
-            "input input input input"
-            "file model model submit";
+        /* (The names are given other values below, while the box is one line: no rule has to fight these.) */
+        grid-template-columns: var(--box-columns, auto minmax(0, 1fr) auto auto);
+        grid-template-areas: var(--box-areas, "preview preview preview preview" "input input input input" "file model model submit");
         align-items: center !important;
         gap: 0 0.3rem !important;
-        padding: 0.35rem 0.55rem 0.45rem !important;
-        border-radius: 1.75rem !important;
+        padding: var(--box-padding, 0.35rem 0.55rem 0.45rem) !important;
+        border-radius: var(--box-radius, 1.75rem) !important;
     }
 
     #input-bar-container .input-wrapper > .input-media-preview {
@@ -80,4 +78,48 @@
         left: 0.2rem;
         margin-bottom: 0.75rem;
     }
+
+    /* Nothing typed or added and the keyboard down: one line, as the reference app has it ("+", the words asking, the microphone). A press on the line raises the
+       keyboard and the box opens to its two rows, the model's name among them. By style alone, so that it is open at the very moment the phone looks where the box
+       stands (keyboard-motion.js keeps a chat that was at its end at its end). */
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-voice]):not([data-voice-moving]):has(#message-input:empty:not(.is-disabled)) {
+        --box-columns: auto minmax(0, 1fr) auto;
+        --box-areas: "file input submit";
+        --box-padding: 0.35rem 0.55rem;
+        --box-radius: 9999px;
+        min-height: 3.25rem;
+    }
+
+    /* (The button goes, not its box: the sheet of the list of models stands in that box.) */
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-voice]):not([data-voice-moving]):has(#message-input:empty:not(.is-disabled)) #model-council-control {
+        position: absolute;
+        grid-area: auto;
+        width: 0;
+        height: 0;
+    }
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-voice]):not([data-voice-moving]):has(#message-input:empty:not(.is-disabled)) #model-council-control .mp-trigger {
+        display: none;
+    }
+
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-voice]):not([data-voice-moving]):has(#message-input:empty:not(.is-disabled)) #message-input {
+        text-align: center;
+    }
+    #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-voice]):not([data-voice-moving]):has(#message-input:empty:not(.is-disabled)) #message-input::before {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #input-bar-container .input-wrapper:focus-within #model-council-control .mp-trigger {
+        animation: composer-model-in 220ms var(--ease-out);
+    }
+}
+
+@keyframes composer-model-in {
+    from { opacity: 0; transform: translateY(0.35rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #input-bar-container .input-wrapper:focus-within #model-council-control .mp-trigger { animation: none; }
 }
