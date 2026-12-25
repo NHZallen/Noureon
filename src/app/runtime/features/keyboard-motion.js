@@ -5,6 +5,8 @@
 //                    scrolled into view (and a message just sent stops at the top of what is seen: send-anchor.js reads the scroll padding). Nothing on the screen moves with it, except that
 //                    a chat too short to reach into what is left comes down into view.
 
+import { seenTop } from '../../ui/motion/phone-slide.js';
+
 export const KEYBOARD_MS = 220;
 /** The curve of the keyboard of an iPhone. */
 export const KEYBOARD_CURVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
@@ -24,8 +26,6 @@ export function createKeyboardMotion(win, doc) {
   const chat = () => byId('chat-container');
   const messages = () => byId('message-list');
   const play = (element, frames) => playOn(win, element, frames);
-  // Where the seen part of the page starts, in the measures of getBoundingClientRect: that takes off how far the page is scrolled, but not how far the part that is seen has moved over it.
-  const seenTop = () => (Number(win.visualViewport?.offsetTop) || 0) - (Number(win.scrollY) || 0);
 
   // The place that is held: an element of the chat, how far down the text of the chat it is (whatever the chat is scrolled to), and where the chat was scrolled to then.
   let held = null;
@@ -38,7 +38,7 @@ export function createKeyboardMotion(win, doc) {
     if (!element) {
       // (The middle of what is seen of the chat: its top may stand above the screen.)
       const area = chat().getBoundingClientRect();
-      const middle = doc.elementFromPoint?.(area.left + area.width / 2, (Math.max(seenTop(), area.top) + area.top + area.height) / 2);
+      const middle = doc.elementFromPoint?.(area.left + area.width / 2, (Math.max(seenTop(win), area.top) + area.top + area.height) / 2);
       element = middle && middle !== box && box.contains(middle) ? middle : null;
     }
     if (element) held = { element, place: placeOf(element), top: chat().scrollTop };
@@ -78,7 +78,7 @@ export function createKeyboardMotion(win, doc) {
   const missing = (slid) => {
     const last = messages().lastElementChild?.getBoundingClientRect();
     const foot = byId(COMPOSER)?.getBoundingClientRect().top || 0;
-    return last?.height && last.bottom - seenTop() < ENOUGH ? Math.max(0, Math.min(slid, foot - GAP - last.bottom)) : 0;
+    return last?.height && last.bottom - seenTop(win) < ENOUGH ? Math.max(0, Math.min(slid, foot - GAP - last.bottom)) : 0;
   };
   const makeRoom = (slid) => {
     const px = Math.round(slid);
@@ -91,16 +91,18 @@ export function createKeyboardMotion(win, doc) {
     const moved = Math.round(messages().getBoundingClientRect().top - stood);
     if (Math.abs(moved) > 1) play(messages(), [{ transform: `translateY(${-moved}px)` }, { transform: 'translateY(0)' }]);
   };
-  /** The room is not needed any more. A chat that shows some of it (it is short, or was scrolled to its top) cannot stay where it is: its messages come in again at their own place. */
+  /** The room is not needed any more. A chat that shows some of it (it is short, or was scrolled to its top) cannot stay where it is: its messages go to their own place from where they stood. */
   const showsRoom = () => Boolean(room && chat() && chat().scrollTop < given - 1);
   const takeRoom = () => {
     const box = chat();
     if (!room || !box || !messages()) return;
     const shown = showsRoom();
+    const stood = messages().getBoundingClientRect().top;
     const top = box.scrollTop;
     letGo();
     box.scrollTop = Math.max(0, top + setRoom(0) + (shown ? broughtDown : 0));
-    if (shown) play(messages(), [{ opacity: 0 }, { opacity: 1 }]);
+    const moved = Math.round(messages().getBoundingClientRect().top - stood);
+    if (shown && Math.abs(moved) > 1) play(messages(), [{ transform: `translateY(${-moved}px)` }, { transform: 'translateY(0)' }]);
   };
 
   return {

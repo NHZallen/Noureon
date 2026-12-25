@@ -10,6 +10,7 @@
 //   takeRoom(true)  the keyboard goes: what was brought into view goes back while the page slides. The rest waits until nothing moves.
 //   leave()         the keyboard has gone: everything is as it was.
 
+import { scrolledBy } from '../../ui/motion/phone-slide.js';
 import { KEYBOARD_CURVE, KEYBOARD_MS, playOn } from './keyboard-motion.js';
 
 const PLACE = ['position', 'top', 'right', 'bottom', 'left', 'width', 'height', 'margin', 'box-sizing'];
@@ -28,7 +29,6 @@ export function createTypingLayers(win, doc) {
   const lifts = new Map();
 
   const styleOf = (element) => win.getComputedStyle(element);
-  const pageY = () => Number(win.scrollY) || 0;
   const say = (element, values) => {
     const before = kept.get(element) || new Map();
     kept.set(element, before);
@@ -132,13 +132,14 @@ export function createTypingLayers(win, doc) {
     const shown = scroller.scrollTop < given - 1;
     const top = scroller.scrollTop;
     const probe = scroller.firstElementChild;
+    const stood = probe?.getBoundingClientRect().top || 0;
     const went = setRoom(scroller, 0, 0);
-    const want = Math.max(0, top + went + (shown ? down : 0));
-    scroller.scrollTop = want;
+    scroller.scrollTop = Math.max(0, top + went + (shown ? down : 0));
     rooms.delete(scroller);
-    if (shown) for (const part of parts(scroller)) playOn(win, part, [{ opacity: 0 }, { opacity: 1 }]);
-    // (Scrolled into the room below: it comes down to its own end.)
-    else if (probe && want - scroller.scrollTop > 1) for (const part of parts(scroller)) playOn(win, part, [{ transform: `translateY(${scroller.scrollTop - want}px)` }, { transform: 'translateY(0)' }]);
+    // It goes to its own place from where it stood: a list that was brought into view, or one that was scrolled into the room below. (The page hears that the keyboard goes when the phone has
+    // slid it back already, so nothing else moves then.)
+    const moved = probe ? Math.round(probe.getBoundingClientRect().top - stood) : 0;
+    if (Math.abs(moved) > 1) for (const part of parts(scroller)) playOn(win, part, [{ transform: `translateY(${-moved}px)` }, { transform: 'translateY(0)' }]);
   };
 
   const lift = (foot, px) => {
@@ -156,7 +157,8 @@ export function createTypingLayers(win, doc) {
   /** `top`, `end`: where the seen part of the page starts and ends. */
   const fit = ({ top, end }) => {
     if (!root?.isConnected || !typedIn?.isConnected) return;
-    const stands = (element) => { const box = element.getBoundingClientRect(); return { top: box.top + pageY(), bottom: box.bottom + pageY() }; };
+    const down = scrolledBy(win);
+    const stands = (element) => { const box = element.getBoundingClientRect(); return { top: box.top + down, bottom: box.bottom + down }; };
     let floor = end;
     for (const foot of root.querySelectorAll('[data-keyboard-foot]')) {
       const by = lifts.get(foot)?.px || 0;

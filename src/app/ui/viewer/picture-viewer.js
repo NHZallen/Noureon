@@ -6,7 +6,7 @@
 import { accentForDarkTheme, getTextColorForBackground } from '../../../utils/color-contrast.js';
 import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
 import { calmMotion } from '../waiting/calm-motion.js';
-import { slidesForKeyboard } from '../motion/phone-slide.js';
+import { scrolledBy, slidesForKeyboard } from '../motion/phone-slide.js';
 import { createAskBox } from './viewer-ask.js';
 import { GROW, LARGE, SHRINK, asItStands, overPlace } from './viewer-motion.js';
 import { clamp, make, press } from './viewer-parts.js';
@@ -239,7 +239,7 @@ export async function openPictures({ pictures, at = 0, language, gifSpeed = '', 
   let before = null;
   // (An iPhone carries it all up and down by itself, so there only what moves on the page counts: features/viewport-lock.js.)
   const carried = slidesForKeyboard(globalThis);
-  const measure = () => ({ image: standing(), foot: foot.getBoundingClientRect().bottom, wide: seen.clientWidth, slid: carried ? -(globalThis.scrollY || 0) : globalThis.visualViewport?.offsetTop || 0 });
+  const measure = () => ({ image: standing(), foot: foot.getBoundingClientRect().bottom, wide: seen.clientWidth, slid: carried ? -scrolledBy(globalThis) : globalThis.visualViewport?.offsetTop || 0 });
   const watch = new ResizeObserver(() => {
     seen.style.setProperty('--pv-foot', `${foot.offsetHeight}px`);
     if (track.clientWidth && Math.abs(track.scrollLeft - now * track.clientWidth) > 1 && before?.wide !== seen.clientWidth) go(now, false);
@@ -264,7 +264,7 @@ export async function openPictures({ pictures, at = 0, language, gifSpeed = '', 
     }
     Object.assign(track.style, { transition: 'none', transform: '' });
     const [picture, frame] = [standing(), track.getBoundingClientRect()];
-    const down = globalThis.scrollY || 0;
+    const down = scrolledBy(globalThis);
     const [from, to] = [detail.top + 12, foot.getBoundingClientRect().top + down - 12];
     const s = Math.min(1, Math.max(0.2, (to - from) / picture.height));
     const middle = picture.top + picture.height / 2;

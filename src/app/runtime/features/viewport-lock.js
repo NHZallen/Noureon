@@ -16,7 +16,7 @@
 // Chrome on iPhone also puts its own bar (the cog, the arrows and the tick) over the foot of the page while a box is being typed in, and the
 // page is not told of it, so that much does not count as seen.
 
-import { slidesForKeyboard } from '../../ui/motion/phone-slide.js';
+import { scrolledBy, seenPageTop, slidesForKeyboard } from '../../ui/motion/phone-slide.js';
 import { KEYBOARD_CURVE, KEYBOARD_MS, createKeyboardMotion } from './keyboard-motion.js';
 import { createTypingLayers } from './typing-layers.js';
 
@@ -26,6 +26,8 @@ const CHROME_IOS_ACCESSORY_BAR = 48;
 const SEEN_GAP = 8;
 /** The seen area is at rest when it has not moved for this long. */
 const REST_MS = 160;
+/** So much is left for what the phone tells right after (that the page is scrolled, 14 to 30 ms later). */
+const SOON_MS = 50;
 /** The phone tells of a keyboard that has gone once more (for 117 ms, measured): a missing height that lasts longer than this is no keyboard. */
 const STALE_MS = 700;
 /** So often is the page put back after the keyboard came or went: a phone that insists on its scroll is let be, or the two would pull at the page in turn. */
@@ -70,12 +72,14 @@ export function installViewportLock(win = window, doc = document) {
   let goneAt = 0;
   // Where the page stood at the last look: it is at rest when it stands there still.
   let stood = -1;
-  const pageTop = () => Math.max(0, Number(win.scrollY) || 0, Number(viewport.pageTop) || 0);
+  const pageTop = () => seenPageTop(win);
   const zoomed = () => Math.abs((viewport.scale || 1) - 1) > 0.01;
   const typedIn = () => (isTypingTarget(doc.activeElement) ? doc.activeElement : null);
   // (By the height that is seen, not by where it ends: a page that is slid as far as it goes ends where the keyboard begins.)
   const heightLost = () => Math.max(full, Number(win.innerHeight) || 0) - viewport.height > KEYBOARD_MIN_HEIGHT;
-  const reserved = () => (chromeOnIphone ? CHROME_IOS_ACCESSORY_BAR : 0);
+  // (Mostly the page is told of the bar: then it is as low as what is seen of it. Measured on Allen's iPhone: 339 and 339; the other way 522 and 387.)
+  const toldAll = () => (Number(win.innerHeight) || 0) - viewport.height < 20;
+  const reserved = () => (chromeOnIphone && !toldAll() ? CHROME_IOS_ACCESSORY_BAR : 0);
   // (Only what is new: a value on <html> makes the whole page look at its styles again.)
   const set = (name, px) => {
     const value = `${Math.max(0, Math.round(px))}px`;
@@ -99,9 +103,10 @@ export function installViewportLock(win = window, doc = document) {
     const by = Number.parseFloat(raised?.style.translate.split(' ')[1]) || 0;
     const part = box && (box.closest('.input-wrapper') || box);
     const place = part?.getBoundingClientRect();
-    const down = (Number(win.scrollY) || 0) - by;
+    const down = scrolledBy(win) - by;
     // (Its end is brought into view, but never its start out of it: a tall box is where the phone has put its caret.)
-    const px = place ? Math.max(0, Math.round(Math.min(place.bottom + down + SEEN_GAP - end, place.top + down - SEEN_GAP - top))) : 0;
+    const covered = place ? place.bottom + down - end : 0;
+    const px = covered > 0 ? Math.max(0, Math.round(Math.min(covered + SEEN_GAP, place.top + down - SEEN_GAP - top))) : 0;
     if (!px && !by) return;
     raised ||= layers.layerOf() || doc.getElementById?.('app-container');
     if (!raised) return;
@@ -146,7 +151,8 @@ export function installViewportLock(win = window, doc = document) {
         layers.fit({ top, end: top + viewport.height - reserved() });
       }
       if (slides) {
-        noticesAt(top);
+        // (What is fixed to the screen stands where the page is scrolled to; it is only to go along where what is seen has moved over the page.)
+        noticesAt(Number(viewport.offsetTop) || 0);
         uncover(box, top, top + viewport.height);
       }
       return;
@@ -168,9 +174,9 @@ export function installViewportLock(win = window, doc = document) {
     layers.leave();
     root.removeAttribute('data-typing');
   };
-  const whenAtRest = () => {
+  const whenAtRest = (ms = REST_MS) => {
     if (rest) win.clearTimeout(rest);
-    rest = win.setTimeout(atRest, REST_MS);
+    rest = win.setTimeout(atRest, ms);
   };
 
   const sync = () => {
@@ -195,6 +201,11 @@ export function installViewportLock(win = window, doc = document) {
       if (Date.now() - goneAt >= STALE_MS) {
         wasUp = true;
         goneAt = 0;
+        // Told in one go when the slide is over: there is no more to wait for.
+        if (toldAll() && !touching) {
+          stood = pageTop();
+          whenAtRest(SOON_MS);
+        }
       }
       return;
     }

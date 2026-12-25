@@ -46,8 +46,6 @@ preloadRail(document);
 
 // The app follows what is seen on a phone (the keyboard, the browser's bars): see viewport-lock.js.
 installViewportLock(window, document);
-// (Only for a recording on the test site; to be taken out before the next release.)
-if (/[?&]kb\b/.test(window.location.search)) void import('./app/runtime/features/keyboard-readout.js');
 watchPageStill(document);
 
 const recordBootstrapMilestone = (markName, measureName) => {

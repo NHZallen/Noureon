@@ -52,6 +52,7 @@ const phone = (userAgent = IPHONE) => {
   t.asked = [];
   t.glides = [];
   t.above = 1000; // the height of what stands above the field in the chat
+  t.root.getBoundingClientRect = () => ({ top: -t.window.scrollY, left: 0, width: 390, height: 700 });
   t.window.scrollTo = (x, y) => { t.asked.push(y); t.slide(y, false); };
   t.slide = (to, told = true) => { t.window.scrollY = to; t.viewport.pageTop = to; t.viewport.offsetTop = to; if (told) t.listeners.scroll(); };
   const at = (id) => t.document.getElementById(id);

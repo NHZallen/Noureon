@@ -500,7 +500,7 @@ test('opening the details does not make the logos load again (the same pictures 
 
 test('the list is no taller than the room seen above the box (the keyboard and the browser bars take some), and follows the seen area as it changes', () => {
   const listeners = {};
-  const viewport = { offsetTop: 100, addEventListener: (name, fn) => { listeners[name] = fn; } };
+  const viewport = { offsetTop: 100, pageTop: 100, addEventListener: (name, fn) => { listeners[name] = fn; } };
   const t = setup({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} }, visualViewport: viewport });
   const wrapper = t.document.querySelector('.input-wrapper');
   let top = 300;
@@ -510,6 +510,7 @@ test('the list is no taller than the room seen above the box (the keyboard and t
   assert.equal(menu.style.maxHeight, '184px', 'the room from the top of what is seen to the box, less a margin');
   top = 700;
   viewport.offsetTop = 0;
+  viewport.pageTop = 0;
   listeners.resize();
   assert.equal(menu.style.maxHeight, '352px', 'never taller than the list was before');
   top = 60;
@@ -526,7 +527,12 @@ test('a page the phone has scrolled with the keyboard up still limits the list (
   t.type('@');
   // Measured on an iPhone (Google app): scrollY 250, offsetTop 250, the box 206 from the top of what is seen. The list lost its limit here.
   Object.defineProperty(t.window, 'scrollY', { configurable: true, value: 250 });
-  viewport.offsetTop = 250;
+  t.document.documentElement.getBoundingClientRect = () => ({ top: -250 });
+  Object.assign(viewport, { offsetTop: 250, pageTop: 250 });
+  listeners.scroll();
+  assert.equal(t.document.getElementById('cli-mention-menu').style.maxHeight, '190px');
+  // Chrome on an iPhone tells the same with nothing in offsetTop: the page itself is scrolled.
+  viewport.offsetTop = 0;
   listeners.scroll();
   assert.equal(t.document.getElementById('cli-mention-menu').style.maxHeight, '190px');
 });

@@ -20,6 +20,7 @@ const layered = ({ field = 'box', scrolled = 0, userAgent = CHROME } = {}) => {
   window.visualViewport = { height: 700, offsetTop: 0, pageTop: 0, scale: 1, addEventListener: (name, run) => { listeners[name] = run; }, removeEventListener() {} };
   window.innerHeight = 700;
   Object.defineProperty(window, 'scrollY', { configurable: true, get: () => slid });
+  document.documentElement.getBoundingClientRect = () => ({ top: -slid, bottom: 700 - slid, left: 0, width: 390, height: 700 });
   const asked = [];
   window.scrollTo = (x, y) => asked.push(y);
   window.requestAnimationFrame = (run) => { run(); return 1; };
@@ -52,7 +53,7 @@ const layered = ({ field = 'box', scrolled = 0, userAgent = CHROME } = {}) => {
   const slide = (to) => { slid = to; window.visualViewport.offsetTop = to; window.visualViewport.pageTop = to; listeners.scroll(); };
   const keyboard = (up) => { window.visualViewport.height = up ? 400 : 700; window.innerHeight = up ? 567 : 700; listeners.resize(); };
   return {
-    window, document, at, list, moves, told, asked, dispose, slide, keyboard,
+    window, document, at, list, moves, told, asked, dispose, slide, keyboard, tell: (name) => listeners[name](),
     screen: (id) => at(id).getBoundingClientRect().top,
     styles: () => ({ layer: at('layer').getAttribute('style'), page: at('page').getAttribute('style'), list: list.getAttribute('style') }),
     async up(to) { at(field).focus(); slide(to / 2); slide(to); keyboard(true); await wait(450); },
@@ -96,7 +97,7 @@ test('a list above the box comes down into view when it stands at its start, all
   t.at('box').blur();
   await wait(20);
   assert.equal(t.list.style.paddingTop, '10px', 'while the page still slides');
-  assert.deepEqual(t.moves.at(-1), ['inside', 0], 'its rows come in again');
+  assert.deepEqual(t.moves.at(-1), ['inside', 'translateY(250px)'], 'its rows go to their own place from where they stood');
   t.dispose();
 });
 
@@ -236,5 +237,35 @@ test('a layer that was drawn again while its field is typed in is put on the pag
   t.keyboard(true);
   await wait(450);
   assert.equal(t.at('layer').style.position, 'absolute');
+  t.dispose();
+});
+
+// The numbers of the recording of 15:20: with the keyboard up the page is told to be as low as what is seen (339 and 339) and is scrolled (316), and Chrome's own bar is counted in.
+test('Chrome that tells all that is covered: nothing more is taken off for its bar, and a notice, which is fixed to the screen, stays where it is', async () => {
+  const t = layered({ field: 'inside' });
+  t.at('inside').focus();
+  t.slide(100);
+  t.window.visualViewport.offsetTop = 0;
+  t.window.visualViewport.height = 400;
+  t.window.innerHeight = 400;
+  t.window.visualViewport.pageTop = 100;
+  t.tell('resize');
+  await wait(90);
+  // Seen: 100 to 500. The foot ends at 600.
+  assert.equal(t.at('foot').style.transform, 'translateY(-100px)', 'soon: it is told when the slide is over');
+  assert.equal(t.at('notification-container').style.marginTop, '');
+  t.dispose();
+});
+
+test('a box that the phone slid 36 px too little is brought out from under the bar of Chrome', async () => {
+  const t = layered();
+  t.at('box').focus();
+  t.slide(264);
+  Object.assign(t.window.visualViewport, { offsetTop: 0, pageTop: 264, height: 400 });
+  t.window.innerHeight = 400;
+  t.tell('resize');
+  await wait(90);
+  // Seen to 664, the box ends at 700.
+  assert.equal(t.at('layer').style.translate, '0px -44px');
   t.dispose();
 });

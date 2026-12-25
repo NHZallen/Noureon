@@ -3,6 +3,7 @@
 // for the CLI tools (runtime/cli/cli-mode.js). The two lists look alike on purpose. The words are the CLI part's table (cli-texts.js, the `slash*`
 // keys): the skills' own table is loaded only with the page.
 
+import { seenTop } from '../../ui/motion/phone-slide.js';
 import { MAX_INVOKED_SKILLS, skillIndicatorId } from '../../../data/skill-prompt.js';
 import { skillTitle } from '../../../data/skill-catalog.js';
 import { skillIcon, skillMark } from '../../ui/cli/cli-icons.js';
@@ -128,8 +129,7 @@ export function createSkillMode({ document, messageInput, getConfig, getUiLangua
   const fitMenu = () => {
     const wrapper = messageInput.closest('.input-wrapper');
     if (!menu || menu.hidden || !wrapper?.getBoundingClientRect) return;
-    const seenTop = (Number(win.visualViewport?.offsetTop) || 0) - (Number(win.scrollY) || 0);
-    const room = wrapper.getBoundingClientRect().top - seenTop - 16;
+    const room = wrapper.getBoundingClientRect().top - seenTop(win) - 16;
     menu.style.maxHeight = room > 0 ? `${Math.max(96, Math.min(room, 352))}px` : '';
   };
   win.visualViewport?.addEventListener?.('resize', fitMenu);
