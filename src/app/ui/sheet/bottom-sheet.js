@@ -77,7 +77,7 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
 
   const measure = () => {
     const screen = root.clientHeight || win.innerHeight;
-    const bottomGap = Math.max(8, probe('paddingBottom', 'calc(env(safe-area-inset-bottom, 0px) - 12px)'));
+    const bottomGap = Math.max(8, probe('paddingBottom', 'calc(var(--safe-bottom, 0px) - 12px)'));
     const largeTop = Math.max(probe('paddingTop', 'env(safe-area-inset-top, 0px)'), 16) - 1;
     const height = Math.min(naturalHeight(), Math.round(screen * cap));
     stops = { screen, height, bottomGap, sideGap: 8, large: largeTop, medium: Math.max(largeTop, screen - bottomGap - height) };

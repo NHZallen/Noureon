@@ -9,6 +9,9 @@
  * The dark theme is a dark grey after ChatGPT's (page #212121, side bar #171717, input #2f2f2f).
  */
 :root { --page-gutter: 1rem; }
+/* What the phone keeps free at the end of the screen. Always by this name, never by env() itself: an iPhone makes it 34 px larger while its keyboard is up, and a layer that is typed in keeps what it had
+   (runtime/features/typing-layers.js), or its buttons go up by as much. */
+:root { --safe-bottom: env(safe-area-inset-bottom, 0px); }
 
 /* Motion: the curves and times of every transition (docs/superpowers/specs/2026-11-11-interaction-overhaul-design.md §3). A style uses
    these names and never writes a curve or a time of its own. */

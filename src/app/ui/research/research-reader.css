@@ -71,12 +71,12 @@
 @media (max-width: 860px) {
   .rr-scroll { padding: 60px 18px 120px; }
   .rr-ticks, .rr-top { display: none; }
-  .rr-fab { display: flex; position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); align-items: center; gap: 0; height: 44px; padding: 0 2px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--chat-bg); box-shadow: var(--shadow-lg); z-index: 6; }
+  .rr-fab { display: flex; position: absolute; left: 50%; bottom: calc(18px + var(--safe-bottom, 0px)); transform: translateX(-50%); align-items: center; gap: 0; height: 44px; padding: 0 2px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--chat-bg); box-shadow: var(--shadow-lg); z-index: 6; }
   .rr-fab-btn { width: 42px; height: 42px; border-radius: 50%; border: 0; background: transparent; color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .rr-fab-btn:hover { background: var(--hover-bg); }
   .rr-fab-btn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -4px; }
   .rr-fab-btn[hidden] { display: none; }
-  .rr .rr-menu { left: 50%; right: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); top: auto; transform: translateX(-50%); width: 200px; max-width: calc(100% - 32px); z-index: 7; }
+  .rr .rr-menu { left: 50%; right: auto; bottom: calc(76px + var(--safe-bottom, 0px)); top: auto; transform: translateX(-50%); width: 200px; max-width: calc(100% - 32px); z-index: 7; }
   .rr-panel, .rr-panel-open .rr-panel { display: none; }
   .rr-panel-open .rr-top { right: 12px; }
 }

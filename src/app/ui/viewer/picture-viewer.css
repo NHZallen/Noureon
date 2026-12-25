@@ -59,7 +59,7 @@
 @media (min-width: 769px) { .pv-slide { padding-inline: 5rem; } .pv-shot { border-radius: 0.75rem; } }
 
 /* ---- below it: our message box ---- */
-.pv-foot { position: absolute; inset: auto 0 0; padding: 0.75rem 0.75rem max(0.75rem, env(safe-area-inset-bottom, 0px)); pointer-events: none; }
+.pv-foot { position: absolute; inset: auto 0 0; padding: 0.75rem 0.75rem max(0.75rem, var(--safe-bottom, 0px)); pointer-events: none; }
 .pv-foot:empty { padding-top: 0; }
 .pv-ask { position: relative; box-sizing: border-box; max-width: 48rem; margin: 0 auto; padding: 0.5rem 0.5rem 0.5rem 0.625rem; border-radius: 1.75rem; background: var(--pv-ground); pointer-events: auto; }
 .pv-line { display: flex; align-items: flex-end; gap: 0.25rem; }

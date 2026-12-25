@@ -105,7 +105,8 @@ export function installViewportLock(win = window, doc = document) {
       return;
     }
     const by = Number.parseFloat(raised?.style.translate.split(' ')[1]) || 0;
-    const part = box && (box.closest('.input-wrapper') || box);
+    // (The message box with its buttons; a field in a menu that hangs on it, as the search of the models, is one of its own.)
+    const part = box?.id === 'message-input' ? box.closest('.input-wrapper') || box : box;
     const place = part?.getBoundingClientRect();
     const down = scrolledBy(win) - by;
     // (Its end is brought into view, but never its start out of it: a tall box is where the phone has put its caret.)

@@ -345,7 +345,7 @@
   .message-edit-mobile-header h2 { margin: 0; text-align: center; font-size: 1.2rem; }
   .message-edit-mobile-header button { width: 3rem; height: 3rem; border: 1px solid var(--border-color); border-radius: 999px; background: transparent; color: var(--text-primary); font-size: 2rem; line-height: 1; }
   .message-edit-mobile-composer { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; min-height: 0; }
-  .message-edit-mobile-composer #input-bar-container { padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
+  .message-edit-mobile-composer #input-bar-container { padding-bottom: max(.5rem, var(--safe-bottom, 0px)); }
   #input-bar-container.message-edit-composer-returning { opacity: 0; transition: opacity .28s var(--ease-out); }
   #input-bar-container.message-edit-composer-returning.message-edit-composer-returned { opacity: 1; }
   body.is-editing-mobile-message #reasoning-depth-control { display: none !important; }

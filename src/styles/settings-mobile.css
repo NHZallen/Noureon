@@ -196,7 +196,7 @@
         display: block !important;
         flex: 1 1 auto !important;
         min-height: 0 !important;
-        padding: 5rem 1.15rem calc(1.4rem + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 5rem 1.15rem calc(1.4rem + var(--safe-bottom, 0px)) !important;
         overflow-y: auto !important;
         -webkit-overflow-scrolling: touch !important;
         scrollbar-width: none !important;

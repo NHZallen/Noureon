@@ -76,7 +76,7 @@ export function createTemporaryChatLifecycle({
       left: useHeader ? '' : mobileValue('.75rem'),
       right: '',
       top: '',
-      bottom: useHeader ? '' : mobileValue('calc(4.75rem + env(safe-area-inset-bottom, 0px))'),
+      bottom: useHeader ? '' : mobileValue('calc(4.75rem + var(--safe-bottom, 0px))'),
       gap: mobileValue('.15rem'),
       flexDirection: isMobile ? 'row-reverse' : ''
     });

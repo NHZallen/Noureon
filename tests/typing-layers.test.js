@@ -141,6 +141,41 @@ test('the buttons at the foot stay where they are, under the keyboard; the list 
   t.dispose();
 });
 
+// Allen's recording of 16:30, 2026-12-25: the button of the new project stood 34 px higher while the keyboard was up.
+test('what the phone keeps free at the end of the screen stays what it was: an iPhone makes it larger while its keyboard is up', async () => {
+  const t = layered({ field: 'inside' });
+  const free = (px) => t.document.documentElement.style.setProperty('--safe-bottom', px);
+  free('0px');
+  t.at('inside').focus();
+  assert.equal(t.at('layer').style.getPropertyValue('--safe-bottom'), '0px');
+  free('34px');
+  t.keyboard(true);
+  await wait(450);
+  t.at('box').focus();
+  assert.equal(t.at('layer').style.getPropertyValue('--safe-bottom'), '0px', 'also for another field, while it is larger');
+  t.at('box').blur();
+  await wait(20);
+  t.keyboard(false);
+  free('0px');
+  await wait(450);
+  assert.equal(t.at('layer').style.getPropertyValue('--safe-bottom'), '');
+  t.dispose();
+});
+
+// Allen's recording of 16:31: the row of the colours gave way, and the icons came up over it.
+test('the room that a list gets takes nothing from what is in it', async () => {
+  const t = layered({ field: 'inside' });
+  const first = t.at('first');
+  first.style.height = '20px';
+  Object.defineProperty(first, 'offsetHeight', { configurable: true, get: () => (t.list.style.paddingBottom && !first.style.minHeight ? 5 : 20) });
+  await t.up(100);
+  assert.equal(t.list.style.paddingBottom, '88px');
+  assert.deepEqual([first.offsetHeight, first.style.minHeight], [20, '20px']);
+  await t.down();
+  assert.equal(first.style.minHeight, '');
+  t.dispose();
+});
+
 test('a notice is seen while the page is slid, and stands at the top of the screen again afterwards', async () => {
   const t = layered();
   await t.up(300);
@@ -254,6 +289,21 @@ test('Chrome that tells all that is covered: nothing more is taken off for its b
   // Seen: 100 to 500. The list ends at 540.
   assert.equal(t.list.style.paddingBottom, '40px');
   assert.equal(t.at('notification-container').style.marginTop, '');
+  t.dispose();
+});
+
+test('a field in a menu that hangs on the message box is measured by itself, not by the message box, which the keyboard covers', async () => {
+  const t = layered({ field: 'inside' });
+  t.at('page').className = 'input-wrapper';
+  t.at('page').getBoundingClientRect = () => ({ top: 240, bottom: 700, left: 0, width: 390, height: 460 });
+  t.at('inside').focus();
+  t.keyboard(true);
+  await wait(450);
+  assert.equal(t.at('layer').style.translate || '', '', 'it is seen where it is: nothing goes up');
+  t.at('inside').id = 'message-input';
+  t.keyboard(true);
+  await wait(450);
+  assert.match(t.at('layer').style.translate || '', /^0px -\d+px$/, 'the message box and its buttons do');
   t.dispose();
 });
 

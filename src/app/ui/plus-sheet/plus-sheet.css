@@ -27,7 +27,7 @@
 .ps-lead svg { color: inherit; }
 .ps-title { position: absolute; top: 1rem; left: 4rem; right: 4rem; display: grid; place-items: center; height: 2.5rem; margin: 0; font-size: 1.0625rem; font-weight: 500; text-align: center; }
 
-.ps-body { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 0.25rem 1rem calc(1.5rem + env(safe-area-inset-bottom, 0px)); -webkit-overflow-scrolling: touch; }
+.ps-body { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 0.25rem 1rem calc(1.5rem + var(--safe-bottom, 0px)); -webkit-overflow-scrolling: touch; }
 .ps-page.is-in-r { animation: ps-in-r var(--dur-drawer) var(--ease-drawer); }
 .ps-page.is-in-l { animation: ps-in-l var(--dur-drawer) var(--ease-drawer); }
 @keyframes ps-in-r { from { transform: translateX(28%); opacity: 0; } to { transform: none; opacity: 1; } }

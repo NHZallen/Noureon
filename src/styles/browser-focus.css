@@ -1,6 +1,6 @@
 /* The focus mode of the browser agent on a phone (browser-live/focus-mode.js; design section 16). Colours are the names of tokens.css only. */
 
-.bf { position: fixed; inset: 0; z-index: 1300; display: flex; flex-direction: column; color: var(--text-primary); padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.bf { position: fixed; inset: 0; z-index: 1300; display: flex; flex-direction: column; color: var(--text-primary); padding-top: env(safe-area-inset-top, 0px); padding-bottom: var(--safe-bottom, 0px); }
 /* Nothing here is text to select: a finger that slides, taps twice or is held on the trackpad or the screen must not start a selection (the highlight over the page and the magnifier), nor the callout of a long press. The fields (the address, the box that is sent into the page) stay selectable: a phone cannot type into a field that is not. */
 .bf, .bf * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .bf input, .bf textarea { -webkit-user-select: text; user-select: text; }

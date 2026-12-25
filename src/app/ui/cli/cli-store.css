@@ -12,7 +12,7 @@ html.cs-open { overflow: hidden; }
 .cs-back { flex: none; width: 2.4rem; height: 2.4rem; display: grid; place-items: center; border: 0; border-radius: 0.6rem; background: transparent; color: inherit; cursor: pointer; }
 .cs-back:hover { background: var(--hover-bg); }
 .cs-title { display: flex; align-items: center; gap: 0.55rem; margin: 0; font-size: 1.15rem; font-weight: 600; }
-.cs-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.4rem var(--page-gutter) calc(3.5rem + env(safe-area-inset-bottom, 0px)); }
+.cs-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.4rem var(--page-gutter) calc(3.5rem + var(--safe-bottom, 0px)); }
 .cs-column { max-width: 46rem; margin: 0 auto; }
 
 /* The two parts. Wide screen: a list at the left of the page. Phone: a switch in the header, right of the title, the two buttons as wide as the wider. */
@@ -102,7 +102,7 @@ html.cs-open { overflow: hidden; }
   .cs-mark { width: 2.6rem; height: 2.6rem; border-radius: 0.8rem; }
   .cs-added { display: none; }
   .cs-soon { padding: 0.25rem 0.6rem; font-size: 0.78rem; }
-  .cs-menu.is-sheet { left: 0; right: 0; bottom: 0; top: auto; min-width: 0; padding: 0.6rem 0.6rem calc(0.8rem + env(safe-area-inset-bottom, 0px)); border: 0; border-radius: 1.5rem 1.5rem 0 0; box-shadow: var(--shadow-up); }
+  .cs-menu.is-sheet { left: 0; right: 0; bottom: 0; top: auto; min-width: 0; padding: 0.6rem 0.6rem calc(0.8rem + var(--safe-bottom, 0px)); border: 0; border-radius: 1.5rem 1.5rem 0 0; box-shadow: var(--shadow-up); }
   .cs-menu.is-sheet .cs-menu-item { padding: 0.9rem 0.8rem; font-size: 1.02rem; }
 }
 
@@ -216,7 +216,7 @@ html.cs-open { overflow: hidden; }
   .cs-conn-head { grid-template-columns: auto minmax(0, 1fr); }
   .cs-conn-side { grid-column: 1 / -1; justify-content: flex-start; }
   .cs-dialog-backdrop { place-items: end center; padding: 0; }
-  .cs-dialog { width: 100%; border: 0; border-radius: 1.5rem 1.5rem 0 0; padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0px)); box-shadow: var(--shadow-up); }
+  .cs-dialog { width: 100%; border: 0; border-radius: 1.5rem 1.5rem 0 0; padding-bottom: calc(1.1rem + var(--safe-bottom, 0px)); box-shadow: var(--shadow-up); }
 }
 
 /* A header that folds and unfolds what is under it (the permissions of a connection, under Mine and in the settings), and the features of a connector in its row. */

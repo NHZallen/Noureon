@@ -133,7 +133,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: .25rem .8rem max(.9rem, env(safe-area-inset-bottom));
+    padding: .25rem .8rem max(.9rem, var(--safe-bottom, 0px));
 }
 
 .generated-image-editor-tools {

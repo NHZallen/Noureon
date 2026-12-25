@@ -430,7 +430,7 @@
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 0.25rem 1rem max(1rem, env(safe-area-inset-bottom));
+        padding: 0.25rem 1rem max(1rem, var(--safe-bottom, 0px));
         background: var(--modal-bg);
     }
 

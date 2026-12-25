@@ -3,6 +3,7 @@
 //   enter(field)    at once, before the slide: the layers the field stands in are taken off the screen and put on the page, where they are and as large as they are. A layer fixed to the
 //                   screen is left behind by the slide (the caret is drawn too low), and in Chrome it gets lower by the height of the browser's bars as the keyboard comes, so that a
 //                   dialog in its middle jumps.
+//                   What the phone keeps free at the end of the screen stays what it was as well (--safe-bottom, styles/tokens.css).
 //   keepSizes()     a box in them that is as tall as a share of the screen keeps its size, for the same reason.
 //   fit()           once nothing moves: what can be scrolled gets room above and below, as much as is covered there, so that all of it can still be reached, and nothing on the screen moves
 //                   with it.
@@ -27,6 +28,7 @@ export function createTypingLayers(win, doc) {
   let sizes = new Map();
   let root = null;
   let typedIn = null;
+  let free = '';
   const rooms = new Map();
 
   const styleOf = (element) => win.getComputedStyle(element);
@@ -77,7 +79,9 @@ export function createTypingLayers(win, doc) {
     // (From one field to another of the same layer: that one stands on the page already.)
     root = between.findLast((node) => over.includes(node) || kept.get(node)?.has('position')) || null;
     if (!root) return;
+    if (!kept.size) free = styleOf(doc.documentElement).getPropertyValue('--safe-bottom').trim();
     for (const layer of over.reverse()) onPage(layer);
+    if (free) say(root, { '--safe-bottom': free });
     sizes = new Map(between.slice(0, between.indexOf(root) + 1).map((node) => {
       const style = styleOf(node);
       return [node, SHARES.map((name) => style.getPropertyValue(name))];
@@ -105,9 +109,12 @@ export function createTypingLayers(win, doc) {
     const probe = scroller.firstElementChild;
     const place = () => (probe ? probe.getBoundingClientRect().top + scroller.scrollTop : 0);
     const was = place();
+    const heights = above || below ? parts(scroller).map((part) => [part, part.offsetHeight, styleOf(part).height]) : [];
     scroller.style.paddingTop = above ? `${room.pad[0] + above}px` : room.own[0];
     scroller.style.paddingBottom = below ? `${room.pad[1] + below}px` : room.own[1];
     Object.assign(room, { above, below });
+    // (A row that can be scrolled sideways gives way when there is less room for all: it keeps its height.)
+    for (const [part, height, own] of heights) if (part.offsetHeight < height && own.endsWith('px')) say(part, { 'min-height': own });
     return place() - was;
   };
   const makeRoom = (scroller, above, below) => {

@@ -76,7 +76,7 @@ html.pj-open { overflow: hidden; }
 @media (hover: none) { .pj-chat .pj-more { display: none; } }
 
 /* the foot: the search of the list and the box that writes to a project */
-.pj-foot { flex: none; width: 100%; max-width: var(--pj-column); margin: 0 auto; box-sizing: border-box; padding: 0 0 env(safe-area-inset-bottom, 0px); }
+.pj-foot { flex: none; width: 100%; max-width: var(--pj-column); margin: 0 auto; box-sizing: border-box; padding: 0 0 var(--safe-bottom, 0px); }
 .pj-search { display: flex; align-items: center; gap: 0.6rem; padding: 0.65rem 1rem; border: 1px solid var(--border-color); border-radius: 9999px; background: var(--input-bar-bg); color: var(--text-secondary); }
 .pj-top { flex: none; width: 100%; max-width: var(--pj-column); margin: 0 auto; box-sizing: border-box; }
 .pj-top > .pj-search { margin: 0.25rem var(--pj-gutter) 0.6rem; }
@@ -107,9 +107,9 @@ html.pj-open { overflow: hidden; }
 .pj-pill { height: 2.25rem; padding: 0 1rem; border: 1px solid var(--border-color); border-radius: 9999px; background: var(--chat-bg); }
 @media (hover: hover) { .pj-pill:hover { background: var(--hover-bg); } }
 /* The body is as wide as the screen, so what has to reach the edges (the colours) can; the rest sits in a column. */
-.pj-sheet-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(var(--pj-gutter), 1fr) minmax(0, 36rem) minmax(var(--pj-gutter), 1fr); align-content: start; row-gap: 1.1rem; padding: 0.6rem 0 1.5rem; }
+.pj-sheet-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(var(--pj-gutter), 1fr) minmax(0, 36rem) minmax(var(--pj-gutter), 1fr); align-content: start; grid-auto-rows: max-content; row-gap: 1.1rem; padding: 0.6rem 0 1.5rem; }
 .pj-sheet-body > * { grid-column: 2; }
-.pj-sheet-foot { flex: none; display: grid; width: 100%; max-width: 40rem; margin: 0 auto; box-sizing: border-box; padding: 0.6rem var(--pj-gutter) calc(0.9rem + env(safe-area-inset-bottom, 0px)); }
+.pj-sheet-foot { flex: none; display: grid; width: 100%; max-width: 40rem; margin: 0 auto; box-sizing: border-box; padding: 0.6rem var(--pj-gutter) calc(0.9rem + var(--safe-bottom, 0px)); }
 .pj-sheet-foot.is-stacked { gap: 0.5rem; }
 .pj-error { margin: 0 auto; width: 100%; max-width: 40rem; padding: 0 var(--pj-gutter); box-sizing: border-box; text-align: center; color: var(--state-danger); }
 .pj-error[hidden] { display: none; }
@@ -150,7 +150,7 @@ html.pj-open { overflow: hidden; }
 @media (hover: hover) { .pj-chip:hover { background: var(--hover-bg); } }
 
 /* where the notes of the chats are kept: two rows, one ticked (the choice is made once, when the project is made) */
-.pj-memory { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1.2rem; }
+.pj-memory { display: flex; flex-direction: column; gap: 0.5rem; }
 .pj-section-title { color: var(--text-secondary); font-size: var(--pj-small); }
 .pj-memory-row { display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; padding: 0.7rem 0.8rem; border: 1px solid var(--border-color); border-radius: 0.9rem; background: transparent; color: var(--text-primary); text-align: left; }
 @media (hover: hover) { .pj-memory-row:hover { background: var(--hover-bg); } }
@@ -194,7 +194,7 @@ html.pj-open { overflow: hidden; }
 .pj-action-sheet { max-width: 30rem; background: var(--modal-bg); }
 .pj-action-grip { flex: none; width: 2.4rem; height: 0.3rem; margin: 0.6rem auto 0; border-radius: 9999px; background: var(--active-bg); touch-action: none; }
 .pj-action-title { flex: none; margin: 0 var(--pj-gutter, 1.5rem); padding: 0.9rem 0; border-bottom: 1px solid var(--border-color); font-size: var(--pj-title, 1.0625rem); font-weight: 500; touch-action: none; user-select: none; -webkit-user-select: none; }
-.pj-action-list { flex: 1 1 auto; min-height: 0; padding: 0.3rem var(--pj-gutter, 1.5rem) calc(1rem + env(safe-area-inset-bottom, 0px)); }
+.pj-action-list { flex: 1 1 auto; min-height: 0; padding: 0.3rem var(--pj-gutter, 1.5rem) calc(1rem + var(--safe-bottom, 0px)); }
 .pj-action-item { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 3.25rem; padding: 0.4rem 0; border: 0; background: transparent; text-align: left; }
 .pj-action-item:focus-visible { background: var(--hover-bg); outline: none; }
 @media (hover: hover) { .pj-action-item:hover { background: var(--hover-bg); outline: none; } }
