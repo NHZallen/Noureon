@@ -37,7 +37,9 @@ function normalizeComparableRow(collection, row, { local = false } = {}) {
   if (!isRecord(row) || !isValidRowId(row.id)) return null;
   const fields = COMPARABLE_FIELDS[collection];
   const allowedFields = new Set(fields);
-  if (Object.keys(row).some(key => !allowedFields.has(key) && !SERVER_ONLY_FIELDS.has(key))) {
+  // A column of the cloud that this page does not know (one added later, or one only the server uses, like `shared_at`) is no difference: sending the row again would not change it.
+  // Taken for one, it made every save send every conversation and every project again, from 2026-11-06 on.
+  if (local && Object.keys(row).some(key => !allowedFields.has(key) && !SERVER_ONLY_FIELDS.has(key))) {
     return null;
   }
 

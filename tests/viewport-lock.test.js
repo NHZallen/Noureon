@@ -16,6 +16,7 @@ const page = ({ userAgent = 'Safari', innerHeight = 800 } = {}) => {
   };
   window.visualViewport = viewport;
   window.innerHeight = innerHeight;
+  Object.defineProperty(window, 'scrollY', { configurable: true, writable: true, value: 0 });
   window.requestAnimationFrame = (fn) => { fn(); return 1; };
   window.document.body.innerHTML = '<div id="editor" contenteditable="true"></div><p id="text"></p>';
   return { window, document: window.document, viewport, listeners, root: window.document.documentElement };
@@ -37,6 +38,57 @@ test('the app is told where the seen area ends, and that stays the same whether 
   t.viewport.offsetTop = 120;
   t.listeners.scroll();
   assert.equal(value(t, '--vv-bottom'), '450px', 'so the app does not move with the slide');
+});
+
+// What Allen's iPhone did (2026-12-25): with the keyboard up the page itself was scrolled by 14, and a fixed app was not taken along, so the caret stood under the words.
+test('the app ends where the seen area ends in the page, and what the phone scrolled the page by is taken back once it rests', async () => {
+  const t = page();
+  const asked = [];
+  t.window.scrollTo = (x, y) => { asked.push([x, y]); t.window.scrollY = y; t.viewport.pageTop = y; };
+  const dispose = installViewportLock(t.window, t.document);
+  t.document.getElementById('editor').focus();
+  const slide = () => { t.viewport.height = 450; t.viewport.offsetTop = 0; t.viewport.pageTop = 14; t.window.scrollY = 14; t.listeners.scroll(); };
+  slide();
+  assert.equal(value(t, '--vv-bottom'), '450px', 'on the screen');
+  assert.equal(value(t, '--vv-page-bottom'), '464px', 'and in the page, which is 14 further');
+  assert.deepEqual(asked, [], 'not while it still moves');
+  const rest = () => new Promise((resolve) => setTimeout(resolve, 260));
+  await rest();
+  assert.deepEqual(asked, [[0, 0]]);
+  assert.equal(value(t, '--vv-page-bottom'), '450px');
+
+  // A phone that insists is let be after the second time; a box typed in anew is another matter.
+  for (let i = 0; i < 3; i += 1) { slide(); await rest(); }
+  assert.equal(asked.length, 2);
+  t.document.getElementById('editor').blur();
+  await rest();
+  assert.equal(asked.length, 3, 'when the keyboard goes the page is put back in any case');
+  t.document.getElementById('editor').focus();
+  slide();
+  await rest();
+  assert.equal(asked.length, 4);
+  dispose();
+});
+
+test('the page a visitor sees, a finger on the page and a zoomed page are not put back', async () => {
+  const rest = () => new Promise((resolve) => setTimeout(resolve, 260));
+  const start = () => { const t = page(); t.asked = 0; t.window.scrollTo = () => { t.asked += 1; t.window.scrollY = 0; }; t.dispose = installViewportLock(t.window, t.document); t.window.scrollY = 14; return t; };
+  const visitor = start();
+  visitor.document.body.insertAdjacentHTML('beforeend', '<div id="auth-container"></div>');
+  visitor.listeners.scroll();
+  const zoomed = start();
+  zoomed.listeners.scroll();
+  zoomed.viewport.scale = 2;
+  const finger = start();
+  const touch = (type, touches) => { const event = new finger.window.Event(type, { bubbles: true, cancelable: true }); Object.defineProperty(event, 'touches', { value: touches }); finger.document.body.dispatchEvent(event); };
+  touch('touchstart', [{ clientX: 1, clientY: 1 }]);
+  finger.listeners.scroll();
+  await rest();
+  assert.deepEqual([visitor.asked, zoomed.asked, finger.asked], [0, 0, 0]);
+  touch('touchend', []);
+  await rest();
+  assert.equal(finger.asked, 1, 'once the finger is gone');
+  for (const t of [visitor, zoomed, finger]) t.dispose();
 });
 
 test('Chrome on iPhone keeps its own bar over the foot of the page while a box is typed in: that much is left free, and only then', () => {
@@ -78,6 +130,7 @@ test('the app and the start-up screen lie over what is seen on a phone, and the 
   const css = readFileSync(new URL('../src/styles/layout.css', import.meta.url), 'utf8');
   assert.match(css, /html, body \{ overscroll-behavior: none; \}/);
   assert.match(css, /@media \(pointer: coarse\) \{\s*#app-container, html \[data-startup-skeleton\] \{\s*bottom: auto;\s*height: var\(--vv-bottom, 100%\);/);
+  assert.match(css, /#app-container \{ position: absolute; height: var\(--vv-page-bottom, 100%\); \}/, 'the app stands in the page: a fixed one is left behind when an iPhone scrolls the page');
   assert.doesNotMatch(css, /--vv-top/, 'the app is not moved with the seen area');
   assert.match(css, /\[data-startup-skeleton\] \{ touch-action: none; overscroll-behavior: none; \}/);
 });

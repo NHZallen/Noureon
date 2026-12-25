@@ -159,17 +159,21 @@ test('active Astra rows differ from remote deletion tombstones but match an expl
   );
 });
 
-test('only updated_at and sync_seq are ignored while unexpected remote fields force upload', () => {
+test('a column of the cloud that the page does not know is no reason to send a row again', () => {
   const encoded = encodedWorkspace();
   const remote = remoteWorkspaceFromEncoded(encoded);
-  remote.folders[0] = { ...remote.folders[0], future_domain_state: 'remote-only' };
-
+  // What fetch_workspace_delta really gives: every column of the table, those of shared projects too.
+  remote.folders[0] = { ...remote.folders[0], shared_at: null, invite_link_generation: 0 };
+  remote.conversations[0] = { ...remote.conversations[0], shared_project_id: null, shared_project_owner: null, a_later_column: 1 };
   const delta = createShadowUploadDelta(encoded, remote);
+  for (const collection of shadowCollections) assert.deepEqual(delta[collection], [], collection);
 
-  assert.deepEqual(delta.folders.map(row => row.id), ['folder-1']);
-  assert.deepEqual(delta.conversations, []);
-  assert.deepEqual(delta.messages, []);
-  assert.deepEqual(delta.astras, []);
+  // A real change is still seen, and a field of the page that has no column is still sent.
+  encoded.conversations[0].title = 'Another title';
+  encoded.folders[0].something_new = true;
+  const changed = createShadowUploadDelta(encoded, remote);
+  assert.deepEqual(changed.conversations.map(row => row.id), ['conversation-1']);
+  assert.deepEqual(changed.folders.map(row => row.id), ['folder-1']);
 });
 
 test('duplicate and invalid rows remain conservative upload candidates', () => {
