@@ -201,7 +201,7 @@
         opacity: 1;
     }
 
-    #chat-workspace:has(#file-options-popover.visible:not(.message-edit-shared-popover)) #scroll-to-bottom-btn {
+    #chat-workspace #scroll-to-bottom-btn[data-under-menu] {
         opacity: 0;
         pointer-events: none;
     }

@@ -38,6 +38,7 @@ import { installPressFeedback } from './app/ui/motion/press-feedback.js';
 import { installSelectBlur } from './app/ui/forms/select-blur.js';
 import { installIconTooltips } from './app/ui/tooltips/icon-tooltips.js';
 import { installViewportLock } from './app/runtime/features/viewport-lock.js';
+import { watchPageStill } from './app/ui/page-still.js';
 import { SERVICES, getService, provideService } from './app/runtime/services.js';
 import { keysCloudAnswered } from './app/runtime/security/keys-settled.js';
 
@@ -45,6 +46,7 @@ preloadRail(document);
 
 // The app follows what is seen on a phone (the keyboard, the browser's bars): see viewport-lock.js.
 installViewportLock(window, document);
+watchPageStill(document);
 
 const recordBootstrapMilestone = (markName, measureName) => {
   markStartup(markName);

@@ -41,6 +41,48 @@ test('queues chunks and drains them in frame order', () => {
   assert.equal(queue.getSnapshot().queuedText, '');
 });
 
+test('a drawing that took long is followed by a rest in proportion, with what came meanwhile; a quick one is not; and the end does not rest', async () => {
+  const scheduler = createManualFrameScheduler();
+  const drained = [];
+  const timers = [];
+  let clock = 1000;
+  let cost = 2;
+  const queue = createStreamingTextFrameQueue({
+    scheduleFrame: scheduler.scheduleFrame,
+    waitForFrame: async () => { scheduler.flushNext(); },
+    drainText: (text) => { drained.push(text); clock += cost; },
+    now: () => clock,
+    setTimer: (callback, ms) => { timers.push({ callback, ms }); return timers.length; },
+    clearTimer: (id) => { timers[id - 1].cleared = true; }
+  });
+  queue.enqueue('a');
+  scheduler.flushNext();
+  cost = 20;
+  queue.enqueue('b');
+  assert.equal(scheduler.pendingFrames, 1, 'the quick one asked for the next frame');
+  scheduler.flushNext();
+  clock += 5;
+  queue.enqueue('c');
+  queue.enqueue('d');
+  assert.equal(scheduler.pendingFrames, 0);
+  assert.deepEqual(timers.map((timer) => timer.ms), [25], 'one and a half times what it took, less the time that passed');
+  clock += 25;
+  timers[0].callback();
+  scheduler.flushNext();
+  assert.deepEqual(drained, ['a', 'b', 'cd']);
+
+  cost = 500;
+  clock += 40;
+  queue.enqueue('e');
+  assert.equal(timers.length, 1, 'the rest was over by then');
+  scheduler.flushNext();
+  queue.enqueue('f');
+  assert.equal(timers[1].ms, 120, 'never longer than this');
+  await queue.flushUntilIdle();
+  assert.equal(timers[1].cleared, true);
+  assert.deepEqual(drained, ['a', 'b', 'cd', 'e', 'f']);
+});
+
 test('coalesces multiple chunks before the next frame and schedules only one frame', () => {
   const scheduler = createManualFrameScheduler();
   const drained = [];

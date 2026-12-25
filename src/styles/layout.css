@@ -55,11 +55,9 @@ html, body { overscroll-behavior: none; }
 }
 [data-startup-skeleton] { touch-action: none; overscroll-behavior: none; }
 /* The page of a visitor (the sign-in page, tall) stays in the document while the workspace of someone signed in starts and while the app is on screen: it is
-   covered or fading out, and its scroll bar must not show beside it (it showed while the workspace was loading). The page of a visitor scrolls as it did. */
-html:has([data-startup-skeleton]),
-html:has(#auth-container.fade-out),
-html:has(#app-container:not(.hidden)),
-html:has(#store-container:not(.hidden)) { overflow: hidden; }
+   covered or fading out, and its scroll bar must not show beside it (it showed while the workspace was loading). The page of a visitor scrolls as it did. The attribute is
+   kept by ui/page-still.js: a rule with `:has` here looks through the whole page at every word of an answer. */
+html[data-page-still] { overflow: hidden; }
 
 /* The rail of icons (ui/rail/) takes over from 768 px: the buttons of the left menu and of the top bar that it replaces (the new chat, the button of the menu, the Extensions entry, the account at the foot)
    are not shown, from the first paint (`data-rail-early`, set by public/theme-init.js) and not only after the rail has started (`data-rail-layout`). They stay in the page for the parts that press them

@@ -314,7 +314,7 @@ test('the home page of a language is the built page with the head in that langua
   const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const { renderHomePage } = await import('../scripts/build-public-pages.mjs');
   const french = renderHomePage(index, 'fr');
-  assert.match(french, /<html lang="fr">/);
+  assert.match(french, /<html lang="fr" data-page-still>/);
   assert.match(french, /<meta name="description" content="Un conseil/);
   assert.match(french, /<link rel="canonical" href="https:\/\/noureon\.com\/fr" \/>/);
   assert.match(french, /Préparation de votre espace de travail/);

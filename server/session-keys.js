@@ -15,7 +15,7 @@ const partOf = (text) => {
   return value && typeof value === 'object' ? value : {};
 };
 
-export function createSessionKeys({ supabaseUrl, fetchImpl = fetch, now = Date.now, log = () => {}, setRepeating = (work, ms) => setInterval(work, ms), clearRepeating = (timer) => clearInterval(timer) }) {
+export function createSessionKeys({ supabaseUrl, fetchImpl = fetch, now = Date.now, log = (..._said) => {}, setRepeating = (work, ms) => setInterval(work, ms), clearRepeating = (timer) => clearInterval(timer) }) {
   const issuer = `${String(supabaseUrl || '').replace(/\/+$/, '')}/auth/v1`;
   let keys = new Map();
   let readAt = -Infinity;
