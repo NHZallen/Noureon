@@ -31,7 +31,8 @@ jobs:
       - run: npm audit --omit=dev
 
   browser:
-    runs-on: ubuntu-latest
+    # Not `ubuntu-latest`: GitHub moved it to 26.04, which our Playwright (1.56) cannot install a browser on. To be raised together with playwright-core.
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v4
