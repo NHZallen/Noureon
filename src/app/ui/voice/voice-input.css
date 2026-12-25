@@ -75,7 +75,8 @@
 #input-bar-container .input-wrapper[data-voice]:not(.has-file-previews):not(.has-quote-inquiry) {
     min-height: 3.5rem !important;
     padding: 0.45rem 0.55rem !important;
-    border-radius: 9999px !important;
+    /* (A pill at this height; a huge radius would be what is seen all the way while the corners go back to those of a taller box.) */
+    border-radius: 1.75rem !important;
 }
 
 .voice-bar {
@@ -165,5 +166,51 @@
 @keyframes voice-spin {
     to {
         transform: rotate(360deg);
+    }
+}
+
+/* While the box goes from one shape to the other (voice-input.js): what is in it stays at its foot and what does not fit yet is out of sight. (The class is repeated to hold
+   over the smallest heights the layouts set.) */
+#input-bar-container .input-wrapper.input-wrapper.input-wrapper.input-wrapper[data-voice-moving] {
+    align-content: end;
+    justify-content: flex-end;
+    min-height: 0 !important;
+    overflow: hidden;
+}
+
+/* As the row comes, the "+" turns into the cross and the microphone becomes the square; the send button stays where it was. */
+@media (prefers-reduced-motion: no-preference) {
+    .voice-bar .voice-wave,
+    .voice-bar .voice-cancel,
+    .voice-bar .voice-stop,
+    .voice-bar.is-from-idle .voice-send,
+    .input-wrapper[data-voice-moving="close"] > .flex.items-end > :not(#submit-btn) {
+        animation: voice-in 0.26s ease-out;
+    }
+
+    .voice-bar .voice-cancel svg {
+        animation: voice-turn 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    .voice-bar .voice-stop svg {
+        animation: voice-pop 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+}
+
+@keyframes voice-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes voice-turn {
+    from {
+        transform: rotate(-45deg);
+    }
+}
+
+@keyframes voice-pop {
+    from {
+        transform: scale(0.6);
     }
 }

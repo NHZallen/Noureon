@@ -6,6 +6,8 @@ import { hasSound } from './voice-audio.js';
 import { wordsOfSamples } from './voice-text.js';
 import { createWave } from './voice-wave.js';
 
+const MOVE_MS = 280;
+const MOVE_CURVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const svg = (body, width = 2) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = Object.freeze({
   mic: svg('<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/>'),
@@ -44,17 +46,46 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
   let session = null;
   let bar = null;
   let wave = null;
+  let moving = null;
 
-  const hideBar = () => {
+  // The box goes from one shape to the other with its foot where it is, as in the recording of ChatGPT (voice-input.css fades what comes and goes).
+  const height = () => wrapper.getBoundingClientRect?.().height || 0;
+  const morph = (from, way) => {
+    moving?.cancel();
+    moving = null;
+    delete wrapper.dataset.voiceMoving;
+    if (!from || !wrapper.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    // (The mark goes on first: while the box moves no smallest height holds it, so the height asked for is the one seen.)
+    wrapper.dataset.voiceMoving = way;
+    const to = height();
+    const animation = wrapper.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: MOVE_MS, easing: MOVE_CURVE });
+    moving = animation;
+    const done = () => {
+      if (moving !== animation) return;
+      moving = null;
+      delete wrapper.dataset.voiceMoving;
+    };
+    animation.finished.then(done, done);
+  };
+
+  /** `then()` runs when the box is back and before it is measured: what is put into it is part of its new shape. */
+  const hideBar = (then = () => {}) => {
+    if (!bar) {
+      then();
+      return;
+    }
+    const from = height();
     wave?.stop();
     wave = null;
-    bar?.remove();
+    bar.remove();
     bar = null;
     delete wrapper.dataset.voice;
+    then();
+    morph(from, 'close');
   };
-  const end = () => {
+  const end = (then) => {
     session = null;
-    hideBar();
+    hideBar(then);
   };
   const cancel = () => {
     const mine = session;
@@ -66,8 +97,10 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
   };
 
   const showBar = () => {
+    const from = height();
     bar = document.createElement('div');
-    bar.className = 'voice-bar';
+    // (With nothing written there was no send button where the one of the row comes: it fades in with the rest.)
+    bar.className = submitButton.hasAttribute('data-idle') ? 'voice-bar is-from-idle' : 'voice-bar';
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', text('voiceInput'));
     const sound = document.createElement('div');
@@ -86,6 +119,7 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     bar.append(cancelButton, sound, stopButton, sendButton);
     wrapper.append(bar);
     wrapper.dataset.voice = 'recording';
+    morph(from, 'open');
     wave = createWave(canvas, window);
     wave.start();
   };
@@ -166,14 +200,16 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
       if (session !== mine) return;
       const words = heard.text && getUiLanguage() === 'zh-TW' ? await inTraditional(heard.text) : heard.text;
       if (session !== mine) return;
-      end();
       if (!words) {
+        end();
         notify(text('voiceNothing'), 'warning');
         return;
       }
-      insert(words);
-      if (heard.partial) notify(text('voicePartial'), 'warning');
-      else if (mine.sendAfter && conversationId() === mine.conversation) send();
+      end(() => {
+        insert(words);
+        if (heard.partial) notify(text('voicePartial'), 'warning');
+        else if (mine.sendAfter && conversationId() === mine.conversation) send();
+      });
     } catch (error) {
       if (session !== mine) return;
       end();
