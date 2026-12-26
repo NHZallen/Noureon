@@ -26,7 +26,7 @@ export function createKeyboardSwipe(win, doc, { isUp }) {
     const box = editor?.closest?.(BOX);
     if (!touch || event.touches.length !== 1 || !box || !isUp()) return;
     const place = box.getBoundingClientRect();
-    if (event.target.closest?.('#input-bar-container') || touch.clientY >= place.top) return;
+    if (event.target.closest?.('#input-bar-container, .sd-root') || touch.clientY >= place.top) return;
     swipe = { editor, edge: place.bottom - seenTop(win), at: heightOf(touch), time: event.timeStamp, gone: false };
   };
 

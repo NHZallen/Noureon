@@ -7,6 +7,8 @@ import { installBoxLines } from '../../ui/composer/box-lines.js';
 import { typeInComposer } from '../../ui/composer/type-again.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
 import { lowerSlider, raiseSlider } from '../../ui/model-picker/slider-motion.js';
+import { installSendDepth } from '../../ui/model-picker/send-depth.js';
+import { replySteering } from '../features/reply-steering.js';
 import { dropKeyboard } from '../../ui/motion/phone-slide.js';
 import { whenCalm } from '../../ui/motion/calm.js';
 
@@ -173,8 +175,34 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     box(container)?.addEventListener('focusout', (event) => { if (event.target.id === 'message-input' && !container.contains(event.relatedTarget)) goes(); });
   };
 
+  // The levels of the model that would answer, as its slider has them; none for a council and for a model without levels.
+  const depthInput = (container) => container.querySelector('#model-depth-popover [data-mp-depth-input]');
+  const holdSend = (container) => installSendDepth({
+    window: document.defaultView,
+    document,
+    button: document.getElementById('submit-btn'),
+    busy: () => replySteering.isReplying(),
+    words: () => ({ title: modelPickerText(getLanguage(), 'thinkingDepth'), close: modelPickerText(getLanguage(), 'close') }),
+    read: () => {
+      const input = depthInput(container);
+      if (!input || input.disabled) return null;
+      let labels = [];
+      try { labels = JSON.parse(input.closest('[data-mp-depth]')?.dataset.mpLabels || '[]'); } catch { return null; }
+      return { labels, index: Number(input.value) };
+    },
+    // (The level is the chat's before the message goes: it is set at once and saved behind.)
+    choose: (index) => {
+      const input = depthInput(container);
+      if (!input) return;
+      const label = paintDepth(input, index);
+      if (label) sayLevel(container, label);
+      void commitDepth(container, input, index);
+    }
+  });
+
   const bind = (container) => {
     installBoxLines({ window: document.defaultView, document, wrapper: box(container) });
+    holdSend(container);
     followKeyboard(container);
     // (Loaded before it is asked for, once the page has settled: the first press on it waited for the network.)
     document.defaultView.setTimeout(() => whenCalm(() => loadSheet().catch(() => {}), { quietMs: 900, typing: true }), 1500);

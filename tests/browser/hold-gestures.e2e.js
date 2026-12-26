@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import test, { after, before } from 'node:test';
+
+import { saveKey } from '../helpers/browser/app.js';
+import { launchBrowser } from '../helpers/browser/launch.js';
+import { serveDist } from '../helpers/browser/serve-dist.js';
+
+// The two holds of a phone in the built site, with real touches (and Chromium's fake microphone): the line of the message box held records, and letting go on the left puts the words in the box,
+// on the right sends them; the send button held offers how much to think. A short press stays what it was. `npm run test:browser`.
+
+const dist = new URL('../../dist/', import.meta.url).pathname;
+let site;
+let browser;
+
+before(async () => {
+  assert.ok(existsSync(`${dist}index.html`), 'dist/ is missing: run `npm run build` first');
+  site = await serveDist(dist);
+  browser = await launchBrowser({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+}, { timeout: 60_000 });
+
+after(async () => {
+  await browser?.close();
+  await site?.close();
+});
+
+const sse = (payload) => `data: ${JSON.stringify(payload)}\n\n`;
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+
+test('on a phone the box is held to speak and the send button is held to choose how much to think', async () => {
+  const context = await browser.newContext({ locale: 'zh-TW', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  await context.grantPermissions(['microphone'], { origin: new URL(site.url).origin });
+  const page = await context.newPage();
+  page.setDefaultTimeout(12_000);
+  const problems = [];
+  page.on('pageerror', (error) => problems.push(String(error)));
+  const replies = [];
+  await context.route((url) => !url.href.startsWith(site.url) && !url.href.startsWith('data:') && !url.href.startsWith('blob:'), (route) => route.abort());
+  await context.route('https://openrouter.ai/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (request.url().includes('/decisions')) return route.fulfill({ status: 503, headers: cors, body: '{}' });
+    if (request.url().includes('/audio/transcriptions')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ text: '明天天气' }) });
+    if (request.url().includes('/chat/completions') && !/concise title|標題/i.test(request.postData() || '')) replies.push(JSON.parse(request.postData()));
+    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `${sse({ choices: [{ delta: { content: '好的。' } }] })}${sse({ choices: [{ delta: {}, finish_reason: 'stop' }] })}data: [DONE]\n\n` });
+  });
+  try {
+    await page.goto(site.url, { waitUntil: 'networkidle' });
+    await page.fill('#username-input', 'holds');
+    await page.fill('#password-input', 'correct horse battery');
+    await page.click('#register-btn');
+    await page.waitForSelector('#app-container.visible');
+    await page.click('#close-latest-update-modal-btn');
+    // (The key and the model are set in a computer's window.)
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await saveKey(page);
+    await page.click('#model-picker-btn');
+    await page.locator('.mp-row', { hasText: 'Claude Opus 5.6' }).first().click();
+    await page.waitForTimeout(1500);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('#app-container.visible');
+    await page.click('#close-latest-update-modal-btn').catch(() => {});
+    await page.waitForSelector('.voice-mic', { state: 'visible' });
+    // (Where the sound goes is agreed to once, by the microphone's press.)
+    await page.tap('.voice-mic');
+    await page.waitForSelector('#custom-dialog-modal.visible');
+    await page.locator('#custom-dialog-buttons button').last().tap();
+    await page.waitForSelector('.voice-bar canvas');
+    await page.tap('.voice-cancel');
+    await page.waitForSelector('.voice-bar', { state: 'detached' });
+    await page.waitForTimeout(800);
+
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const middle = async (selector) => { const box = await page.locator(selector).first().boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width, left: box.x }; };
+    const words = () => page.evaluate(() => document.querySelector('#message-input').value);
+    // (Long enough for the fake microphone to make some sound.)
+    const hold = async (x, y, ms = 900) => { await touch('touchStart', x, y); await page.waitForTimeout(ms); };
+
+    // Held on the left: the words are put in the box, nothing is sent, no keyboard.
+    let line = await middle('.input-wrapper');
+    await hold(line.left + 120, line.y, 1800);
+    await page.waitForSelector('.voice-bar.is-hold[data-aim="stop"]');
+    await touch('touchMove', line.left + line.width - 60, line.y);
+    await page.waitForSelector('.voice-bar.is-hold[data-aim="send"]');
+    await touch('touchMove', line.left + 80, line.y);
+    await touch('touchEnd');
+    await page.waitForSelector('.voice-bar', { state: 'detached' });
+    assert.equal(await words(), '明天天氣');
+    assert.equal(replies.length, 0);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'message-input');
+
+    // Held on the right: the words go.
+    await page.fill('#message-input', '');
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(900);
+    line = await middle('.input-wrapper');
+    await hold(line.left + line.width - 90, line.y, 1800);
+    await touch('touchEnd');
+    await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('好的。'));
+    assert.match(JSON.stringify(replies.at(-1).messages.at(-1).content), /明天天氣/);
+
+    // A short press types in the box.
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(900);
+    line = await middle('.input-wrapper');
+    await page.touchscreen.tap(line.x, line.y);
+    await page.waitForFunction(() => document.activeElement?.id === 'message-input');
+    assert.equal(await page.locator('.voice-bar').count(), 0);
+
+    // Send held: the levels; let go beside them and they stay; the cross closes.
+    await page.keyboard.type('京都三天');
+    await page.waitForTimeout(500);
+    let send = await middle('#submit-btn');
+    const before = replies.length;
+    await hold(send.x, send.y);
+    await page.waitForSelector('.sd-root');
+    const rowY = (index) => page.evaluate((at) => { const rect = document.querySelectorAll('.sd-row')[at].getBoundingClientRect(); return rect.y + rect.height / 2; }, index);
+    await touch('touchMove', send.x, await rowY(0));
+    await page.waitForSelector('.sd-row.is-aim');
+    await touch('touchMove', 30, await rowY(1));
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.sd-root').count(), 1);
+    assert.equal(replies.length, before);
+    await page.tap('.sd-close');
+    await page.waitForSelector('.sd-root', { state: 'detached' });
+    assert.equal(await words(), '京都三天');
+
+    // Slid to the top and let go: sent, with the most thinking of the model, which its button then says.
+    send = await middle('#submit-btn');
+    await hold(send.x, send.y);
+    await touch('touchMove', send.x, await rowY(0));
+    await touch('touchEnd');
+    await page.waitForFunction(() => !document.querySelector('.sd-root') && document.querySelector('#message-input').value === '');
+    await page.waitForTimeout(800);
+    assert.equal(replies.length > before, true);
+    assert.equal(replies.at(-1).reasoning.effort, 'max');
+    assert.equal(await page.evaluate(() => document.querySelector('.mp-depth-trigger-value').textContent), '極致');
+    assert.deepEqual(problems, []);
+  } finally {
+    await context.close();
+  }
+}, { timeout: 90_000 });

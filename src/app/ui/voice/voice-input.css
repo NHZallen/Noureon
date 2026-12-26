@@ -155,6 +155,94 @@
     display: flex;
 }
 
+/* The line of the box held on a phone (voice-hold.js): ■ at the left and ↑ at the right are not pressed but say which of the two letting go does, with its words; ✕ has no finger to press it. */
+.voice-hint {
+    display: none;
+    flex: 0 0 auto;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.voice-bar.is-hold .voice-cancel {
+    display: none;
+}
+
+.voice-bar.is-hold .voice-stop {
+    order: -1;
+}
+
+.voice-bar.is-hold .voice-hint {
+    display: inline;
+}
+
+.voice-bar.is-hold:not(.is-released) button {
+    opacity: 0.45;
+    transition: opacity 0.16s ease, scale 0.16s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.16s ease;
+}
+
+.voice-bar.is-hold[data-aim="stop"]:not(.is-released) .voice-stop,
+.voice-bar.is-hold[data-aim="send"]:not(.is-released) .voice-send {
+    opacity: 1;
+    scale: 1.16;
+}
+
+.voice-bar.is-hold[data-aim="stop"]:not(.is-released) .voice-stop {
+    background: var(--button-primary-bg);
+    color: var(--button-primary-text);
+}
+
+.voice-bar.is-hold[data-aim="stop"]:not(.is-released) .voice-stop svg {
+    color: var(--button-primary-text);
+}
+
+.voice-bar.is-hold[data-aim="send"]:not(.is-released) .voice-send {
+    background: var(--button-primary-bg);
+}
+
+.voice-bar.is-hold:not([data-aim="send"]) .voice-send {
+    background: var(--hover-bg);
+    color: var(--text-primary);
+}
+
+.voice-bar.is-hold:not([data-aim="send"]) .voice-send svg {
+    color: var(--text-primary);
+}
+
+/* Let go: while it is written down the words are in the middle, and ✕ stands where ■ was, to give it up. */
+.voice-bar.is-hold.is-released .voice-hint {
+    display: none;
+}
+
+.input-wrapper[data-voice="transcribing"] .voice-bar.is-hold .voice-cancel {
+    display: inline-flex;
+    order: -2;
+}
+
+.input-wrapper[data-voice="transcribing"] .voice-bar.is-hold .voice-stop {
+    display: none;
+}
+
+/* The box grows a little under the finger that holds it, and a phone selects nothing in it. */
+#input-bar-container .input-wrapper[data-held] {
+    scale: 1.02;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #input-bar-container .input-wrapper[data-held] {
+        animation: voice-held 0.18s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+}
+
+@keyframes voice-held {
+    from {
+        scale: 1;
+    }
+}
+
 .voice-spinner {
     width: 1rem;
     height: 1rem;

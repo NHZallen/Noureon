@@ -1,0 +1,180 @@
+/* The levels of thinking over the send button, held on a phone (send-depth.js, after Allen's recording of 2026-12-26). */
+@media (max-width: 768px) {
+    #submit-btn {
+        touch-action: none;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+}
+
+.sd-root {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: color-mix(in srgb, var(--chat-bg) 78%, transparent);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.sd-title {
+    position: absolute;
+    right: 0;
+    left: 0;
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.sd-track {
+    position: absolute;
+    width: 44px;
+    border-radius: 999px;
+    background: var(--hover-bg);
+}
+
+.sd-root button {
+    position: absolute;
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.sd-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1rem;
+}
+
+.sd-name {
+    font-size: 1rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transform-origin: right center;
+    transition: transform 0.16s cubic-bezier(0.32, 0.72, 0, 1), color 0.16s ease;
+}
+
+.sd-root .sd-row.is-now {
+    color: var(--text-primary);
+}
+
+.sd-dot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+}
+
+/* A dot until the finger is on its row, then the round button that sends with it. */
+.sd-dot::before {
+    content: '';
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-secondary) 65%, transparent);
+    transition: width 0.16s cubic-bezier(0.32, 0.72, 0, 1), height 0.16s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.16s ease;
+}
+
+.sd-row.is-aim .sd-dot::before {
+    width: 36px;
+    height: 36px;
+    background: var(--button-primary-bg);
+}
+
+.sd-dot svg {
+    position: relative;
+    opacity: 0;
+    scale: 0.6;
+    transition: opacity 0.12s ease, scale 0.16s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.sd-row.is-aim .sd-dot svg {
+    opacity: 1;
+    scale: 1;
+}
+
+.sd-root .sd-row .sd-dot svg {
+    color: var(--button-primary-text);
+}
+
+.sd-root .sd-row.is-aim {
+    color: var(--button-primary-bg);
+}
+
+.sd-row.is-aim .sd-name {
+    transform: scale(1.22);
+}
+
+.sd-root .sd-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: var(--hover-bg);
+    color: var(--text-primary);
+}
+
+.sd-root .sd-close:active {
+    opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .sd-root {
+        animation: sd-in 0.18s ease-out;
+    }
+
+    .sd-track {
+        transform-origin: bottom center;
+        animation: sd-grow 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    /* The names come up from the button, the lowest first. */
+    .sd-row {
+        animation: sd-rise 0.26s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+        animation-delay: calc(var(--sd-step) * 22ms);
+    }
+
+    .sd-root .sd-close svg {
+        animation: sd-turn 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+}
+
+@keyframes sd-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes sd-grow {
+    from {
+        transform: scaleY(0.2);
+        opacity: 0;
+    }
+}
+
+@keyframes sd-rise {
+    from {
+        opacity: 0;
+        translate: 0 14px;
+        filter: blur(4px);
+    }
+}
+
+@keyframes sd-turn {
+    from {
+        rotate: -60deg;
+    }
+}

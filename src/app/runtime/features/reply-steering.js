@@ -111,6 +111,10 @@ export const replySteering = {
     state.queued = false;
     putInBox(waiting);
   },
+  /** Whether a reply is being made (the send button does something else then). */
+  isReplying() {
+    return Boolean(state.deps?.getAbortController());
+  },
   /**
    * A message that does not come from the box, with `send()` to send it (which stops a reply that is running first). `message()`: { text, parts }, to be put into the reply; `text`: the same in words alone, to
    * be put back into the box.

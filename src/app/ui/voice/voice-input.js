@@ -1,10 +1,12 @@
 // Voice input in the message box, after ChatGPT's phone app (Allen's recording of 2026-12-25): a microphone beside the send button (alone while nothing is written). Pressed, the box
 // becomes one row: ✕, the sound as it goes, ■ (stop and write it into the box) and ↑ (stop, write and send). While it is written down the row says so. The words go where the caret is,
 // else after what is there; nothing is sent unless ↑ was pressed. The recording is not kept. The words are taken by the way chosen for speech to text (transcription/page-transcription.js).
+// On a phone the line of the box may be held instead (voice-hold.js): the row then says what letting go will do.
 
 import { hasSound } from './voice-audio.js';
 import { wordsOfSamples } from './voice-text.js';
 import { createWave } from './voice-wave.js';
+import { installVoiceHold } from './voice-hold.js';
 
 const MOVE_MS = 300;
 const MOVE_CURVE = 'cubic-bezier(0.25, 0.6, 0.25, 1)';
@@ -96,11 +98,12 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     end();
   };
 
-  const showBar = () => {
+  const showBar = (held) => {
     const from = height();
     bar = document.createElement('div');
     // (With nothing written there was no send button where the one of the row comes: it fades in with the rest.)
     bar.className = submitButton.hasAttribute('data-idle') ? 'voice-bar is-from-idle' : 'voice-bar';
+    if (held) bar.classList.add('is-hold');
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', text('voiceInput'));
     const sound = document.createElement('div');
@@ -110,13 +113,15 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     status.className = 'voice-status';
     status.setAttribute('aria-live', 'polite');
     sound.append(canvas, status);
+    const hint = document.createElement('span');
+    hint.className = 'voice-hint';
     const cancelButton = button('voice-cancel', 'voiceCancel', ICONS.cancel);
     const stopButton = button('voice-stop', 'voiceStop', ICONS.stop);
     const sendButton = button('voice-send', 'voiceSend', ICONS.send);
     cancelButton.addEventListener('click', cancel);
     stopButton.addEventListener('click', () => finish(false));
     sendButton.addEventListener('click', () => finish(true));
-    bar.append(cancelButton, sound, stopButton, sendButton);
+    bar.append(cancelButton, hint, sound, stopButton, sendButton);
     wrapper.append(bar);
     wrapper.dataset.voice = 'recording';
     morph(from, 'open');
@@ -128,13 +133,14 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     if (!bar) return;
     wave?.stop();
     wrapper.dataset.voice = 'transcribing';
+    bar.classList.add('is-released');
     bar.querySelector('.voice-status').textContent = text('voiceTranscribing');
     const stopButton = bar.querySelector('.voice-stop');
     stopButton.innerHTML = ICONS.wait;
     stopButton.disabled = true;
   };
 
-  const start = async () => {
+  const start = async ({ held = false } = {}) => {
     if (session) return;
     const transcription = getTranscription();
     const way = transcription?.dictation?.();
@@ -156,7 +162,7 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
       if (session !== mine) return;
     }
     mine.state = 'starting';
-    showBar();
+    showBar(held);
     try {
       const recording = await capture.startCapture({ window, context: mine.context, onLevel: (level) => wave?.push(level), onEnded: () => { void finish(false); } });
       if (session !== mine) {
@@ -225,6 +231,37 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
   }
 
   mic.addEventListener('click', () => { void start(); });
+
+  // The line of the box is held: it records at once. Before the person has agreed to where the sound goes, it is the microphone's press instead (a question under a finger cannot be answered).
+  const hold = () => {
+    if (session) return null;
+    const transcription = getTranscription();
+    const agreed = Boolean(transcription?.dictation?.()) && transcription.dictationAgreed();
+    void start({ held: agreed });
+    const mine = session;
+    // (Asked, or told that it cannot: the finger that is still down does nothing more, and its lifting does not type in the box either.)
+    if (!agreed || !mine) return { aim() {}, release() {}, keep() {} };
+    let side = 'stop';
+    const shown = () => (session === mine ? bar : null);
+    return {
+      aim: (to) => {
+        side = to;
+        const row = shown();
+        if (!row || row.dataset.aim === to) return;
+        row.dataset.aim = to;
+        row.querySelector('.voice-hint').textContent = text(to === 'send' ? 'voiceHoldSend' : 'voiceHoldStop');
+      },
+      release: () => {
+        shown()?.classList.add('is-released');
+        void finish(side === 'send');
+      },
+      keep: () => shown()?.classList.remove('is-hold')
+    };
+  };
+  installVoiceHold({
+    window, wrapper, hold,
+    isLine: () => !session && !mic.hidden && window.getComputedStyle(wrapper).getPropertyValue('--box-line').trim() === '1'
+  });
 
   // No microphone where nothing can be written (no key, an archived chat).
   const follow = () => {
