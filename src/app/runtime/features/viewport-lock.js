@@ -4,8 +4,8 @@
 // dialog: whatever it is), NOTHING of the page is
 // given another size or place: the slide carries the box and the text up, and down again. Whatever undoes the slide while the keyboard is up (putting the page back, making the app end
 // above the keyboard) takes the way back from the phone: the box then hangs in the air until the page hears of it and jumps down (four of the seven closings of the recording of 14:21, the
-// ones after the page had been put back). What that costs: the bar at the top of the chat stands above the screen while the keyboard is up, and so does the top of the chat, which gets
-// that much room to be scrolled into view (keyboard-motion.js).
+// ones after the page had been put back). What that costs: the top of the chat stands above the screen while the keyboard is up, and gets that much room to be scrolled into view
+// (keyboard-motion.js). The bar at the top of the chat stays at the top of the screen: it sticks there while the rest goes up under it (layout.css).
 // A height that only a keyboard explains counts for nothing when nothing is being typed in: the phone tells of a keyboard that has gone once more.
 // While something is typed in on such a phone the app stands in the page (`data-typing` on <html>, layout.css) and is not fixed to the screen: a fixed one is left behind by the slide, and
 // the caret is drawn that much too low. At all other times it is fixed: the side menu inside an app that is not fixed was drawn in two steps, its list first and its ground, its search and
@@ -86,10 +86,20 @@ export function installViewportLock(win = window, doc = document) {
     const value = `${Math.max(0, Math.round(px))}px`;
     if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
   };
-  // The notices stand at the top of the screen: where that is on a page that is slid.
+  // The notices and the bar of the chat stand at the top of what is seen. (The bar sticks to the top of a page that is scrolled by itself, layout.css; where what is seen is moved over a page
+  // that stays, or uncover() raises the app, it is put there.)
+  let panned = 0;
+  let raisedBy = 0;
+  const placeBar = (transition = '') => {
+    const bar = doc.querySelector?.('#chat-workspace > header');
+    const px = Math.round(panned + raisedBy);
+    if (bar) Object.assign(bar.style, { transition, translate: px ? `0px ${px}px` : '' });
+  };
   const noticesAt = (px) => {
     const notices = doc.getElementById?.('notification-container');
     if (notices) notices.style.marginTop = px ? `${Math.round(px)}px` : '';
+    panned = px;
+    placeBar();
   };
   // The keyboard has gone, or the field was left.
   const goes = () => {
@@ -120,11 +130,18 @@ export function installViewportLock(win = window, doc = document) {
     if (!raised || px === -by) return;
     raisedAt = Date.now();
     if (box) whenAtRest();
-    Object.assign(raised.style, { transition: `translate ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}`, translate: px ? `0px ${-px}px` : '0px 0px' });
+    const transition = `translate ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}`;
+    Object.assign(raised.style, { transition, translate: px ? `0px ${-px}px` : '0px 0px' });
+    if (raised.id === 'app-container') {
+      raisedBy = px;
+      placeBar(transition);
+    }
   };
   const settled = () => {
     if (raised) Object.assign(raised.style, { transition: '', translate: '' });
     raised = null;
+    raisedBy = 0;
+    placeBar();
   };
   const putBack = () => {
     if ((returns += 1) > MOST_RETURNS) return;
@@ -192,6 +209,7 @@ export function installViewportLock(win = window, doc = document) {
   const sync = () => {
     frame = 0;
     whenAtRest();
+    if (panned) noticesAt(Number(viewport.offsetTop) || 0);
     // A page the person has zoomed is left as it is.
     if (zoomed()) {
       for (const name of ['--vv-bottom', '--vv-page-bottom', '--vv-top']) root.style.removeProperty(name);
