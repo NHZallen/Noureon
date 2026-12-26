@@ -32,6 +32,8 @@ export const keyboardIsUp = (win) => {
 /** How long the keyboard of an iPhone takes to go. */
 const GOING_MS = 260;
 const MOST_MS = 900;
+/** The message box is as good as back at the foot after so long. */
+const BOX_MS = 200;
 let leftAt = -Infinity;
 /** How much of the page was seen over the keyboard that was dropped; 0 where that is not known. */
 let seenOver = 0;
@@ -57,13 +59,20 @@ export const dropKeyboard = (win) => {
  * `then()` as soon as the keyboard that was dropped goes; at once where none was. The phone tells of the height it gives back shortly after the keyboard began to go, and shows nothing of the page
  * before: a sheet that did not wait for that had risen before it was seen, and fell from above with the page (Allen's recording, 2026-12-26). One that rises as the height comes back rises beside
  * the keyboard that goes. Where the height is not told: after the time a keyboard takes, when the page is back in its place.
+ * `inside`: what the sheet is put in. In the message box it waits for the box to be back at the foot as well (keyboard-lift.js): what is fixed to the screen goes along with a box that is moved.
  */
-export const whenKeyboardGone = (win, then) => {
+export const whenKeyboardGone = (win, then, { inside = null } = {}) => {
+  const box = inside?.closest?.('#input-bar-container');
+  // (Nineteen parts of twenty of its way are done by then; the rest is not waited for.)
+  const moves = () => (box?.getAnimations?.() || []).filter((way) => way.playState === 'running' && (way.effect?.getKeyframes?.() || []).some((frame) => 'translate' in frame));
+  const goes = () => moves().some((way) => Number(way.currentTime) - (Number(way.effect.getTiming().delay) || 0) < BOX_MS);
   const since = () => win.performance.now() - leftAt;
   const gone = () => (seenOver && win.visualViewport ? win.visualViewport.height > seenOver + 100 : since() >= GOING_MS && seenPageTop(win) <= 1);
   const look = () => {
-    if (since() > MOST_MS || gone()) then();
-    else win.setTimeout(look, 16);
+    if (since() > MOST_MS || (gone() && !goes())) {
+      for (const way of moves()) way.finish();
+      then();
+    } else win.setTimeout(look, 16);
   };
   look();
 };

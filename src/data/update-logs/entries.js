@@ -2,6 +2,18 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.5.1",
+    date: "2026-12-26",
+    content: [
+      "<strong>Noureon 20.5.1 發布說明</strong>",
+      "本版本讓 iPhone 打字時頂端的按鈕留在原位，訊息框跟著鍵盤一起升降，剛打開網頁時也更順。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>頂端按鈕不再移動：</strong>在 iPhone 和 iPad 的對話裡打字時，只有對話和訊息框往上，畫面最上面的按鈕留在原位，隨時按得到。</li><li><strong>跟鍵盤一起動：</strong>訊息框照鍵盤的速度升起和收起。對話很短時留在原位，不會被推出畫面。</li><li><strong>剛打開時更順：</strong>打開網頁約 4 秒後的背景準備，以前會讓手機停住一下，剛好碰上收鍵盤時訊息框會卡在半空。現在等手停下來才分段做，打字期間會卡住畫面的背景工作減少 100%。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>不需要任何操作，本版本不含資料庫更新。</li><li>鍵盤的改動以 iPhone 的 Chrome 為主測試；設定、搜尋、專案頁的輸入欄以及 Android 和電腦不變。</li><li>百分比是上線前在電腦上模擬手機測試的結果，實際會因裝置和網路而不同。</li></ul>"
+    ]
+  },
+  {
     version: "20.5.0",
     date: "2026-12-26",
     content: [

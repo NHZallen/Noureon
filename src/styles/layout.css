@@ -54,7 +54,7 @@ html, body { overscroll-behavior: none; }
     }
     #app-container { height: var(--vv-page-bottom, 100%); }
     html[data-typing] #app-container { position: absolute; }
-    /* (A trial, ?kb=fixed: keyboard-lift.js.) The chat goes up under the bar at its top, which does not move: its ground and a short fade. */
+    /* As the message box is typed in the chat goes up under the bar at its top, which does not move (keyboard-lift.js): its ground and a short fade. */
     html[data-kb-lift] #chat-workspace > header { background: var(--chat-bg); }
     html[data-kb-lift] #chat-workspace > header::after {
         content: "";

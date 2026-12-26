@@ -4,8 +4,9 @@
 // dialog: whatever it is), NOTHING of the page is
 // given another size or place: the slide carries the box and the text up, and down again. Whatever undoes the slide while the keyboard is up (putting the page back, making the app end
 // above the keyboard) takes the way back from the phone: the box then hangs in the air until the page hears of it and jumps down (four of the seven closings of the recording of 14:21, the
-// ones after the page had been put back). What that costs: the bar at the top of the chat stands above the screen while the keyboard is up, and so does the top of the chat, which gets
-// that much room to be scrolled into view (keyboard-motion.js).
+// ones after the page had been put back). What that costs: the bar at the top of a page stands above the screen while the keyboard is up, and so does the top of the chat, which gets that much room
+// to be scrolled into view (keyboard-motion.js).
+// The message box of the chat is the exception since 2026-12-26: there the bar has to stay, so the phone is not let slide at all, and the page moves the box itself (keyboard-lift.js).
 // A height that only a keyboard explains counts for nothing when nothing is being typed in: the phone tells of a keyboard that has gone once more.
 // While something is typed in on such a phone the app stands in the page (`data-typing` on <html>, layout.css) and is not fixed to the screen: a fixed one is left behind by the slide, and
 // the caret is drawn that much too low. At all other times it is fixed: the side menu inside an app that is not fixed was drawn in two steps, its list first and its ground, its search and
@@ -17,7 +18,7 @@
 // page is not told of it, so that much does not count as seen.
 
 import { isTouched, scrolledBy, seenPageTop, slidesForKeyboard } from '../../ui/motion/phone-slide.js';
-import { KEYBOARD_CURVE, KEYBOARD_MS, createKeyboardMotion } from './keyboard-motion.js';
+import { KEYBOARD_CURVE, KEYBOARD_MS, createKeyboardMotion, isChatBox } from './keyboard-motion.js';
 import { createTypingLayers } from './typing-layers.js';
 
 const KEYBOARD_MIN_HEIGHT = 100; // what the visible height must lose before it is taken for a keyboard
@@ -50,17 +51,6 @@ const scrollsToward = (win, start, stop, dy) => {
   return false;
 };
 
-/** (A trial that was asked for by the address of the page: ?kb=fixed, and ?kb=off to leave it; keyboard-lift.js.) */
-const wantsLift = (win) => {
-  try {
-    const asked = new URLSearchParams(win.location.search).get('kb');
-    if (asked) win.localStorage.setItem('noureon_kb', asked);
-    return win.localStorage.getItem('noureon_kb') === 'fixed';
-  } catch {
-    return false;
-  }
-};
-
 export function installViewportLock(win = window, doc = document) {
   const viewport = win?.visualViewport;
   if (!viewport || !doc?.documentElement) return () => {};
@@ -87,8 +77,8 @@ export function installViewportLock(win = window, doc = document) {
   const pageTop = () => seenPageTop(win);
   const zoomed = () => Math.abs((viewport.scale || 1) - 1) > 0.01;
   const typedIn = () => (isTypingTarget(doc.activeElement) ? doc.activeElement : null);
-  // (The box of the chat where the trial is on: the page moves it itself, and nothing here does.)
-  const lifted = (element) => root.hasAttribute('data-kb-lift') && motion.inComposer(element);
+  // The message box of the chat: the page moves it itself, and nothing here does (keyboard-lift.js).
+  const lifted = (element) => root.hasAttribute('data-kb-lift') && isChatBox(element);
   // (By the height that is seen, not by where it ends: a page that is slid as far as it goes ends where the keyboard begins.)
   const heightLost = () => Math.max(full, Number(win.innerHeight) || 0) - viewport.height > KEYBOARD_MIN_HEIGHT;
   // (Mostly the page is told of the bar: then it is as low as what is seen of it. Measured on Allen's iPhone: 339 and 339; the other way 522 and 387.)
@@ -311,7 +301,10 @@ export function installViewportLock(win = window, doc = document) {
     motion.keep();
   };
 
-  if (slides && wantsLift(win)) import('./keyboard-lift.js').then(({ installKeyboardLift }) => installKeyboardLift(win, doc), () => {});
+  // (Until it is loaded the phone slides the page for the message box too.)
+  let takeLiftOff = () => {};
+  let taken = false;
+  if (slides) import('./keyboard-lift.js').then(({ installKeyboardLift }) => { if (!taken) takeLiftOff = installKeyboardLift(win, doc); }, () => {});
 
   // (A pull down that takes the keyboard away. Only where there are fingers.)
   let swipe = null;
@@ -377,6 +370,8 @@ export function installViewportLock(win = window, doc = document) {
   sync();
 
   return () => {
+    taken = true;
+    takeLiftOff();
     viewport.removeEventListener('resize', onResize);
     win.removeEventListener?.('resize', onResize);
     viewport.removeEventListener('scroll', queue);

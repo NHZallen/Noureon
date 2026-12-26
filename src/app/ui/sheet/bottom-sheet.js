@@ -346,6 +346,6 @@ export function createBottomSheet({ document, parts, handles = [], body, label =
       settle(state);
       card.focus?.({ preventScroll: true });
     });
-  });
+  }, { inside: mount });
   return api;
 }

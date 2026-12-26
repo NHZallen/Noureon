@@ -11,8 +11,9 @@ const page = ({ userAgent = 'Safari', innerHeight = 800 } = {}) => {
   const listeners = {};
   const viewport = {
     height: 800, offsetTop: 0, scale: 1,
-    addEventListener: (name, fn) => { listeners[name] = fn; },
-    removeEventListener: (name) => { delete listeners[name]; }
+    // (As many as there are: the message box has one of its own, keyboard-lift.js.)
+    addEventListener: (name, fn) => { const all = listeners[name]?.all || new Set(); all.add(fn); listeners[name] = Object.assign((event) => { for (const one of all) one(event); }, { all }); },
+    removeEventListener: (name, fn) => { listeners[name]?.all.delete(fn); if (!listeners[name]?.all.size) delete listeners[name]; }
   };
   window.visualViewport = viewport;
   window.innerHeight = innerHeight;

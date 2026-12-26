@@ -19,6 +19,9 @@ export const playOn = (win, element, frames) => {
   element.animate(frames, { duration: KEYBOARD_MS, easing: KEYBOARD_CURVE, delay: LATE_MS, fill: 'backwards' });
 };
 
+/** The message box of the chat, in the chat (it is lent to the page of a project and to the page a message is edited on: there it is a field like any other). */
+export const isChatBox = (element) => Boolean(element?.id === 'message-input' && element.closest(`#chat-workspace #${COMPOSER}`));
+
 export function createKeyboardMotion(win, doc) {
   const byId = (id) => doc.getElementById?.(id) || null;
   const chat = () => byId('chat-container');

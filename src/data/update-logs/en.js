@@ -1,6 +1,14 @@
 // The update notes in English (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.5.1": [
+    "<strong>Noureon 20.5.1 Release Notes</strong>",
+    "With this version the buttons at the top stay where they are while you type on an iPhone, the message box goes up and down with the keyboard, and the page is smoother right after it opens.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>The buttons at the top stay: </strong>when you type in a chat on an iPhone or an iPad, only the chat and the message box go up. The buttons at the top of the screen stay in place, always within reach.</li><li><strong>Together with the keyboard: </strong>the message box comes up and goes away at the speed of the keyboard. A short chat stays where it is and is no longer pushed off the screen.</li><li><strong>Smoother right after opening: </strong>about four seconds after the page opened, work in the background could make a phone pause, and if the keyboard went away just then the message box hung in mid-screen. That work now waits until your hand rests and is done in small steps; background work that holds up the screen while you type is down by 100%.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing to do; this version has no database update.</li><li>The keyboard changes were tested mainly in Chrome on an iPhone; the fields in the settings, the search and the projects, Android and computers are unchanged.</li><li>The percentage is the result of tests before the release on a computer simulating a phone; what you see depends on the device and the network.</li></ul>"
+  ],
   "20.5.0": [
     "<strong>Noureon 20.5.0 Release Notes</strong>",
     "This version adds voice input to the message box, gives phones a new way to choose the model and a new message box, and makes the side panels and the settings answer as soon as you touch them.",

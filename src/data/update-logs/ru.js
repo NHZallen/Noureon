@@ -1,6 +1,14 @@
 // The update notes in Russian (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.5.1": [
+    "<strong>Noureon 20.5.1: что нового</strong>",
+    "На iPhone верхние кнопки остаются на месте, когда вы печатаете.",
+    "<strong>Основные изменения</strong>",
+    "<ul><li><strong>Верхние кнопки не двигаются: </strong>на iPhone и iPad вверх уходят только чат и поле ввода.</li><li><strong>Вместе с клавиатурой: </strong>поле ввода движется с её скоростью. Короткий чат остаётся на месте.</li><li><strong>Плавнее после открытия: </strong>раньше фоновая работа могла остановить телефон, и поле ввода зависало. Теперь она ждёт, пока вы не касаетесь экрана; во время набора её стало на 100 % меньше.</li></ul>",
+    "<strong>Совместимость</strong>",
+    "<ul><li>Ничего делать не нужно; эта версия не содержит обновления базы данных.</li><li>Изменения для телефона проверялись в основном в Chrome на iPhone.</li><li>Проценты — результаты проверок перед выпуском на компьютере, имитирующем телефон; на деле всё зависит от устройства и сети.</li></ul>"
+  ],
   "20.5.0": [
     "<strong>Noureon 20.5.0: что нового</strong>",
     "В этой версии в поле ввода появился голосовой ввод, на телефоне по-новому устроены выбор модели и поле ввода, а боковые панели и настройки откликаются сразу при касании.",

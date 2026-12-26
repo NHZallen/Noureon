@@ -17,7 +17,7 @@ const layered = ({ field = 'box', scrolled = 0, userAgent = CHROME } = {}) => {
   const { document } = window;
   const listeners = {};
   let slid = 0;
-  window.visualViewport = { height: 700, offsetTop: 0, pageTop: 0, scale: 1, addEventListener: (name, run) => { listeners[name] = run; }, removeEventListener() {} };
+  window.visualViewport = { height: 700, offsetTop: 0, pageTop: 0, scale: 1, addEventListener: (name, run) => { const all = listeners[name]?.all || []; all.push(run); listeners[name] = Object.assign((event) => all.forEach((one) => one(event)), { all }); }, removeEventListener() {} };
   window.innerHeight = 700;
   Object.defineProperty(window, 'scrollY', { configurable: true, get: () => slid });
   document.documentElement.getBoundingClientRect = () => ({ top: -slid, bottom: 700 - slid, left: 0, width: 390, height: 700 });

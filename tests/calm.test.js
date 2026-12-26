@@ -3,7 +3,8 @@ import test from 'node:test';
 
 import { Window } from 'happy-dom';
 
-import { createCalm, whenCalm } from '../src/app/ui/motion/calm.js';
+import { createCalm } from '../src/app/ui/motion/calm-queue.js';
+import { whenCalm } from '../src/app/ui/motion/calm.js';
 
 const phone = () => {
   const window = new Window({ url: 'https://example.test/' });

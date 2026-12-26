@@ -1,6 +1,14 @@
 // The update notes in French (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.5.1": [
+    "<strong>Notes de version de Noureon 20.5.1</strong>",
+    "Avec cette version, les boutons du haut restent en place pendant la saisie sur iPhone, le champ de saisie monte et descend avec le clavier, et la page est plus fluide juste après son ouverture.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Les boutons du haut restent en place : </strong>quand vous écrivez dans une conversation sur iPhone ou iPad, seules la conversation et le champ de saisie montent. Les boutons en haut de l’écran ne bougent plus et restent accessibles.</li><li><strong>En même temps que le clavier : </strong>le champ de saisie monte et descend à la vitesse du clavier. Une conversation courte reste où elle est et n’est plus poussée hors de l’écran.</li><li><strong>Plus fluide juste après l’ouverture : </strong>environ quatre secondes après l’ouverture de la page, un travail en arrière-plan pouvait figer un instant le téléphone ; si le clavier se fermait à ce moment-là, le champ de saisie restait au milieu de l’écran. Ce travail attend désormais que votre main se repose et se fait par petites étapes ; le travail en arrière-plan qui bloque l’écran pendant la saisie diminue de 100 %.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Rien à faire ; cette version ne comporte aucune mise à jour de la base de données.</li><li>Les changements du clavier ont été testés surtout dans Chrome sur iPhone ; les champs des réglages, de la recherche et des projets, Android et les ordinateurs ne changent pas.</li><li>Le pourcentage provient de tests faits avant la publication sur un ordinateur simulant un téléphone ; le résultat dépend de l’appareil et du réseau.</li></ul>"
+  ],
   "20.5.0": [
     "<strong>Notes de version de Noureon 20.5.0</strong>",
     "Cette version ajoute la saisie vocale au champ de saisie, revoit le choix du modèle et le champ de saisie sur téléphone, et fait réagir les panneaux latéraux et les réglages dès que vous les touchez.",

@@ -1,6 +1,14 @@
 // The update notes in Spanish (see translations.js): `{ "<version>": [the strings of the note in src/data/update-logs/entries.js, translated] }`.
 // Every version that has notes is here, with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export default {
+  "20.5.1": [
+    "<strong>Notas de la versión Noureon 20.5.1</strong>",
+    "Con esta versión los botones de arriba se quedan en su sitio mientras escribes en un iPhone, el cuadro de mensaje sube y baja con el teclado y la página va más fluida justo después de abrirse.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Los botones de arriba no se mueven: </strong>al escribir en un chat en un iPhone o un iPad, solo suben el chat y el cuadro de mensaje. Los botones de la parte superior se quedan en su sitio, siempre a mano.</li><li><strong>Junto con el teclado: </strong>el cuadro de mensaje sube y baja a la velocidad del teclado. Un chat corto se queda donde está y ya no sale de la pantalla.</li><li><strong>Más fluido justo después de abrir: </strong>unos cuatro segundos después de abrir la página, un trabajo en segundo plano podía detener el teléfono un momento, y si el teclado se ocultaba justo entonces, el cuadro de mensaje quedaba en medio de la pantalla. Ahora ese trabajo espera a que tu mano descanse y se hace en pasos pequeños; el trabajo en segundo plano que frena la pantalla mientras escribes baja un 100 %.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hay que hacer nada; esta versión no incluye actualización de la base de datos.</li><li>Los cambios del teclado se probaron sobre todo en Chrome en un iPhone; los campos de los ajustes, la búsqueda y los proyectos, Android y los ordenadores no cambian.</li><li>El porcentaje es el resultado de pruebas previas en un ordenador que simula un teléfono; lo que veas depende del dispositivo y de la red.</li></ul>"
+  ],
   "20.5.0": [
     "<strong>Notas de la versión Noureon 20.5.0</strong>",
     "Esta versión añade la entrada de voz al cuadro de mensaje, renueva en el teléfono la elección del modelo y el cuadro de mensaje, y hace que los paneles laterales y los ajustes respondan en cuanto los tocas.",

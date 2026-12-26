@@ -23,6 +23,8 @@ before(async () => {
   browser = await launchBrowser();
   const context = await browser.newContext({ locale: 'zh-TW', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: IPHONE });
   await context.route((url) => !url.href.startsWith(site.url) && !url.href.startsWith('data:') && !url.href.startsWith('blob:'), (route) => route.abort());
+  // (The phone had no keyboard the last time: the box is not moved up for one until it is told of. How it goes up with one is in phone-keyboard.e2e.js.)
+  await context.addInitScript(() => localStorage.setItem('noureon_kb_height_390', '0'));
   page = await context.newPage();
   page.setDefaultTimeout(12_000);
   page.on('pageerror', (error) => problems.push(String(error)));
@@ -157,7 +159,7 @@ test('the list comes after the keyboard has gone, and leaves the box open on wha
 const phoneBox = () => page.evaluate(() => ({
   height: Math.round(document.querySelector('.input-wrapper').getBoundingClientRect().height),
   typed: document.activeElement.id === 'message-input',
-  tags: [...document.querySelectorAll('#message-input .composer-inline-mode-token')].map((tag) => tag.textContent.trim()),
+  tags: [...document.querySelector('#message-input').querySelectorAll('.composer-inline-mode-token')].map((tag) => tag.textContent.trim()),
   model: Boolean(document.querySelector('#model-picker-btn').offsetWidth)
 }));
 
