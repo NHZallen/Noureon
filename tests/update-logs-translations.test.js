@@ -60,3 +60,13 @@ test('localizeUpdateLogs puts the language in the notes, and leaves Traditional 
   assert.deepEqual(await localizeUpdateLogs(unknown, 'fr'), unknown, 'a version without a translation stays in Traditional Chinese');
   assert.deepEqual(await loadUpdateTranslation('zh-TW'), {});
 });
+
+test('the notes of versions before 18.0.0 are read only when one of them is asked for', async () => {
+  for (const language of UPDATE_LOG_LANGUAGES) {
+    const recent = await loadUpdateTranslation(language, [updateLogEntries[0].version]);
+    assert.ok(recent[updateLogEntries[0].version]);
+    assert.equal(recent['17.13.0'], undefined, `${language}: the older file was left alone`);
+    const all = await loadUpdateTranslation(language, [updateLogEntries[0].version, '17.13.0']);
+    assert.ok(all['17.13.0'] && all[updateLogEntries[0].version], `${language}: both are read`);
+  }
+});

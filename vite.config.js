@@ -74,7 +74,7 @@ export default defineConfig({
             { name: (id) => { const slice = /\?language-slice=([\w-]+)/.exec(id); return slice ? `texts-${slice[1]}` : null; }, priority: 30 },
             // The update notes in one language (src/data/update-logs/translations.js) load only when they are shown; the service worker
             // does not precache them.
-            { name: (id) => { const notes = /\/src\/data\/update-logs\/(en|fr|ru|es)\.js$/.exec(id); return notes ? `update-notes-${notes[1]}` : null; }, priority: 20 },
+            { name: (id) => { const notes = /\/src\/data\/update-logs\/(older\/)?(en|fr|ru|es)\.js$/.exec(id); return notes ? `update-notes-${notes[1] ? 'older-' : ''}${notes[2]}` : null; }, priority: 20 },
             { name: (id) => (isFileCardCore(id) ? 'runtime-files' : null), priority: 10 },
             { name: chunkName, priority: 0 }
           ]

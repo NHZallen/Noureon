@@ -38,7 +38,7 @@ test('scanned file modules never negate a variable named block', () => {
 test('document generator and preview vendors, and the update notes of each language, are files of their own (the worker fetches beforehand only what the application starts with: tests/service-worker.test.js)', () => {
   const vite = readSource('vite.config.js');
   for (const name of ['vendor-docx', 'vendor-docx-preview', 'vendor-pptx']) assert.ok(vite.includes(`return '${name}';`), name);
-  assert.match(vite, /`update-notes-\$\{notes\[1\]\}`/);
+  assert.match(vite, /`update-notes-\$\{notes\[1\] \? 'older-' : ''\}\$\{notes\[2\]\}`/);
 });
 
 test('generators, previews, the design system, the preview dialog and the guidance stay out of the eager file chunk', () => {
