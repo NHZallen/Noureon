@@ -48,6 +48,22 @@ export const waitForStoredKey = (page, words = TEST_KEY) => page.waitForFunction
   }
 }, words, { timeout: 10_000 });
 
+/** Resolves when `words` of a chat are kept on this device: a reply is seen a moment before (30 ms; 190 ms on a computer four times as slow), and a page loaded again in between comes back without it. */
+export const waitForKeptChat = (page, words) => page.waitForFunction(async (expected) => {
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open('ChatAppDB');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = reject;
+  });
+  try {
+    const store = db.transaction('keyValue').objectStore('keyValue');
+    const all = await new Promise((resolve) => { const get = store.getAll(); get.onsuccess = () => resolve(get.result); });
+    return all.some((value) => JSON.stringify(value).includes(expected));
+  } finally {
+    db.close();
+  }
+}, words, { timeout: 10_000 });
+
 /** Types a key of OpenRouter in the settings of a computer, and leaves them when it is kept. */
 export async function saveKey(page, key = TEST_KEY) {
   await openSettings(page);

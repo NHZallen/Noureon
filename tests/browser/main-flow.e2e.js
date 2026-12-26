@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test, { after, before } from 'node:test';
 
-import { saveKey, showChatList, shownKey } from '../helpers/browser/app.js';
+import { saveKey, showChatList, shownKey, waitForKeptChat } from '../helpers/browser/app.js';
 import { launchBrowser } from '../helpers/browser/launch.js';
 import { serveDist } from '../helpers/browser/serve-dist.js';
 
@@ -106,6 +106,7 @@ test('a new person signs up, sets a key, talks to a model, and finds the chat ag
     assert.match(await page.locator('#chat-container').innerText(), /Say hello/);
 
     // The page comes back on a new chat; the one that was had is in the list of chats.
+    await waitForKeptChat(page, 'the fake model.');
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForSelector('#app-container.visible');
     const saved = page.locator('#history-list').getByText('Say hello');
