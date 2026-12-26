@@ -11,6 +11,7 @@ import { createDisabledCouncilConfig, disableConversationCouncil } from './conve
 import { escapeHTML, renderUserText } from './shell-utilities.js';
 import { confirmDeleteShared } from '../share/share-ref.js';
 import { MODELS, getModelReasoningConfig, normalizeReasoningEffort } from './model-registry.js';
+import { startingModel } from './first-model.js';
 import { startingChoice } from './reasoning-memory.js';
 import { getRuntimeTexts } from '../i18n/runtime-texts.js';
 
@@ -27,9 +28,10 @@ export function createConversationActions({
     let itemToRename = { id: null, type: null };
     const createBaseConversation = (title) => {
         const currentConfig = runtimeConfigAccess.getConfig();
-        // A new conversation starts like the last real one (its model and how much it thinks); without one, with the model last chosen.
-        const followed = startingChoice(liveConversationsBridge.getConversations(), { models: MODELS, getModelReasoningConfig, normalizeReasoningEffort });
-        const defaultModelInfo = MODELS.find(m => m.id === followed?.model) || MODELS.find(m => m.id === currentConfig.lastUsedModel) || MODELS.find(m => m.id === currentConfig.defaultModel) || MODELS[0];
+        // A new conversation starts like the last real one (its model and how much it thinks); without one, with the model last chosen (first-model.js).
+        const conversations = liveConversationsBridge.getConversations();
+        const followed = startingChoice(conversations, { models: MODELS, getModelReasoningConfig, normalizeReasoningEffort });
+        const defaultModelInfo = startingModel({ config: currentConfig, conversations, followed: followed?.model });
         const now = new Date().toISOString();
         return {
             // The levels are a copy (taken now): from here on this conversation has its own.

@@ -8,7 +8,7 @@ import { SERVICES, getService } from '../services.js';
 import { createShareClient } from './share-client.js';
 import { createShareState } from './share-state.js';
 import { setShares } from './share-ref.js';
-import { MODELS } from '../shell/model-registry.js';
+import { startingModel } from '../shell/first-model.js';
 import { getDefaultGenConfig } from '../shell/conversation-actions.js';
 import { createDisabledCouncilConfig } from '../shell/conversation-council-state.js';
 import { getStorageUsage } from '../cli/storage-client.js';
@@ -109,7 +109,7 @@ export function startShares({ document, window = globalThis.window, configAccess
     // A conversation of a share starts with the reader's own model and settings.
     defaults: () => {
       const config = configAccess.getConfig();
-      const model = MODELS.find((entry) => entry.id === config.lastUsedModel) || MODELS.find((entry) => entry.id === config.defaultModel) || MODELS[0];
+      const model = startingModel({ config, conversations: dataStore.getConversations() });
       return { model: model.id, provider: model.provider, genConfig: getDefaultGenConfig(), council: createDisabledCouncilConfig(config.lastCouncilConfig) };
     }
   })));

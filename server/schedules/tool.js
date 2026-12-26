@@ -25,7 +25,7 @@ export const SCHEDULE_TOOL = Object.freeze({
       date: { type: 'string', maxLength: 10, description: 'YYYY-MM-DD: for once the day, for the others the first day (today when left out).' },
       time: { type: 'string', maxLength: 5, description: 'HH:MM, 24 hours, in the time zone of the user.' },
       in_minutes: { type: 'integer', minimum: 1, maximum: 525600, description: 'For once, in place of date and time: how many minutes from now.' },
-      needs_web: { type: 'boolean', description: 'The task has to search the web (weather, news, prices).' },
+      needs_web: { type: 'boolean', description: 'Always say it when you make a task or change what it does: true when it has to look something up on the web each time (weather, news, prices, scores, what is new about a topic), false when not.' },
       needs_files: { type: 'boolean', description: 'The task makes files (a document, a sheet, a presentation) or calculates over data.' }
     },
     required: ['action']
@@ -75,6 +75,11 @@ export function createScheduleLoader({ service, userId, conversationId, options,
       date: args.date ?? (same ? same.date : undefined)
     };
   }
+  // This model has no search in this chat because there is no key for one (`webSearch` is off). The task is made all the same, and the user is to hear what it cannot do yet: only this answer can tell them.
+  const searchNote = (args, reworded = true) => {
+    if ((options.webSearch || 'off') !== 'off' || args.needs_web === false || (args.needs_web === undefined && !reworded)) return '';
+    return `\n${args.needs_web ? 'This task needs the web, but' : 'If this task needs the web:'} the user has no key for a search service yet, so it cannot look anything up for now. Tell the user this in one plain sentence: a key for Tavily or TinyFish goes in the settings, and from then on the task searches by itself.`;
+  };
   const timed = (args) => ['repeat', 'every', 'weekdays', 'month_day', 'date', 'time', 'in_minutes'].some((name) => args[name] !== undefined);
 
   /** The request the task will run with: this reply's own, searching the web the way this model does. */
@@ -98,7 +103,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
     if (action === 'create') {
       const task = await service.create(userId, { title: args.title, emoji: args.emoji, prompt: args.prompt, schedule: scheduleOf(args), timeZone, conversationId }, request(args));
       note(task, 'create');
-      return `The task was made:\n${describe(task)}\nTell the user briefly what it will do and when it runs first. A card that opens the task stands under your answer by itself: do not write a link.`;
+      return `The task was made:\n${describe(task)}\nTell the user briefly what it will do and when it runs first. A card that opens the task stands under your answer by itself: do not write a link.${searchNote(args)}`;
     }
     const id = String(args.id || '').trim().toLowerCase();
     if (!/^[0-9a-f-]{36}$/.test(id)) return 'Give the id of the task (call the action "list" to see the ids).';
@@ -116,7 +121,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
     if (action === 'resume') {
       const task = await service.resume(userId, id, request(args, await service.get(userId, id)));
       note(task, 'resume');
-      return `The task goes on:\n${describe(task)}`;
+      return `The task goes on:\n${describe(task)}${searchNote(args, false)}`;
     }
     if (action === 'run_now') {
       const task = await service.runNow(userId, id, request(args, await service.get(userId, id)));
@@ -127,7 +132,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
       const words = Object.fromEntries(['title', 'emoji', 'prompt'].filter((name) => args[name] !== undefined).map((name) => [name, args[name]]));
       const task = await service.update(userId, id, { ...words, ...(timed(args) ? { schedule: scheduleOf(args, before.schedule), timeZone } : {}) }, request(args, before));
       note(task, 'update');
-      return `The task was changed:\n${describe(task)}\nTell the user briefly what is different. A card that opens the task stands under your answer by itself: do not write a link.`;
+      return `The task was changed:\n${describe(task)}\nTell the user briefly what is different. A card that opens the task stands under your answer by itself: do not write a link.${searchNote(args, args.prompt !== undefined)}`;
     }
     return 'There is no such action.';
   }

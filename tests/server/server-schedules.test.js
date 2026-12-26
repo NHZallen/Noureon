@@ -13,6 +13,7 @@ import { createRunStore } from '../../server/run-store.js';
 import { validateRunSpec } from '../../server/run-spec.js';
 import { createSchedules, oneEmoji } from '../../server/schedules/service.js';
 import { isQuietAnswer, makeTemplate, runMessage } from '../../server/schedules/template.js';
+import { createScheduleLoader } from '../../server/schedules/tool.js';
 
 // The scheduled tasks on the server (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): the real service, the real manager of the replies, the real loop and the real sealing of the keys, with a
 // database in memory and a provider that answers what a test says.
@@ -395,6 +396,32 @@ test('Gemini cannot search beside a tool: a task that needs the web is a search,
     const { webSearch, advanced: python } = world.row().template.tools;
     assert.deepEqual({ webSearch, advanced: python }, expected);
   }
+});
+
+test('without a key for a search the model hears that the user is to be told, only when the task needs the web', async () => {
+  const told = async (args, webSearch = 'off') => {
+    const world = setup({ provider: (_body, turn) => (turn === 1 ? calls('scheduled_tasks', { action: 'create', title: 'T', prompt: 'x', repeat: 'daily', time: '08:00', ...args }) : says('ok')) });
+    await world.reply({ schedules: { timeZone: TAIPEI, webSearch, advanced: false } });
+    assert.equal(world.db.tables.scheduled_tasks.length, 1, 'it is made all the same');
+    return JSON.stringify(world.requests[1].messages);
+  };
+  assert.match(await told({ needs_web: true }), /This task needs the web, but the user has no key for a search service yet.*Tavily or TinyFish/);
+  assert.match(await told({}), /If this task needs the web: the user has no key/);
+  assert.doesNotMatch(await told({ needs_web: false }), /has no key/);
+  assert.doesNotMatch(await told({ needs_web: true }, 'research'), /has no key/);
+  assert.doesNotMatch(await told({ needs_web: true }, 'grounding'), /has no key/);
+});
+
+test('the same when its words change or it goes on, and not when only its time does', async () => {
+  const world = setup({ provider: (body) => says(String(body.messages.length)) });
+  const made = await world.schedules.create(USER, daily(), given());
+  const loader = createScheduleLoader({ service: world.schedules, userId: USER, conversationId: CHAT, options: { timeZone: TAIPEI, webSearch: 'off', advanced: false }, language: 'en', capture: given, changes: [], now: () => Date.parse('2026-12-26T11:40:00Z') });
+  const run = (args) => loader.run({ args: { id: made.id, ...args } });
+  assert.match(await run({ action: 'update', prompt: 'The news of the day', needs_web: true }), /This task needs the web, but/);
+  assert.match(await run({ action: 'update', prompt: 'Something else' }), /If this task needs the web/);
+  assert.doesNotMatch(await run({ action: 'update', time: '09:00' }), /has no key/);
+  await run({ action: 'pause' });
+  assert.match(await run({ action: 'resume', needs_web: true }), /The task goes on[\s\S]*This task needs the web, but/);
 });
 
 test('the template keeps nothing of the message that made it, and only the keys it uses', () => {

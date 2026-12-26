@@ -105,9 +105,9 @@ export function startProjectSharing({ document, window = globalThis.window, conf
   // The model and the settings a conversation of the person starts with (the ones they used last), as when a conversation is copied from a share.
   async function defaults() {
     if (defaultsOf) return defaultsOf();
-    const [{ MODELS }, { getDefaultGenConfig }, { createDisabledCouncilConfig }] = await Promise.all([import('../shell/model-registry.js'), import('../shell/conversation-actions.js'), import('../shell/conversation-council-state.js')]);
+    const [{ startingModel }, { getDefaultGenConfig }, { createDisabledCouncilConfig }] = await Promise.all([import('../shell/first-model.js'), import('../shell/conversation-actions.js'), import('../shell/conversation-council-state.js')]);
     const config = configAccess.getConfig();
-    const model = MODELS.find((entry) => entry.id === config.lastUsedModel) || MODELS.find((entry) => entry.id === config.defaultModel) || MODELS[0];
+    const model = startingModel({ config, conversations: dataStore.getConversations() });
     return { model: model.id, provider: model.provider, genConfig: getDefaultGenConfig(), council: createDisabledCouncilConfig(config.lastCouncilConfig) };
   }
   const put = async (conversation) => {

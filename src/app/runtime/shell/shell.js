@@ -832,7 +832,7 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             elements: ALL_ELEMENTS, i18n, models: MODELS,
             runtimeConfigAccess, runtimeAppDataStore, liveConversationsBridge, runtimeStorageAdapter, runtimeDialogCoordinator,
             conversationStateAccess, session, uploads, sidebar, selection,
-            updateInputState, setupSettingsModal, initChatApp,
+            updateInputState, renderModelSwitcher, setupSettingsModal, initChatApp,
             applyUiTheme: (...args) => applyUiTheme(...args),
             applyLanguage: (...args) => applyLanguage(...args),
             setupTimeAnalysis: (...args) => setupTimeAnalysis(...args),

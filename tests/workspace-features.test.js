@@ -3,6 +3,9 @@ import test from 'node:test';
 
 import { createWorkspaceFeatures } from '../src/app/runtime/shell/workspace-features.js';
 import { createShellState } from '../src/app/runtime/shell/shell-state.js';
+import { beginKeysSettling, keysLocalRead } from '../src/app/runtime/security/keys-settled.js';
+import { SERVICES, provideService } from '../src/app/runtime/services.js';
+import { MODELS } from '../src/app/runtime/shell/model-registry.js';
 
 const noop = () => {};
 
@@ -250,4 +253,32 @@ test('closing the popovers also collapses the model and thinking buttons', () =>
   lifecycle.closeAllPopovers();
   assert.equal(popover.classList.contains('visible'), false);
   assert.equal(attributes['aria-expanded'], 'false');
+});
+
+test('the first key of a new person gives the empty chat that is open a model it can use, once it is known which keys there are', () => {
+  let key = '';
+  let drawn = 0;
+  const badge = createNode();
+  const getApiKeyForProvider = (provider) => (provider === 'openrouter' ? key : '');
+  const { lifecycle, state } = createHarness({
+    models: MODELS, elements: { ...createHarness().elements, apiKeyWarningBadge: badge }, getApiKeyForProvider, renderModelSwitcher: () => { drawn += 1; },
+    normalizeConversationModel: (chat) => MODELS.find((model) => model.id === chat.model)
+  });
+  const chat = state.conversations[0];
+  Object.assign(chat, { model: MODELS[0].id, provider: MODELS[0].provider });
+  provideService(SERVICES.replyParts, { getApiKeyForProvider });
+  beginKeysSettling();
+  key = 'k';
+  lifecycle.updateApiKeyWarningBadge();
+  assert.deepEqual([chat.provider, drawn], [MODELS[0].provider, 0], 'another key may still arrive');
+  keysLocalRead();
+  key = '';
+  lifecycle.updateApiKeyWarningBadge();
+  assert.deepEqual([chat.provider, drawn, badge.classList.contains('hidden')], [MODELS[0].provider, 0, false], 'no key: the warning');
+  key = 'k';
+  lifecycle.updateApiKeyWarningBadge();
+  assert.deepEqual([chat.provider, drawn, badge.classList.contains('hidden')], ['openrouter', 1, true]);
+  lifecycle.updateApiKeyWarningBadge();
+  assert.equal(drawn, 1, 'and is left alone after that');
+  provideService(SERVICES.replyParts, null);
 });

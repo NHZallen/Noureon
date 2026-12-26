@@ -6,6 +6,7 @@ import { collapseTriggers } from '../features/popover-escape.js';
 import { createBatchImportLifecycle } from './batch-import-lifecycle.js';
 import { createSearchUploadSidebarLifecycle } from './search-upload-sidebar-lifecycle.js';
 import { createApiKeyWarningBadgeUpdater } from './api-key-warning-badge.js';
+import { takeFirstModel } from './first-model.js';
 import { keysSettled } from '../security/keys-settled.js';
 import { createLazyFunctions } from '../kernel/lazy-functions.js';
 import { getNotesMemory, setMemoryModelRunner } from '../memory-store/memory-ref.js';
@@ -19,7 +20,7 @@ export function createWorkspaceFeatures({
     // Who is signed in, the files waiting to be sent, the sidebar and the batch selection (shell/shell-state.js).
     session, uploads, sidebar, selection,
     // Functions made after these features (the page features, the start of the page): each is called only once the page runs.
-    updateInputState, setupSettingsModal, initChatApp, applyUiTheme, applyLanguage, setupTimeAnalysis,
+    updateInputState, renderModelSwitcher = () => {}, setupSettingsModal, initChatApp, applyUiTheme, applyLanguage, setupTimeAnalysis,
     getSensitiveApiKeys, mergeSensitiveApiKeys, saveSensitiveConfig, saveConfig, saveAppData,
     showNotification, showCustomConfirm, showCustomPrompt, toggleModal, toggleSelectionMode,
     escapeHTML, renderUserText, renderMarkdownWithFormulas,
@@ -162,9 +163,14 @@ export function createWorkspaceFeatures({
     // The memory of notes reads the old conversations with the same small-request runner (memory-store/page-rebuild.js).
     setMemoryModelRunner((...args) => runMemoryModel(...args));
 
-    const updateApiKeyWarningBadge = createApiKeyWarningBadgeUpdater({
+    const warnOfMissingKey = createApiKeyWarningBadgeUpdater({
         elements: ALL_ELEMENTS, getActiveConversation, normalizeConversationModel, isCouncilEnabled, getCouncilValidation, getApiKeyForProvider, keysSettled
     });
+    // (Called wherever the keys may have changed: the first key of a new person gives the empty chat that is open a model it can use.)
+    const updateApiKeyWarningBadge = () => {
+        if (takeFirstModel(getActiveConversation(), { config: getConfig(), conversations: getConversations() })) renderModelSwitcher();
+        warnOfMissingKey();
+    };
     // What the memory of notes learns from a turn (memory-store/page-curator.js), loaded the first time a reply is finished.
     const learnFromTurn = (conversation) => import('../memory-store/page-curator.js').then(({ curateNotesTurn }) => curateNotesTurn({ conversation, getConfig, getMemory: getNotesMemory, runMemoryModel, models: MODELS, getApiKeyForProvider, saveAppData, document }));
     // The dashboard loads the first time it is opened.

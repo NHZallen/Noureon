@@ -103,7 +103,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     else {
       const next = nextRun(task.schedule, task.timeZone, Date.now());
       const { ok, without } = await ahead(task.id, name, { status: 'active', lastStatus: null, nextRunAt: next === null ? null : new Date(next).toISOString() }, () => client.resume(task), 'resumedNow');
-      if (ok && without) await say('noSearch', 'warning');
+      if (ok && without) await say('needsSearch', 'warning');
     }
   };
 
@@ -133,6 +133,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     if (!Object.keys(input).length) return;
     const next = input.schedule ? nextRun(input.schedule, input.timeZone, Date.now()) : null;
     const result = await ahead(task.id, 'change', { ...input, ...(input.schedule && task.status !== 'paused' ? { status: 'active', nextRunAt: next === null ? null : new Date(next).toISOString() } : {}) }, () => client.update(task, input), 'saved');
+    if (result.ok && result.without) await say('needsSearch', 'warning');
     if (!result.ok && result.reason) await editAgain(task, null, '', input);
   };
   const make = async (input, note, sharedFrom) => {

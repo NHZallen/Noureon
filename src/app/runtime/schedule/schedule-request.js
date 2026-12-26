@@ -1,34 +1,44 @@
 // The request a scheduled task runs with, put together on the page (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md, §2): the same request the page would send for that text in a new chat, with its
 // tools and its keys, only not sent (`collect`). The server keeps it, the keys sealed. A task made in a chat needs none of this: the server takes the request of that reply.
 
+import { createDecisionService, verdictOf } from '../decisions/decision-client.js';
+import { buildTaskDecisionRequest, parseTaskDecisionResponse } from '../decisions/task-decisions.js';
 import { shouldAutoEnableWebSearch } from '../features/auto-web-search.js';
 import { handOverToServer } from '../reply/single-model-reply-server.js';
 import { prepareReply } from '../reply/single-model-reply-prepare.js';
 import { SERVICES, getService } from '../services.js';
+import { firstModelWithKey, isTextModel } from '../shell/first-model.js';
 import { MODELS, getCanonicalModelId } from '../shell/model-registry.js';
-
-const isTextModel = (model) => Boolean(model) && model.category !== 'image_generation' && model.outputModality !== 'image';
 
 /** The model a new task runs with: the one asked for, else the one of the open chat, else the one of the settings; one that writes text and whose key is there. Null when there is none. */
 export function modelForTask({ wanted = '', active = '', config, hasKey }) {
   const usable = (id) => { const model = MODELS.find((entry) => entry.id === getCanonicalModelId(id)); return isTextModel(model) && hasKey(model.provider) ? model : null; };
-  return usable(wanted) || usable(active) || usable(config.defaultModel) || MODELS.find((model) => isTextModel(model) && hasKey(model.provider)) || null;
+  return usable(wanted) || usable(active) || usable(config.defaultModel) || firstModelWithKey(hasKey);
 }
 
-// What is the person's own, at a service they connected: the task has to reach it with a tool.
+// What is the person's own, at a service they connected: the task has to reach it with a tool. (Read when the decision model cannot be asked.)
 const OWN_THINGS = /信箱|郵件|信件|未讀|回信|寄信|行事曆|日曆|行程|雲端硬碟|試算表|e-?mails?\b|\bmails?\b|gmail|inbox|calendar|agenda|calendario|correos?\b|courriels?|bo[iî]te de réception|почт|письм|календар|\bdrive\b|spreadsheets?|google (?:docs|sheets|slides)|notion|linear|github|supabase|vercel|canva|miro/i;
 
 /**
  * Whether a task made on the page has the web at hand. A model that is given the search as a tool always has (`byTool`). Gemini's own search cannot stand beside a tool: it has the search unless the task is
- * about the person's own things (mail, calendar, …), which need the tools. For the others a search is made before each run, so only when the words ask for it.
+ * about the person's own things (mail, calendar, …), which need the tools. For the others a search is made before each run, so only when the task needs it. `judged`: what the decision model said of the task
+ * (decisions/task-decisions.js); without an answer the word lists decide.
  */
-export function taskSearches({ prompt, modelInfo, byTool = false }) {
+export function taskSearches({ prompt, modelInfo, byTool = false, judged = null }) {
   if (byTool) return true;
-  return modelInfo?.provider === 'gemini' ? !OWN_THINGS.test(prompt) : shouldAutoEnableWebSearch(prompt);
+  return modelInfo?.provider === 'gemini' ? !(verdictOf(judged, 'own') ?? OWN_THINGS.test(prompt)) : verdictOf(judged, 'search') ?? shouldAutoEnableWebSearch(prompt);
 }
 
+// Nobody waits for it: the task stands in the list while it is being made.
+const JUDGE_MS = 4000;
+const decisions = createDecisionService({
+  getApiKey: (provider) => getService(SERVICES.replyParts)?.getApiKeyForProvider(provider),
+  getModel: () => getService(SERVICES.replyParts)?.getConfig()?.decisionModel,
+  logger: console
+});
+
 /**
- * Resolves { ok: true, request } ({ clientVersion, model, request, tools, secrets }), with `without: 'search'` when the words ask for the web and there is no key to search with; or { ok: false, reason }:
+ * Resolves { ok: true, request } ({ clientVersion, model, request, tools, secrets }), with `without: 'search'` when the task needs the web and there is no key to search with; or { ok: false, reason }:
  * 'locked' (the keys of this device are locked), 'no-key' (no model of the person can write it), 'no-search' (it reads an address, which needs the key of a search source), 'unavailable' (the reply parts are not there, or the server does not make replies
  * for this person: the setting, or no cloud account).
  */
@@ -42,7 +52,10 @@ export async function collectTaskRequest({ prompt, wanted = '', active = '' }) {
   if (!modelInfo) return { ok: false, reason: 'no-key' };
   const userParts = [{ text: prompt }];
   const conversation = { id: crypto.randomUUID(), model: modelInfo.id, provider: modelInfo.provider, messages: [{ role: 'user', parts: userParts }], isTemporary: false };
-  const wantsWeb = taskSearches({ prompt, modelInfo, byTool: Boolean(webResearch?.canUse(modelInfo)) });
+  const byTool = Boolean(webResearch?.canUse(modelInfo));
+  const question = modelInfo.provider === 'gemini' ? 'own' : 'search';
+  const judged = byTool ? null : await decisions.ask(buildTaskDecisionRequest, parseTaskDecisionResponse, { prompt, question }, { timeoutMs: JUDGE_MS });
+  const wantsWeb = taskSearches({ prompt, modelInfo, byTool, judged });
   const put = async (webSearchEnabled) => {
     const request = { userParts, requestParts: userParts, modelInfo, conversation, webSearchEnabled, uiLanguage: getConfig().uiLanguage, assistantMessageId: crypto.randomUUID(), sequence: 1, getHistorySourceIds: () => [], onMemoryContextResolved: () => {}, collect: true };
     const prep = await prepareReply(parts, request);
@@ -52,7 +65,7 @@ export async function collectTaskRequest({ prompt, wanted = '', active = '' }) {
     return collected;
   };
   let collected = await put(wantsWeb);
-  // (The words ask for the web and there is no key of a search source: the task is made all the same, and the person is told.)
+  // (It needs the web and there is no key of a search source: the task is made all the same, and the person is told.)
   const without = wantsWeb && collected?.reason === 'packet-search';
   if (without) collected = await put(false);
   if (!collected?.ok) return { ok: false, reason: { 'no-key': 'no-key', 'packet-search': 'no-search' }[collected?.reason] || 'unavailable' };

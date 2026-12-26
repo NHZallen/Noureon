@@ -90,7 +90,7 @@ export function createScheduleClient({ request = serverRequest, collect = async 
       const made = await requestFor({ prompt: input.prompt, active });
       return made.ok ? { ...taskOf(await ask('POST', '/v1/schedules', { ...input, request: made.request })), without: made.without } : made;
     },
-    /** `changes`: any of title, emoji, prompt, schedule, timeZone. */
+    /** `changes`: any of title, emoji, prompt, schedule, timeZone. Resolves with `without: 'search'` too when what it does now needs the web and there is no key for it. */
     async update(task, changes) {
       const reworded = changes.prompt !== undefined && changes.prompt !== task.prompt;
       // (A finished task that is given a new time runs again: it has no keys any more. New words may need the web where the old ones did not. One that is paused gets both when it goes on.)
@@ -99,7 +99,7 @@ export function createScheduleClient({ request = serverRequest, collect = async 
       if (!made.ok && (again || made.reason === 'noSearch')) return made;
       // (A device without the key of its model, or with locked ones, can still change the words: the task goes on with the model and the keys the server has.)
       const fits = again || made.request?.model?.provider === task.model?.provider;
-      return taskOf(await ask('PUT', `/v1/schedules/${task.id}`, { ...changes, ...(made.request && fits ? { request: made.request } : {}) }));
+      return { ...taskOf(await ask('PUT', `/v1/schedules/${task.id}`, { ...changes, ...(made.request && fits ? { request: made.request } : {}) })), ...(fits && made.without ? { without: made.without } : {}) };
     },
     async pause(task) { return taskOf(await ask('POST', `/v1/schedules/${task.id}/pause`)); },
     /** Resolves with `without: 'search'` too when it goes on without the search it had (no key for it). */

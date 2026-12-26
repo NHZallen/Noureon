@@ -94,3 +94,7 @@
 - TypeSafe 文件：1.16 在數字核對、指令層級、長清單細節、語意判讀、圖片上較好，沒有公布分數；`jev-latest` 仍指向 1.14；換版本後機率可能偏移。
 - **1.16 實測（Allen，2026-12-23，`scripts/decisions-probe.mjs`，45 句、84 個答案）**：1.16 合於預期 80 個，1.14 是 71 個；兩個模型都沒有超過 1 秒；noureon.com 與 staging.noureon.com 的 CORS 都通過。1.14 多錯的 9 個都是明講要用瀏覽器代理卻沒到門檻（0.33 到 0.55），1.16 全部認得（0.78 到 1.00）。1.16 的 4 個不合預期 1.14 也一樣。`DECISION_THRESHOLD`（0.6）不用改。差別：1.16 比較常選瀏覽器代理（「搜尋 Noureon，打開前三個結果」0.85，1.14 是 0.13）。
 - **還沒實測**：Gemini Decision 2（兩個提供商）。
+
+## 10. 定時任務的一題（2026-12-26）
+
+在「已排程」頁建立任務或改內容時問一題：要不要上網，或（Gemini）要不要用到使用者自己的資料。問題在 `src/app/runtime/decisions/task-decisions.js`，規則見 [`2026-12-26-scheduled-tasks-design.md`](2026-12-26-scheduled-tasks-design.md) §10。它有自己的暫停計數，壞了不影響訊息的判斷。還沒用真的模型量過。

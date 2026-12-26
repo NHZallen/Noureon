@@ -509,7 +509,13 @@ test('a task that needs the web and has no key for a search is made, and the per
   assert.equal((await client.create({ prompt: 'the news of today' })).without, 'search');
   const noAddress = createScheduleClient({ request: async () => assert.fail('nothing is sent'), collect: async () => ({ ok: false, reason: 'no-search' }) });
   assert.equal((await noAddress.create({ prompt: 'read https://a.test' })).reason, 'noSearch');
-  for (const key of ['noSearch', 'createdNoSearch', 'pausedNoKey']) assert.ok(SCHEDULE_TEXT_KEYS.includes(key), key);
+  // The same when its words are changed; not when the request does not fit the task (another device has its key).
+  const server = fakeServer([taskOf(1)]);
+  const provider = taskOf(1).model?.provider;
+  const reworded = (name) => createScheduleClient({ request: server.request, collect: async () => ({ ok: true, without: 'search', request: { model: { provider: name, id: 'm1' }, request: {}, tools: { webSearch: 'off' }, secrets: {} } }) }).update(taskOf(1), { prompt: 'the news of today' });
+  assert.equal((await reworded(provider)).without, 'search');
+  assert.equal((await reworded('another')).without, undefined);
+  for (const key of ['noSearch', 'createdNoSearch', 'needsSearch', 'pausedNoKey']) assert.ok(SCHEDULE_TEXT_KEYS.includes(key), key);
 });
 
 test('the words of a task can be changed on a device that has no key for it: the task keeps the model and the keys the server has', async () => {
