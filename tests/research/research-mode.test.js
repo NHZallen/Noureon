@@ -7,10 +7,11 @@ import { createResearchMode, PLAN_INDICATOR_ID, RESEARCH_INDICATOR_ID } from '..
 import { getResearchMode } from '../../src/app/runtime/research/research-bridge.js';
 import { resetResearchStore, updateResearch } from '../../src/app/runtime/research/research-store.js';
 import { chipCloseButton } from '../../src/app/runtime/features/composer-chip.js';
+import { announceUser } from '../../src/app/runtime/features/user-ready.js';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 15));
 
-function harness({ model = { provider: 'openrouter', id: 'm' }, tools = true, key = true, account = true, image = false, council = false, temporary = false, started = { ok: true, run: { runId: 'run-1' } }, controlResult = { ok: true } } = {}) {
+function harness({ model = { provider: 'openrouter', id: 'm' }, tools = true, key = true, account = true, image = false, council = false, temporary = false, started = { ok: true, run: { runId: 'run-1' } }, controlResult = { ok: true }, syncWaitMs } = {}) {
   resetResearchStore();
   const window = new Window();
   const { document } = window;
@@ -26,7 +27,7 @@ function harness({ model = { provider: 'openrouter', id: 'm' }, tools = true, ke
     isImageConversation: () => image,
     isCouncilEnabled: () => council,
     serverReply: {
-      hasAccount: () => account,
+      hasAccount: typeof account === 'function' ? account : () => account,
       startResearch: async (args) => { log.startArgs.push(args); return started; },
       watchRun: async () => false,
       readMessage: async () => null,
@@ -44,7 +45,8 @@ function harness({ model = { provider: 'openrouter', id: 'm' }, tools = true, ke
     updateSubmitButtonState: (...args) => log.binding.push(['submit.updateSubmitButtonState', ...args]),
     refresh: () => { log.refreshed += 1; },
     closeAllPopovers: () => { log.closed += 1; },
-    logger: { warn: () => {} }
+    logger: { warn: () => {} },
+    ...(syncWaitMs ? { syncWaitMs } : {})
   });
   return { mode, document, input, log, conversation };
 }
@@ -209,3 +211,36 @@ test('a temporary chat has no deep research: no menu item, no chip, nothing take
   assert.equal(map.has(RESEARCH_INDICATOR_ID), false);
   assert.equal(temporary.mode.takes(), false);
 });
+
+test('signed in with the sync still on its way: it is chosen without "sign in", and what is sent waits for the sync', async () => {
+  announceUser(null, { supabaseUserId: 'u1' });
+  try {
+    let synced = false;
+    const late = harness({ account: () => synced, syncWaitMs: 500 });
+    late.mode.toggle();
+    assert.equal(late.log.notices.length, 0, 'no "sign in"');
+    assert.equal(late.mode.takes(), true);
+    late.input.value = 'the topic';
+    const sent = late.mode.submit();
+    await flush();
+    assert.match(late.log.notices[0][0], /still syncing/);
+    await late.mode.submit();
+    assert.equal(late.log.prepared, 0, 'nothing is sent yet, and pressing again sends nothing twice');
+    late.input.value = 'the topic, written on';
+    synced = true;
+    await sent;
+    assert.equal(late.log.prepared, 1);
+    assert.equal(late.log.startArgs[0].research.topic, 'the topic, written on');
+
+    const stuck = harness({ account: () => false, syncWaitMs: 30 });
+    stuck.mode.toggle();
+    stuck.input.value = 'the topic';
+    await stuck.mode.submit();
+    assert.match(stuck.log.notices.at(-1)[0], /has not worked yet/);
+    assert.equal(stuck.log.prepared, 0);
+    assert.equal(stuck.mode.takes(), true, 'it can be sent again');
+  } finally {
+    announceUser(null, null);
+  }
+});
+

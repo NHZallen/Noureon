@@ -4,6 +4,7 @@
 
 import { serverReplyText } from '../server-reply/server-reply-texts.js';
 import { SERVICES, getService } from '../services.js';
+import { hasCloudAccount } from '../features/user-ready.js';
 
 const SECTION_ID = 'privacy-section';
 const NAV_ID = 'privacy-section-nav';
@@ -104,7 +105,7 @@ export function ensurePrivacySettingsSection({ document, elements, config, saveC
     section,
     config,
     language,
-    hasAccount: getSync()?.getStatus?.()?.enabled === true,
+    hasAccount: hasCloudAccount() || getSync()?.getStatus?.()?.enabled === true,
     onChange: async (value) => {
       config.replyRunLocation = value;
       try {

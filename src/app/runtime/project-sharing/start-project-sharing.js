@@ -71,7 +71,7 @@ export function startProjectSharing({ document, window = globalThis.window, conf
   async function openMembers({ projectId, root = null }) {
     const folder = (dataStore.getFolders() || []).find((entry) => entry.id === projectId) || sharedFolders.folderOf(projectId);
     if (!folder) return null;
-    if (!cloudOn()) { showNotification(text('psNeedCloud'), 'error'); return null; }
+    if (!cloudOn()) { showNotification(text(getAnnouncedUser()?.supabaseUserId ? 'psSyncStarting' : 'psNeedCloud'), 'error'); return null; }
     await ensureStyles();
     const { openMembersPanel } = await import('../../ui/projects/project-members-panel.js');
     let panel = null;

@@ -63,7 +63,8 @@ export function startShares({ document, window = globalThis.window, configAccess
   async function open(conversationId) {
     const conversation = conversationOf(conversationId);
     if (!conversation) return;
-    if (!cloudOn()) { showNotification(text('csNeedCloud'), 'error'); return; }
+    // (Signed in with the sync still on its way is not the same as having no cloud account.)
+    if (!cloudOn()) { showNotification(text(getAnnouncedUser()?.supabaseUserId ? 'csSyncStarting' : 'csNeedCloud'), 'error'); return; }
     if (conversation.isTemporary) { showNotification(text('csTemporary'), 'error'); return; }
     try { await ensureConversationsLoaded([conversationId]); } catch { showNotification(text('conversationReadFailed'), 'error'); return; }
     if (!(conversation.messages || []).some((message) => !message.deletedAt)) { showNotification(text('csEmpty'), 'error'); return; }

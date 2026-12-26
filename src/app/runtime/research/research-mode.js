@@ -43,6 +43,8 @@ export function createResearchMode({
   refresh,
   refreshMenu = () => {},
   closeAllPopovers,
+  // How long what is sent is kept waiting for a sync that is still starting.
+  syncWaitMs = 20_000,
   logger = console
 }) {
   const getInput = () => messageInput;
@@ -54,7 +56,7 @@ export function createResearchMode({
   const skillStore = createLazySkillStore({
     getClient: async () => (await import('../../auth/supabase-client.js')).getSupabaseClient(),
     getUserId: async () => {
-      if (!serverReply.hasAccount()) return '';
+      if (!serverReply.hasAccount() && !hasCloudAccount()) return '';
       const client = (await import('../../auth/supabase-client.js')).getSupabaseClient();
       const { data } = (await client?.auth?.getSession?.()) || {};
       return data?.session?.user?.id || '';
@@ -83,7 +85,25 @@ export function createResearchMode({
     if (!model || !modelSupportsToolCalling(model)) return 'needToolModel';
     if (model.provider === 'gemini') return 'unsupportedModel';
     if (!researchTools.hasKey()) return 'needSearchKey';
-    return serverReply.hasAccount() ? null : 'needAccount';
+    // Signed in is one thing and the sync being up another: for some seconds after the page is opened it is not yet (Allen was told to sign in while signed in, 2026-12-26).
+    return serverReply.hasAccount() || hasCloudAccount() ? null : 'needAccount';
+  };
+  let waiting = false;
+  // The research is written into the cloud, so it starts once the sync is up.
+  const untilSynced = async () => {
+    if (waiting) return false;
+    waiting = true;
+    const conversationId = getActiveConversation()?.id;
+    showNotification(researchText(language(), 'syncStarting'), 'info');
+    const step = Math.min(300, syncWaitMs);
+    for (let waited = 0; waited < syncWaitMs && !serverReply.hasAccount(); waited += step) await new Promise((resolve) => { setTimeout(resolve, step); });
+    waiting = false;
+    if (!serverReply.hasAccount()) {
+      showNotification(researchText(language(), 'syncStuck'), 'warning');
+      return false;
+    }
+    // Let go of meanwhile (another chat, the chip taken away): nothing is started.
+    return armed && getActiveConversation()?.id === conversationId;
   };
   let armed = false;
   let editing = null;
@@ -222,14 +242,17 @@ export function createResearchMode({
       return;
     }
     const input = getInput();
-    const topic = String(input.value || '').trim();
-    if (!topic) return;
+    if (!String(input.value || '').trim()) return;
     const modelInfo = normalizeConversationModel(getActiveConversation());
     const reason = canResearch(modelInfo);
     if (reason) {
       showNotification(researchText(language(), reason), 'warning');
       return;
     }
+    if (!serverReply.hasAccount() && !(await untilSynced())) return;
+    // (Read now: it may have been written on while the sync was waited for.)
+    const topic = String(input.value || '').trim();
+    if (!topic) return;
     const prepared = await prepare();
     if (!prepared.shouldContinue) return;
     // The chip goes only now: the message that was just sent still carries it.
