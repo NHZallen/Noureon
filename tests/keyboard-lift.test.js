@@ -22,11 +22,12 @@ test('the trial moves the chat and the box itself: by a guess at once, by what t
   const bar = document.getElementById('input-bar-container');
   box.focus();
   assert.equal(document.activeElement, box);
-  assert.equal(box.style.transform, '', 'it stood away only as it was focused');
+  assert.equal(box.style.transform, 'translateY(-2000px)', 'away until the keyboard is up');
   assert.equal(bar.style.translate, '0px -336px', 'the share of the page a keyboard is taken to cover');
   window.visualViewport.height = 400;
   listeners.resize();
   assert.equal(bar.style.translate, '0px -300px', 'what the phone tells');
+  assert.equal(box.style.transform, '', 'and it is back');
   box.blur();
   assert.equal(bar.style.translate, '0px 0px');
   window.visualViewport.height = 700;

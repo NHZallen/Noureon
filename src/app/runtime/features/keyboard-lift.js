@@ -1,7 +1,7 @@
 // A trial, on an iPhone or an iPad only and only where it was asked for (?kb=fixed, ?kb=off; viewport-lock.js): the bar at the top of the chat does not move at all when the box is typed in.
 // The slide of the phone cannot do that: it lays the page out as it will be at the end and moves that one picture, so whatever is held at the top is drawn in the middle of the screen on the
-// way (Allen's recording of 10:51, 2026-12-26). So the phone is not let slide (the box stands far above the page as it is focused, and there is nowhere to slide to), and the page moves the
-// chat and the box up by itself. The phone tells how high its keyboard is only when it is up: they go by what it was the last time, and are put right when it is told.
+// way (Allen's recording of 10:51, 2026-12-26). So the phone is not let slide (the field stands unseen far above the page until the keyboard is up, and there is nowhere to slide to), and the
+// page moves the chat and the box up by itself. (Away for one picture only was not enough: Chrome on an iPhone decides later, and slid as before; recording of 11:08.) The phone tells how high its keyboard is only when it is up: they go by what it was the last time, and are put right when it is told.
 // What is seen of the phone's answers is written small at the top, to be read from a recording.
 
 import { KEYBOARD_CURVE, KEYBOARD_MS, createKeyboardMotion } from './keyboard-motion.js';
@@ -11,6 +11,8 @@ const STORE = 'noureon_kb_height';
 const GUESS = 0.48;
 /** Less than this is no keyboard. */
 const LEAST = 100;
+/** So long at most the field stands away, where the phone never tells of its keyboard. */
+const HOLD_MS = 700;
 /** A finger that went further than this did not press. */
 const TAP = 10;
 /** So much room under the last words is the chat's own; more than that is room the keyboard may take before anything has to move. */
@@ -29,6 +31,8 @@ export function installKeyboardLift(win, doc) {
   let lifted = 0;
   let start = null;
   let since = 0;
+  let away = null;
+  let after = 0;
 
   root.setAttribute('data-kb-lift', '');
 
@@ -77,15 +81,22 @@ export function installKeyboardLift(win, doc) {
     else motion.takeRoom();
   };
 
+  const comeBack = () => {
+    if (!away) return;
+    Object.assign(away.style, { transform: '', opacity: '' });
+    away = null;
+  };
+
   prototype.focus = function focus(options) {
     if (!isBox(this) || doc.activeElement === this) {
       nativeFocus.call(this, options);
       return;
     }
-    // The phone decides how far to slide by where the field stands as it is focused: far above the page, it has nowhere to go.
-    this.style.transform = 'translateY(-2000px)';
+    // The phone decides how far to slide by where the field stands, at some time before its keyboard is up: far above the page, it has nowhere to go.
+    away = this;
+    Object.assign(this.style, { transform: 'translateY(-2000px)', opacity: '0' });
     nativeFocus.call(this, { ...options, preventScroll: true });
-    win.requestAnimationFrame(() => { this.style.transform = ''; });
+    win.setTimeout(comeBack, HOLD_MS);
   };
 
   const onTouchStart = (event) => {
@@ -116,10 +127,14 @@ export function installKeyboardLift(win, doc) {
     // (The box opens to two rows, which takes a row from the chat: a chat at its end stays there.)
     motion.followEnd();
     lift(stored() || Math.round(full() * GUESS));
+    // (What the phone says when all has come to rest.)
+    win.clearTimeout(after);
+    after = win.setTimeout(() => note('rest'), 1200);
   };
   const onFocusOut = (event) => {
     if (!isBox(event.target)) return;
     note('left');
+    comeBack();
     lift(0);
   };
   const onResize = () => {
@@ -128,6 +143,7 @@ export function installKeyboardLift(win, doc) {
     if (!isBox(doc.activeElement) || px <= LEAST) return;
     store(px);
     lift(px);
+    comeBack();
   };
   const onScroll = () => note('scroll');
 
@@ -140,6 +156,8 @@ export function installKeyboardLift(win, doc) {
 
   return () => {
     prototype.focus = nativeFocus;
+    comeBack();
+    win.clearTimeout(after);
     doc.removeEventListener('touchstart', onTouchStart, { capture: true });
     doc.removeEventListener('touchend', onTouchEnd, { capture: true });
     doc.removeEventListener('focusin', onFocusIn);
