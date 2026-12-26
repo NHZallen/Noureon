@@ -28,25 +28,34 @@ export function taskSearches({ prompt, modelInfo, byTool = false }) {
 }
 
 /**
- * Resolves { ok: true, request } ({ clientVersion, model, request, tools, secrets }) or { ok: false, reason }: 'no-key' (no model of the person can write it), 'unavailable' (the reply parts are not there, or
- * the server does not make replies for this person: the setting, or no cloud account).
+ * Resolves { ok: true, request } ({ clientVersion, model, request, tools, secrets }), with `without: 'search'` when the words ask for the web and there is no key to search with; or { ok: false, reason }:
+ * 'locked' (the keys of this device are locked), 'no-key' (no model of the person can write it), 'no-search' (it reads an address, which needs the key of a search source), 'unavailable' (the reply parts are not there, or the server does not make replies
+ * for this person: the setting, or no cloud account).
  */
 export async function collectTaskRequest({ prompt, wanted = '', active = '' }) {
   const parts = getService(SERVICES.replyParts);
   // (Just after the page came up the sync that carries what is made to the server may still be on its way.)
   if (!parts?.serverReply?.hasAccount?.() && !await parts?.serverReply?.untilSynced?.()) return { ok: false, reason: 'unavailable' };
+  if (getService(SERVICES.localKeys)?.isLocked()) return { ok: false, reason: 'locked' };
   const { getConfig, getApiKeyForProvider, webResearch, serverReply } = parts;
   const modelInfo = modelForTask({ wanted, active, config: getConfig(), hasKey: (provider) => Boolean(getApiKeyForProvider(provider)) });
   if (!modelInfo) return { ok: false, reason: 'no-key' };
   const userParts = [{ text: prompt }];
   const conversation = { id: crypto.randomUUID(), model: modelInfo.id, provider: modelInfo.provider, messages: [{ role: 'user', parts: userParts }], isTemporary: false };
-  const webSearchEnabled = taskSearches({ prompt, modelInfo, byTool: Boolean(webResearch?.canUse(modelInfo)) });
-  const request = { userParts, requestParts: userParts, modelInfo, conversation, webSearchEnabled, uiLanguage: getConfig().uiLanguage, assistantMessageId: crypto.randomUUID(), sequence: 1, getHistorySourceIds: () => [], onMemoryContextResolved: () => {}, collect: true };
-  const prep = await prepareReply(parts, request);
-  if (!prep.plan?.ok) return { ok: false, reason: 'unavailable' };
-  let collected = null;
-  await handOverToServer({ ...parts, serverReply: { ...serverReply, notify: () => {}, start: async (args) => { collected = await serverReply.start(args); return { ok: false, notify: false }; } } }, request, prep);
-  if (!collected?.ok) return { ok: false, reason: collected?.reason === 'no-key' ? 'no-key' : 'unavailable' };
+  const wantsWeb = taskSearches({ prompt, modelInfo, byTool: Boolean(webResearch?.canUse(modelInfo)) });
+  const put = async (webSearchEnabled) => {
+    const request = { userParts, requestParts: userParts, modelInfo, conversation, webSearchEnabled, uiLanguage: getConfig().uiLanguage, assistantMessageId: crypto.randomUUID(), sequence: 1, getHistorySourceIds: () => [], onMemoryContextResolved: () => {}, collect: true };
+    const prep = await prepareReply(parts, request);
+    if (!prep.plan?.ok) return null;
+    let collected = null;
+    await handOverToServer({ ...parts, serverReply: { ...serverReply, notify: () => {}, start: async (args) => { collected = await serverReply.start(args); return { ok: false, notify: false }; } } }, request, prep);
+    return collected;
+  };
+  let collected = await put(wantsWeb);
+  // (The words ask for the web and there is no key of a search source: the task is made all the same, and the person is told.)
+  const without = wantsWeb && collected?.reason === 'packet-search';
+  if (without) collected = await put(false);
+  if (!collected?.ok) return { ok: false, reason: { 'no-key': 'no-key', 'packet-search': 'no-search' }[collected?.reason] || 'unavailable' };
   const { clientVersion, model, request: words, tools, secrets } = collected.spec;
-  return { ok: true, request: { clientVersion, model, request: words, tools, secrets } };
+  return { ok: true, request: { clientVersion, model, request: words, tools, secrets }, ...(without ? { without: 'search' } : {}) };
 }

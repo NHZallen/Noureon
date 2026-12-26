@@ -37,8 +37,8 @@ export const replyCut = {
       state.addMessageToUI({ id: user.id, role: 'user', parts: user.parts || [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation });
     }
   },
-  /** The message with this id, with its files: [{ text, parts }] of what the reply never took (`left`: what the server says of them), before the bubbles go. */
-  leftWithFiles: (left) => Promise.all(left.map(async (item) => ({ text: item.text, parts: await partsFor(item) }))),
+  /** The message with this id, with its files: [{ text, parts, isMine }] of what the reply never took (`left`: what the server says of them; `isMine`: written on this page), before the bubbles go. */
+  leftWithFiles: (left) => Promise.all(left.map(async (item) => ({ text: item.text, parts: await partsFor(item), isMine: pendingSteers.has(item.id) }))),
   /**
    * `document`; `addMessageToUI(message, index, shouldSave, shouldScroll, { conversation })` draws a message (and keeps it in the conversation when `shouldSave`).
    */

@@ -6,6 +6,7 @@ import { startSchedules } from '../src/app/runtime/schedule/start-schedules.js';
 import { createScheduleClient } from '../src/app/runtime/schedule/schedule-client.js';
 import { createScheduleSuggestions, readSuggestions, recentTopics, suggestionPrompt } from '../src/app/runtime/schedule/schedule-suggestions.js';
 import { announceUser } from '../src/app/runtime/features/user-ready.js';
+import { SERVICES, provideService } from '../src/app/runtime/services.js';
 import { generalIdeas, SCHEDULE_IDEAS } from '../src/app/ui/schedule/schedule-ideas.js';
 import { TASK_EMOJI } from '../src/app/ui/schedule/schedule-emoji.js';
 import { firstSchedule, isCustom, localTimeZone, openScheduleEditor } from '../src/app/ui/schedule/schedule-editor.js';
@@ -443,4 +444,129 @@ test('whoever shares a task is told first which name goes with it', async () => 
   const open = (name) => { document.body.replaceChildren(); openScheduleShare({ document, language: 'en', task, name, makeCode: async () => ({ ok: true, code: 'c'.repeat(24) }), notify: () => {} }); return document.querySelector('.sch-share-note').textContent; };
   assert.match(open('Ada'), /sees your account name, “Ada”\.$/);
   assert.doesNotMatch(open(''), /account name/);
+});
+
+test('the field of the time stays while it is typed in (each part of it is a change of its own)', async () => {
+  const t = setup();
+  const saved = [];
+  openScheduleEditor({ document: t.document, root: t.document.body, language: 'en', task: taskOf(1), save: async (input) => { saved.push(input); return { ok: true }; } });
+  const field = t.$('input[type=time]');
+  field.focus();
+  for (const value of ['09:00', '09:30']) { field.value = value; field.dispatchEvent(new t.window.Event('change', { bubbles: true })); }
+  assert.equal(t.$('input[type=time]'), field);
+  assert.equal(t.document.activeElement, field);
+  t.$('.sch-save').click();
+  await tick();
+  assert.equal(saved[0].schedule.time, '09:30');
+});
+
+test('two changes one right after the other are both kept, and what could not be kept waits for the editor that is open', async () => {
+  const t = setup({ slow: 40 });
+  await t.started.open();
+  await tick(70);
+  const save = async (selector, value) => { t.type(selector, value); t.$('.sch-save').click(); await tick(2); };
+  await t.started.edit(t.server.state.tasks[0]);
+  await save('.sch-title', 'Weather');
+  await t.started.edit((await t.started.client.list()).tasks[0]);
+  await save('.sch-title', 'The weather');
+  await tick(160);
+  assert.equal(t.server.state.tasks[0].title, 'The weather');
+
+  await t.started.edit(t.server.state.tasks[0]);
+  t.server.fail = true;
+  await save('.sch-title', 'Not kept');
+  await t.started.edit(t.server.state.tasks[1]);
+  await tick(80);
+  assert.equal(t.$('.sch-editor:not([data-ghost]) .sch-title').value, 'News', 'the open one is not taken away');
+  t.$('.sch-editor:not([data-ghost]) .sch-head .pj-round').click();
+  await tick(420);
+  assert.equal(t.$('.sch-editor:not([data-ghost]) .sch-title').value, 'Not kept');
+});
+
+test('a task that changes does not close the menu of another, and a card always acts on the task as it is now', async () => {
+  const t = setup({ tasks: [taskOf(1), taskOf(2)] });
+  const page = await t.started.open();
+  await tick(30);
+  const card = (n) => t.$(`.sch-card[data-task-id="${ID(n)}"]`);
+  const second = card(2);
+  second.querySelector('.pj-more').click();
+  t.server.state.tasks = [taskOf(1, { running: true }), taskOf(2, { prompt: 'Other words' })];
+  await page.refresh();
+  assert.equal(card(1).querySelector('.sch-card-line').textContent, 'Running');
+  assert.equal(card(2), second, 'the same card');
+  assert.ok(t.$('.pj-menu'), 'its menu is still open');
+  t.server.state.tasks = [taskOf(2, { prompt: 'Other words' })];
+  await page.refresh();
+  assert.equal(t.$('.pj-menu'), null, 'the cards moved');
+  card(2).click();
+  await tick(30);
+  assert.equal(t.$('.sch-prompt-input').value, 'Other words');
+});
+
+test('a task that needs the web and has no key for a search is made, and the person is told', async () => {
+  const t = setup();
+  const client = createScheduleClient({ request: t.server.request, collect: async () => ({ ok: true, without: 'search', request: { model: { provider: 'gemini', id: 'm1' }, request: {}, tools: { webSearch: 'off' }, secrets: {} } }) });
+  assert.equal((await client.create({ prompt: 'the news of today' })).without, 'search');
+  const noAddress = createScheduleClient({ request: async () => assert.fail('nothing is sent'), collect: async () => ({ ok: false, reason: 'no-search' }) });
+  assert.equal((await noAddress.create({ prompt: 'read https://a.test' })).reason, 'noSearch');
+  for (const key of ['noSearch', 'createdNoSearch', 'pausedNoKey']) assert.ok(SCHEDULE_TEXT_KEYS.includes(key), key);
+});
+
+test('the words of a task can be changed on a device that has no key for it: the task keeps the model and the keys the server has', async () => {
+  const change = async (made) => { const server = fakeServer([taskOf(1)]); const result = await createScheduleClient({ request: server.request, collect: async () => made }).update(taskOf(1), { prompt: 'New words' }); return [result.ok, server.calls.at(-1)?.body]; };
+  assert.deepEqual(await change({ ok: false, reason: 'no-key' }), [true, { prompt: 'New words' }]);
+  assert.deepEqual(await change({ ok: false, reason: 'locked' }), [true, { prompt: 'New words' }]);
+  assert.deepEqual(await change({ ok: true, request: { model: { provider: 'openrouter', id: 'x' }, request: {}, tools: { webSearch: 'off' }, secrets: {} } }), [true, { prompt: 'New words' }], 'another model of this device is not put in its place');
+  // One that is paused gets its request when it goes on; one that is done needs it now.
+  const server = fakeServer([taskOf(1, { status: 'paused' })]);
+  await createScheduleClient({ request: server.request, collect }).update(taskOf(1, { status: 'paused' }), { prompt: 'New words' });
+  assert.deepEqual(server.calls.at(-1).body, { prompt: 'New words' });
+  const again = await createScheduleClient({ request: server.request, collect: async () => ({ ok: false, reason: 'no-key' }) }).update(taskOf(1, { status: 'done' }), { schedule: { freq: 'daily', time: '09:00' } });
+  assert.equal(again.reason, 'noKey');
+});
+
+test('keys that change: the tasks that run with them get the new ones or stop, those with a key this device never had are left alone', async () => {
+  const search = { webSearch: 'research', advanced: false };
+  const tasks = () => [taskOf(1, { search }), taskOf(2, { model: { provider: 'openrouter', id: 'm2' }, search })];
+  const renew = async (options, made) => { const server = fakeServer(tasks()); const result = await createScheduleClient({ request: server.request, collect: async ({ wanted }) => made(wanted) }).renewKeys(options); return { ...result, did: server.calls.slice(1).map(({ method, path, body }) => `${method} ${path.split('/').slice(3).join('/').replace(/^0+-0+-4000-8000-0+/, '')}${body?.request?.search ? ` ${body.request.search.webSearch}` : ''}`) }; };
+  const ok = (provider, webSearch = 'research', without) => ({ ok: true, without, request: { model: { provider, id: 'm' }, request: {}, tools: { webSearch }, secrets: { providerKey: 'k' } } });
+  assert.deepEqual(await renew({ has: ['gemini'] }, () => ok('gemini')), { renewed: 1, paused: 0, all: true, did: ['PUT 1'] });
+  assert.deepEqual(await renew({ has: [], gone: ['gemini'] }, () => ({ ok: false, reason: 'no-key' })), { renewed: 0, paused: 1, all: true, did: ['POST 1/pause'] });
+  assert.deepEqual((await renew({ has: ['openrouter'] }, () => ok('openrouter', 'off', 'search'))).did, [], 'it searches with a key of another device');
+  assert.deepEqual((await renew({ has: ['openrouter'], gone: ['tavily'] }, () => ok('openrouter', 'off', 'search'))).did, ['PUT 2 off'], 'the search key was taken away here');
+  const failed = await createScheduleClient({ request: async (method) => (method === 'GET' ? { ok: true, status: 200, data: { tasks: tasks() } } : { ok: false, status: 503 }), collect }).renewKeys({ has: ['gemini'] });
+  assert.deepEqual(failed, { renewed: 0, paused: 0, all: false });
+});
+
+test('the keys are looked at after the settings: taken away, the person is told that the tasks stopped; locked, nothing happens; not told to the server, it is told the next time', async () => {
+  const keys = { gemini: 'k1' };
+  let locked = false;
+  provideService(SERVICES.replyParts, { getApiKeyForProvider: (provider) => keys[provider] || '' });
+  provideService(SERVICES.localKeys, { isLocked: () => locked, ensureUnlocked: () => false });
+  try {
+    const t = setup({ tasks: [taskOf(1)] });
+    t.window.crypto ??= globalThis.crypto;
+    const made = [];
+    t.started.client.renewKeys = async (options) => { made.push(options); return t.server.fail ? { renewed: 0, paused: 0, all: false } : { renewed: options.gone.length ? 0 : 1, paused: options.gone.length, all: true }; };
+    await t.started.checkKeys();
+    await t.started.checkKeys();
+    assert.deepEqual(made.map(({ has, gone }) => [has, gone]), [[['gemini'], []]], 'once for the same keys');
+    keys.gemini = '';
+    locked = true;
+    await t.started.checkKeys();
+    assert.equal(made.length, 1, 'locked keys are not missing keys');
+    locked = false;
+    t.server.fail = true;
+    await t.started.checkKeys();
+    t.server.fail = false;
+    await t.started.checkKeys();
+    assert.deepEqual(made.slice(1).map(({ gone }) => gone), [['gemini'], ['gemini']]);
+    assert.match(t.told.at(-1)[0], /paused/);
+    await t.started.checkKeys();
+    assert.equal(made.length, 3);
+    // (A device that never had a key says nothing about the ones the tasks have.)
+    const other = setup({ tasks: [taskOf(1)] });
+    other.started.client.renewKeys = async () => assert.fail('nothing is changed');
+    await other.started.checkKeys();
+  } finally { provideService(SERVICES.replyParts, null); provideService(SERVICES.localKeys, null); }
 });

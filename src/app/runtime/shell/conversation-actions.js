@@ -233,7 +233,14 @@ export function createConversationActions({
         ALL_ELEMENTS.renameModal.querySelector('h2').textContent = type === 'folder' ? runtimeTexts.renameFolder : runtimeTexts.renameChat;
         ALL_ELEMENTS.renameInput.value = currentTitle;
         toggleModal(ALL_ELEMENTS.renameModal, true);
-        ALL_ELEMENTS.renameInput.focus();
+        const input = ALL_ELEMENTS.renameInput;
+        const takeFocus = () => { input.focus(); input.select?.(); };
+        takeFocus();
+        // (A dialog that is only coming in cannot take the focus yet: asked again once it can be seen.)
+        const win = input.ownerDocument?.defaultView;
+        win?.setTimeout?.(() => { if (input.ownerDocument.activeElement !== input) takeFocus(); }, 60);
+        // (Not the Enter that ends a word of an input method.)
+        input.onkeydown = (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void handleRename(); } };
     };
     const handleRename = async () => {
         const newTitle = ALL_ELEMENTS.renameInput.value.trim();

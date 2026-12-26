@@ -6,7 +6,7 @@
 import { createLocalKeyProtection } from './local-key-protection.js';
 import { startLocalKeyPolicySync } from './local-key-policy-sync.js';
 import { isSyncVaultUnlocked } from '../../sync/sync-vault.js';
-import { SERVICES, getService } from '../services.js';
+import { SERVICES, getService, provideService, withdrawService } from '../services.js';
 import { createRecoverySlotsStore } from '../settings/settings-vault-recovery-slots-store.js';
 
 const KEY_FIELD = 'input[id$="api-key-input"], input[id*="-api-key-input"]';
@@ -60,5 +60,6 @@ export function startLocalKeyRuntime({ window, storage, username, supabase }) {
     if (destroyed) return;
     policy = startLocalKeyPolicySync({ window, protection, settings: () => getService(SERVICES.settingsAccess), canTurnOn, isUnlocked: () => isSyncVaultUnlocked(username) });
   });
-  return { protection, ensureUnlocked, destroy() { destroyed = true; policy?.destroy(); stopWatching(); } };
+  const service = provideService(SERVICES.localKeys, { isLocked: () => protection.isLocked(), ensureUnlocked });
+  return { protection, ensureUnlocked, destroy() { destroyed = true; withdrawService(SERVICES.localKeys, service); policy?.destroy(); stopWatching(); } };
 }

@@ -14,7 +14,9 @@
         --desktop-composer-empty-offset: 0px;
         --desktop-composer-docked-offset: -1rem;
         --desktop-composer-menu-width: min(48rem, calc(100vw - 2rem));
+        /* (`clip`: nothing can scroll it either. With `hidden` a focus that goes into the closed panel at the right pushes the whole chat under the menu at the left, and it stays there.) */
         overflow: hidden;
+        overflow: clip;
     }
 
     

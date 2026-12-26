@@ -136,7 +136,7 @@ for (const stubs of [true, false]) {
     assert.equal(first.ids().includes('w'), false);
   });
 
-  test(`a chat changed in one tab is not put back to what the other tab has; changed in both, the fuller one stays (${kind})`, async () => {
+  test(`a chat changed in one tab is not put back to what the other tab has; changed in both, the messages of both stay (${kind})`, async () => {
     const storage = createStorage();
     const first = await openTab(storage, { stubs });
     first.add(chat('c'));
@@ -160,14 +160,14 @@ for (const stubs of [true, false]) {
     await second.write('c', 'other');
     await first.save();
     await second.save();
-    assert.deepEqual(stored(storage).texts('c'), ['hello', 'two', 'three', 'four']);
+    assert.deepEqual(stored(storage).texts('c'), ['hello', 'two', 'three', 'four', 'other']);
     await second.look();
-    assert.deepEqual(second.find('c').messages.length, 4);
+    assert.deepEqual(second.find('c').messages.length, 5);
     // And after that an ordinary change goes in as always.
     second.rename('c', 'new name');
     await second.save();
     assert.equal(stored(storage).of('c').title, 'new name');
-    assert.equal(stored(storage).texts('c').length, 4);
+    assert.equal(stored(storage).texts('c').length, 5);
   });
 
   test(`folders of both tabs are kept; what one deleted or renamed is so in the other (${kind})`, async () => {

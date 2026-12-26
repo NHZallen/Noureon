@@ -473,3 +473,50 @@ test('the page gives a task its keys again: it stays what the chat made it, only
   assert.equal(world.row().template.model.provider, 'nvidia');
   assert.match(world.row().template.request.systemInstruction, /Be brief/);
 });
+
+test('"run now" pressed twice is one run, also when both come before the first has started', async () => {
+  const world = setup();
+  const { id } = await world.schedules.create(USER, daily(), given());
+  const both = await Promise.allSettled([world.schedules.runNow(USER, id), world.schedules.runNow(USER, id)]);
+  await world.settled();
+  assert.deepEqual(both.map((one) => one.status === 'fulfilled' ? 'ok' : one.reason.code).sort(), ['busy', 'ok']);
+  assert.equal(world.db.messages.length, 1);
+});
+
+test('the database is away for a moment when the time comes: it is tried again, and no chat is opened twice', async () => {
+  const world = setup({ chats: [] });
+  await world.schedules.create(USER, daily({ conversationId: null }), given());
+  const { rpc } = world.db;
+  let failing = true;
+  world.db.rpc = async (name, args) => { if (failing && name === 'server_start_run') throw new Error('The database could not be reached.'); return rpc(name, args); };
+  world.at('2026-12-27T00:00:05Z');
+  await world.tick();
+  assert.equal(world.row().last_status, undefined, 'not a failure of the task');
+  assert.ok(world.logs.some((entry) => entry.event === 'schedule_put_off'));
+  failing = false;
+  world.at('2026-12-27T00:01:10Z');
+  assert.equal(await world.tick(), 1);
+  assert.equal(world.row().last_status, 'done');
+  assert.equal(world.db.living.size, 1);
+  assert.equal(world.row().next_run_at, '2026-12-28T00:00:00.000Z');
+});
+
+test('a time that is changed while the run is being started stands', async () => {
+  const world = setup();
+  const { id } = await world.schedules.create(USER, daily(), given());
+  const { rpc } = world.db;
+  world.db.rpc = async (name, args) => { if (name === 'server_start_run') await world.schedules.update(USER, id, { schedule: { freq: 'daily', time: '21:30' } }); return rpc(name, args); };
+  world.at('2026-12-27T00:00:05Z');
+  await world.tick();
+  assert.equal(world.db.messages.length, 1);
+  assert.equal(world.row().next_run_at, '2026-12-27T13:30:00.000Z');
+});
+
+test('the same words and times have one link, however often it is asked for; other words have another', async () => {
+  const world = setup();
+  const { id } = await world.schedules.create(USER, daily(), given());
+  const { code } = await world.schedules.share(USER, id);
+  assert.equal((await world.schedules.share(USER, id)).code, code);
+  await world.schedules.update(USER, id, { prompt: 'Something else.' }, given());
+  assert.notEqual((await world.schedules.share(USER, id)).code, code);
+});

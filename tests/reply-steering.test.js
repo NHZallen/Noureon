@@ -340,3 +340,24 @@ test('a message written somewhere else than in the box follows the same choice: 
   await tick();
   assert.deepEqual([sent, log.filter((one) => one !== 'change')], [[], ['fill:changed my mind']], 'taken out of the queue it is in the box, not lost');
 });
+
+test('a message that was written on another device goes from there; this page sends it only when it does not come', async () => {
+  const page = (messages) => {
+    const log = [];
+    const chat = { id: 'c', messages };
+    replySteering.composeWith(null);
+    replySteering.configure({ getConfig: () => ({}), getAbortController: () => null, submitChatForm: () => log.push('submit'), isSteerable: () => true, onChange: () => {}, fillDraft: (text) => log.push(`fill:${text}`), getActiveConversation: () => chat, elsewhereMs: 20 });
+    replySteering.hold([], { elsewhere: [{ text: 'and Paris?' }], conversation: chat });
+    replySteering.onReplyEnded();
+    return { log, chat };
+  };
+  const answer = { role: 'model', parts: [{ text: 'London.' }] };
+  const sent = page([{ role: 'user', parts: [{ text: 'and Paris?' }] }, answer]);
+  sent.chat.messages.push({ role: 'user', parts: [{ text: 'and Paris?' }] });
+  await tick(40);
+  assert.deepEqual(sent.log, [], 'the other device sent it');
+  const gone = page([{ role: 'user', parts: [{ text: 'and Paris?' }] }, answer]);
+  assert.deepEqual(gone.log, []);
+  await tick(40);
+  assert.deepEqual(gone.log, ['fill:and Paris?', 'submit'], 'nobody did (the same words from before the reply do not count)');
+});

@@ -13,10 +13,12 @@ import { replyUnderWay, stopReplyAndWait } from './reply-stop.js';
 export const REPLY_INPUT_MODES = Object.freeze(['steer', 'queue', 'send-now']);
 export const normalizeReplyInputMode = (value) => (REPLY_INPUT_MODES.includes(value) ? value : 'steer');
 
-const state = { deps: null, composer: null, draft: false, queued: false, waiting: [], sink: null, pushing: Promise.resolve(), takenAt: 0, left: [], leftStopped: false, sending: false };
+const state = { deps: null, composer: null, draft: false, queued: false, waiting: [], sink: null, pushing: Promise.resolve(), takenAt: 0, left: [], leftStopped: false, elsewhere: null, sending: false };
 
 // A second press right after the first (a double tap) finds an empty box: it is not a wish to stop the reply.
 const DOUBLE_PRESS_MS = 600;
+// How long the page on which a message was written has to send it, before another page that followed the same reply does it (the first may be closed by then).
+const ELSEWHERE_MS = 6000;
 
 const sendNow = () => {
   const deps = state.deps;
@@ -75,6 +77,7 @@ export const replySteering = {
     state.takenAt = 0;
     state.left = [];
     state.leftStopped = false;
+    state.elsewhere = null;
     state.sending = false;
   },
   /**
@@ -166,8 +169,11 @@ export const replySteering = {
   },
   /**
    * Told as a reply ends: the messages put into it that it never reached a boundary for ([{ text, parts }]), and whether the person stopped it. They go with the end of the reply (`onReplyEnded`).
+   * `elsewhere`: the ones that were written on another page that shows the same reply (another device) of `conversation`. Every page is told of what was left, so each of them sent it, and it was answered twice
+   * (2026-12-26): the page it was written on sends it.
    */
-  hold(messages, { stopped = false } = {}) {
+  hold(messages, { stopped = false, elsewhere = [], conversation = null } = {}) {
+    state.elsewhere = elsewhere.length && !stopped && conversation ? { messages: elsewhere, id: conversation.id, from: Math.max(0, (conversation.messages?.length || 0) - 1) } : null;
     state.left = (Array.isArray(messages) ? messages : []).filter((message) => String(message?.text ?? '').trim() || message?.parts?.length);
     state.leftStopped = Boolean(stopped);
   },
@@ -182,6 +188,20 @@ export const replySteering = {
     const send = left.length > 0 && !state.draft && !state.leftStopped;
     state.left = [];
     state.leftStopped = false;
+    const elsewhere = state.elsewhere;
+    state.elsewhere = null;
+    if (elsewhere) {
+      setTimeout(() => {
+        const chat = deps.getActiveConversation?.();
+        if (state.deps !== deps || chat?.id !== elsewhere.id || deps.getAbortController()) return;
+        const since = (chat.messages || []).slice(elsewhere.from).filter((entry) => entry.role === 'user').map((entry) => (entry.parts || []).map((part) => part?.text || '').join('').trim());
+        const unsent = elsewhere.messages.filter((message) => !since.some((words) => words.includes(String(message.text ?? '').trim())));
+        if (!unsent.length) return;
+        const isEmpty = !state.draft;
+        putInBox(unsent);
+        if (isEmpty) deps.submitChatForm();
+      }, deps.elsewhereMs ?? ELSEWHERE_MS)?.unref?.();
+    }
     if (left.length) putInBox(left);
     if (send) {
       setTimeout(() => deps.submitChatForm(), 0);

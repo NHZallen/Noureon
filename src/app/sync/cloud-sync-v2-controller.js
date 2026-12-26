@@ -13,6 +13,7 @@ import {
   SCHEMA_VERSION,
   ShadowSyncStoppedError,
   describeShadowError,
+  isMessagePlaceTaken,
   isMissingSchemaError,
   summarizeShadowRows,
   summarizeWorkspace
@@ -20,6 +21,8 @@ import {
 
 // How long a sync that could not start waits before another request to send or look may start it again.
 const RECOVER_COOLDOWN_MS = 15_000;
+// How often a save is put together with what others wrote in the same chat before it waits for the next save.
+const MERGE_TRIES = 4;
 
 const INITIAL_STATUS = Object.freeze({
   state: 'idle',
@@ -279,6 +282,23 @@ export function createConversationShadowSync({
     }
   }
 
+  // Sends a save. When somebody else has written in the same chat meanwhile, theirs is brought in first and both are sent (a few times at most: the others may go on writing).
+  async function sendMerged(pending, assertCurrent, onSent) {
+    let { workspace, metadata } = pending;
+    for (let tries = 0; ; tries += 1) {
+      try {
+        return await capture.captureNow(workspace, false, assertCurrent, null, metadata, onSent);
+      } catch (error) {
+        if (!isMessagePlaceTaken(error) || tries >= MERGE_TRIES) throw error;
+        assertCurrent();
+        await remote.refreshWorkspaceNow(assertCurrent);
+        workspace = await readWorkspace();
+        metadata = null;
+        assertCurrent();
+      }
+    }
+  }
+
   // The queued save uploaded (after the operation under way).
   function drain() {
     state.timer = null;
@@ -292,7 +312,7 @@ export function createConversationShadowSync({
     const sent = new Promise((resolve) => { onSent = resolve; });
     state.work = state.work
       .catch(() => {})
-      .then(() => capture.captureNow(pending.workspace, false, assertCurrent, null, pending.metadata, onSent))
+      .then(() => sendMerged(pending, assertCurrent, onSent))
       .catch(error => {
         if (error instanceof ShadowSyncStoppedError) return stoppedStatus();
         logger.warn('Noureon Sync V2 shadow upload will retry after the next local save or reload.', error);

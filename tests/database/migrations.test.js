@@ -299,3 +299,39 @@ test('a person\'s files are in a folder named by their id: they read, add and re
   const removed = await A.query(`with d as (delete from storage.objects where name = '${bob}/b.png' returning 1) select count(*)::int as n from d`);
   assert.equal(removed[0].n, 0, 'she cannot remove his');
 });
+
+// ---------- two at once in one chat (20261226200000_messages_written_at_once.sql)
+
+test('messages that moved in their chat are sent in one go; a place that somebody else holds is refused; and the conversation is told of them', async () => {
+  const conversation = conversationRow();
+  await callWith(A, 'upsert_workspace_conversations', [conversation]);
+  const [one, two, three] = [0, 1, 2].map((sequence) => messageRow(conversation.id, { sequence, parts: [{ text: String(sequence) }] }));
+  await callWith(A, 'upsert_workspace_messages', [one, two]);
+  const before = (await A.query('select sync_seq from public.workspace_conversations where id = $1', [conversation.id]))[0].sync_seq;
+  await callWith(A, 'upsert_workspace_messages', [{ ...three, sequence: 1 }, { ...two, sequence: 2 }]);
+  const placed = await A.query('select id, sequence::int as sequence from public.workspace_messages where conversation_id = $1 order by sequence', [conversation.id]);
+  assert.deepEqual(placed.map((row) => [row.id, row.sequence]), [[one.id, 0], [three.id, 1], [two.id, 2]]);
+  assert.ok(Number((await A.query('select sync_seq from public.workspace_conversations where id = $1', [conversation.id]))[0].sync_seq) > Number(before), 'the other devices hear of it');
+  const refused = await callWith(A, 'upsert_workspace_messages', [messageRow(conversation.id, { sequence: 2 })]).catch((error) => error);
+  assert.equal(refused.code, '23505');
+  assert.match(refused.message, /sequence/);
+});
+
+test('a reply of the server goes behind a message somebody else wrote at its place, and takes the place of one that an edit cut away', async () => {
+  const conversation = conversationRow();
+  await callWith(A, 'upsert_workspace_conversations', [conversation]);
+  const question = messageRow(conversation.id, { sequence: 0 });
+  const task = messageRow(conversation.id, { sequence: 1, role: 'model', parts: [{ text: 'the news' }] });
+  await callWith(A, 'upsert_workspace_messages', [question, task]);
+  const write = (row) => database.service.query('select public.server_upsert_workspace_message($1, $2::jsonb)', [ada, JSON.stringify({ conversation_id: conversation.id, role: 'model', status: 'complete', created_at: now(), ...row })]);
+  const places = async () => (await A.query('select id, sequence::int as sequence from public.workspace_messages where conversation_id = $1 and deleted_at is null order by sequence', [conversation.id])).map((row) => [row.id, row.sequence]);
+  await callWith(A, 'upsert_workspace_messages', [messageRow(conversation.id, { sequence: 2, deleted_at: now() })]);
+  const reply = id();
+  await write({ id: reply, sequence: 1, parts: [{ text: 'an answer' }] });
+  assert.deepEqual(await places(), [[question.id, 0], [task.id, 1], [reply, 2]]);
+  // The question was edited: the page says when, and what stood there before is out of the way.
+  await callWith(A, 'upsert_workspace_conversations', [{ ...conversation, metadata: { messagesCutAt: new Date(Date.now() + 1000).toISOString() } }]);
+  const again = id();
+  await write({ id: again, sequence: 1, parts: [{ text: 'another answer' }] });
+  assert.deepEqual(await places(), [[question.id, 0], [again, 1], [reply, 2]]);
+});

@@ -97,6 +97,8 @@ export function installIconTooltips(doc = document) {
     if (element === current) return;
     hide();
     if (!labelOf(element) || hasWords(element)) return;
+    // (Its own menu is open: the word would lie on it.)
+    if (element.matches('[aria-haspopup][aria-expanded="true"]')) return;
     takeTitle(element);
     const chained = view.performance.now() - lastHiddenAt < CHAIN_MS;
     if (immediate || chained) { show(element, { instant: true }); return; }

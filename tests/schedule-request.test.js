@@ -46,5 +46,8 @@ test('without an account or without a key it says which of the two is missing', 
   // (The sync that is still starting is waited for.)
   provideService(SERVICES.replyParts, parts({ hasAccount: () => false, untilSynced: async () => true }));
   assert.equal((await collectTaskRequest({ prompt: 'x' })).reason, 'no-key');
+  provideService(SERVICES.localKeys, { isLocked: () => true });
+  assert.equal((await collectTaskRequest({ prompt: 'x' })).reason, 'locked');
+  provideService(SERVICES.localKeys, null);
   provideService(SERVICES.replyParts, null);
 });

@@ -3,6 +3,7 @@
 
 import { USER_READY_EVENT, getAnnouncedUser } from '../features/user-ready.js';
 import { projectsRouteFromPath } from '../../ui/projects/project-path.js';
+import { bindEntry } from '../../ui/pages/early-press.js';
 import { createMenuNeighbour } from '../../ui/pages/page-and-menu.js';
 import { createSidebarProjects } from '../../ui/projects/sidebar-projects.js';
 import { createProjectActions } from './project-actions.js';
@@ -157,14 +158,8 @@ export function startProjects({
       entry.className = 'sidebar-item cli-sidebar-entry w-full text-left rounded-lg flex items-center';
       entry.innerHTML = `${folderIcon}<span class="cli-sidebar-label"></span>`;
     }
-    if (entry.dataset.bound !== 'true') {
-      entry.dataset.bound = 'true';
-      entry.addEventListener('click', () => {
-        // On a phone the menu is a drawer over the chat: it goes away as the page comes.
-        closeDrawer();
-        void open({ list: true });
-      });
-    }
+    // (On a phone the menu is a drawer over the chat: it goes away as the page comes.)
+    bindEntry(entry, () => { closeDrawer(); void open({ list: true }); });
     if (created) {
       const extensions = document.getElementById('open-cli-store-btn');
       if (extensions?.parentNode === list) list.insertBefore(entry, extensions.nextSibling);

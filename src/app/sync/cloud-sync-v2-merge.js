@@ -31,8 +31,17 @@ export function preserveDeferredConversationFolderRows(encoded, baseline, deferr
   return { ...encoded, conversations };
 }
 
+// (An id made from the place and the time of a message that had none: codecs `deterministicUuid`.)
+const isMadeId = id => String(id || '')[14] === '5';
+const sameMoment = (left, right) => { const at = Date.parse(left || ''); return Number.isFinite(at) && at === Date.parse(right || ''); };
+
+/**
+ * The rows of an upload with the ids the cloud has. `safe: false` when that cannot be told, or (reason 'place-taken') when somebody else's message stands where one of this device would go: the two have to be
+ * put together first (cloud-sync-v2-controller.js), or one would be written over the other.
+ */
 export function reconcileEncodedMessageIds(encoded, baseline) {
   const remoteIdByKey = new Map();
+  const remoteRowById = new Map();
   const remoteKeyById = new Map();
   const remoteDeletedIds = new Set();
   for (const row of baseline?.messages || []) {
@@ -46,9 +55,16 @@ export function reconcileEncodedMessageIds(encoded, baseline) {
     }
     remoteIdByKey.set(key, row.id);
     remoteKeyById.set(row.id, key);
+    remoteRowById.set(row.id, row);
     if (row.deleted_at) remoteDeletedIds.add(row.id);
   }
 
+  const cutOf = new Map((encoded?.conversations || []).map(row => [row?.id, Date.parse(row?.metadata?.messagesCutAt || '')]));
+  const localIds = new Set((encoded?.messages || []).map(row => row?.id));
+  // Whether the message of the cloud at a place is this one under another id, or one that is no longer meant to be there (deleted, or from before the cut of an edit).
+  const mayTake = (row, other) => Boolean(other.deleted_at)
+    || (row.role === other.role && (JSON.stringify(row.parts) === JSON.stringify(other.parts) || (sameMoment(row.created_at, other.created_at) && (isMadeId(row.id) || isMadeId(other.id)))))
+    || Date.parse(other.created_at || '') <= cutOf.get(row.conversation_id);
   const localKeys = new Set();
   const finalLocalIds = new Set();
   const messages = [];
@@ -61,12 +77,14 @@ export function reconcileEncodedMessageIds(encoded, baseline) {
     if (!key || !row?.id || localKeys.has(key)) {
       return { encoded, safe: false, reason: 'ambiguous-local-message-sequence' };
     }
-    if (remoteOwnerKey && remoteOwnerKey !== key) {
-      return { encoded, safe: false, reason: 'local-message-id-owned-by-another-sequence' };
-    }
     localKeys.add(key);
     const remoteId = remoteIdByKey.get(key);
-    const finalId = remoteId || row.id;
+    // (A message that moved: another one was put before it. The message that stands at its new place moves too, being one of this chat here.)
+    const other = remoteId && remoteId !== row.id && !localIds.has(remoteId) ? remoteRowById.get(remoteId) : null;
+    if (other && (remoteOwnerKey || !mayTake(row, other))) {
+      return { encoded, safe: false, reason: 'place-taken' };
+    }
+    const finalId = other ? remoteId : row.id;
     if (finalLocalIds.has(finalId)) {
       return { encoded, safe: false, reason: 'duplicate-reconciled-message-id' };
     }

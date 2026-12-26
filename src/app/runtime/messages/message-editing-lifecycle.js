@@ -236,9 +236,10 @@ export function createMessageEditingLifecycle({
   // is still being written (or a visual check looking at one) has been stopped: cutting first let such a reply finish and
   // put itself back after the cut, so the regenerated answer was followed or replaced by the one from before the edit.
   const cutAtEditedMessage = (editor) => async () => {
-    editor.conversation.messages.splice(editor.index);
+    const removed = editor.conversation.messages.splice(editor.index);
     // The cut is marked, so the cloud (and the other devices) take it for newer than the longer conversation it was cut from.
-    editor.conversation.messagesCutAt = new Date().toISOString();
+    // (Not before what it removes: a clock that is behind the server's would leave the old reply as one that came after the cut.)
+    editor.conversation.messagesCutAt = new Date(Math.max(Date.now(), ...removed.map((message) => Date.parse(message?.createdAt || '') || 0))).toISOString();
     editor.conversation.lastUpdatedAt = editor.conversation.messagesCutAt;
     await invalidateConversationMemory({ conversationId: editor.conversation.id });
     await saveAppData();

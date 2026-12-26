@@ -29,14 +29,20 @@ function rowOf(document, label, right, { button = false } = {}) {
   return row;
 }
 
-/** A native field for a time or a day: the phone brings its own wheels. */
+/**
+ * A native field for a time or a day: the phone brings its own wheels. It tells every step (a wheel that stops, the hour before the minute), so it is never drawn anew while it is used: that shut the wheels and
+ * took the keyboard away. `onChange` gives the value that holds now.
+ */
 function timeField(document, type, value, label, onChange) {
   const input = make(document, 'input', 'sch-when');
   input.type = type;
   input.value = value;
   input.required = true;
   input.setAttribute('aria-label', label);
-  input.addEventListener('change', () => { if (input.value) onChange(input.value); else input.value = value; });
+  let held = value;
+  input.addEventListener('change', () => { if (input.value) held = onChange(input.value); });
+  // (Left empty, or in the middle of a year: what holds is shown again.)
+  input.addEventListener('blur', () => { if (input.value !== held) input.value = held; });
   return input;
 }
 
@@ -210,13 +216,13 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   const timesOf = () => {
     const repeat = make(document, 'div', 'sch-group');
     const when = make(document, 'div', 'sch-group');
-    const setSchedule = (values) => {
+    const keepSchedule = (values) => {
       const next = normalizeSchedule({ ...state.schedule, ...values }, { timeZone, now: now() });
       if (!next) return;
       zone = timeZone;
       changed({ schedule: next });
-      draw();
     };
+    const setSchedule = (values) => { keepSchedule(values); draw(); };
     const custom = () => openCustom({ document, root, language, schedule: state.schedule, timeZone, onDone: (next) => setSchedule({ ...next, date: dateIn(now(), timeZone) }) });
     function draw() {
       const { schedule } = state;
@@ -238,8 +244,8 @@ export function openScheduleEditor({ document, root, language, task = null, draf
         repeat.append(second);
       }
       when.replaceChildren(
-        ...(schedule.freq === 'once' ? [rowOf(document, t('date'), timeField(document, 'date', schedule.date, t('date'), (date) => setSchedule({ date })))] : []),
-        rowOf(document, t('time'), timeField(document, 'time', schedule.time, t('time'), (time) => setSchedule({ time })))
+        ...(schedule.freq === 'once' ? [rowOf(document, t('date'), timeField(document, 'date', schedule.date, t('date'), (date) => { keepSchedule({ date }); return state.schedule.date; }))] : []),
+        rowOf(document, t('time'), timeField(document, 'time', schedule.time, t('time'), (time) => { keepSchedule({ time }); return state.schedule.time; }))
       );
     }
     draw();
@@ -271,7 +277,11 @@ export function openScheduleEditor({ document, root, language, task = null, draf
       if (!next || dirty()) return;
       const same = state && JSON.stringify([shown.title, shown.emoji, shown.prompt, shown.schedule, shown.timeZone]) === JSON.stringify([next.title, next.emoji, next.prompt, next.schedule, next.timeZone]);
       shown = next;
-      if (same) refresh(); else fill(next);
+      if (same) { refresh(); return; }
+      // (Somebody who has just gone into a field stays in it.)
+      const field = panel.body.contains(document.activeElement) ? document.activeElement.className : '';
+      fill(next);
+      if (field) panel.body.getElementsByClassName(field)[0]?.focus?.({ preventScroll: true });
     }
   };
 }

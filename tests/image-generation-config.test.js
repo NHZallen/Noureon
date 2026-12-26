@@ -171,3 +171,7 @@ test('Qwen Image 2.1 Turbo and Pro follow OpenRouter\'s parameters (2026-10-17)'
     assert.equal(model.supportedImageOptions, undefined, `${id} shows no quality, background or compression`);
   }
 });
+
+test('a chat with nothing chosen yet (one the server made for a scheduled task comes with null) has the plain settings', () => {
+  for (const value of [null, undefined, {}]) assert.deepEqual(normalizeImageGenerationConfig(value), DEFAULT_IMAGE_GENERATION_CONFIG);
+});

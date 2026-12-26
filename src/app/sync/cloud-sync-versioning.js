@@ -77,11 +77,72 @@ export function shouldPreferLocalConversationState(local = {}, remote = {}) {
   return false;
 }
 
+const momentOf = (value) => { const at = Date.parse(value || ''); return Number.isFinite(at) ? at : null; };
+const textOf = (message = {}) => (message.parts || []).map((part) => part?.text || '').join('\n').trim();
+
+/**
+ * Whether two entries of a chat are one message: the same id, or the same role at the same moment when one of them has no id yet (a message of an older version of the page has none before it comes back from
+ * the cloud) or the words are the same too.
+ */
+export const isSameMessage = (left = {}, right = {}) => (left.id && right.id && left.id === right.id)
+  || (left.role === right.role && momentOf(left.createdAt) !== null && momentOf(left.createdAt) === momentOf(right.createdAt) && (!left.id || !right.id || textOf(left) === textOf(right)));
+
+/**
+ * The messages of a chat that was written in at two places at once (two devices, or a device and a scheduled task): each side has messages the other has not, and choosing one side as a whole lost the other's
+ * (2026-12-26). The cloud's order stays; what only this side has comes before the message it stood before here (its answer, which the server may have written already), else at the end. What one side cut away
+ * (`messagesCutAt`, the only way a message leaves a chat) and the other has not heard of stays away. `preferred`: whose version of a message both have is taken. Null when one side has all there is.
+ */
+function messagesOfBoth(local, remote, preferred) {
+  const here = Array.isArray(local.messages) ? local.messages : [];
+  const there = Array.isArray(remote.messages) ? remote.messages : [];
+  if (!here.length || !there.length) return null;
+  const pairOf = new Map();
+  const taken = new Set();
+  const idsThere = new Map(there.map((message, index) => [message?.id, index]));
+  const pair = (index, other) => { pairOf.set(index, other); taken.add(other); };
+  here.forEach((message, index) => { const other = message?.id ? idsThere.get(message.id) : undefined; if (other !== undefined && !taken.has(other)) pair(index, other); });
+  here.forEach((message, index) => {
+    if (pairOf.has(index)) return;
+    let other = there.findIndex((entry, at) => !taken.has(at) && isSameMessage(message, entry));
+    // (The same words at the same place: one message whose id and time were made twice.)
+    if (other < 0 && there[index] && !taken.has(index) && there[index].role === message?.role && textOf(there[index]) === textOf(message)) other = index;
+    if (other >= 0) pair(index, other);
+  });
+  const cutHere = momentOf(local.messagesCutAt) || 0;
+  const cutThere = momentOf(remote.messagesCutAt) || 0;
+  const wasCut = (message, cut) => (momentOf(message?.createdAt) ?? 0) <= cut;
+  const onlyHere = new Set(here.map((_message, index) => index).filter((index) => !pairOf.has(index) && !(cutThere > cutHere && wasCut(here[index], cutThere))));
+  const onlyThere = new Set(there.map((_message, index) => index).filter((index) => !taken.has(index) && !(cutHere > cutThere && wasCut(there[index], cutHere))));
+  if (!(preferred === local ? onlyThere : onlyHere).size) return null;
+  // (A message with neither an id nor a time cannot be told from another: then one side is taken as a whole, as ever.)
+  const isKnown = (message) => Boolean(message?.id) || momentOf(message?.createdAt) !== null;
+  if (![...here, ...there].every(isKnown)) return null;
+
+  const hereOf = new Map([...pairOf].map(([index, other]) => [other, index]));
+  const before = new Map();
+  let waiting = [];
+  here.forEach((message, index) => {
+    if (onlyHere.has(index)) waiting.push(message);
+    else if (pairOf.has(index) && waiting.length) { before.set(pairOf.get(index), waiting); waiting = []; }
+  });
+  const messages = [];
+  there.forEach((message, index) => {
+    messages.push(...(before.get(index) || []));
+    if (hereOf.has(index)) {
+      const mine = here[hereOf.get(index)];
+      messages.push(preferred === local ? (mine.id || !message.id ? mine : { ...mine, id: message.id }) : message);
+    } else if (onlyThere.has(index)) messages.push(message);
+  });
+  return [...messages, ...waiting];
+}
+
 export function mergeConversationVersions(local = {}, remote = {}) {
-  const contentWinner = shouldPreferLocalConversationContent(local, remote) ? local : remote;
+  const preferred = shouldPreferLocalConversationContent(local, remote) ? local : remote;
+  const messages = messagesOfBoth(local, remote, preferred);
+  const contentWinner = messages ? { ...preferred, messages } : preferred;
   const stateWinner = shouldPreferLocalConversationState(local, remote) ? local : remote;
   if (trashStatesEqual(local, remote)) return contentWinner;
-  if (contentWinner === stateWinner) return contentWinner;
+  if (preferred === stateWinner) return contentWinner;
   const merged = {
     ...contentWinner,
     deletedAt: stateWinner.deletedAt || null,
@@ -175,7 +236,8 @@ function mergeConcurrentConversation(base = {}, local = {}, remote = {}) {
     remote,
     (key, localValue, remoteValue) => {
       if (key !== 'messages') return remoteValue;
-      return shouldPreferLocalConversationContent(local, remote) ? localValue : remoteValue;
+      const preferred = shouldPreferLocalConversationContent(local, remote) ? local : remote;
+      return messagesOfBoth(local, remote, preferred) || (preferred === local ? localValue : remoteValue);
     }
   );
   const localChanged = !trashStatesEqual(local, base);

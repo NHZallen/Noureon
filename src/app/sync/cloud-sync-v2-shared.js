@@ -15,6 +15,12 @@ export class LocalWorkspaceDataError extends Error {
   }
 }
 
+// Another message stands where one of this device would go (written on another device, or by a scheduled task, a moment before): both are put together first, then sent. The database says the same with 23505
+// when it was written after this device last looked.
+export const MESSAGE_PLACE_TAKEN = 'ASTRA_MESSAGE_PLACE_TAKEN';
+export const isMessagePlaceTaken = error => error?.code === MESSAGE_PLACE_TAKEN
+  || (String(error?.code || '') === '23505' && /sequence/.test(`${error?.message || ''} ${error?.details || ''}`));
+
 // The sync was stopped (or started again) while an operation was under way: the operation ends without touching anything.
 export class ShadowSyncStoppedError extends Error {
   constructor() {

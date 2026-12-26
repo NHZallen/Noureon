@@ -154,3 +154,6 @@ Linear：NOU-138（相容說明 `contract` 在工單裡）。
 
 **測試**：`tests/server/server-steer-files.test.js`（四種供應商格式與 OpenCode 的四種、別人的檔案、Python、細看、重啟、沒取走）、`tests/steer-message.test.js`、`tests/reply-steering.test.js`。真的模型（OpenCode Go 的 DeepSeek V4.1 Flash）也跑過：寫到一半帶一張圖，下一輪就說出圖裡的形狀和顏色。
 
+## 13. 沒被接住的訊息，由寫的那台送（2026-12-26）
+
+回覆結束時還沒被接住的訊息，伺服器會告訴每一個正在跟這個回覆的頁面。兩台裝置都開著同一個對話時，兩台都把它當下一則送出，得到兩個回答。現在由寫下它的那一頁送；別的頁面等 6 秒，對話裡沒有出現這則訊息才接手（寫的那台可能已經關掉）。`features/reply-steering.js` 的 `elsewhere`。

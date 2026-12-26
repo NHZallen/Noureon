@@ -378,7 +378,7 @@ export function createSingleModelResponseLifecycle({
         if (!reply.cut || signal?.aborted) {
           const left = await replyCut.leftWithFiles(reply.steersLeft || []);
           replyCut.pending.remove();
-          replySteering.hold(left, { stopped: Boolean(signal?.aborted) });
+          replySteering.hold(left.filter((message) => message.isMine), { stopped: Boolean(signal?.aborted), elsewhere: left.filter((message) => !message.isMine), conversation });
         }
       }
       // The last bubble is finished and every picture is in place before the step list goes.

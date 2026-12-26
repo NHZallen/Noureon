@@ -630,7 +630,7 @@ test('a local message id owned by a live message of another place still stops th
   const status = await sync.initialize();
 
   assert.equal(status.state, 'retry');
-  assert.equal(status.code, 'ASTRA_MESSAGE_ID_RECONCILIATION_AMBIGUOUS');
+  assert.equal(status.code, 'ASTRA_MESSAGE_PLACE_TAKEN');
   assert.deepEqual(messageUploads, []);
 });
 
@@ -706,7 +706,7 @@ test('a newer revision saved during upload is retried as a second delta before a
   assert.equal(sync.getStatus().uploadedConversations, 1);
 });
 
-test('verification failure never ACKs, invalidates baseline, and makes the next capture full', async () => {
+test('verification failure never ACKs and invalidates the baseline: the next capture reads the cloud again and sends what differs from it', async () => {
   const remoteRows = await remoteRowsFor();
   const recoveredRemoteMessageId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   remoteRows.messages[0].id = recoveredRemoteMessageId;
@@ -758,16 +758,13 @@ test('verification failure never ACKs, invalidates baseline, and makes the next 
   assert.equal(sync.captureWorkspace(changedWorkspace, { revision: 'verified-revision' }), true);
   await scheduled.shift()();
   assert.deepEqual(uploads.map(([collection, rows]) => [collection, rows.length]), [
-    ['folders', 1],
-    ['conversations', 1],
-    ['messages', 1]
+    ['conversations', 1]
   ]);
-  assert.equal(uploads.find(([collection]) => collection === 'messages')[1][0].id, recoveredRemoteMessageId);
-  assert.deepEqual(states, ['shadow', 'ready']);
+  assert.deepEqual(states, []);
   assert.deepEqual(acknowledged, ['verified-revision']);
   assert.equal(sync.getStatus().state, 'ready');
-  assert.equal(sync.getStatus().fullUpload, true);
-  assert.equal(sync.getStatus().uploadedRows, 3);
+  assert.equal(sync.getStatus().fullUpload, false);
+  assert.equal(sync.getStatus().uploadedRows, 1);
 });
 
 test('structured verification mismatch is exposed without workspace content', async () => {
@@ -3272,4 +3269,56 @@ test('pullWorkspace merges remote shadow rows without dropping local-only chats'
     merged.conversations.find(conversation => conversation.id === remoteConversationId).messages[0].parts[0].text,
     'Remote answer'
   );
+});
+
+test('somebody else wrote in the same chat a moment before: theirs is brought in first, then both are in the cloud', async () => {
+  const id = (n) => `${n}${n}${n}${n}${n}${n}${n}${n}-0000-4000-8000-000000000000`;
+  const message = (n, role, text, second) => ({ id: id(n), role, parts: [{ text }], createdAt: `2026-12-26T12:00:0${second}.000Z` });
+  const chat = (messages) => ({ folders: [], astras: [], conversations: [{ id: conversationId, title: 'Shared', model: 'm', provider: 'p', createdAt: '2026-12-26T12:00:00.000Z', messages }] });
+  const start = [message(1, 'user', 'one', 1), message(2, 'model', 'first', 2)];
+  let local = chat(start);
+  const cloud = await remoteRowsFor(local);
+  const theirs = (await remoteRowsFor(chat([...start, message(3, 'user', 'from the phone', 4)]))).messages[2];
+  const scheduled = [];
+  const warnings = [];
+  let theyWrote = false;
+  const sync = createConversationShadowSync({
+    repository: {
+      paginatedSnapshotsAreComplete: true,
+      probe: async () => ({ schema_version: 2, migration_state: 'ready' }),
+      fetchTombstones: async () => [],
+      fetchWorkspace: async () => structuredClone(cloud),
+      setMigrationState: async () => {},
+      upsertFolders: async () => {},
+      upsertConversations: async () => {},
+      upsertAstras: async () => {},
+      upsertMessages: async (rows) => {
+        // (It came after this device last looked: the database says that the place is taken.)
+        if (!theyWrote) { theyWrote = true; cloud.messages.push(theirs); }
+        for (const row of rows) {
+          if (cloud.messages.some((other) => other.sequence === row.sequence && other.id !== row.id && !rows.some((entry) => entry.id === other.id))) throw Object.assign(new Error('duplicate key value violates unique constraint "workspace_messages_conversation_id_sequence_key"'), { code: '23505' });
+        }
+        cloud.messages = [...cloud.messages.filter((other) => !rows.some((row) => row.id === other.id)), ...rows];
+      },
+      verify: async () => true
+    },
+    readWorkspace: async () => structuredClone(local),
+    writeWorkspace: async (next) => { local = structuredClone(next); },
+    canSkipInitialUpload: () => true,
+    schedule: (callback) => { scheduled.push(callback); return scheduled.length; },
+    cancel: () => {},
+    userId,
+    cryptoProvider: webcrypto,
+    logger: { warn: (...words) => warnings.push(words) }
+  });
+  await sync.initialize();
+  local = chat([...start, message(4, 'user', 'from the computer', 4), message(5, 'model', 'the answer', 5)]);
+  sync.captureWorkspace(local, { revision: 'r' });
+  await scheduled.shift()();
+
+  const texts = (rows) => rows.map((row) => row.parts[0].text);
+  assert.deepEqual(texts([...cloud.messages].sort((left, right) => left.sequence - right.sequence)), ['one', 'first', 'from the phone', 'from the computer', 'the answer']);
+  assert.deepEqual(texts(local.conversations[0].messages), ['one', 'first', 'from the phone', 'from the computer', 'the answer']);
+  assert.equal(sync.getStatus().state, 'ready');
+  assert.deepEqual(warnings, []);
 });

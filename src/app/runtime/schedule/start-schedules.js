@@ -2,6 +2,7 @@
 // ui/schedule/), the addresses that open them, the marks in a chat, and the keys of the tasks that are active, which follow the ones the person has. A reply never waits for any of it.
 
 import { MEMORY_UPDATED_EVENT, MESSAGE_DRAWN_EVENT } from '../../ui/memory-notes/memory-events.js';
+import { bindEntry } from '../../ui/pages/early-press.js';
 import { createMenuNeighbour } from '../../ui/pages/page-and-menu.js';
 import { PENDING_TASK_KEY, scheduleRouteFromPath } from '../../ui/schedule/schedule-path.js';
 import { whenCalm } from '../../ui/motion/calm.js';
@@ -9,7 +10,7 @@ import { nextRun } from '../../../shared/schedule/recurrence.js';
 import { USER_READY_EVENT, getAnnouncedUser, hasCloudAccount } from '../features/user-ready.js';
 import { SERVICES, getService } from '../services.js';
 import { MODELS } from '../shell/model-registry.js';
-import { createScheduleClient } from './schedule-client.js';
+import { SEARCH_OWNERS, createScheduleClient } from './schedule-client.js';
 
 const ENTRY_ID = 'open-schedules-btn';
 const KEYS_FIRST_MS = 20_000;
@@ -44,7 +45,12 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   };
   let page = null;
   const refreshPage = () => { if (page?.element?.isConnected) page.show(); };
-  const say = async (key, tone = 'success') => { const { scheduleText } = await loadParts(); showNotification(scheduleText(language(), key), tone); };
+  const say = async (key, tone = 'success') => {
+    // (Keys that are locked have a text of their own, which says where to unlock them.)
+    if (key === 'locked') { getService(SERVICES.localKeys)?.ensureUnlocked(); return; }
+    const { scheduleText } = await loadParts();
+    showNotification(scheduleText(language(), key), tone);
+  };
   const activeModel = () => { const chat = dataStore.getConversations().find((entry) => entry.id === getCurrentConversationId()); return MODELS.find((model) => model.id === chat?.model) || null; };
 
   // ----- the chat of a task: the server may have made it while this page did not look
@@ -63,16 +69,20 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   };
 
   // ----- what the "⋯" of a task does: it shows at once, and is taken back when the server does not agree
-  const working = new Set();
-  const ahead = async (id, change, run, words) => {
-    if (working.has(id)) return { ok: false, reason: '' };
-    working.add(id);
+  // (One thing at a time for each task, in the order they were asked: a second change right after the first is kept too. The same press twice is one.)
+  const working = new Map();
+  const ahead = async (id, name, change, run, words) => {
+    const before = working.get(id);
+    if (before && name !== 'change' && before.name === name) return { ok: false, reason: '' };
     const settle = client.show(id, change);
     refreshPage();
     if (words) void say(words);
-    const result = await run();
+    const doing = (before?.doing || Promise.resolve()).then(run);
+    const turn = { name, doing: doing.catch(() => {}) };
+    working.set(id, turn);
+    const result = await doing;
     settle(result.ok);
-    working.delete(id);
+    if (working.get(id) === turn) working.delete(id);
     refreshPage();
     if (!result.ok) await say(result.reason, 'error');
     return result;
@@ -84,15 +94,16 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
       const { askRemove } = await loadParts();
       if (!await askRemove({ document, language: language() })) return;
       onGone();
-      await ahead(task.id, null, () => client.remove(task), 'removed');
+      await ahead(task.id, name, null, () => client.remove(task), 'removed');
       return;
     }
     onGone();
-    if (name === 'run') await ahead(task.id, { running: true }, () => client.runNow(task), 'started');
-    else if (name === 'pause') await ahead(task.id, { status: 'paused', nextRunAt: null, lastStatus: null }, () => client.pause(task), 'pausedNow');
+    if (name === 'run') await ahead(task.id, name, { running: true }, () => client.runNow(task), 'started');
+    else if (name === 'pause') await ahead(task.id, name, { status: 'paused', nextRunAt: null, lastStatus: null }, () => client.pause(task), 'pausedNow');
     else {
       const next = nextRun(task.schedule, task.timeZone, Date.now());
-      await ahead(task.id, { status: 'active', lastStatus: null, nextRunAt: next === null ? null : new Date(next).toISOString() }, () => client.resume(task), 'resumedNow');
+      const { ok, without } = await ahead(task.id, name, { status: 'active', lastStatus: null, nextRunAt: next === null ? null : new Date(next).toISOString() }, () => client.resume(task), 'resumedNow');
+      if (ok && without) await say('noSearch', 'warning');
     }
   };
 
@@ -110,17 +121,19 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
         menuItems: (shown, panel) => taskMenuItems(shown, language(), (name) => act(name, shown, { onGone: panel.close })),
         openChat: (shown) => { void openChat(shown.conversationId); },
         save: (input, shown) => { void (task ? change(shown, input) : make(input, note, sharedFrom)); },
-        onClose: () => { editor = null; }
+        onClose: () => { editor = null; const next = waiting.shift(); if (next) win.setTimeout(() => { void editAgain(...next); }, 350); }
       });
       return editor;
     } finally { opening = false; }
   };
-  // (What was written comes back in the editor when it could not be kept.)
+  // What was written comes back in the editor when it could not be kept; while another one is open, after that.
+  const waiting = [];
+  const editAgain = async (...args) => { if (editor || opening) waiting.push(args); else await edit(...args); };
   const change = async (task, input) => {
     if (!Object.keys(input).length) return;
     const next = input.schedule ? nextRun(input.schedule, input.timeZone, Date.now()) : null;
-    const result = await ahead(task.id, { ...input, ...(input.schedule && task.status !== 'paused' ? { status: 'active', nextRunAt: next === null ? null : new Date(next).toISOString() } : {}) }, () => client.update(task, input), 'saved');
-    if (!result.ok && result.reason) await edit(task, null, '', input);
+    const result = await ahead(task.id, 'change', { ...input, ...(input.schedule && task.status !== 'paused' ? { status: 'active', nextRunAt: next === null ? null : new Date(next).toISOString() } : {}) }, () => client.update(task, input), 'saved');
+    if (!result.ok && result.reason) await editAgain(task, null, '', input);
   };
   const make = async (input, note, sharedFrom) => {
     const next = nextRun(input.schedule, input.timeZone, Date.now());
@@ -129,10 +142,10 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     const result = await client.create({ ...input, ...(sharedFrom ? { sharedFrom } : {}) }, { active: activeModel()?.id || '' });
     drop();
     refreshPage();
-    if (result.ok) { void rememberKeys(); await say('created'); if (page) void page.refresh(); return; }
+    if (result.ok) { await (result.without === 'search' ? say('createdNoSearch', 'warning') : say('created')); if (page) void page.refresh(); return; }
     await say(result.reason, 'error');
     // (One they have already cannot be made whatever is written.)
-    if (result.reason !== 'owned') await edit(null, input, note, null, sharedFrom);
+    if (result.reason !== 'owned') await editAgain(null, input, note, null, sharedFrom);
   };
   /** The task of a mark in a chat: at once, with what is known of it (`hint`: its name and icon in the message), and as the server has it a moment later. */
   const openTask = async (id, hint = {}) => {
@@ -169,7 +182,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   // ----- the entry of the left menu (it is in the page from its first paint: templates/fragments/00-shell.fragment.js)
   const entry = document.getElementById(ENTRY_ID);
   entry?.addEventListener('pointerdown', warm);
-  entry?.addEventListener('click', () => { menu.shut(); void open(); });
+  bindEntry(entry, () => { menu.shut(); void open(); });
 
   // ----- the marks in a chat: their part is loaded with the first message that has one
   let marks = null;
@@ -189,31 +202,37 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   markOpenChat();
 
   // ----- the keys: a task runs with the ones it was given, so when the person changes them the active tasks get the new ones (and stop when there is none left)
-  let hadKeys = false;
+  // (The owners of the keys that were seen in this visit: one that is not there any more was taken away. A key that was never here says nothing: another device may have it.)
+  const seen = new Set();
   const fingerprint = async () => {
     const keyOf = getService(SERVICES.replyParts)?.getApiKeyForProvider;
     const user = getAnnouncedUser()?.supabaseUserId;
     if (!keyOf || !user || !win.crypto?.subtle) return null;
-    const keys = [...new Set([...MODELS.map((model) => model.provider), 'tavily', 'tinyfish'])].sort().map((provider) => `${provider}:${keyOf(provider) || ''}`);
-    const some = keys.some((entry) => !entry.endsWith(':'));
+    const owners = [...new Set([...MODELS.map((model) => model.provider), ...SEARCH_OWNERS])].sort();
+    const keys = owners.map((provider) => `${provider}:${keyOf(provider) || ''}`);
     const hash = await win.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${user}\n${keys.join('\n')}`));
-    return { user, some, sign: [...new Uint8Array(hash)].slice(0, 6).map((byte) => byte.toString(16).padStart(2, '0')).join('') };
+    return { user, has: owners.filter((provider) => keyOf(provider)), sign: [...new Uint8Array(hash)].slice(0, 6).map((byte) => byte.toString(16).padStart(2, '0')).join('') };
   };
   const signKey = (user) => `noureon-schedule-keys:${user}`;
-  const keepSign = (now) => { try { kept?.setItem(signKey(now.user), now.sign); } catch { /* asked again the next time */ } };
-  async function rememberKeys() { const now = await fingerprint(); if (now) keepSign(now); }
+  // What is kept: the sign of the keys the tasks have, and the owners of keys that were taken away while the server could not be told.
+  const keepSign = (user, sign, gone = []) => { try { kept?.setItem(signKey(user), JSON.stringify({ sign, gone })); } catch { /* asked again the next time */ } };
+  const keptSign = (user) => { try { return { gone: [], ...JSON.parse(kept?.getItem(signKey(user)) || '{}') }; } catch { return { gone: [] }; } };
+  const note = (now) => { for (const owner of now?.has || []) seen.add(owner); };
   const checkKeys = async () => {
     try {
+      // (Locked keys look like none; what the tasks have stays as it is.)
+      if (getService(SERVICES.localKeys)?.isLocked()) return;
       const now = await fingerprint();
       if (!now) return;
-      // (No key at all is also what a device shows whose keys are not in yet: it means something only when there were some a moment ago.)
-      if (!now.some && !hadKeys) return;
-      hadKeys = now.some;
-      let before = null;
-      try { before = kept?.getItem(signKey(now.user)); } catch { /* no storage: asked each time */ }
-      if (before === now.sign) return;
-      if (await client.renewKeys()) refreshPage();
-      keepSign(now);
+      const before = keptSign(now.user);
+      const gone = [...new Set([...seen, ...before.gone])].filter((owner) => !now.has.includes(owner));
+      note(now);
+      if (!gone.length && (!now.has.length || before.sign === now.sign)) return;
+      const { renewed, paused, all } = await client.renewKeys({ has: now.has, gone });
+      if (renewed || paused) refreshPage();
+      if (paused) await say('pausedNoKey', 'warning');
+      if (all) for (const owner of gone) seen.delete(owner);
+      keepSign(now.user, all ? now.sign : before.sign, all ? [] : gone);
     } catch (error) {
       console.warn('The keys of the scheduled tasks were not brought up to date.', error);
     }
@@ -226,6 +245,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     new win.MutationObserver(() => {
       const isOpen = settings.classList.contains('visible');
       if (wasOpen && !isOpen) win.setTimeout(() => { void checkKeys(); }, 1500);
+      else if (isOpen && !wasOpen) void fingerprint().then(note, () => {});
       wasOpen = isOpen;
     }).observe(settings, { attributes: true, attributeFilter: ['class'] });
   }

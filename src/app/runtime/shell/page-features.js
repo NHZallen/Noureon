@@ -9,6 +9,7 @@ import { createChatScrollLifecycle } from '../features/chat-scroll-lifecycle.js'
 import { createLatestUpdateNotice } from '../features/latest-update-notice.js';
 import { createMobileContextMenus } from '../features/mobile-context-menus.js';
 import { createThemeAppearanceLifecycle } from '../features/theme-appearance-lifecycle.js';
+import { rememberEarlyPresses } from '../../ui/pages/early-press.js';
 
 export function createPageFeatures({
     window, document, navigator, fetch, File, Event, Image, FileReader, Chart, Cropper, loadChart, loadCropper,
@@ -26,6 +27,7 @@ export function createPageFeatures({
     const getConfig = () => runtimeConfigAccess.getConfig();
     const getUiLanguage = () => runtimeConfigAccess.getUiLanguage();
     const getConversations = () => liveConversationsBridge.getConversations();
+    rememberEarlyPresses(document);
     // Says once if the API keys kept on this device cannot be read (security/local-key-seal.js).
     // (Loaded after the page: a key found unreadable before that is told when it starts.)
     import('../security/local-key-notice.js').then(({ startLocalKeyNotice }) => startLocalKeyNotice({ window, getText: (key, fallback) => i18n[getUiLanguage()]?.[key] || fallback, showNotification }));

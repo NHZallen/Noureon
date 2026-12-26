@@ -11,6 +11,9 @@ import { scheduleText } from './schedule-texts.js';
 
 const TABS = ['active', 'paused', 'done'];
 const RUNNING_POLL_MS = 4000;
+// A task that has just begun is asked for more often: many are over in a few seconds.
+const JUST_BEGUN_POLL_MS = 1200;
+const JUST_BEGUN_MS = 30_000;
 const POLL_MS = 30_000;
 let current = null;
 
@@ -65,8 +68,14 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
   let timer = null;
   let list = null;
   let suggested = null;
+  // The cards that are drawn: the id of a task -> { sign, card }.
+  let cards = new Map();
+  let runningSince = 0;
+  // The card whose menu is open.
+  let menuCard = null;
 
-  // ----- one card
+  // ----- one card (what it does is done to the task as it is then, not as it was when the card was drawn)
+  const latest = (task) => (state.tasks || []).find((entry) => entry.id === task.id) || task;
   const cardOf = (task) => {
     const card = make(document, 'div', 'sch-card');
     card.setAttribute('role', 'button');
@@ -85,14 +94,15 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
       if (menu?.anchor === more) { menu.close(); return; }
       menu?.close();
       more.setAttribute('aria-expanded', 'true');
-      menu = openMenu({ document, root, anchor: point ? null : more, point, items: taskMenuItems(task, language, act), onClose: () => { more.removeAttribute('aria-expanded'); menu = null; } });
+      menuCard = card;
+      menu = openMenu({ document, root, anchor: point ? null : more, point, items: taskMenuItems(latest(task), language, act), onClose: () => { more.removeAttribute('aria-expanded'); menu = null; } });
     };
     more.addEventListener('click', (event) => { event.stopPropagation(); open(); });
     // (One that is still being made has nothing to open yet.)
     if (task.creating) { card.append(taskMark(document, task.emoji), words); return card; }
     card.addEventListener('contextmenu', (event) => { event.preventDefault(); open({ x: event.clientX, y: event.clientY }); });
-    card.addEventListener('click', () => edit(task));
-    card.addEventListener('keydown', (event) => { if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); edit(task); } });
+    card.addEventListener('click', () => edit(latest(task)));
+    card.addEventListener('keydown', (event) => { if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); edit(latest(task)); } });
     card.append(taskMark(document, task.emoji), words, more);
     return card;
   };
@@ -108,20 +118,34 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
   const places = (n, className) => Array.from({ length: n }, () => make(document, 'div', `sch-card is-place${className}`));
   const quiet = (words) => make(document, 'p', 'pj-none', words);
 
+  // A card that is the same stays where it is, with its open menu and the focus of the keyboard: a task that ends must not close the menu of another.
+  const drawCards = (shown, lines) => {
+    const before = cards;
+    cards = new Map(shown.map((task, index) => [task.id, before.get(task.id)?.sign === lines[index] ? before.get(task.id) : { sign: lines[index], card: cardOf(task) }]));
+    const nodes = [...cards.values()].map(({ card }) => card);
+    const stays = list.childElementCount === shown.length && shown.every((task, index) => before.get(task.id)?.card === list.children[index]);
+    if (menu && !(stays && nodes.includes(menuCard))) menu.close();
+    if (!stays) { list.replaceChildren(...nodes); return; }
+    nodes.forEach((node, index) => { if (list.children[index] !== node) list.children[index].replaceWith(node); });
+  };
+
   // ----- what the page shows now (only drawn again when it is not the same, so nothing flashes for nothing)
   const drawList = () => {
     if (closed || !list) return;
     const query = state.query.trim().toLowerCase();
     const inTab = (state.tasks || []).filter((task) => task.status === state.tab);
     const shown = query ? inTab.filter((task) => `${task.title} ${task.prompt}`.toLowerCase().includes(query)) : inTab;
-    const sign = JSON.stringify([state.tab, query, state.failure, state.tasks === null, shown.map((task) => [task.id, task.title, task.emoji, taskLine(task, language)])]);
+    const lines = shown.map((task) => JSON.stringify([task.id, task.title, task.emoji, task.status, Boolean(task.creating), Boolean(task.running), taskLine(task, language)]));
+    const sign = JSON.stringify([state.tab, query, state.failure, state.tasks === null, lines]);
     if (sign !== state.sign) {
       state.sign = sign;
-      // (The menu of a card that is drawn again would hang on nothing.)
-      menu?.close();
-      if (state.tasks === null) list.replaceChildren(...(state.failure ? [quiet(t(state.failure))] : places(2, '')));
-      else if (shown.length) list.replaceChildren(...shown.map(cardOf));
-      else list.replaceChildren(quiet(t(query ? 'noMatch' : { active: 'emptyActive', paused: 'emptyPaused', done: 'emptyDone' }[state.tab])));
+      if (shown.length) drawCards(shown, lines);
+      else {
+        menu?.close();
+        cards = new Map();
+        if (state.tasks === null) list.replaceChildren(...(state.failure ? [quiet(t(state.failure))] : places(2, '')));
+        else list.replaceChildren(quiet(t(query ? 'noMatch' : { active: 'emptyActive', paused: 'emptyPaused', done: 'emptyDone' }[state.tab])));
+      }
     }
     const ideasShown = state.tab === 'active' && !query && hasAccount();
     const taken = new Set((state.tasks || []).map((task) => task.title));
@@ -141,6 +165,7 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
     menu?.close();
     state.sign = '';
     state.ideasSign = '';
+    cards = new Map();
     const wide = isWide(document);
     root.classList.toggle('is-wide', wide);
     const title = make(document, 'div', 'pj-title', t('title'));
@@ -205,7 +230,9 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
     if (closed) return;
     const tasks = state.tasks || [];
     const next = Math.min(...tasks.filter((task) => task.status === 'active' && task.nextRunAt).map((task) => Date.parse(task.nextRunAt) - Date.now() + 3000), POLL_MS);
-    timer = win.setTimeout(() => { if (document.visibilityState === 'hidden') later(); else void refresh(); }, tasks.some((task) => task.running) ? RUNNING_POLL_MS : Math.max(RUNNING_POLL_MS, next));
+    runningSince = tasks.some((task) => task.running) ? runningSince || Date.now() : 0;
+    const often = Date.now() - runningSince < JUST_BEGUN_MS ? JUST_BEGUN_POLL_MS : RUNNING_POLL_MS;
+    timer = win.setTimeout(() => { if (document.visibilityState === 'hidden') later(); else void refresh(); }, runningSince ? often : Math.max(RUNNING_POLL_MS, next));
     timer?.unref?.();
   };
   async function refresh() {

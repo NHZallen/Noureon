@@ -412,3 +412,33 @@ test('a conversation cut back by an edit wins over the longer copy it was cut fr
   const grown = { ...cut, messages: [...cut.messages, message('D'), message('d')] };
   assert.equal(mergeWorkspaceAppData({ conversations: [cut] }, { conversations: [grown] }).conversations[0].messages.length, 6, 'the same cut: more messages win again');
 });
+
+test('a chat written in at two places at once keeps the messages of both, in the order of the cloud, with a question before its answer', () => {
+  const at = (seconds) => new Date(Date.UTC(2026, 11, 26, 12, 0, seconds)).toISOString();
+  const m = (id, role, text, seconds) => ({ id, role, parts: [{ text }], createdAt: at(seconds) });
+  const start = [m('q1', 'user', 'one', 1), m('a1', 'model', 'first', 2)];
+  const chat = (messages, rest = {}) => ({ id: 'c', messages, lastUpdatedAt: at(9), ...rest });
+  const merged = (local, remote) => mergeWorkspaceAppData({ conversations: [local] }, { conversations: [remote] }).conversations[0];
+  const ids = (local, remote) => merged(local, remote).messages.map((message) => message.id);
+  const mine = [m('q2', 'user', 'two', 5), m('a2', 'model', 'second', 6)];
+  const theirs = [m('q3', 'user', 'three', 5), m('a3', 'model', 'third', 6)];
+
+  assert.deepEqual(ids(chat([...start, ...mine]), chat([...start, ...theirs])), ['q1', 'a1', 'q3', 'a3', 'q2', 'a2']);
+  assert.deepEqual(ids(chat([...start, ...mine]), chat([...start, ...theirs, mine[1]])), ['q1', 'a1', 'q3', 'a3', 'q2', 'a2'], 'the server had written the answer already: the question comes before it');
+  assert.deepEqual(ids(chat([...start, mine[0]]), chat([...start, m('task', 'model', 'The news of today', 5)])), ['q1', 'a1', 'task', 'q2'], 'the result of a scheduled task stays');
+  assert.deepEqual(ids(chat([...start, ...mine]), chat(start)), ['q1', 'a1', 'q2', 'a2']);
+  assert.deepEqual(ids(chat(start), chat([...start, ...theirs])), ['q1', 'a1', 'q3', 'a3']);
+  // What an edit cut away does not come back; what was written after the cut stays.
+  const cut = [m('q1b', 'user', 'one, edited', 7), m('a1b', 'model', 'again', 8)];
+  assert.deepEqual(ids(chat(cut, { messagesCutAt: at(6) }), chat([...start, ...theirs])), ['q1b', 'a1b']);
+  assert.deepEqual(ids(chat([...start, ...theirs]), chat(cut, { messagesCutAt: at(6) })), ['q1b', 'a1b']);
+  assert.deepEqual(ids(chat([...start, m('late', 'user', 'after', 9)]), chat(cut, { messagesCutAt: at(6) })), ['q1b', 'a1b', 'late']);
+  // A cut both have heard of says nothing about a new message, whatever the clock of the device says.
+  assert.deepEqual(ids(chat([...cut, m('slow', 'user', 'a clock that is behind', 2)], { messagesCutAt: at(6) }), chat([...cut, ...theirs.map((message) => ({ ...message, createdAt: at(9) }))], { messagesCutAt: at(6) })), ['q1b', 'a1b', 'q3', 'a3', 'slow']);
+  // A message that had no id yet is the one that came back from the cloud with one, and takes it.
+  const { id: _none, ...plain } = mine[0];
+  const again = merged(chat([...start, plain, m('a2', 'model', 'second, and longer than before', 6)]), chat([...start, mine[0], theirs[0]]));
+  assert.deepEqual(again.messages.map((message) => message.id), ['q1', 'a1', 'q2', 'q3', 'a2']);
+  // Two people never write in the same millisecond, two devices can: other words are another message.
+  assert.deepEqual(ids(chat([...start, mine[0]]), chat([...start, theirs[0]])), ['q1', 'a1', 'q3', 'q2']);
+});

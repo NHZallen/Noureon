@@ -41,6 +41,8 @@ export function createScheduleStore({ db, vault }) {
     /** The name of an account, as the projects show it (public.project_person_name). */
     nameOf: async (userId) => String(await db.rpc('project_person_name', { p_user_id: userId }) || '').replace(/\s+/g, ' ').trim().slice(0, 80),
     share: (row) => db.insert(SHARES, row, { returning: 'code' }),
+    /** The last link of a task: { code, title, emoji, prompt, schedule, owner_name }, or null. */
+    lastShare: async (userId, taskId) => first(await db.select(SHARES, { filters: { user_id: `eq.${userId}`, task_id: `eq.${taskId}` }, select: 'code,title,emoji,prompt,schedule,owner_name', order: 'created_at.desc', limit: 1 })),
     shared: async (code) => first(await db.select(SHARES, { filters: { code: `eq.${code}` }, select: 'user_id,task_id,origin_id,owner_name,title,emoji,prompt,schedule', limit: 1 })),
     unshare: (userId, code) => db.remove(SHARES, { user_id: `eq.${userId}`, code: `eq.${code}` })
   };

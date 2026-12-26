@@ -291,6 +291,7 @@ export function createRunManager({
     const task = spec.schedule || null;
     const scheduleOut = [];
     const taskEnd = { status: 'failed', code: '' };
+    if (task) schedules?.runBegan?.(task.id);
     // How a person's requests reach a deep research that is running (start, pause, stop and the rest).
     const controls = isResearch ? createResearchControls() : null;
     const controller = new AbortController();
@@ -925,9 +926,10 @@ export function createRunManager({
           await close(claimed.id, unclosed.get(claimed.id));
           continue;
         }
+        let spec = null;
         try {
           const rows = await db.select('server_runs', { filters: { id: `eq.${claimed.id}` }, select: 'spec', limit: 1 });
-          const spec = rows?.[0]?.spec;
+          spec = rows?.[0]?.spec;
           if (!spec) throw new Error('no request was kept for this run');
           const secrets = vault.open(claimed.key_envelope, claimed.key_version, { userId: claimed.user_id, messageId: spec.sealedFor || spec.assistantMessageId || claimed.message_id });
           const checkpoint = claimed.checkpoint && typeof claimed.checkpoint === 'object' ? claimed.checkpoint : null;
@@ -937,6 +939,7 @@ export function createRunManager({
           log('resume_failed', { runId: claimed.id, message: String(error?.message || '').slice(0, 160) });
           try {
             await store.finish(claimed.id, { status: 'failed', errorCode: ERROR_CODES.serverRestarted });
+            if (spec?.schedule) void schedules?.runEnded({ userId: claimed.user_id, taskId: spec.schedule.id, status: 'failed', code: ERROR_CODES.serverRestarted });
           } catch {
             // The next sweep tries again.
           }

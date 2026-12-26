@@ -379,3 +379,41 @@ test('locked: a device that knows of no deletion does not wipe the keys in the c
     } finally { await api.stop(); lockSyncVault(USERNAME); cleanup(); }
   });
 });
+
+test('API keys on an account without a sync password: the empty value goes up once, however often the cloud tells the device of its own writing', async () => {
+  await withNavigator(true, () => quiet(async () => {
+    const cloud = makeCloud({ user_id: USER.id, config: { theme: 'dark' }, config_updated_at: '2026-10-22T11:00:00.000Z', created_at: '2026-10-22T11:00:00.000Z' });
+    const storage = makeStorage({ chat_lastUser: USERNAME, [KEYS.sensitive]: JSON.stringify({ openrouterApiKey: 'sk-or-secret-value' }) });
+    const { api } = await start({ cloud, storage });
+    try {
+      // As the database does: a time only for a value that is there, and every write is told to the ones who listen, the writer too.
+      const [channel] = cloud.state.channels;
+      const heard = channel.handlers.at(-1).handler;
+      let told = 0;
+      const echo = setInterval(() => { if (cloud.state.upserts.length > told) { told = cloud.state.upserts.length; cloud.state.row = { ...cloud.state.row, sensitive_config_updated_at: null }; heard({ new: cloud.state.row }); } }, 1);
+      await api.queueLocalChange('sensitive');
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      clearInterval(echo);
+      const sent = cloud.state.upserts.filter((row) => 'sensitive_config' in row);
+      assert.ok(sent.length >= 1 && sent.length <= 2, `${sent.length} times`);
+      assert.ok(sent.every((row) => row.sensitive_config === null));
+      assert.doesNotMatch(JSON.stringify(cloud.state.upserts), /sk-or-secret/);
+    } finally { cleanup(); }
+  }));
+});
+
+test('a long value that is left out of a live change is asked for, not taken for one that was deleted', async () => {
+  await withNavigator(true, () => quiet(async () => {
+    const config = { theme: 'dark', long: 'x'.repeat(3000) };
+    const cloud = makeCloud({ user_id: USER.id, config, config_updated_at: '2026-10-22T11:00:00.000Z', created_at: '2026-10-22T11:00:00.000Z' });
+    const { storage } = await start({ cloud, storage: makeStorage({ chat_lastUser: USERNAME }) });
+    try {
+      const sentBefore = cloud.state.upserts.length;
+      const { config: _left, ...rest } = cloud.state.row;
+      cloud.state.channels[0].handlers.at(-1).handler({ new: { ...rest, config_updated_at: '2026-10-22T12:30:00.000Z' } });
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      assert.equal(stored(storage, KEYS.config).long.length, 3000);
+      assert.equal(cloud.state.upserts.length, sentBefore);
+    } finally { cleanup(); }
+  }));
+});

@@ -64,3 +64,15 @@ test('data-tip (the microphone with its key) is the word when there is one', asy
     assert.equal(t.tip()?.textContent, 'Voice  Ctrl+Shift+D');
   } finally { t.off(); await t.window.happyDOM.abort(); }
 });
+
+test('a button whose own menu is open shows no word over it; one that keeps something open beside it does', async () => {
+  const t = setup('<button id="a" aria-label="More" aria-haspopup="menu" aria-expanded="true"><svg></svg></button><button id="b" aria-label="Close the sidebar" aria-expanded="true"><svg></svg></button>');
+  try {
+    t.over('#a');
+    await t.wait(420);
+    assert.equal(t.tip(), null);
+    t.over('#b');
+    await t.wait(420);
+    assert.equal(t.tip()?.textContent, 'Close the sidebar');
+  } finally { t.off(); await t.window.happyDOM.abort(); }
+});

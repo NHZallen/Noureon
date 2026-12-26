@@ -25,7 +25,9 @@ export const SERVICES = Object.freeze({
   // What a reply of one model is made with ({ streamApiCall, serverReply, webResearch, … }, reply/single-model-response-lifecycle.js): the scheduled tasks put a request together as a reply does.
   replyParts: 'reply-parts',
   // { confirm({ onlyIfSet }) -> a promise of true when the person was confirmed again (the six digits of the authenticator, or the passkey; once for ten minutes), strong() -> a promise of whether they have one of the two } (settings-sync-vault-controls.js).
-  confirmIdentity: 'confirm-identity'
+  confirmIdentity: 'confirm-identity',
+  // { isLocked() -> whether the keys of this device are locked, ensureUnlocked() -> false, and the text that says where to unlock them, when they are } (security/local-key-runtime.js).
+  localKeys: 'local-keys'
 });
 
 const NAMES = new Set(Object.values(SERVICES));

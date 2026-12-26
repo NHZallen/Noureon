@@ -10,6 +10,8 @@ import { makeTemplate, runSpecOf } from './template.js';
 
 const TICK_MS = 15_000;
 const LEASE_SECONDS = 120;
+// What is not the fault of the task (the database or the network was away for a moment) is tried again for this long after its time.
+const TRY_AGAIN_MS = 30 * 60_000;
 const CLAIM_LIMIT = 20;
 // A run that could not start because the person has too many going is tried again after this.
 const RETRY_SECONDS = 60;
@@ -31,6 +33,8 @@ export function oneEmoji(value) {
   const [first] = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(String(value ?? '').trim());
   return first && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first.segment) && first.segment.length <= 16 ? first.segment : '';
 }
+
+const sameTimes = (left, right) => ['freq', 'every', 'time', 'date', 'monthDay', 'days'].every((name) => JSON.stringify(left?.[name]) === JSON.stringify(right?.[name]));
 
 /** A task as the page is given it: never the template, never the keys. */
 export function publicTask(row, { running = false } = {}) {
@@ -59,8 +63,8 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
   let runs = null;
   let timer = null;
   let ticking = false;
-  // The runs of tasks this process is making (task id -> run id): the list says "running".
-  const running = new Map();
+  // The tasks this process is running: the list says so, and none runs twice at once.
+  const running = new Set();
 
   const iso = (instant) => (instant === null ? null : new Date(instant).toISOString());
   const found = async (userId, id, { whole = false } = {}) => {
@@ -117,6 +121,16 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
   /** Starts a run of a task now. `row` is the whole row. Resolves the id of the run; throws a RunError (too many runs, the server restarting) or a ScheduleError. */
   async function begin(row, { manual = false, secrets = null } = {}) {
     if (running.has(row.id)) throw new ScheduleError('busy', 'It is running already.');
+    // (Said before anything is waited for: "run now" pressed twice is one run.)
+    running.add(row.id);
+    try {
+      return await starting(row, { manual, secrets });
+    } catch (error) {
+      running.delete(row.id);
+      throw error;
+    }
+  }
+  async function starting(row, { manual, secrets }) {
     let keys = secrets;
     if (!keys) {
       if (!row.key_envelope) throw new ScheduleError('no_key', 'The keys of the task are not kept.');
@@ -134,6 +148,9 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     else {
       conversationId = randomUUID();
       await store.openChat({ userId: row.user_id, id: conversationId, title: row.title, model: row.template?.model });
+      // (Kept at once: when the run cannot start now, the next try finds this chat and does not make another.)
+      await store.update(row.user_id, row.id, { conversation_id: conversationId });
+      row.conversation_id = conversationId;
     }
     const made = runSpecOf({ task: row, secrets: keys, conversationId, messages, now: now(), manual });
     if (!made.ok) {
@@ -141,8 +158,6 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
       throw new ScheduleError('bad_template', 'A reply could not be made from this request.');
     }
     const runId = await runs.start({ userId: row.user_id, spec: made.spec });
-    running.set(row.id, runId);
-    if (conversationId !== row.conversation_id) await store.update(row.user_id, row.id, { conversation_id: conversationId });
     return { runId, conversationId };
   }
 
@@ -152,20 +167,28 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     return next === null ? { status: 'done', next_run_at: null, key_envelope: null, key_version: null } : { next_run_at: iso(next) };
   };
 
+  /** The same, unless the person changed the times or stopped it while it was being started: then theirs stand. */
+  const nextOf = async (row) => {
+    const latest = await store.get(row.user_id, row.id);
+    return latest?.status === 'active' && Date.parse(latest.next_run_at) === Date.parse(row.next_run_at) ? afterRun(row) : {};
+  };
+
   async function fire(row) {
     try {
       const { runId } = await begin(row);
-      await store.update(row.user_id, row.id, { ...afterRun(row), run_id: runId, claimed_until: null });
+      await store.update(row.user_id, row.id, { ...await nextOf(row), run_id: runId, claimed_until: null });
       log('schedule_started', { taskId: row.id, runId, late: Math.max(0, Math.round((now() - Date.parse(row.next_run_at)) / 1000)) });
     } catch (error) {
       const code = error?.code || ERROR_CODES.internal;
-      if (code === ERROR_CODES.tooManyRuns || code === ERROR_CODES.runsUnavailable || code === 'busy') {
+      const passing = !(error instanceof ScheduleError) && now() - Date.parse(row.next_run_at) < TRY_AGAIN_MS;
+      if (passing || code === ERROR_CODES.tooManyRuns || code === ERROR_CODES.runsUnavailable || code === 'busy') {
         // Not now: in a minute again (the time it was due stays).
+        if (code !== 'busy' && code !== ERROR_CODES.tooManyRuns) log('schedule_put_off', { taskId: row.id, code, message: String(error?.message || '').slice(0, 160) });
         await store.update(row.user_id, row.id, { claimed_until: new Date(now() + RETRY_SECONDS * 1000).toISOString() });
         return;
       }
       log('schedule_not_started', { taskId: row.id, code, message: String(error?.message || '').slice(0, 160) });
-      await store.update(row.user_id, row.id, { ...afterRun(row), claimed_until: null });
+      await store.update(row.user_id, row.id, { ...await nextOf(row), claimed_until: null });
       await settle({ userId: row.user_id, taskId: row.id, status: 'failed', code });
     }
   }
@@ -282,7 +305,9 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
 
     /** A copy of the task as it is now that others can open: resolves its code. */
     async share(userId, id) {
-      const [row, name] = await Promise.all([found(userId, id), store.nameOf(userId)]);
+      const [row, name, last] = await Promise.all([found(userId, id), store.nameOf(userId), store.lastShare(userId, id)]);
+      // (The same words and times have one link, however often it is asked for: ending the sharing on its page ends it.)
+      if (last && last.title === row.title && last.emoji === (row.emoji || '') && last.prompt === row.prompt && last.owner_name === name && sameTimes(last.schedule, row.schedule)) return { code: last.code };
       const code = randomBytes(18).toString('base64url');
       await store.share({ code, user_id: userId, task_id: id, origin_id: row.origin_id || id, owner_name: name, title: row.title, emoji: row.emoji || '', prompt: row.prompt, schedule: row.schedule });
       return { code };
@@ -296,6 +321,8 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     /** The link stops working; only for the one who shared it. */
     async unshare(userId, code) { await store.unshare(userId, code); },
 
+    /** The run manager says that a run of a task is being made here (also one taken up again after a restart). */
+    runBegan(taskId) { running.add(taskId); },
     /** The run manager says that a run of a task is over (`status`: 'done', 'quiet' or 'failed'). Never throws. */
     async runEnded({ userId, taskId, status, code = '' }) {
       running.delete(taskId);

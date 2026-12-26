@@ -102,6 +102,28 @@ test('message ids are matched to the cloud\'s by their place; two cloud messages
   assert.deepEqual(reconcileEncodedMessageIds(encoded, twoInOnePlace), { encoded, safe: false, reason: 'ambiguous-remote-message-sequence' });
 });
 
+test('a message of somebody else at the place of a new one stops the upload until both are put together; a message that only moved, or a place that is free again, does not', () => {
+  const row = (id, sequence, rest = {}) => ({ id, conversation_id: 'c', sequence, role: 'user', parts: [{ text: id }], created_at: `2026-12-26T12:00:0${sequence}.000Z`, deleted_at: null, ...rest });
+  const conversations = [{ id: 'c', metadata: {} }];
+  const check = (local, cloud, metadata = {}) => reconcileEncodedMessageIds({ conversations: [{ ...conversations[0], metadata }], messages: local }, { messages: cloud });
+  const a = 'aaaaaaaa-0000-4000-8000-000000000001';
+  const b = 'bbbbbbbb-0000-4000-8000-000000000002';
+  const mine = 'cccccccc-0000-4000-8000-000000000003';
+
+  assert.equal(check([row(a, 0), row(mine, 1)], [row(a, 0), row(b, 1)]).reason, 'place-taken');
+  assert.equal(check([row(a, 0), row(mine, 1)], [row(a, 0), row(b, 1, { role: 'model' })]).reason, 'place-taken', 'the result of a scheduled task is not written over');
+  assert.equal(check([row(a, 0), row(mine, 1)], [row(a, 0), row(b, 1, { created_at: row(mine, 1).created_at })]).reason, 'place-taken', 'the same moment, other words');
+  // Put together: the message of the cloud moved on by one, and keeps its id.
+  const moved = check([row(a, 0), row(mine, 1), row(b, 2)], [row(a, 0), row(b, 1)]);
+  assert.equal(moved.safe, true);
+  assert.deepEqual(moved.encoded.messages.map(({ id, sequence }) => [id, sequence]), [[a, 0], [mine, 1], [b, 2]]);
+  // The place of a deleted message, of one from before the cut of an edit, and of the same message whose id was made from its place.
+  const takes = (cloudRow, metadata) => check([row(a, 0), row(mine, 1)], [row(a, 0), cloudRow], metadata).encoded.messages[1].id;
+  assert.equal(takes(row(b, 1, { deleted_at: '2026-12-26T12:00:05.000Z' })), b);
+  assert.equal(takes(row(b, 1), { messagesCutAt: '2026-12-26T12:00:05.000Z' }), b);
+  assert.equal(takes(row('dddddddd-0000-5000-8000-000000000004', 1)), 'dddddddd-0000-5000-8000-000000000004');
+});
+
 test('a local change not uploaded yet is kept over the cloud\'s version of the same conversation; the others take the cloud\'s', () => {
   const local = { conversations: [
     { id: 'dirty', title: 'Renamed here', messages: [] },

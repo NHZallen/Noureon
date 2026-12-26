@@ -6,7 +6,7 @@ import { encodeWorkspaceConversationShadow } from './cloud-sync-v2-codecs.js';
 import { filterEncodedWorkspaceByTombstones } from './cloud-sync-v2-deletions.js';
 import { countShadowUploadRows, createShadowUploadDelta, markCutMessagesDeleted, mergeShadowUploadIntoBaseline } from './cloud-sync-v2-delta.js';
 import { preserveDeferredConversationFolderRows, reconcileEncodedMessageIds } from './cloud-sync-v2-merge.js';
-import { emptyShadowRows, normalizeVerifiedShadowBaseline } from './cloud-sync-v2-shared.js';
+import { MESSAGE_PLACE_TAKEN, emptyShadowRows, normalizeVerifiedShadowBaseline } from './cloud-sync-v2-shared.js';
 import { isStub } from '../runtime/kernel/conversation-stub.js';
 
 // The workspace without the conversations that are only stubs (their messages are not in memory, they have no change to send): encoding one would read it as a conversation
@@ -74,7 +74,7 @@ export function createCapture(ctx, remote) {
     if (!reconciliation.safe) {
       ctx.invalidateUploadBaseline();
       const error = new Error('Cloud message IDs could not be reconciled safely.');
-      error.code = 'ASTRA_MESSAGE_ID_RECONCILIATION_AMBIGUOUS';
+      error.code = reconciliation.reason === 'place-taken' ? MESSAGE_PLACE_TAKEN : 'ASTRA_MESSAGE_ID_RECONCILIATION_AMBIGUOUS';
       error.details = { reason: reconciliation.reason };
       throw error;
     }
@@ -172,7 +172,8 @@ export function createCapture(ctx, remote) {
     const baselineBeforeUpload = hadTrustedBaseline ? state.uploadBaseline : emptyShadowRows();
     const deferredFolderSyncCount = state.deferredConversationFolderIds.size;
     const fullResyncRequired = capture.journal?.fullResyncRequired === true;
-    const forceFullUpload = fullResyncRequired || baselineMissingAtStart || !hadTrustedBaseline;
+    // (A baseline that was missing has just been read from the cloud, all of it: what differs from it is all there is to send. Sending everything again cost a new device its whole history twice.)
+    const forceFullUpload = fullResyncRequired || !hadTrustedBaseline;
     const uploadRows = createShadowUploadDelta(encoded, baselineBeforeUpload, { forceFull: forceFullUpload });
     const writeMigrationState = state.migrationPending || forceFullUpload;
     ctx.setStatus({
@@ -183,7 +184,7 @@ export function createCapture(ctx, remote) {
       fullUpload: forceFullUpload,
       fullUploadReason: fullResyncRequired
         ? 'journal-full-resync'
-        : baselineMissingAtStart || !hadTrustedBaseline ? 'missing-trusted-baseline' : null,
+        : !hadTrustedBaseline ? 'missing-trusted-baseline' : null,
       baselineTrusted: Boolean(hadTrustedBaseline),
       deferredFolderSyncCount,
       skipped: encoded.skippedConversationIds.length,

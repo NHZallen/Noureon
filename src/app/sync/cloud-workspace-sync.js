@@ -33,6 +33,7 @@ import { SERVICES, getService, provideService, withdrawService } from '../runtim
 
 const TABLE = 'user_workspaces';
 const SYNC_DEBOUNCE_MS = 750;
+const RETRY_MAX_MS = 60_000;
 const SYNC_META_VERSION = 6;
 
 export const CLOUD_SYNC_KINDS = Object.freeze({
@@ -291,6 +292,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     if (!definition) return { complete: true };
     await refreshMeta();
     let localRevision = meta[kind]?.localRevision;
+    const isChange = !localRevision || meta[kind]?.dirty;
     if (!localRevision) {
       localRevision = crypto.randomUUID();
       await setMeta(kind, { localRevision, dirty: true });
@@ -303,6 +305,9 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
         return { complete: false };
       }
       waiting.delete(kind);
+      // Nothing to say to a cloud that has nothing: the keys of an account without a sync password, of which only an empty value goes up. It was sent again for every echo of the sending itself, dozens of
+      // times a second for as long as the page was open (2026-12-26).
+      if (value == null && !isChange && remote && remote[definition.column] == null) return { complete: true, localRevision };
       const clientTimestamp = new Date().toISOString();
       const payload = {
         user_id: user.id,
@@ -415,6 +420,8 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     if (activeUploads.has(kind) || meta[kind]?.dirty) return false;
     if (remoteValue == null) {
       if (remote?.[definition.timestamp] && shouldApplyCloudRemote(meta[kind], remoteUpdatedAt)) return applyRemote(kind);
+      // (The cloud was emptied and that is known here already: what is here is not news. A change is marked `dirty`, above.)
+      if (remote?.[definition.timestamp] && meta[kind]?.remoteUpdatedAt) return false;
       if (local != null) return uploadKind(kind);
       return false;
     }
@@ -450,16 +457,18 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     });
   }
 
+  let stuck = 0;
   async function flush() {
     if (syncing || !navigator.onLine) return;
     syncing = true;
+    let moved = false;
     try {
       const kinds = [...pending];
       for (const kind of kinds) {
         // One that fails does not stop the others from going; it is shown on the settings page and retried.
         try {
           const result = await uploadKind(kind);
-          if (result.complete && meta[kind]?.localRevision === result.localRevision) pending.delete(kind);
+          if (result.complete && meta[kind]?.localRevision === result.localRevision) { pending.delete(kind); moved = true; }
         } catch (error) {
           kindErrors.set(kind, String(error?.message || error));
           console.warn('Noureon cloud sync is waiting to retry:', error);
@@ -468,15 +477,18 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     } finally {
       syncing = false;
       if (realtimeDeferred) scheduleRemoteRefresh();
+      // What cannot go yet (the vault is locked, the cloud refuses) is tried less and less often; a change, an unlock and the connection coming back ask at once.
+      stuck = moved ? 0 : stuck + 1;
       if (pending.size) {
         clearTimeout(timer);
-        timer = setTimeout(flush, SYNC_DEBOUNCE_MS);
+        timer = setTimeout(flush, Math.min(SYNC_DEBOUNCE_MS * 2 ** Math.max(0, stuck - 1), RETRY_MAX_MS));
       }
     }
   }
 
   async function queueLocalChange(kind) {
     if (!CLOUD_SYNC_KINDS[kind]) return false;
+    stuck = 0;
     const localRevision = crypto.randomUUID();
     pending.add(kind);
     try {
@@ -577,6 +589,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
   });
   const scheduleConversationRemoteRefresh = payload => conversationRefreshScheduler.request(payload);
   const handleOnline = () => {
+    stuck = 0;
     void flush();
     scheduleConversationRemoteRefresh();
     if (realtimeDeferred) scheduleRemoteRefresh();
@@ -652,6 +665,11 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
 
   const handleWorkspaceRealtimeChange = payload => {
     queueRealtimeWork(async () => {
+      // A long value that did not change may be left out of what the database tells of a change; it must not be taken for one that was deleted. The whole row is asked for then.
+      if (Object.values(CLOUD_SYNC_KINDS).some(({ column, timestamp }) => payload.new?.[column] == null && payload.new?.[timestamp])) {
+        scheduleRemoteRefresh();
+        return;
+      }
       remoteWriteEpoch += 1;
       remote = payload.new;
       if (activeUploads.size) {

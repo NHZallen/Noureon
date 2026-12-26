@@ -12,12 +12,13 @@ export const DEFAULT_IMAGE_GENERATION_CONFIG = Object.freeze({
   resolution: '1K'
 });
 
-export function normalizeImageGenerationConfig(value = {}) {
+// A chat the server has made (a scheduled task) comes with `null`: it has nothing chosen yet.
+export function normalizeImageGenerationConfig(value) {
   return {
-    aspectRatio: IMAGE_ASPECT_RATIOS.includes(value.aspectRatio)
+    aspectRatio: IMAGE_ASPECT_RATIOS.includes(value?.aspectRatio)
       ? value.aspectRatio
       : DEFAULT_IMAGE_GENERATION_CONFIG.aspectRatio,
-    resolution: IMAGE_RESOLUTIONS.includes(value.resolution)
+    resolution: IMAGE_RESOLUTIONS.includes(value?.resolution)
       ? value.resolution
       : DEFAULT_IMAGE_GENERATION_CONFIG.resolution
   };

@@ -20,7 +20,7 @@ export function bindComposerInput({
             .catch((error) => console.warn('Voice input did not start.', error));
     }
     replySteering.configure({
-        getConfig, getAbortController, submitChatForm, isSteerable,
+        getConfig, getAbortController, submitChatForm, isSteerable, getActiveConversation,
         onChange: () => { renderInputIndicators(); resolveEventsUpdateInputState(); },
         // Messages put into the reply that it never took come back to the box (in front of what is there).
         fillDraft: (text) => {
