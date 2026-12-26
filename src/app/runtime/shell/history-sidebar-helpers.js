@@ -9,6 +9,7 @@ import { plainMarkdown } from '../../ui/citations/plain-text.js';
 import { trackPointedRow } from '../../ui/scroll/pointed-row.js';
 import { projectIdOf } from '../projects/project-instructions.js';
 import { attachDragDismiss } from '../../ui/motion/drag-dismiss.js';
+import { drawWaitingMessages } from '../messages/waiting-messages.js';
 
 // A message as the timeline names it: the start of what it says. The record of what the model did (and the markers that
 // cite sources) are kept in the message's text but are not what it says.
@@ -227,6 +228,7 @@ export function createHistorySidebarHelpers({
       const messageIndex = item.dataset.messageIndex;
       if (messageIndex === undefined) return;
 
+      drawWaitingMessages();
       const targetMessageElement = messageList.querySelector(`[data-message-index="${messageIndex}"]`);
       if (!targetMessageElement) return;
 

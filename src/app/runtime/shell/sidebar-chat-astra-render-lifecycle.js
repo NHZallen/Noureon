@@ -3,6 +3,7 @@ import { createMediaPreviewLifecycle as createMessageMediaPreviewLifecycle } fro
 import { createMessageListLifecycle } from '../messages/message-list-lifecycle.js';
 import { escapeHTML as escapeMarkup } from './shell-utilities.js';
 import { shareTagsHtml } from '../share/share-ref.js';
+import { afterPicture } from '../../ui/motion/after-picture.js';
 import { isHighRiskCustomNouras } from '../nouras/nouras-policy.js';
 import { createTemporaryChatLifecycle } from '../features/temporary-chat-lifecycle.js';
 import { visionRetryOffered } from '../features/vision-retry-state.js';
@@ -192,8 +193,14 @@ export function createSidebarChatAstraRenderLifecycle(dependencies = {}) {
             checkbox.dispatchEvent(new Event('change'));
           }
         } else {
-          loadChat(conv.id);
-          toggleSidebar(false);
+          // On a phone the menu lies over the chat and leaves first: drawing the chat takes a while, and until it was done nothing answered the press.
+          if (window.innerWidth < 1024) {
+            toggleSidebar(false);
+            afterPicture(window, () => loadChat(conv.id));
+          } else {
+            loadChat(conv.id);
+            toggleSidebar(false);
+          }
         }
       }
     };

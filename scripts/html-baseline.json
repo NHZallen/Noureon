@@ -1,6 +1,6 @@
 {
   "src/app/auth/supabase-auth-bridge.js": 1,
-  "src/app/runtime/cli/cli-mode.js": 2,
+  "src/app/runtime/cli/cli-mode.js": 1,
   "src/app/runtime/features/app-shell-enhancements.js": 1,
   "src/app/runtime/features/astra-store-lifecycle.js": 1,
   "src/app/runtime/features/composer-menu-item.js": 1,
@@ -25,7 +25,6 @@
   "src/app/runtime/shell/history-sidebar-helpers.js": 1,
   "src/app/runtime/shell/search-upload-sidebar-lifecycle.js": 4,
   "src/app/runtime/shell/sidebar-chat-astra-render-lifecycle.js": 3,
-  "src/app/runtime/skill/skill-mode.js": 1,
   "src/app/ui/browser-agent/browser-agent-menu.js": 1,
   "src/app/ui/cli/cli-store.js": 2,
   "src/app/ui/cli/permissions-view.js": 1,

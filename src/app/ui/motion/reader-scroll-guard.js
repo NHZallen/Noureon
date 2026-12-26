@@ -122,6 +122,12 @@ export function isReaderScrolling(box) {
   return guard.holding || now - guard.lastScroll < SETTLE_MS;
 }
 
+/** Puts the box at `top` after something above it was changed, whoever is scrolling it, and does not take the move for the reader's own (nor the one a browser that keeps the place by itself has made already). */
+export function keepScrollTop(box, top) {
+  watchReader(box).expected = top;
+  if (Math.abs(box.scrollTop - top) > 0.5) box.scrollTop = top;
+}
+
 /** Moves the box, unless a person is scrolling it or it is already there. Returns whether it moved. */
 export function setScrollTopQuietly(box, top) {
   if (!box || isReaderScrolling(box)) return false;

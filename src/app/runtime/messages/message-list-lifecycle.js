@@ -6,6 +6,7 @@ import { streamInMessage } from '../../ui/motion/stream-in.js';
 import { morphChildren } from '../../ui/motion/morph-children.js';
 import { createFileSkeleton } from '../../ui/files/file-skeleton.js';
 import { takeArrival } from './arriving-messages.js';
+import { createWaitingMessages } from './waiting-messages.js';
 import { loadImageWait } from '../../ui/image-wait/image-wait-markup.js';
 import { greetingHtml } from '../../ui/greeting/greeting.js';
 import { clipText } from '../utils/clip-text.js';
@@ -295,28 +296,8 @@ export function createMessageListLifecycle({
         clearPendingBottomAnchor = cancel;
     };
 
-    const addMessageToUI = (message, index, shouldSave = true, shouldScroll = true, options = {}) => {
-        const activeConversation = getActiveConversation();
-        const conversation = options.conversation || activeConversation;
-        if (shouldSave) {
-            conversation.messages.push(message);
-            if (
-                conversation.messages.length === 1
-                && message.role === 'user'
-                && conversation.isTemporary
-                && !conversation.isRenamed
-                && getAutoNaming()
-            ) {
-                const textPart = message.parts.find(part => part.text);
-                if (textPart) {
-                    conversation.title = clipText(textPart.text, 30) || getText('newChat') || '新對話';
-                    elements.headerTitle.textContent = conversation.title;
-                }
-            }
-            void saveAppData().catch(error => logError('Failed to save message state:', error));
-        }
-
-        const messageElement = document.createElement('div');
+    /** Draws a message into its element. */
+    const drawMessage = (messageElement, message, conversation) => {
         const historySourceViews = getHistorySourceViews(message);
         const messageView = buildMessageRenderView({
             message,
@@ -340,6 +321,31 @@ export function createMessageListLifecycle({
             .catch(error => logError('Failed to bind generated image assets:', error));
         // The line under a reply about what the memory did (ui/memory-notes/memory-reply-line.js) draws itself when it hears this.
         announceMessageDrawn(document, { element: messageElement, message, conversation });
+    };
+
+    const addMessageToUI = (message, index, shouldSave = true, shouldScroll = true, options = {}) => {
+        const activeConversation = getActiveConversation();
+        const conversation = options.conversation || activeConversation;
+        if (shouldSave) {
+            conversation.messages.push(message);
+            if (
+                conversation.messages.length === 1
+                && message.role === 'user'
+                && conversation.isTemporary
+                && !conversation.isRenamed
+                && getAutoNaming()
+            ) {
+                const textPart = message.parts.find(part => part.text);
+                if (textPart) {
+                    conversation.title = clipText(textPart.text, 30) || getText('newChat') || '新對話';
+                    elements.headerTitle.textContent = conversation.title;
+                }
+            }
+            void saveAppData().catch(error => logError('Failed to save message state:', error));
+        }
+
+        const messageElement = document.createElement('div');
+        drawMessage(messageElement, message, conversation);
         if (conversation?.id === activeConversation?.id) {
             if (elements.messageList.querySelector('.text-center')) {
                 elements.messageList.innerHTML = '';
@@ -397,6 +403,19 @@ export function createMessageListLifecycle({
         if (view?.CustomEvent) document.dispatchEvent(new view.CustomEvent('noureon:chat-changed'));
     };
 
+    // The history appears as one piece (the list fades in): each message sliding up on its own made the chat jump when it was opened. New messages added later still slide in.
+    const drawHistory = (element) => {
+        drawMessage(element, element.__astraRenderedMessage, getActiveConversation());
+        element.classList.add('is-history');
+    };
+    const waiting = createWaitingMessages({
+        list: elements.messageList,
+        chat: elements.chatContainer,
+        draw: drawHistory,
+        // (Pictures above that load later: a chat that stands at its end stays there.)
+        onDrawn: () => { if (atEnd) keepBottomAnchoredWhileMediaLoads({ messageList: elements.messageList, renderToken: renderSequence }); }
+    });
+
     const renderChat = ({ animate = true, scrollMode = 'none', renderMessages = true } = {}) => {
         const conversation = getActiveConversation();
         const messageList = elements.messageList;
@@ -425,6 +444,7 @@ export function createMessageListLifecycle({
             }
             renderSequence += 1;
             clearPendingBottomAnchor();
+            waiting.drop();
             messageList.classList.remove('chat-view-transition');
             messageList.innerHTML = '';
             syncComposerLayout({ animate: false });
@@ -447,6 +467,7 @@ export function createMessageListLifecycle({
         }
         const renderToken = ++renderSequence;
         clearPendingBottomAnchor();
+        waiting.drop();
         // A different chat than the one on screen: let the old one fade out instead of vanishing.
         if (animate && renderedConversationId !== null && renderedConversationId !== conversation.id) {
             fadeOutPreviousChat({ messageList, chatContainer, document });
@@ -461,12 +482,11 @@ export function createMessageListLifecycle({
             const greeting = greetingHtml({ language: getText('uiLanguage'), name: getCurrentUserName(), fallback: getText('howCanIHelp') });
             messageList.innerHTML = `<div class="text-center text-[var(--text-primary)] mt-16 chat-greeting-message"><p class="text-2xl font-semibold">${greeting}</p></div>`;
         } else {
-            conversation.messages.forEach((message, index) => {
-                addMessageToUI(message, index, false, false);
-            });
-            // The history appears as one piece (the list fades in): each message sliding up on its own made the chat
-            // jump when it was opened. New messages added later still slide in.
-            messageList.querySelectorAll(':scope > .message-item').forEach((element) => element.classList.add('is-history'));
+            // Shown at its end, the messages that are seen are drawn now and those above a moment later (waiting-messages.js); shown anywhere else, all of them.
+            const drawn = conversation.messages.map((message, index) => markMessageElementAsCurrent(message, index, Object.assign(document.createElement('div'), { className: 'message-item' })));
+            messageList.append(...drawn);
+            if (scrollMode === 'bottom' || wasNearBottom) waiting.show(drawn);
+            else drawn.forEach(drawHistory);
         }
         const pendingElement = conversation.__astraPendingResponse?.loadingMessageDiv;
         if (pendingElement && conversation.messages.at(-1)?.role === 'user') {

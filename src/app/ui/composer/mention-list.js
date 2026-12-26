@@ -11,10 +11,10 @@ const TALL_ON_PHONE = 270;
 const LEAST = 96;
 
 /**
- * `sign`: what opens it, matched against the text before the caret (its second group is what was typed after the sign). `find(query)` gives { rows: [{ key, icon, name, kind, choose }], none: {
+ * `sign`: what opens it, matched against the text before the caret (its second group is what was typed after the sign); `mark`: the sign itself. `find(query)` gives { rows: [{ key, icon, name, kind, choose }], none: {
  * text, link: { icon, text, open } } } (`icon`: markup of ours), or null where there is no list. `header()`: the line at the top.
  */
-export function createMentionList({ document, messageInput, id, sign, header, find }) {
+export function createMentionList({ document, messageInput, id, sign, mark, header, find }) {
   const win = document.defaultView;
   let menu = null;
   // What is shown: { mention, rows, active, link }.
@@ -27,6 +27,8 @@ export function createMentionList({ document, messageInput, id, sign, header, fi
 
   /** Where in the box the sign is: { node, start, end, query }, or null. */
   const atCaret = () => {
+    // (Where the caret is, is only asked for when there is a sign: the browser lays the page out to answer, at every letter.)
+    if (!(messageInput.textContent || '').includes(mark)) return null;
     const selection = document.getSelection?.();
     if (!selection?.rangeCount || !selection.isCollapsed) return null;
     const { startContainer: node, startOffset: offset } = selection.getRangeAt(0);

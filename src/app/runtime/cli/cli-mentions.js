@@ -50,7 +50,7 @@ export function createCliMentions({ document, messageInput, isLocked, getConfig,
     return { rows, none: all.length ? { text: t('menuNoMatch') } : { text: t('menuEmpty'), link: { icon: terminalIcon(16), text: t('menuOpenStore'), open: () => { void openStore('cli'); } } } };
   };
 
-  const list = createMentionList({ document, messageInput, id: 'cli-mention-menu', sign: SIGN, header: () => t('menuHeader'), find: (query) => {
+  const list = createMentionList({ document, messageInput, id: 'cli-mention-menu', sign: SIGN, mark: '@', header: () => t('menuHeader'), find: (query) => {
     if (!list.isOpen()) {
       refreshMenu();
       void warm();

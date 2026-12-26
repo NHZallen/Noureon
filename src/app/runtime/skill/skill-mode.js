@@ -59,7 +59,7 @@ export function createSkillMode({ document, messageInput, getConfig, getUiLangua
     refresh();
   };
   const list = createMentionList({
-    document, messageInput, id: 'skill-slash-menu', sign: SLASH, header: () => t('slashHeader'),
+    document, messageInput, id: 'skill-slash-menu', sign: SLASH, mark: '/', header: () => t('slashHeader'),
     find: (query) => {
       // The skills the person pasted come from the cloud: asked for once, and the list is drawn again when they are here.
       if (skillStore && !skillStore.loaded) void skillStore.list().then(() => { if (list.isOpen()) list.evaluate(); }).catch(() => {});

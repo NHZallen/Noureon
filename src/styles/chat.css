@@ -45,16 +45,6 @@
 .folder-item[data-open="true"] > .folder-content-container {
     grid-template-rows: 1fr;
 }
-    @keyframes pulse-glow {
-        from {
-            box-shadow: 0 0 0 0px color-mix(in srgb, var(--button-primary-bg) 40%, transparent);
-            border-color: color-mix(in srgb, var(--button-primary-bg) 80%, transparent);
-        }
-        to   {
-            box-shadow: 0 0 0 4px transparent;
-            border-color: var(--border-color);
-        }
-    }
     .input-wrapper {
     transition: box-shadow 0.2s ease-in-out, border-color 0.2s ease-in-out, padding-top 0.3s ease-in-out; /* 新增 padding-top 的過渡效果 */
     position: relative;
@@ -205,9 +195,6 @@
 #input-indicator-container .input-indicator-item {
     flex-shrink: 0; /* 防止項目被壓縮 */
 }
-    .input-wrapper.pulse-glow {
-        animation: pulse-glow 0.7s ease-out;
-    }
     #auth-container .auth-form-container {
         animation: subtleFadeInUp 300ms var(--ease-out) forwards;
     }

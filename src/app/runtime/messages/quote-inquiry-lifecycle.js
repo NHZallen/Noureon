@@ -1,3 +1,5 @@
+import { drawWaitingMessages } from './waiting-messages.js';
+
 const DESKTOP_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
 
 export const normalizeQuoteText = (value) => String(value || '').replace(/\s+/g, ' ').trim();
@@ -269,6 +271,7 @@ export function createQuoteInquiryLifecycle({
     const sourceMessage = messages[sourceIndex];
     if (!sourceMessage || sourceMessage.role !== 'model') return;
 
+    drawWaitingMessages();
     const sourceItem = elements.messageList.querySelector(
       `.message-item[data-message-index="${sourceIndex}"]`
     );

@@ -25,7 +25,8 @@ export function createLanguageApply({
         put(document.documentElement, 'lang', resolvedLanguage);
         put(document.documentElement, 'dir', 'ltr');
         document.querySelectorAll('[data-lang-key]').forEach(el => put(el, 'textContent', translations[el.dataset.langKey]));
-        document.querySelectorAll('[data-lang-key-placeholder]').forEach(el => put(el, 'placeholder', translations[el.dataset.langKeyPlaceholder]));
+        // (Not those of the message box: what it says depends on the chat, `updateInputState` below. Written here first they changed twice at every switch of chat, and the box was measured each time.)
+        document.querySelectorAll('[data-lang-key-placeholder]').forEach(el => { if (el !== ALL_ELEMENTS.messageInput) put(el, 'placeholder', translations[el.dataset.langKeyPlaceholder]); });
         document.querySelectorAll('[data-lang-key-title]').forEach(el => put(el, 'title', translations[el.dataset.langKeyTitle]));
         document.querySelectorAll('[data-lang-key-aria]').forEach(el => {
             const words = translations[el.dataset.langKeyAria];

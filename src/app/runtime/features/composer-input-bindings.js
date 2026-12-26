@@ -32,15 +32,9 @@ export function bindComposerInput({
             resolveEventsUpdateInputState();
         }
     });
-    ALL_ELEMENTS.messageInput.addEventListener('input', (e) => {
+    ALL_ELEMENTS.messageInput.addEventListener('input', () => {
         setSendConfirmed(false);
         resolveEventsUpdateInputState();
-        const wrapper = e.target.closest('.input-wrapper');
-        if (wrapper) {
-            wrapper.classList.remove('pulse-glow');
-            void wrapper.offsetWidth;
-            wrapper.classList.add('pulse-glow');
-        }
     });
     ALL_ELEMENTS.messageInput.addEventListener('input', adjustTextareaHeight);
     ALL_ELEMENTS.messageInput.addEventListener('composerplaceholderchange', adjustTextareaHeight);
