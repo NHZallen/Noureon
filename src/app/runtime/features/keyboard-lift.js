@@ -4,7 +4,11 @@
 //   11:08  A field that cannot be seen and stands far above the page gives the phone nothing to slide to, but it has to stay there until the keyboard is up: the phone decides late.
 //   11:45  Then nothing slides (0 instead of 316). But the press has to be the phone's own: focused by the page as the finger left, the keyboard came only at times, and the page stood still for
 //          more than a second. So a press is left alone, and the field is only made unseen as the finger lands and sent away as it gets the focus.
-//   11:45  The phone shows nothing of the page from the press until its keyboard sets off: a movement that began at once was over by then. It sets off with the first picture that is shown.
+//   11:45  The phone shows nothing of the page from the press until its keyboard sets off: a movement that began at once was over by then.
+//   12:05  What it shows then is the page as it was left right after the press, and nothing newer until the keyboard is half way (an eighth of a second later): so the movement is laid down at
+//          the press, to set off by itself at the time the keyboard does (START_MS). And of the page it shows only what will stand over the keyboard, from the start: the sooner the box is there
+//          the better. The first opening and closing after a start hung for up to a second: that was other work of the page (ui/motion/calm.js), not the keyboard.
+//   12:05  The window tells that it is left 30 ms before the height is told, as the keyboard goes.
 //   11:45  The keyboard goes like a spring (measured picture by picture, SPRING); the curve used elsewhere is much faster at its start.
 // What the phone answers is written small at the top, to be read from a recording.
 
@@ -21,10 +25,12 @@ const WAY_MS = 400;
 const STEPS = 16;
 /** Another keyboard, a row of words over it: a short way. */
 const NEXT_MS = 160;
-/** When the movement sets off by itself, should the phone show no second picture: later than the keyboard ever did. */
-const LATEST_MS = 500;
-/** So far into its way it is then: the picture that says so was shown that much before. */
-const LEAD_MS = 30;
+/** From the press (the focus) until the keyboard sets off: 125 to 175 ms, measured five times. */
+const START_MS = 140;
+/** The window was left and the keyboard is still there after so long: it stays. */
+const STAYS_MS = 300;
+/** The same where the page takes it away itself (a pull down, a press elsewhere). */
+const CLOSE_MS = 60;
 /** No keyboard was told of by then: there is none, and everything goes back. */
 const NONE_MS = 1100;
 /** The bar Chrome on an iPhone puts over the foot of the page when the page is not told of it. */
@@ -60,6 +66,7 @@ export function installKeyboardLift(win, doc) {
   let since = 0;
   let none = 0;
   let rest = 0;
+  let stays = 0;
 
   root.setAttribute('data-kb-lift', '');
 
@@ -95,8 +102,8 @@ export function installKeyboardLift(win, doc) {
   };
   const placeOf = (element) => -Number.parseFloat(win.getComputedStyle(element).translate?.split(' ')[1]) || 0;
 
-  /** `waits`: the phone shows nothing now (its keyboard is about to come or to go): the movement sets off with the first picture it shows. */
-  const lift = (px, waits) => {
+  /** `after`: when it sets off (ms from now). */
+  const lift = (px, after = 0) => {
     if (Math.abs(px - lifted) < 2) return;
     const shift = shiftOfChat(px);
     const near = Boolean(px && lifted);
@@ -108,18 +115,11 @@ export function installKeyboardLift(win, doc) {
     parts.forEach(([element, to], index) => {
       element.style.translate = to ? `0px ${-to}px` : '';
       if (from[index] === to || still() || typeof element.animate !== 'function') return;
-      ways.push(element.animate(wayBetween(from[index], to), { duration: near ? NEXT_MS : WAY_MS, delay: waits ? LATEST_MS : 0, fill: 'backwards' }));
+      ways.push(element.animate(wayBetween(from[index], to), { duration: near ? NEXT_MS : WAY_MS, delay: after, fill: 'backwards' }));
     });
     // (The top of the chat went under the bar with it: room to scroll it into view.)
     if (shift) motion.makeRoom(shift);
     else motion.takeRoom();
-    if (!waits) return;
-    const mine = ways;
-    win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
-      note('shown');
-      if (mine !== ways) return;
-      for (const way of mine) if (Number(way.currentTime) < LATEST_MS + LEAD_MS) way.currentTime = LATEST_MS + LEAD_MS;
-    }));
   };
 
   // What was written stays in sight meanwhile: a copy stands in for it. (The words that ask are not in the field.)
@@ -189,7 +189,8 @@ export function installKeyboardLift(win, doc) {
     event.target.style.transform = 'translateY(-2000px)';
     // (The box opens to two rows, which takes a row from the chat: a chat at its end stays there.)
     motion.followEnd();
-    lift(stored() || Math.round(full() * GUESS), true);
+    lift(stored() || Math.round(full() * GUESS), START_MS);
+    win.requestAnimationFrame(() => win.requestAnimationFrame(() => note('shown')));
     win.clearTimeout(none);
     none = win.setTimeout(() => {
       if (told) return;
@@ -205,7 +206,7 @@ export function installKeyboardLift(win, doc) {
     note('left');
     win.clearTimeout(none);
     comeBack();
-    lift(0, told);
+    lift(0, told ? CLOSE_MS : 0);
     told = false;
   };
   const onResize = () => {
@@ -231,7 +232,21 @@ export function installKeyboardLift(win, doc) {
     lift(0);
   };
   const onScroll = () => note('scroll');
-  const onWindow = (event) => note(`window ${event.type}`);
+  // The keyboard is being taken away by the button of Chrome (or the person went elsewhere): the first to tell of it. Should it stay, everything goes back up.
+  const onWindow = (event) => {
+    note(`window ${event.type}`);
+    if (!told || !isBox(doc.activeElement)) return;
+    win.clearTimeout(stays);
+    if (event.type === 'blur') lift(0);
+    stays = win.setTimeout(() => { if (told && !doc.hidden && isBox(doc.activeElement) && covered() > LEAST) lift(covered()); }, event.type === 'blur' ? STAYS_MS : 0);
+  };
+  // (How long the page answered nothing, for the recording.)
+  let beat = win.performance.now();
+  const heart = win.setInterval(() => {
+    const now = win.performance.now();
+    if (now - beat > 170) note(`busy ${Math.round(now - beat)}`);
+    beat = now;
+  }, 50);
 
   const TOUCHES = [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', noPress]];
   for (const [name, listener] of TOUCHES) doc.addEventListener(name, listener, { capture: true, passive: true });
@@ -243,7 +258,8 @@ export function installKeyboardLift(win, doc) {
 
   return () => {
     prototype.focus = nativeFocus;
-    for (const timer of [none, rest]) win.clearTimeout(timer);
+    for (const timer of [none, rest, stays]) win.clearTimeout(timer);
+    win.clearInterval(heart);
     for (const [name, listener] of TOUCHES) doc.removeEventListener(name, listener, { capture: true });
     doc.removeEventListener('focusin', onFocusIn, true);
     doc.removeEventListener('focusout', onFocusOut, true);

@@ -4,6 +4,7 @@
 import { removeLastComposerIndicatorOnDelete } from './composer-indicator-keyboard.js';
 import { replySteering } from './reply-steering.js';
 import { watchComposerGrowth } from './composer-growth-watch.js';
+import { whenCalm } from '../../ui/motion/calm.js';
 
 export function bindComposerInput({
     window, document, elements: ALL_ELEMENTS, setSendConfirmed, updateInputState: resolveEventsUpdateInputState, adjustTextareaHeight,
@@ -75,7 +76,8 @@ export function bindComposerInput({
     };
 
     ALL_ELEMENTS.messageInput.addEventListener('focus', handleInputFocus);
-    ALL_ELEMENTS.messageInput.addEventListener('focus', () => { import('../reply/begin-early.js').then(({ warmReply }) => warmReply()).catch(() => {}); }, { once: true });
+    // (Once the keyboard is up and the hand rests: loaded in the press itself, it held the first opening of the box up.)
+    ALL_ELEMENTS.messageInput.addEventListener('focus', () => whenCalm(() => { import('../reply/begin-early.js').then(({ warmReply }) => warmReply()).catch(() => {}); }, { quietMs: 900, typing: true }), { once: true });
 
     ALL_ELEMENTS.messageInput.addEventListener('input', () => {
         const conv = getActiveConversation();

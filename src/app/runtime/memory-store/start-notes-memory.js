@@ -13,6 +13,7 @@ import { startServerRebuild, stopServerRebuild } from './server-rebuild.js';
 import { setHistoryTitle } from './memory-trace.js';
 import { createPageVectors } from './page-vectors.js';
 import { conversationProjectReader, conversationScopeReader } from '../projects/project-instructions.js';
+import { whenCalm } from '../../ui/motion/calm.js';
 
 export function startNotesMemory({ document, configAccess, dataStore, getActiveConversation = () => null, getApiKeyForProvider = () => '', i18n = {}, storage = null, logger = console }) {
   const getConfig = () => configAccess.getConfig();
@@ -43,8 +44,8 @@ export function startNotesMemory({ document, configAccess, dataStore, getActiveC
     // The first build can be made by the server (an account in the cloud, and the person did not choose to keep replies on this device).
     serverRebuild: { canUse: () => Boolean(lastUser?.supabaseUserId) && getConfig()?.replyRunLocation !== 'local', start: startServerRebuild, stop: stopServerRebuild },
     logger }));
-  const autoRebuild = (loading) => { void Promise.resolve(loading).then(() => memory.ready()).then(() => setTimeout(() => void rebuild.maybeAutoStart().catch(() => {}), 10000)); };
-  const syncVectors = (loading) => { void Promise.resolve(loading).then(() => memory.ready()).then(() => setTimeout(() => void vectors.sync(), 5000)); };
+  const autoRebuild = (loading) => { void Promise.resolve(loading).then(() => memory.ready()).then(() => setTimeout(() => whenCalm(() => void rebuild.maybeAutoStart().catch(() => {})), 10000)); };
+  const syncVectors = (loading) => { void Promise.resolve(loading).then(() => memory.ready()).then(() => setTimeout(() => whenCalm(() => void vectors.sync()), 5000)); };
   // The line under a reply about what the memory did draws itself from the page's events.
   void import('../../ui/memory-notes/memory-reply-line.js').then(({ startMemoryLines }) => startMemoryLines({ document, getConfig, getMemory: () => memory, getConversation, getText, logger })).catch((error) => logger.warn?.('The memory line under replies did not start.', error));
   // The page may have announced the person before this part was loaded.

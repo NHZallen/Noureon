@@ -134,16 +134,33 @@ export function createSettingsModalLifecycle({
             activateDefaultDesktopSettingsSection(nextNavItems);
             syncSettingsSectionForViewport(nextNavItems, { keepOpen: true });
         };
-        partsFilled = loadDialogParts().then((parts) => {
-            if (parts.build()) rebuildNavigation();
+        // Built ahead it is done in pieces, with a breath between them, and the navigation once for all of them: a phone answers nothing while one is made.
+        const breath = () => (keepOpen ? new Promise((resolve) => setTimeout(resolve, 80)) : null);
+        let changed = false;
+        const hasChanged = () => {
+            if (keepOpen) changed = true;
+            else rebuildNavigation();
+        };
+        partsFilled = loadDialogParts().then(async (parts) => {
+            await breath();
+            if (parts.build()) hasChanged();
         });
         partsFilled.catch(error => console.error('Failed to load the settings parts:', error));
         // The account part of the page is built once, when its module has loaded (the first open); the page is then built again from the start.
         // Every later open only refreshes its values: rebuilding the page again while it slides in made it flicker.
-        const built = loadSyncVaultControls().then((controls) => {
+        const built = loadSyncVaultControls().catch((error) => {
+            if (changed) rebuildNavigation();
+            throw error;
+        }).then(async (controls) => {
+            if (keepOpen) await partsFilled.catch(() => {});
+            await breath();
             const alreadyBuilt = document.getElementById('user-section')?.dataset.syncVaultSettingsInitialized === 'true';
             controls.ensureSyncVaultSettings();
-            if (!alreadyBuilt) rebuildNavigation();
+            if (!alreadyBuilt) hasChanged();
+            if (changed) {
+                await breath();
+                rebuildNavigation();
+            }
             return controls;
         });
         built.then((controls) => controls.refreshSyncVaultControls()).catch(error => console.error('Failed to load sync vault settings:', error));

@@ -8,6 +8,7 @@ import { typeInComposer } from '../../ui/composer/type-again.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
 import { lowerSlider, raiseSlider } from '../../ui/model-picker/slider-motion.js';
 import { dropKeyboard } from '../../ui/motion/phone-slide.js';
+import { whenCalm } from '../../ui/motion/calm.js';
 
 /** The sheet of the list is out of sight so long after it was closed. */
 const GONE_MS = 320;
@@ -161,7 +162,7 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
   const bind = (container) => {
     installBoxLines({ window: document.defaultView, document, wrapper: box(container) });
     // (Loaded before it is asked for, once the page has settled: the first press on it waited for the network.)
-    document.defaultView.setTimeout(() => loadSheet().catch(() => {}), 1500);
+    document.defaultView.setTimeout(() => whenCalm(() => loadSheet().catch(() => {}), { quietMs: 900, typing: true }), 1500);
     // Presses that are a phone's own, taken before the picker's handler sees them.
     container.addEventListener('click', (event) => {
       if (!isPhone()) return;

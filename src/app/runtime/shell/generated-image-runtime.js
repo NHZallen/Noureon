@@ -3,6 +3,7 @@
 // everything it needs from the shell is given to it here.
 import { createImageFileName } from '../../ui/files/file-name-policy.js';
 import { dataUrlToBlob } from '../images/picture-blob.js';
+import { whenCalm } from '../../ui/motion/calm.js';
 export function createGeneratedImageRuntimeLoader({
     document,
     fetch,
@@ -85,7 +86,6 @@ export function createGeneratedImageRuntimeLoader({
     // Loaded a moment after the page starts, while it is idle: the first picture of an opened chat then does not wait for these files to come (a picture kept on this device is
     // there at once; what it waited for was the code that shows it).
     const warm = () => { load().catch(() => { generatedImageRuntimePromise = undefined; }); };
-    if (typeof globalThis.requestIdleCallback === 'function') globalThis.requestIdleCallback(warm, { timeout: 4000 });
-    else setTimeout(warm, 2000);
+    whenCalm(warm, { timeout: 4000, quietMs: 900, typing: true });
     return load;
 }

@@ -71,6 +71,24 @@ test('a press on the box is left to the phone, and what was written stays in sig
   u.dispose();
 });
 
+test('the window tells first that the keyboard goes; should it stay, the box goes back up', async () => {
+  const t = phone();
+  t.box.focus();
+  t.tell(400);
+  t.window.dispatchEvent(new t.window.Event('blur'));
+  assert.equal(t.bar.style.translate, '', 'before the height is told');
+  t.tell(700);
+  await wait(320);
+  assert.equal(t.bar.style.translate, '');
+  t.box.blur();
+  t.box.focus();
+  t.tell(400);
+  t.window.dispatchEvent(new t.window.Event('blur'));
+  await wait(320);
+  assert.equal(t.bar.style.translate, '0px -300px');
+  t.dispose();
+});
+
 test('no keyboard comes (one of its own is attached): the box goes back to its place', async () => {
   const t = phone();
   t.box.focus();

@@ -2,12 +2,14 @@
 // loaded; the opener waits for that a moment, so the page is not rebuilt while it slides in (which made it flicker), and no longer than
 // `waitMs` so a slow network never leaves a tap with nothing happening.
 
+import { whenCalm } from '../../ui/motion/calm.js';
+
 /**
  * Builds the page ahead, when the page is idle a few seconds after it opened, so the first open finds it built (on a phone the module of
  * the account part may take longer than the opener is willing to wait, and what is built while the page is on screen shows as a white flash).
  */
 /** Returns a function that builds it now, if it is not built yet. */
-export function prepareWhenIdle({ setup, delayMs = 4000, schedule = (callback, ms) => setTimeout(callback, ms), requestIdle = globalThis.requestIdleCallback?.bind(globalThis) }) {
+export function prepareWhenIdle({ setup, delayMs = 4000, schedule = (callback, ms) => setTimeout(callback, ms), requestIdle = whenCalm }) {
   let done = false;
   const run = () => {
     if (done) return;

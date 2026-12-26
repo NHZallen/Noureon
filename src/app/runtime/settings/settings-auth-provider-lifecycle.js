@@ -9,6 +9,7 @@ import { createLazyFunctions } from '../kernel/lazy-functions.js';
 import { setReplyPin } from '../kernel/on-demand-loading.js';
 import { createModelRequestRuntime } from '../shell/model-request-runtime.js';
 import { createSettingsModalLifecycle } from './settings-modal-lifecycle.js';
+import { whenCalm } from '../../ui/motion/calm.js';
 
 const requiredDependencies = [
     'window',
@@ -178,7 +179,7 @@ export function createSettingsAuthProviderLifecycle(dependencies = {}) {
         prepareModelRequests
     } = createModelRequestRuntime({
         // Loaded ahead a few seconds after the start, when the page is idle, so the first message does not wait for it.
-        whenIdle: (run) => window?.setTimeout?.(() => (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 8000 }) : run()), 4000),
+        whenIdle: (run) => window?.setTimeout?.(() => whenCalm(run, { quietMs: 900, typing: true }), 4000),
         fetch, console, elements: ALL_ELEMENTS, models: MODELS, i18n, config, astras,
         cheapModelId: CHEAP_MODEL_ID, councilResponseCharLimit: COUNCIL_RESPONSE_CHAR_LIMIT, councilRetryDelayMs: COUNCIL_RETRY_DELAY_MS,
         councilMaxModels: COUNCIL_MAX_MODELS, getActiveConversation, normalizeConversationModel, getModelApiId, getApiKeyForProvider,
