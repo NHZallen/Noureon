@@ -54,17 +54,6 @@ html, body { overscroll-behavior: none; }
     }
     #app-container { height: var(--vv-page-bottom, 100%); }
     html[data-typing] #app-container { position: absolute; }
-    /* The slide takes the whole page up, but the bar at the top of the chat stays at the top of what is seen, and the chat and the box ride under it (Allen's recording of 2026-12-26). Sticky, so
-       it keeps its own place in the column: nothing is laid out again. (A fixed one would stay in the app, which is transformed.) Its ground and a short fade: the words go under it. */
-    html[data-typing] #chat-workspace > header { position: sticky; top: 0; background: var(--chat-bg); }
-    html[data-typing] #chat-workspace > header::after {
-        content: "";
-        position: absolute;
-        inset: 100% 0 auto;
-        height: var(--chat-fade-top);
-        background: linear-gradient(to bottom, var(--chat-bg), transparent);
-        pointer-events: none;
-    }
 }
 [data-startup-skeleton] { touch-action: none; overscroll-behavior: none; }
 /* The page of a visitor (the sign-in page, tall) stays in the document while the workspace of someone signed in starts and while the app is on screen: it is

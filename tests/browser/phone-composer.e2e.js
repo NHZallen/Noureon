@@ -317,23 +317,3 @@ test('the side panels and the settings come as the finger touches their button, 
   assert.equal(await page.evaluate(() => document.querySelector('#settings-modal').dataset.ready), undefined);
   assert.deepEqual(problems, []);
 });
-
-test('with the page slid for the keyboard the bar of the chat stays at the top, and the box and the words go up with the page', { timeout: 60_000 }, async () => {
-  await page.evaluate(() => { document.activeElement?.blur(); window.keyboard = false; window.visualViewport.dispatchEvent(new Event('resize')); });
-  await page.waitForTimeout(900);
-  const places = () => page.evaluate(() => ({
-    bar: Math.round(document.querySelector('#chat-workspace > header').getBoundingClientRect().top),
-    box: Math.round(document.querySelector('#input-bar-container').getBoundingClientRect().bottom)
-  }));
-  await page.evaluate(() => document.querySelector('#message-input').focus());
-  // As Chrome on an iPhone does it: the page gets lower and is scrolled by as much.
-  await page.setViewportSize({ width: 390, height: 528 });
-  await page.evaluate(() => scrollTo(0, 316));
-  await page.waitForTimeout(500);
-  assert.deepEqual(await places(), { bar: 0, box: 528 });
-  await page.evaluate(() => document.activeElement.blur());
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(900);
-  assert.deepEqual(await places(), { bar: 0, box: 844 });
-  assert.deepEqual(problems, []);
-});

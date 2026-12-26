@@ -111,30 +111,6 @@ test('a field in the chat: the phone slides the page for it and nothing else is 
   t.dispose();
 });
 
-test('the bar of the chat is put where what is seen is moved over a page that stays, and nowhere else', async () => {
-  const t = phone();
-  const bar = t.document.querySelector('#chat-workspace > header');
-  t.box.focus();
-  t.slide(300);
-  t.keyboard(true);
-  await wait(450);
-  assert.equal(bar.style.translate, '0px 300px');
-  // A page that is scrolled by itself (what is seen is not moved over it): the bar sticks by its style.
-  t.viewport.offsetTop = 0;
-  t.listeners.scroll();
-  await wait(450);
-  assert.equal(bar.style.translate, '');
-  t.viewport.offsetTop = 300;
-  t.listeners.scroll();
-  await wait(450);
-  t.slide(0);
-  t.box.blur();
-  t.keyboard(false);
-  await wait(450);
-  assert.equal(bar.style.translate, '');
-  t.dispose();
-});
-
 test('the text of the chat stays where it is when something above gets another height with the keyboard', async () => {
   const t = phone();
   t.field.focus();
