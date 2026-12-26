@@ -1,6 +1,6 @@
-// "Copy to my conversations" of a share that can be continued (docs/superpowers/specs/2026-10-31-conversation-share-design.md, §6): the page reads the snapshot (the same database function the
-// viewer uses), brings the files back from the public bucket and makes a new conversation of it in the person's own workspace, with the mark that it came from a share. Their own keys and model
-// continue it; nothing of the sharer's conversation is touched. When the person's cloud space cannot hold the files, only the text is copied.
+// The conversation made of a share (docs/superpowers/specs/2026-10-31-conversation-share-design.md, §6): the files of the snapshot are brought back from the public bucket and it becomes a
+// conversation as the app keeps them, with the mark that it came from a share. It is looked at in the person's own app first (shared-view.js); their own keys and model continue it, and nothing of
+// the sharer's conversation is touched.
 
 import { hydrateSharedSnapshot } from '../../share-page/share-assets.js';
 import { clipText } from '../utils/clip-text.js';
@@ -37,39 +37,27 @@ async function pictureAsAttachment(part, fetchImpl) {
   }
 }
 
+/** The parts of a message without its files: what is kept when the person's cloud has no room for them. */
+export const withoutFiles = (parts = []) => parts.filter((part) => part && !FILE_KEYS.some((key) => key in part));
+
 /**
- * Makes the new conversation of a share: resolves { ok: true, conversation, textOnly } or { ok: false, code: 'gone' | 'failed' }.
- * `read(code)` gives the share as `get_shared_conversation` does; `quota()` gives { usedBytes, quotaBytes } (usedBytes null when unknown); `defaults` has the model for the new conversation.
+ * Makes the conversation of a share: resolves { ok: true, conversation, missing } or { ok: false, code: 'gone' | 'failed' }. `missing`: files that could not be brought back.
+ * `read(code)` gives the share as `get_shared_conversation` does; `defaults` has the model for the conversation.
  */
-export async function importSharedConversation({ code, read, quota = async () => null, fetchImpl, baseUrl, defaults, uuid = () => crypto.randomUUID(), now = () => new Date().toISOString() }) {
+export async function importSharedConversation({ code, read, fetchImpl, baseUrl, defaults, uuid = () => crypto.randomUUID(), now = () => new Date().toISOString() }) {
   let share;
   try { share = await read(code); } catch { return { ok: false, code: 'failed' }; }
-  // A share that is only to be read cannot be continued, whatever the link says.
-  if (!share?.snapshot || share.mode !== 'continue') return { ok: false, code: 'gone' };
+  if (!share?.snapshot) return { ok: false, code: 'gone' };
   const messages = Array.isArray(share.snapshot.messages) ? share.snapshot.messages : [];
-  let textOnly = false;
-  const filesBytes = snapshotFileBytes(messages);
-  if (filesBytes > 0) {
-    try {
-      const space = await quota();
-      textOnly = Boolean(space && space.usedBytes !== null && space.usedBytes + filesBytes > space.quotaBytes);
-    } catch { textOnly = false; }
-  }
-  let parts;
-  let missing = 0;
-  if (textOnly) {
-    parts = messages.map((message) => (message.parts || []).filter((part) => part && !FILE_KEYS.some((key) => key in part)));
-  } else {
-    const hydrated = await hydrateSharedSnapshot({ messages }, { baseUrl, fetchImpl });
-    missing = hydrated.missing;
-    parts = [];
-    for (const message of hydrated.snapshot.messages) {
-      const kept = [];
-      for (const part of message.parts || []) {
-        if (part?.generatedImage) { const picture = await pictureAsAttachment(part, fetchImpl); if (picture) kept.push(picture); else missing += 1; } else kept.push(part);
-      }
-      parts.push(kept);
+  const hydrated = await hydrateSharedSnapshot({ messages }, { baseUrl, fetchImpl });
+  let { missing } = hydrated;
+  let parts = [];
+  for (const message of hydrated.snapshot.messages) {
+    const kept = [];
+    for (const part of message.parts || []) {
+      if (part?.generatedImage) { const picture = await pictureAsAttachment(part, fetchImpl); if (picture) kept.push(picture); else missing += 1; } else kept.push(part);
     }
+    parts.push(kept);
   }
   // A research that was not finished when it was shared has nobody to run it here: only its finished report comes along.
   parts = parts.map((list) => list.filter((part) => !part?.researchPlan));
@@ -99,5 +87,5 @@ export async function importSharedConversation({ code, read, quota = async () =>
     // For good: the tag "From a share" is drawn from it (share-ref.js), and it travels with the conversation to the other devices.
     sharedFrom: { at, name: String(share.ownerName || '').slice(0, 100) }
   };
-  return { ok: true, conversation, textOnly: textOnly || missing > 0 };
+  return { ok: true, conversation, missing };
 }

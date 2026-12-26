@@ -57,6 +57,9 @@
 @media (max-width: 560px) { .cs-item { flex-direction: column; align-items: stretch; } .cs-item-actions { justify-content: flex-end; } }
 
 /* The small tags beside a title in the sidebar. */
+/* Copied from a share: a small link before the title. */
+.cs-from { display: inline-block; margin-right: 0.3rem; vertical-align: -0.1em; }
+.conversation-title-text .cs-from svg { color: var(--text-secondary); }
 .cs-tag { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--border-color); border-radius: 0.3rem; font-size: 0.6875rem; line-height: 1.25rem; color: var(--text-secondary); vertical-align: middle; white-space: nowrap; }
 
 /* A conversation made as a branch: what was copied is a little dimmer, with a line after it (runtime/branch/start-branch.js). */

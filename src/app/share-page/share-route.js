@@ -4,7 +4,7 @@
 const ROUTE = /^\/s\/([^/]+)\/?$/;
 const CODE = /^[A-Za-z0-9]{24,64}$/;
 
-/** Where the person who chose "copy to my conversations" is waiting for the app to take the code: the app reads it once it has a signed-in cloud account. */
+/** A shared conversation that is to be read in the app: its code waits here until the app is up with a signed-in cloud account (start-shares.js). */
 export const PENDING_SHARE_KEY = 'noureon:pending-share';
 
 export const isShareRoute = (pathname) => ROUTE.test(String(pathname || ''));
@@ -21,3 +21,21 @@ export const isAdminRoute = (pathname) => String(pathname || '').replace(/\/+$/,
 
 /** `?review=1` on the address of a share: the owner of the service reads it whatever its status. */
 export const isReviewRequest = (search) => new URLSearchParams(String(search || '')).get('review') === '1';
+
+/**
+ * Someone signed in to a cloud account reads a share in their own app, with their side menu: the code waits for it and the address becomes the app's.
+ * False when the page for visitors is the one to show (nobody signed in, an address that is no share, the owner of the service reviewing).
+ */
+export async function handShareToApp(window, { resolveIdentity, now = Date.now } = {}) {
+  const code = shareCodeOf(window.location.pathname);
+  if (!code || isReviewRequest(window.location.search)) return false;
+  try {
+    const { mode } = await resolveIdentity();
+    if (mode !== 'cloud' && mode !== 'cloud-pending') return false;
+    window.localStorage.setItem(PENDING_SHARE_KEY, JSON.stringify({ code, at: now() }));
+    window.history.replaceState(null, '', '/');
+    return true;
+  } catch {
+    return false; // (no storage, or the sign-in cannot be told: the page for visitors reads the share all the same)
+  }
+}

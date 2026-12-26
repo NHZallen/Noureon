@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { Window } from 'happy-dom';
-import { isShareRoute, shareCodeOf } from '../src/app/share-page/share-route.js';
+import { handShareToApp, isShareRoute, shareCodeOf } from '../src/app/share-page/share-route.js';
 import { hydrateSharedSnapshot, sharedAssetUrl } from '../src/app/share-page/share-assets.js';
 import { SHARE_PAGE_TEXTS } from '../src/app/share-page/share-texts.js';
 import { initializeSharePage, markPageAsPrivate } from '../src/app/share-page/share-page.js';
@@ -79,7 +79,12 @@ const open = async (path, { rpc, localStorage } = {}) => {
   return { window, result };
 };
 
-test('a share that exists is drawn with the icon, the title, who shared it, the messages and the way to report', async () => {
+const pick = (window, id) => {
+  window.document.querySelector('.sm-more').click();
+  return window.document.querySelector(`.sm-item[data-item="${id}"]`);
+};
+
+test('a share that exists is drawn like a chat: the logo, the title, who shared it, the messages, and the report behind the dots', async () => {
   const calls = [];
   const { window } = await open(`/s/${CODE}`, { rpc: async (name, args) => {
     calls.push([name, args]);
@@ -91,36 +96,60 @@ test('a share that exists is drawn with the icon, the title, who shared it, the 
     assert.deepEqual(calls[0], ['get_shared_conversation', { p_code: CODE }]);
     assert.equal(document.querySelector('.sp-header .sp-mark').getAttribute('src'), '/icon-192.png');
     assert.equal(document.querySelector('.sp-header .sp-name').textContent, 'Noureon');
-    assert.equal(document.querySelector('.sp-title').textContent, 'Trip <plan>');
+    assert.equal(document.querySelector('.sp-header .sp-title').textContent, 'Trip <plan>');
     assert.equal(document.querySelector('.sp-title b'), null);
     assert.match(document.querySelector('.sp-meta').textContent, /Ada/);
-    assert.match(document.querySelector('.sp-meta').textContent, /Some Model/);
     assert.equal(document.querySelectorAll('#sp-messages .user-message, #sp-messages .model-message').length, 2);
-    assert.equal(document.querySelector('.sp-action button'), null, 'a read only share has no button to continue');
+    assert.equal(document.querySelector('.sp-continue'), null, 'a read only share cannot be continued');
+    assert.match(document.querySelector('.sp-readonly').textContent, /\S/);
     assert.equal(document.querySelector('meta[name="robots"]').content.startsWith('noindex'), true);
-    document.querySelector('.sp-footer .sp-link').click();
-    document.querySelector('.sp-report textarea').value = 'spam';
-    document.querySelector('.sp-report').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    pick(window, 'report').click();
+    document.querySelector('.sm-report textarea').value = 'spam';
+    document.querySelector('.sm-report').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await tick();
     assert.deepEqual(calls[1], ['report_shared_conversation', { p_code: CODE, p_reason: 'spam' }]);
-    assert.match(document.querySelector('.sp-report-slot').textContent, /\S/);
+    assert.match(document.querySelector('.sm-report-note').textContent, /\S/);
   } finally { await window.happyDOM.abort(); }
 });
 
-test('a share that can be continued has the button, which leaves the code for the app and goes there', async () => {
+test('a share that can be continued has the box to go on, which leaves the code for the app and goes to sign in', async () => {
   const stored = {};
   const { window } = await open(`/s/${CODE}`, {
     localStorage: { setItem: (key, value) => { stored[key] = value; }, getItem: () => null, removeItem: () => {} },
     rpc: async () => ({ data: { title: 'T', mode: 'continue', ownerName: '', createdAt: '2026-10-30T00:00:00Z', updatedAt: '2026-10-30T00:00:00Z', snapshot: { v: 1, title: 'T', messages: [{ role: 'user', parts: [{ text: 'q' }] }] } }, error: null })
   });
   try {
-    const button = window.document.querySelector('.sp-action button');
+    const button = window.document.querySelector('.sp-bar .sp-continue');
     assert.ok(button);
     assert.equal(window.document.querySelector('.sp-meta').textContent.includes('Ada'), false);
-    window.location.assign = () => {};
+    let went = '';
+    window.location.assign = (to) => { went = to; };
     button.click();
     assert.equal(JSON.parse(stored['noureon:pending-share']).code, CODE);
+    assert.equal(went, '/#login-section');
   } finally { await window.happyDOM.abort(); }
+});
+
+test('someone signed in to a cloud account is handed to the app with the code; everyone else reads the page', async () => {
+  const run = async ({ path = `/s/${CODE}`, mode = 'cloud', fails = false } = {}) => {
+    const stored = {};
+    const replaced = [];
+    const url = new URL(`https://noureon.test${path}`);
+    const window = { location: { pathname: url.pathname, search: url.search }, localStorage: { setItem: (key, value) => { stored[key] = value; } }, history: { replaceState: (...args) => replaced.push(args[2]) } };
+    const handed = await handShareToApp(window, { resolveIdentity: async () => { if (fails) throw new Error('x'); return { mode }; }, now: () => 5 });
+    return { handed, stored, replaced };
+  };
+  const signedIn = await run();
+  assert.equal(signedIn.handed, true);
+  assert.deepEqual(JSON.parse(signedIn.stored['noureon:pending-share']), { code: CODE, at: 5 });
+  assert.deepEqual(signedIn.replaced, ['/']);
+  assert.equal((await run({ mode: 'cloud-pending' })).handed, true);
+  for (const other of [{ mode: 'anonymous' }, { mode: 'local' }, { mode: 'auth-required' }, { fails: true }, { path: '/s/nope' }, { path: `/s/${CODE}?review=1` }]) {
+    const result = await run(other);
+    assert.equal(result.handed, false, JSON.stringify(other));
+    assert.deepEqual(result.stored, {});
+    assert.deepEqual(result.replaced, []);
+  }
 });
 
 test('a share that is gone, a code that cannot be one, and a failing database each say so', async () => {
@@ -132,7 +161,7 @@ test('a share that is gone, a code that cannot be one, and a failing database ea
     assert.equal(gone.window.document.querySelector('.sp-messages'), null);
     assert.ok(wrong.window.document.querySelector('.sp-notice'));
     assert.ok(broken.window.document.querySelector('.sp-notice .sp-btn'), 'a failure offers to try again');
-    assert.equal(gone.window.document.querySelector('.sp-footer .sp-link'), null, 'nothing to report when there is no conversation');
+    assert.equal(gone.window.document.querySelector('.sm-more'), null, 'nothing to report when there is no conversation');
   } finally { for (const { window } of [gone, wrong, broken]) await window.happyDOM.abort(); }
 });
 
@@ -173,7 +202,7 @@ test('a paused link says the conversation is under review, and the review view s
   const paused = await open(`/s/${CODE}`, { rpc: async () => ({ data: { status: 'suspended' }, error: null }) });
   try {
     assert.ok(paused.window.document.querySelector('.sp-notice'));
-    assert.match(paused.window.document.querySelector('.sp-notice h1').textContent, /under review|審查中/);
+    assert.match(paused.window.document.querySelector('.sp-notice h2').textContent, /under review|審查中/);
     assert.equal(paused.window.document.querySelector('.sp-messages'), null);
   } finally { await paused.window.happyDOM.abort(); }
   const failed = await open(`/s/${CODE}?review=1`, { rpc: async (name) => (name === 'admin_get_shared_conversation' ? { data: null, error: { message: 'boom: something' } } : { data: null, error: null }) });
@@ -183,24 +212,10 @@ test('a paused link says the conversation is under review, and the review view s
   } finally { await failed.window.happyDOM.abort(); }
 });
 
-test('a notice is written again in the language the reader chooses, and a share taken down after review says so', async () => {
-  const gone = await open(`/s/${CODE}`, { rpc: async () => ({ data: null, error: null }) });
-  try {
-    const { document } = gone.window;
-    const before = document.querySelector('.sp-notice h1').textContent;
-    const select = document.querySelector('.sp-lang');
-    select.value = select.value === 'fr' ? 'en' : 'fr';
-    select.dispatchEvent(new gone.window.Event('change'));
-    await tick();
-    await tick();
-    const after = document.querySelector('.sp-notice h1').textContent;
-    assert.notEqual(after, before, 'the title follows the language');
-    assert.equal(after, SHARE_PAGE_TEXTS[select.value].notFoundTitle);
-    assert.equal(document.querySelector('.sp-disclaimer').textContent.startsWith(SHARE_PAGE_TEXTS[select.value].disclaimer), true);
-  } finally { await gone.window.happyDOM.abort(); }
+test('a share taken down after review says so', async () => {
   const removed = await open(`/s/${CODE}`, { rpc: async () => ({ data: { status: 'removed' }, error: null }) });
   try {
-    assert.match(removed.window.document.querySelector('.sp-notice h1').textContent, /taken down|下架/);
+    assert.match(removed.window.document.querySelector('.sp-notice h2').textContent, /taken down|下架/);
     assert.equal(removed.window.document.querySelector('.sp-messages'), null);
   } finally { await removed.window.happyDOM.abort(); }
 });

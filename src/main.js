@@ -24,7 +24,7 @@ import { resolveStartupIdentity, settleStartupSession } from './app/auth/startup
 import { ensureLanguage, setStartupLanguage } from './app/i18n/language-packs.js';
 import { detectSystemLanguage, readLastUiLanguage, readLoginLanguage } from './app/runtime/features/login-language.js';
 import { isPasswordRecoveryRoute } from './app/auth/password-recovery-route.js';
-import { isAdminRoute, isShareRoute } from './app/share-page/share-route.js';
+import { handShareToApp, isAdminRoute, isShareRoute } from './app/share-page/share-route.js';
 import { isChatLinkRoute, isJoinRoute, rememberChatLink, rememberJoinCode } from './app/runtime/project-sharing/join-route.js';
 import { rememberInviteCode } from './app/runtime/browser-agent/browser-invite-link.js';
 import { loadArchiveVendor } from './app/vendors/archive-vendor.js';
@@ -73,8 +73,8 @@ async function bootstrap() {
     return;
   }
 
-  // A link someone shared (noureon.com/s/<code>) opens the page that reads it, not the app.
-  if (isShareRoute(window.location.pathname)) {
+  // A link someone shared (noureon.com/s/<code>) opens the page that reads it; for someone signed in, the app, which shows it there.
+  if (isShareRoute(window.location.pathname) && !(await handShareToApp(window, { resolveIdentity: resolveStartupIdentity }))) {
     await import('./app/share-page/share-page-styles.js');
     const { initializeSharePage } = await import('./app/share-page/share-page.js');
     await initializeSharePage({ window, document });

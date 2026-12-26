@@ -4,20 +4,10 @@ html.share-page, html.share-page body { height: 100%; overflow: hidden; }
 .sp-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1.25rem; background: var(--chat-bg); border-bottom: 1px solid var(--border-color); }
 .sp-brand { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 1.2rem; font-weight: 650; letter-spacing: -0.01em; color: var(--text-primary); text-decoration: none; }
 .sp-mark { border-radius: 0.4rem; }
-.sp-tools { display: flex; align-items: center; gap: 0.75rem; }
-.sp-lang { height: 2rem; padding: 0 0.5rem; border: 1px solid var(--border-color); border-radius: 0.5rem; background: var(--input-field-bg); color: var(--text-primary); font-size: 0.8125rem; }
-.sp-go { padding: 0.35rem 0.8rem; border-radius: 0.5rem; background: var(--button-primary-bg); color: var(--button-primary-text); font-size: 0.8125rem; text-decoration: none; white-space: nowrap; }
 .sp-main { flex: 1 0 auto; width: 100%; max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.25rem 1rem; box-sizing: border-box; }
 .sp-title { margin: 0; font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
 .sp-meta { margin: 0.4rem 0 0; font-size: 0.875rem; color: var(--text-secondary); }
 .sp-note { margin: 0.4rem 0 0; font-size: 0.8125rem; color: var(--text-tertiary); }
-.sp-action { margin: 1rem 0 1.5rem; padding: 0.9rem 1rem; border: 1px solid var(--border-color); border-radius: 0.75rem; font-size: 0.875rem; color: var(--text-secondary); }
-.sp-action p { margin: 0 0 0.6rem; }
-.sp-action p:last-child { margin-bottom: 0; }
-.sp-messages { display: flex; flex-direction: column; gap: 1.25rem; padding-bottom: 1.5rem; }
-.sp-notice { padding: 3rem 0; text-align: center; }
-.sp-notice h1 { margin: 0 0 0.5rem; font-size: 1.25rem; }
-.sp-notice p, .sp-loading { margin: 0 0 1rem; color: var(--text-secondary); }
 .sp-loading { padding: 3rem 0; text-align: center; }
 .sp-btn { padding: 0.5rem 1rem; border-radius: 0.5rem; background: var(--hover-bg); color: var(--text-primary); font-size: 0.875rem; }
 @media (hover: hover) { .sp-btn:hover:not(:disabled) { background: var(--active-bg); } }
@@ -26,14 +16,32 @@ html.share-page, html.share-page body { height: 100%; overflow: hidden; }
 .sp-btn:disabled { opacity: 0.55; }
 .sp-btn[aria-selected='true'] { background: var(--button-primary-bg); color: var(--button-primary-text); }
 .sp-admin-body { display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem; }
-.sp-footer { flex: none; max-width: 48rem; width: 100%; margin: 0 auto; padding: 1rem 1.25rem 2rem; box-sizing: border-box; font-size: 0.75rem; color: var(--text-tertiary); border-top: 1px solid var(--border-color); }
-.sp-disclaimer { margin: 0; }
-.sp-link { padding: 0; background: none; color: var(--text-secondary); font-size: inherit; text-decoration: underline; cursor: pointer; }
-.sp-report { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; color: var(--text-secondary); }
-.sp-report textarea { width: 100%; padding: 0.5rem 0.65rem; border: 1px solid var(--border-color); border-radius: 0.5rem; background: var(--input-field-bg); color: var(--text-primary); font-size: 0.8125rem; box-sizing: border-box; }
 .sp-report-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.sp-report-note { font-size: 0.75rem; color: var(--text-secondary); }
-@media (max-width: 560px) { .sp-header { padding: 0.6rem 1rem; } .sp-main, .sp-footer { padding-left: 1rem; padding-right: 1rem; } .sp-title { font-size: 1.25rem; } }
+@media (max-width: 560px) { .sp-header { padding: 0.6rem 1rem; } .sp-main { padding-left: 1rem; padding-right: 1rem; } .sp-title { font-size: 1.25rem; } }
+
+/* The viewer of a shared conversation: laid out as a chat of the app (a bar at the top, the messages, what stands where the box is). */
+.sp-root.sp-viewer { overflow: hidden; }
+.sp-viewer .sp-header { position: relative; flex: none; display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; gap: 0.5rem; min-height: 3.5rem; padding: env(safe-area-inset-top, 0px) 0.5rem 0 1rem; box-sizing: border-box; }
+.sp-viewer .sp-brand { justify-self: start; font-size: 1.0625rem; font-weight: 500; }
+.sp-viewer .sp-title { margin: 0; overflow: hidden; font-size: 0.9375rem; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.sp-viewer .sp-tools { justify-self: end; display: flex; align-items: center; gap: 0.375rem; }
+.sp-viewer .sp-go { padding: 0.4rem 0.875rem; border-radius: 9999px; background: var(--button-primary-bg); color: var(--button-primary-text); font-size: 0.875rem; text-decoration: none; white-space: nowrap; }
+.sp-viewer .sp-main { flex: 1 1 auto; min-height: 0; max-width: none; margin: 0; padding: 0 1rem 1rem; overflow-y: auto; }
+.sp-viewer .sp-main > * { max-width: 48rem; margin-left: auto; margin-right: auto; }
+.sp-viewer .sp-meta { margin-top: 0.875rem; margin-bottom: 1rem; font-size: 0.75rem; text-align: center; }
+.sp-viewer .sp-messages { display: flex; flex-direction: column; gap: 1.25rem; padding-bottom: 0.5rem; }
+/* A reader copies; editing is for the person whose chat it is. */
+.sp-viewer .sp-messages [data-message-action="edit"] { display: none; }
+.sp-viewer .sp-bar { flex: none; padding: 0.5rem 0.75rem calc(0.75rem + var(--safe-bottom)); }
+.sp-viewer .sp-continue { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; max-width: 48rem; margin: 0 auto; padding: 0.5rem 0.5rem 0.5rem 1.25rem; border: 1px solid var(--border-color); border-radius: 9999px; background: var(--input-field-bg); color: var(--text-tertiary); font-size: 1rem; text-align: left; cursor: pointer; }
+.sp-viewer .sp-send { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 9999px; background: var(--button-primary-bg); color: var(--button-primary-text); }
+.sp-viewer .sp-send svg { color: var(--button-primary-text); }
+.sp-viewer .sp-readonly { margin: 0; padding: 0.625rem 0; font-size: 0.875rem; color: var(--text-secondary); text-align: center; }
+.sp-viewer .sp-bar:empty { display: none; }
+@media (max-width: 560px) { .sp-viewer .sp-name, .sp-viewer .sp-go { display: none; } .sp-viewer .sp-header { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; justify-items: center; } .sp-viewer .sp-brand { justify-self: center; } }
+.sp-notice { padding: 3rem 0; text-align: center; }
+.sp-notice h1, .sp-notice h2 { margin: 0 0 0.5rem; font-size: 1.25rem; font-weight: 500; }
+.sp-notice p, .sp-loading { margin: 0 0 1rem; color: var(--text-secondary); }
 
 /* The page of the owner of the service (share-admin-page.js). */
 .sp-admin-card { margin: 1rem 0; padding: 1rem; border: 1px solid var(--border-color); border-radius: 0.75rem; }
@@ -52,4 +60,3 @@ html.share-page, html.share-page body { height: 100%; overflow: hidden; }
 .sp-admin-card a.sp-btn { text-decoration: none; display: inline-block; }
 .sp-banner { margin: 0.75rem 0; padding: 0.6rem 0.9rem; border: 1px dashed var(--border-color); border-radius: 0.6rem; font-size: 0.8125rem; color: var(--text-secondary); }
 .sp-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 2000; max-width: calc(100vw - 2rem); padding: 0.55rem 1rem; border: 1px solid var(--border-color); border-radius: 0.75rem; background: var(--modal-bg); color: var(--text-primary); font-size: 0.8125rem; box-shadow: var(--shadow-sm); }
-.sp-messages .user-message-actions { display: none; }

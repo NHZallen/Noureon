@@ -1,0 +1,17 @@
+/* A shared conversation read in the app (src/app/runtime/share/shared-view.js). Colours are the tokens. */
+.sv-head { display: flex; flex-direction: column; min-width: 0; margin-left: 0.25rem; line-height: 1.25; }
+.sv-title { overflow: hidden; font-size: 0.9375rem; font-weight: 500; color: var(--text-primary); white-space: nowrap; text-overflow: ellipsis; }
+.sv-meta { overflow: hidden; font-size: 0.75rem; color: var(--text-secondary); white-space: nowrap; text-overflow: ellipsis; }
+/* The head says what this chat is; its name, the model at the top and a new chat beside it make room. */
+#chat-workspace.is-shared-view #header-title,
+#chat-workspace.is-shared-view #model-switcher-container,
+#chat-workspace.is-shared-view #new-chat-btn-header,
+#chat-workspace.is-shared-view #api-key-warning-badge { display: none; }
+/* It is held as a temporary chat, and is not one to the person. */
+#chat-workspace.is-shared-view #temporary-chat-controls,
+#chat-workspace.is-shared-view #temporary-chat-header-status { display: none; }
+/* What someone else wrote is not edited or branched from. */
+#chat-workspace.is-shared-view [data-message-action="edit"],
+#chat-workspace.is-shared-view .branch-message-btn { display: none; }
+#chat-workspace.is-shared-readonly #input-bar-container > :not(.sv-readonly) { display: none; }
+.sv-readonly { margin: 0; padding: 0.625rem 0; font-size: 0.875rem; color: var(--text-secondary); text-align: center; }

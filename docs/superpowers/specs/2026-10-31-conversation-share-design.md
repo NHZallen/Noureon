@@ -21,7 +21,7 @@
 | 撤銷 | 撤銷後連結立刻失效，列表裡該筆消失；已複製的對話不受影響。 |
 | 已分享內容 | 設定 → 資料管理裡一張卡片：網址、對話名稱、當時的權限、日期、撤銷。對話已刪除的那筆留著當紀錄（「此對話已刪除」，連結已失效），可按「移除紀錄」。 |
 | 上限 | 同時有效的分享最多 30 個（失效與撤銷的不算）。 |
-| 標記 | 分享者側邊欄有效分享的對話標「已分享」；受邀者複製出來的對話標「來自分享」，**永遠保留**。 |
+| 標記 | （2026-12-26 改）分享者的對話不標記；受邀者接著聊出來的對話，標題前有一個連結小圖示，**永遠保留**。見 §12。 |
 | 搜尋引擎 | 一定不能查到（見 §7）。 |
 | 帳號 | 分享者要有雲端帳號（純本機帳號沒有雲端，不能分享）。接著聊也要登入雲端帳號。 |
 
@@ -121,3 +121,13 @@
 - **撤銷下架**（`20261031080000_share_takedown_can_be_undone.sql`）：管理頁已下架的卡片有「看內容」（`admin_get_shared_conversation` 也讀 `removed`）、「撤銷下架」（按兩次，`admin_restore_share`）、「刪除紀錄」。撤銷：`removed` → `active`、清掉檢舉、`blocked_share_conversations.lifted_at` 記下（對話又可以分享；`server_create_conversation_share` 只擋 `lifted_at is null`），並寄一封英文信給分享者（`lift_notified_at` 是佇列，伺服器 `server_take_restored_shares_to_mail`，失敗 `server_requeue_restored_shares`）。下架信還沒寄出就撤銷的，兩封都不寄。這個 migration 之前下架的分享快照已經被清掉：撤銷回 `content_gone`，管理頁顯示「無法撤銷」，只能刪除紀錄。分享者先自己移除了紀錄的，內容已刪，也沒有東西可以撤銷（封鎖仍在）。
 
 - 信件樣式（`server/mail-layout.js`）和 Allen 已經收到的 Noureon 認證信完全一樣（`docs/email-templates/build-emails.py` 的版面：卡片、圓形圖示、標題、一般段落、紫色按鈕、細線、灰色小字、卡片下的「Open Noureon ・ Contact support」與一行灰字、深色模式）；不另外畫方框或表格；有 HTML 與純文字兩個版本。
+
+## 12. 版面重做（2026-12-26，Allen 同意草稿後定案）
+
+原本是一個自成一套的「分享頁」，改成兩種樣子，都像一般對話：
+
+- **沒登入**（`/s/<代號>`）：輕量頁，排得像對話：左上 logo（電腦多「Noureon」字樣）、中間標題、右邊「開啟 Noureon」（電腦）和「⋯」（複製連結、開啟 Noureon、檢舉、免責一行）；「誰分享・日期」一行；底部可接著聊的是一顆「接著聊…」，按了到登入，登入後這段對話開在自己的 App 裡；唯讀只有一行「唯讀分享」。
+- **已登入雲端帳號**：`src/main.js` 把代號放進 `noureon:pending-share`、網址換成 `/`，啟動 App（`handShareToApp`，`share-route.js`）；App 用 `runtime/share/shared-view.js` 顯示：左側欄、右側面板照舊，頂端是標題與「誰分享・日期」、「⋯」（複製連結、檢舉）。這段對話是暫時的（`retentionMode: 'ephemeral'`：不存、不在歷史、換對話就沒了）；**送出第一句話時**才變成自己的對話（`promote`，接在 `submit-input-preparation-lifecycle.js`），檔案放不下時只留文字，記憶從之後的訊息才開始學。唯讀的沒有輸入框。分享者打開自己的連結，回到原本的對話。
+- 側邊欄：拿掉「已分享」，「來自分享」改成標題前的連結小圖示（`shareMarkHtml`）；「分支」標籤不變。
+- 窄的訊息框（右側面板開著的 13 吋螢幕，文字欄只剩 47px）改兩行：`desktop-composer-layout.js` 在框窄於 600px 時加 `is-narrow`，樣式在 `browser-panel-composer.css`。
+- 已登入但只有本機帳號的人：照沒登入的頁面。`?review=1` 的管理審核不受影響。

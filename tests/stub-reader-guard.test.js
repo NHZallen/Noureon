@@ -13,6 +13,7 @@ const audited = {
   'src/app/runtime/messages/start-panels.js': 'looks for the message a panel on the page stands in: a conversation that was just left is still whole, a stub is passed over',
   'src/app/runtime/project-sharing/start-project-sharing.js': 'counts with messageCountOf; the other members\' chats come from the cloud, not from stubs',
   'src/app/runtime/projects/project-pieces.js': 'conversations with a video (flag) are brought in before the cuts',
+  'src/app/runtime/share/shared-view.js': 'reads the messages of the shared chat it made itself (never kept as a stub); of the list it reads only ids',
   'src/app/runtime/share/start-shares.js': 'the conversation is read whole before the dialog opens',
   'src/app/runtime/shell/history-sidebar-helpers.js': 'the timeline reads the shown conversation only; the list reads no messages',
   'src/app/runtime/shell/sidebar-chat-astra-render-lifecycle.js': 'council marks use the stub flag; the pictures of a reply are of the conversation being written'

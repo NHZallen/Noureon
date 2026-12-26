@@ -27,9 +27,10 @@ import { PENDING_SHARE_KEY, isReviewRequest, shareCodeOf } from './share-route.j
 import { hydrateSharedSnapshot } from './share-assets.js';
 import { renderSharedMessages } from './share-messages.js';
 import { sharePageText } from './share-texts.js';
+import { createShareMenu, openReportDialog } from './share-menu.js';
 
-const LANGUAGES = [['zh-TW', '繁體中文'], ['en', 'English'], ['fr', 'Français'], ['ru', 'Русский'], ['es', 'Español']];
-const supported = (value) => (LANGUAGES.some(([code]) => code === value) ? value : '');
+const LANGUAGES = ['zh-TW', 'en', 'fr', 'ru', 'es'];
+const supported = (value) => (LANGUAGES.includes(value) ? value : '');
 
 const el = (document, tag, className, text) => {
   const node = document.createElement(tag);
@@ -37,6 +38,8 @@ const el = (document, tag, className, text) => {
   if (text != null) node.textContent = text;
   return node;
 };
+
+const SEND = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
 
 export { markPageAsPrivate };
 
@@ -50,32 +53,30 @@ export async function initializeSharePage({ window, document, supabase = getSupa
   installFileCardInteractions({ root: document, window, getUiLanguage: () => language, notify: (message) => notify(message), logError: () => {} });
   installCodeHighlighting({ document, window });
   easeSavedDetails(document);
-  let language = supported(readLoginLanguage()) || supported(readLastUiLanguage()) || supported(detectSystemLanguage()) || 'zh-TW';
+  const language = supported(readLoginLanguage()) || supported(readLastUiLanguage()) || supported(detectSystemLanguage()) || 'zh-TW';
   await ensureLanguage(language).catch(() => {});
   const text = (key, values) => sharePageText(language, key, values);
 
   const app = document.getElementById('app');
   app.replaceChildren();
   document.documentElement.classList.add('share-page');
-  const root = el(document, 'div', 'sp-root');
+  document.documentElement.lang = language;
+  const root = el(document, 'div', 'sp-root sp-viewer');
   const header = el(document, 'header', 'sp-header');
   const brand = el(document, 'a', 'sp-brand');
   brand.href = '/';
   const mark = el(document, 'img', 'sp-mark');
-  mark.src = '/icon-192.png'; mark.width = 28; mark.height = 28; mark.alt = '';
+  mark.src = '/icon-192.png'; mark.width = 24; mark.height = 24; mark.alt = '';
   brand.append(mark, el(document, 'span', 'sp-name', 'Noureon'));
+  const title = el(document, 'h1', 'sp-title');
   const tools = el(document, 'div', 'sp-tools');
-  const select = el(document, 'select', 'sp-lang');
-  select.setAttribute('aria-label', 'Language');
-  for (const [value, label] of LANGUAGES) { const option = el(document, 'option', null, label); option.value = value; select.appendChild(option); }
-  select.value = language;
-  const goApp = el(document, 'a', 'sp-go');
+  const goApp = el(document, 'a', 'sp-go', text('goToApp'));
   goApp.href = '/';
-  tools.append(select, goApp);
-  header.append(brand, tools);
+  tools.appendChild(goApp);
+  header.append(brand, title, tools);
   const main = el(document, 'main', 'sp-main');
-  const footer = el(document, 'footer', 'sp-footer');
-  root.append(header, main, footer);
+  const bar = el(document, 'div', 'sp-bar');
+  root.append(header, main, bar);
   app.appendChild(root);
 
   let loaded = null; // { share, snapshot } once the page has the conversation
@@ -99,60 +100,45 @@ export async function initializeSharePage({ window, document, supabase = getSupa
     }
   };
 
-  const dateText = (value) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(language, { year: 'numeric', month: 'long', day: 'numeric' }); };
+  const dateText = (value) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(language, { ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), month: 'long', day: 'numeric' }); };
 
-  // A notice (not found, paused, taken down, failed) is kept as the keys of its words, so that it is written again when the language changes.
-  let notice = null;
   function drawMessage(titleKey, bodyKey, retry = null, values = {}) {
-    notice = { titleKey, bodyKey, retry, values };
     main.replaceChildren();
     const box = el(document, 'section', 'sp-notice');
-    box.append(el(document, 'h1', null, text(titleKey)), el(document, 'p', null, text(bodyKey, values)));
+    box.append(el(document, 'h2', null, text(titleKey)), el(document, 'p', null, text(bodyKey, values)));
     if (retry) { const button = el(document, 'button', 'sp-btn', text('retry')); button.type = 'button'; button.addEventListener('click', retry); box.appendChild(button); }
     main.appendChild(box);
   }
 
-  function drawReport() {
-    const slot = footer.querySelector('.sp-report-slot');
-    if (!slot) return;
-    slot.replaceChildren();
-    const form = el(document, 'form', 'sp-report');
-    form.append(el(document, 'strong', null, text('reportTitle')));
-    const area = el(document, 'textarea');
-    area.maxLength = 500; area.rows = 3; area.placeholder = text('reportPlaceholder');
-    const row = el(document, 'div', 'sp-report-row');
-    const send = el(document, 'button', 'sp-btn is-primary', text('reportSend')); send.type = 'submit';
-    const cancel = el(document, 'button', 'sp-btn', text('reportCancel')); cancel.type = 'button';
-    const note = el(document, 'span', 'sp-report-note');
-    cancel.addEventListener('click', () => slot.replaceChildren());
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      send.disabled = true;
-      try {
-        const { error } = await supabase.rpc('report_shared_conversation', { p_code: code, p_reason: area.value.slice(0, 500) });
-        if (error) throw error;
-        slot.replaceChildren(el(document, 'span', 'sp-report-note', text('reportThanks')));
-      } catch {
-        send.disabled = false;
-        note.textContent = text('reportFailed');
-      }
+  // The "⋯": the link, the app and the report, with what these words are. Made once the conversation is there.
+  let menu = null;
+  function drawMenu() {
+    menu?.remove();
+    menu = createShareMenu({
+      document, label: text('more'), note: text('disclaimer'),
+      items: [
+        { id: 'copy', label: text('copyLink'), run: () => { void window.navigator.clipboard.writeText(window.location.href.split('?')[0]).then(() => notify(text('copied'))).catch(() => {}); } },
+        { id: 'app', label: text('goToApp'), run: () => window.location.assign('/') },
+        { id: 'report', label: text('report'), run: () => openReportDialog({ document, text, send: async (reason) => { const { error } = await supabase.rpc('report_shared_conversation', { p_code: code, p_reason: reason }); if (error) throw error; } }) }
+      ]
     });
-    row.append(send, cancel, note);
-    form.append(area, row);
-    slot.appendChild(form);
-    area.focus();
+    tools.appendChild(menu.button);
   }
 
-  function drawFooter() {
-    footer.replaceChildren();
-    const line = el(document, 'p', 'sp-disclaimer', text('disclaimer'));
-    if (loaded) {
-      const report = el(document, 'button', 'sp-link', text('report'));
-      report.type = 'button';
-      report.addEventListener('click', drawReport);
-      line.append(document.createTextNode(' '), report);
-    }
-    footer.append(line, el(document, 'div', 'sp-report-slot'));
+  // Where a chat has its box: a press takes the reader to sign in, and the app opens this conversation for them (start-shares.js).
+  function drawBar(share) {
+    bar.replaceChildren();
+    if (share.mode !== 'continue') { bar.appendChild(el(document, 'p', 'sp-readonly', text('readOnly'))); return; }
+    const button = el(document, 'button', 'sp-continue');
+    button.type = 'button';
+    const send = el(document, 'span', 'sp-send');
+    send.innerHTML = SEND;
+    button.append(el(document, 'span', 'sp-continue-words', text('continueBar')), send);
+    button.addEventListener('click', () => {
+      try { window.localStorage.setItem(PENDING_SHARE_KEY, JSON.stringify({ code, at: Date.now() })); } catch { /* the person opens the link again */ }
+      window.location.assign('/#login-section');
+    });
+    bar.appendChild(button);
   }
 
   // A short line at the bottom that says a copy or an export is done (the app has its own notification, which this page does not load).
@@ -190,36 +176,13 @@ export async function initializeSharePage({ window, document, supabase = getSupa
 
   function drawReady() {
     const { share, snapshot } = loaded;
-    document.title = `${text('title')} · Noureon`;
+    const name = snapshot.title || share.title || text('title');
+    document.title = `${name} · Noureon`;
+    title.textContent = name;
     main.replaceChildren();
-    const head = el(document, 'section', 'sp-head');
-    head.appendChild(el(document, 'h1', 'sp-title', snapshot.title || share.title || text('title')));
-    const meta = el(document, 'p', 'sp-meta');
-    const bits = [];
-    if (share.ownerName) bits.push(text('sharedBy', { name: share.ownerName }));
     const when = dateText(share.updatedAt || share.createdAt);
-    if (when) bits.push(text('sharedOn', { date: when }));
-    if (snapshot.modelName) bits.push(`${text('model')}: ${snapshot.modelName}`);
-    meta.textContent = bits.join(' · ');
-    head.appendChild(meta);
-    head.appendChild(el(document, 'p', 'sp-note', text('snapshotNote')));
-    main.appendChild(head);
+    main.appendChild(el(document, 'p', 'sp-meta', share.ownerName ? text('sharedByOn', { name: share.ownerName, date: when }) : text('sharedOn', { date: when })));
     if (reviewStatus) main.appendChild(el(document, 'p', 'sp-banner', text('reviewNote', { status: text(reviewStatus === 'suspended' ? 'reviewSuspended' : 'reviewActive') })));
-
-    const action = el(document, 'section', 'sp-action');
-    if (share.mode === 'continue') {
-      action.appendChild(el(document, 'p', null, text('continueHint')));
-      const button = el(document, 'button', 'sp-btn is-primary', text('continueButton'));
-      button.type = 'button';
-      button.addEventListener('click', () => {
-        try { window.localStorage.setItem(PENDING_SHARE_KEY, JSON.stringify({ code, at: Date.now() })); } catch { /* the app asks for the link again */ }
-        window.location.assign('/');
-      });
-      action.appendChild(button);
-    } else {
-      action.appendChild(el(document, 'p', null, text('readOnly')));
-    }
-    main.appendChild(action);
 
     const list = el(document, 'section', 'sp-messages');
     list.id = 'sp-messages';
@@ -249,12 +212,12 @@ export async function initializeSharePage({ window, document, supabase = getSupa
       else if (cited.length) openSourceSheet({ document, sources: cited, language });
     });
     if (missingFiles > 0) main.appendChild(el(document, 'p', 'sp-note', text('fileGone')));
-    drawFooter();
+    drawMenu();
+    drawBar(share);
   }
 
   async function load() {
     main.replaceChildren(el(document, 'p', 'sp-loading', text('loading')));
-    drawFooter();
     if (!code || !supabase) { drawMessage('notFoundTitle', 'notFoundBody'); return; }
     let data;
     try {
@@ -286,20 +249,7 @@ export async function initializeSharePage({ window, document, supabase = getSupa
     drawReady();
   }
 
-  function applyLanguage() {
-    document.documentElement.lang = language;
-    goApp.textContent = text('goToApp');
-    if (!loaded) document.title = `${text('title')} · Noureon`;
-  }
-  select.addEventListener('change', async () => {
-    language = supported(select.value) || language;
-    await ensureLanguage(language).catch(() => {});
-    applyLanguage();
-    if (loaded) drawReady();
-    else { if (notice) drawMessage(notice.titleKey, notice.bodyKey, notice.retry, notice.values); drawFooter(); }
-  });
-
-  applyLanguage();
+  document.title = `${text('title')} · Noureon`;
   await load();
   return { handled: true, code };
 }

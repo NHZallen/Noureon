@@ -92,7 +92,7 @@ export function createSettingsUpdateInputStateHelper({
         const researchHint = boxHasKey ? getResearchMode()?.placeholder?.() : null;
         if (researchHint) elements.messageInput.placeholder = researchHint;
         // A chat of a project says whom it writes to (runtime/projects/project-placeholder.js).
-        else if (boxHasKey && !(isCouncilEnabled(conv) && !councilValidation.ok)) { const projectHint = projectPlaceholder(conv); if (projectHint) elements.messageInput.placeholder = projectHint; }
+        else if (boxHasKey && !(isCouncilEnabled(conv) && !councilValidation.ok)) { const projectHint = conv.sharedView?.hint || projectPlaceholder(conv); if (projectHint) elements.messageInput.placeholder = projectHint; } // (a shared chat being read says it will be saved as the reader's own)
         // The visual check of the last message is still running: nothing can be sent until it is done or stopped.
         if (chatsUnderVisionCheck.has(conv.id)) {
             elements.messageInput.placeholder = visionText(config.uiLanguage, 'sendLocked');

@@ -251,6 +251,8 @@ export function mountHomePage({ document = globalThis.document, window = globalT
     applyImages({ container, ...state });
   }
   installReveal({ window, container });
+  // The address asks for the sign-in form ("continue" on a shared conversation): the page goes there, now that what lies above the form is built.
+  if (window.location?.hash === '#login-section') window.requestAnimationFrame?.(() => document.getElementById('login-section')?.scrollIntoView());
 
   const follow = new window.MutationObserver(() => {
     const next = { language: resolveLanguage(document), theme: resolveTheme(document) };

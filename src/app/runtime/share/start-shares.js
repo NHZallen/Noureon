@@ -14,7 +14,6 @@ import { createDisabledCouncilConfig } from '../shell/conversation-council-state
 import { getStorageUsage } from '../cli/storage-client.js';
 import { PENDING_SHARE_KEY } from '../../share-page/share-route.js';
 import { getSupabaseUrl } from '../../auth/supabase-client.js';
-import { importSharedConversation } from './share-import.js';
 import { openShareDialog } from '../../ui/share/share-dialog.js';
 import { ensureSharedItemsCard } from '../../ui/share/shared-items-card.js';
 
@@ -90,58 +89,60 @@ export function startShares({ document, window = globalThis.window, configAccess
     }
   }
 
-  // ----- "Copy to my conversations": the viewer leaves the code in the storage of the site and sends the person here; it is taken once there is a cloud account.
+  // ----- A shared conversation to be read in the app (shared-view.js): its address opened by someone signed in, or "continue" on the public page before signing in. The code waits in the storage of the site.
   const pendingStorage = () => storage || (() => { try { return globalThis.localStorage || null; } catch { return null; } })();
+  const dropPending = () => { try { pendingStorage()?.removeItem(PENDING_SHARE_KEY); } catch { /* nothing */ } };
   const readPending = () => {
-    const store = pendingStorage();
     try {
-      const pending = JSON.parse(store?.getItem(PENDING_SHARE_KEY) || 'null');
+      const pending = JSON.parse(pendingStorage()?.getItem(PENDING_SHARE_KEY) || 'null');
       if (pending && /^[A-Za-z0-9]{24,64}$/.test(String(pending.code)) && Date.now() - Number(pending.at) < PENDING_MAX_MS) return pending;
     } catch { /* not ours */ }
-    try { store?.removeItem(PENDING_SHARE_KEY); } catch { /* nothing to do */ }
+    dropPending();
     return null;
   };
-  let importing = false;
-  async function takePending() {
-    const pending = readPending();
-    if (!pending || importing) return;
-    const user = getAnnouncedUser();
-    if (!user) return; // not signed in yet: the key stays for after the login
-    if (!user.supabaseUserId) { try { pendingStorage()?.removeItem(PENDING_SHARE_KEY); } catch { /* nothing */ } showNotification(text('csImportNeedSignIn'), 'error'); return; }
-    if (!cloudOn()) return; // the cloud account is still starting
-    importing = true;
-    try { pendingStorage()?.removeItem(PENDING_SHARE_KEY); } catch { /* nothing */ }
-    try {
+  let views = null;
+  const sharedViews = () => (views ||= import('./shared-view.js').then(({ createSharedViews }) => createSharedViews({
+    document, window, dataStore, saveAppData, showNotification, renderSidebar, openConversation,
+    getLanguage: () => configAccess.getUiLanguage(), getTexts: text, database: shareClientSupabase(), quota, fetchImpl: window.fetch.bind(window), baseUrl: getSupabaseUrl(),
+    // (Asked of the database itself: it needs the account, not the sync.)
+    listMine: async () => { const result = state.isLoaded() ? { ok: true, items: state.all() } : await waitAtMost(shareClient.list(), LIST_WAIT_MS); return result.ok ? result.items : []; },
+    // A conversation of a share starts with the reader's own model and settings.
+    defaults: () => {
       const config = configAccess.getConfig();
       const model = MODELS.find((entry) => entry.id === config.lastUsedModel) || MODELS.find((entry) => entry.id === config.defaultModel) || MODELS[0];
-      const database = shareClientSupabase();
-      const result = await importSharedConversation({
-        code: pending.code,
-        read: async (code) => { const { data, error } = await database.rpc('get_shared_conversation', { p_code: code }); if (error) throw error; return data; },
-        quota, fetchImpl: window.fetch.bind(window), baseUrl: getSupabaseUrl(),
-        defaults: { model: model.id, provider: model.provider, genConfig: getDefaultGenConfig(), council: createDisabledCouncilConfig(config.lastCouncilConfig) }
-      });
-      if (!result.ok) { showNotification(text(result.code === 'gone' ? 'csErrGone' : 'csImportFailed'), 'error'); return; }
-      dataStore.getConversations().unshift(result.conversation);
-      await saveAppData({ immediateCloudSync: true });
-      renderSidebar();
-      openConversation(result.conversation.id);
-      showNotification(text(result.textOnly ? 'csImportTextOnly' : 'csImportDone'), result.textOnly ? 'error' : 'success');
-    } catch {
+      return { model: model.id, provider: model.provider, genConfig: getDefaultGenConfig(), council: createDisabledCouncilConfig(config.lastCouncilConfig) };
+    }
+  })));
+  let opening = false;
+  let again = null;
+  async function takePending() {
+    const pending = readPending();
+    if (!pending || opening) return;
+    const user = getAnnouncedUser();
+    if (!user) return; // not signed in yet: the key stays for after the login
+    if (!user.supabaseUserId) { dropPending(); showNotification(text('csImportNeedSignIn'), 'error'); return; }
+    // (Reading needs the account, not the sync. The first chat of the page has to be there, which the loading screen still up says it is not: that new chat would take the place of the shared one.)
+    if (!document.getElementById('app-container')?.classList.contains('visible') || document.querySelector('[data-startup-skeleton]')) { again ||= setTimeout(() => { again = null; void takePending(); }, 250); return; }
+    opening = true;
+    dropPending();
+    try {
+      await (await sharedViews()).open(pending.code);
+    } catch (error) {
+      console.warn('The shared conversation could not be opened.', error);
       showNotification(text('csImportFailed'), 'error');
-    } finally { importing = false; }
+    } finally { opening = false; }
   }
-  // The account may take a moment to be ready after the page opens or after the login: look a few times.
-  const lookForPending = () => { for (const wait of [0, 2000, 6000, 15000, 30000]) setTimeout(() => { void takePending(); }, wait); };
-  lookForPending();
+  // Looked for now, and again when the page tells who is signed in (after the login).
+  setTimeout(() => { void takePending(); }, 0);
 
   // Branch Chat starts here because it needs the same hands (the conversations, the save, the sidebar, opening a conversation) and the shell has no room for another line (check:sizes).
   import('../branch/start-branch.js').then(({ startBranch }) => startBranch({ document, window, configAccess, dataStore, i18n, saveAppData, showNotification, renderSidebar, openConversation })).catch((error) => console.warn('Branching did not start.', error));
   import('../project-sharing/start-project-sharing.js').then(({ startProjectSharing }) => startProjectSharing({ document, window, configAccess, dataStore, i18n, saveAppData, showNotification, renderSidebar, openConversation, supabase: shareClientSupabase() })).catch((error) => console.warn('Project sharing did not start.', error));
   window.addEventListener(SHARE_EVENT, (event) => { void open(String(event.detail?.id || '')); });
-  document.addEventListener(USER_READY_EVENT, () => { state.clear(); void reload(); if (readPending()) lookForPending(); });
-  state.onChange(() => { try { renderSidebar(); } catch { /* the sidebar draws the tags the next time */ } });
+  document.addEventListener(USER_READY_EVENT, () => { state.clear(); void reload(); void takePending(); });
   // The card of the Data tab is drawn each time the settings are opened (settings-vision-check-section.js asks for it through share-ref.js).
   const ensureCard = (args) => ensureSharedItemsCard({ ...args, state, client: shareClient, text, reload, cloudOn, copy, notify: showNotification, confirm: (message, title) => showCustomConfirm(message, title) });
-  return setShares({ state, open, reload, ensureCard, confirmDelete: (ids) => confirmDelete(typeof ids === 'string' ? [ids] : ids) });
+  // (The views are there once a shared conversation is on the screen.)
+  const promote = async (conversation) => (await sharedViews()).promote(conversation);
+  return setShares({ state, open, reload, ensureCard, promote, confirmDelete: (ids) => confirmDelete(typeof ids === 'string' ? [ids] : ids) });
 }

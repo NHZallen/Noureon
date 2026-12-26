@@ -2,6 +2,7 @@ const DESKTOP_QUERY = '(min-width: 769px)';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const DOCKING_DURATION_MS = 420;
 const EMPTY_COMPOSER_VERTICAL_RATIO = 0.54;
+const NARROW_COMPOSER_PX = 600;
 
 export const deriveDesktopComposerLayout = ({ conversation, isDesktop }) => {
   if (!isDesktop) return 'mobile';
@@ -48,6 +49,8 @@ export function createDesktopComposerLayout({
       || 0;
     if (composerWidth > 0) {
       workspace.style.setProperty('--desktop-composer-menu-width', `${Math.round(composerWidth)}px`);
+      // A narrow box (a panel open beside the chat) puts the words on their own row (styles/browser-panel-composer.css).
+      inputBarContainer.classList?.toggle('is-narrow', composerWidth < NARROW_COMPOSER_PX);
     }
 
     const chatTop = Number(chatContainer.offsetTop) || 0;

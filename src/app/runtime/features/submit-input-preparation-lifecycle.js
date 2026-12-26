@@ -12,6 +12,7 @@ import { sendAnchor } from './send-anchor.js';
 import { videoRefusal } from '../messages/video-gate.js';
 import { replySteering } from './reply-steering.js';
 import { filesOfParts } from '../messages/files-of-parts.js';
+import { promoteSharedView } from '../share/share-ref.js';
 
 export function createSubmitInputPreparationLifecycle({
   elements,
@@ -116,6 +117,8 @@ export function createSubmitInputPreparationLifecycle({
 
     const conversation = getActiveConversation();
     if (conversation.archived) return { shouldContinue: false, reason: 'archived' };
+    // A shared conversation that is being read becomes the reader's own before anything of theirs is sent in it.
+    if (conversation.sharedView && !(await promoteSharedView(conversation))) return { shouldContinue: false, reason: 'shared-view' };
     // The model may have been changed after the video was attached: the message stays in the box.
     const refusal = videoRefusal(conversation, uploadedFiles, globalThis.document?.documentElement?.lang);
     if (refusal) {

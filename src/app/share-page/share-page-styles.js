@@ -10,3 +10,4 @@ import '../../styles/citations.css';
 import '../../styles/step-icons.css';
 import '../../styles/scrollbars.css';
 import '../../styles/share-page.css';
+import '../../styles/share-menu.css';
