@@ -50,6 +50,17 @@ const scrollsToward = (win, start, stop, dy) => {
   return false;
 };
 
+/** (A trial that was asked for by the address of the page: ?kb=fixed, and ?kb=off to leave it; keyboard-lift.js.) */
+const wantsLift = (win) => {
+  try {
+    const asked = new URLSearchParams(win.location.search).get('kb');
+    if (asked) win.localStorage.setItem('noureon_kb', asked);
+    return win.localStorage.getItem('noureon_kb') === 'fixed';
+  } catch {
+    return false;
+  }
+};
+
 export function installViewportLock(win = window, doc = document) {
   const viewport = win?.visualViewport;
   if (!viewport || !doc?.documentElement) return () => {};
@@ -76,6 +87,8 @@ export function installViewportLock(win = window, doc = document) {
   const pageTop = () => seenPageTop(win);
   const zoomed = () => Math.abs((viewport.scale || 1) - 1) > 0.01;
   const typedIn = () => (isTypingTarget(doc.activeElement) ? doc.activeElement : null);
+  // (The box of the chat where the trial is on: the page moves it itself, and nothing here does.)
+  const lifted = (element) => root.hasAttribute('data-kb-lift') && motion.inComposer(element);
   // (By the height that is seen, not by where it ends: a page that is slid as far as it goes ends where the keyboard begins.)
   const heightLost = () => Math.max(full, Number(win.innerHeight) || 0) - viewport.height > KEYBOARD_MIN_HEIGHT;
   // (Mostly the page is told of the bar: then it is as low as what is seen of it. Measured on Allen's iPhone: 339 and 339; the other way 522 and 387.)
@@ -151,6 +164,7 @@ export function installViewportLock(win = window, doc = document) {
       return;
     }
     if (box && heightLost()) {
+      if (lifted(box)) return;
       if (!slides) {
         if (top) putBack();
       } else if (motion.inComposer(box)) {
@@ -271,7 +285,7 @@ export function installViewportLock(win = window, doc = document) {
     wasUp = false;
     goneAt = 0;
     const box = typedIn();
-    if (slides && box) {
+    if (slides && box && !lifted(box)) {
       // (At once: the phone looks at where the box stands right after this.)
       if (box.closest('#app-container')) root.setAttribute('data-typing', '');
       layers.enter(box);
@@ -294,6 +308,8 @@ export function installViewportLock(win = window, doc = document) {
     chatMoved = Date.now();
     motion.keep();
   };
+
+  if (slides && wantsLift(win)) import('./keyboard-lift.js').then(({ installKeyboardLift }) => installKeyboardLift(win, doc), () => {});
 
   // (A pull down that takes the keyboard away. Only where there are fingers.)
   let swipe = null;
