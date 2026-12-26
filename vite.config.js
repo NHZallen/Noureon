@@ -76,6 +76,7 @@ export default defineConfig({
             // does not precache them.
             { name: (id) => { const notes = /\/src\/data\/update-logs\/(older\/)?(en|fr|ru|es)\.js$/.exec(id); return notes ? `update-notes-${notes[1] ? 'older-' : ''}${notes[2]}` : null; }, priority: 20 },
             { name: (id) => (isFileCardCore(id) ? 'runtime-files' : null), priority: 10 },
+            { name: (id) => (WORKSPACE_FILES.test(id) ? 'workspace' : null), priority: 5 },
             { name: chunkName, priority: 0 }
           ]
         }
@@ -96,6 +97,9 @@ function isFileCardCore(id) {
     && !id.includes('/src/app/ui/files/file-preview-dialog.js')
     && !id.includes('/src/app/ui/files/file-authoring-guidance.js');
 }
+
+// The workspace on this device: its store, its saves, and the tabs that share it (their own chunk beside the chat page, which would pull them in).
+const WORKSPACE_FILES = /\/src\/app\/(?:runtime\/kernel\/(?:workspace-(?:loading|storage-selection|tabs|store-registry|store-v2|page-base)|app-data-persistence|go-on-when-held|on-demand-loading|conversation-loader)|sync\/workspace-storage-coordinator)\.js$/;
 
 // (The shared chunk of the libraries that start the page: the same name as the catch-all at the end of chunkName.)
 const COMPILER_HELPERS_CHUNK = 'vendor';

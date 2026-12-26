@@ -100,6 +100,9 @@ test('a person already signed in on this device is kept as the account of the de
   assert.equal(JSON.parse(storage.data.get(`chatUser_${CLOUD_NAME}`)).authProvider, 'supabase');
   assert.equal(storage.data.get('chat_lastUser'), CLOUD_NAME);
   assert.equal(storage.data.get('chat_storageOwnerUser'), CLOUD_NAME);
+  // The next start writes nothing: a write waits for as long as another tab has the storage, and the app stood at "preparing the workspace" (2026-12-26).
+  const again = await boot({ storage: { ...storage, setItem: () => new Promise(() => {}), removeItem: () => new Promise(() => {}) }, startupIdentity: { sessionChecked: true, session: { user: USER } } });
+  assert.equal(again.result.session.user, USER);
 });
 
 test('signing in on a new device asks whether to bring the old local data: no keeps the account and reloads, yes waits for the old password', async () => {

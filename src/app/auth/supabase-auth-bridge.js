@@ -269,6 +269,11 @@ function getAuthValues(elements) {
   };
 }
 
+// Written only when it is not there as it is: this runs at every start, and a start must not wait for a write (another tab, frozen by the phone, can hold the storage: Allen, 2026-12-26).
+async function keepItem(storage, key, value) {
+  if (await storage.getItem(key) !== value) await storage.setItem(key, value);
+}
+
 async function persistCloudUser(storage, user, { remember = true, reconcileOwner = true } = {}) {
   const record = createCloudUserRecord(user);
   if (reconcileOwner) {
@@ -280,9 +285,9 @@ async function persistCloudUser(storage, user, { remember = true, reconcileOwner
       storageAdapter: storage
     });
   }
-  await storage.setItem(`chatUser_${record.username}`, JSON.stringify(record));
+  await keepItem(storage, `chatUser_${record.username}`, JSON.stringify(record));
   if (remember) {
-    await storage.setItem('chat_lastUser', record.username);
+    await keepItem(storage, 'chat_lastUser', record.username);
   }
   return record;
 }

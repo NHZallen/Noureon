@@ -224,7 +224,12 @@ export function initializeConversationShadowSync({
     }),
     onWorkspaceCommitted: onWorkspaceCommitted || (detail => {
       if (!window?.dispatchEvent || typeof window.CustomEvent !== 'function') return;
-      window.dispatchEvent(new window.CustomEvent('astra:cloud-workspace-committed', { detail }));
+      const taking = () => {
+        const store = getWorkspaceStore();
+        const versions = store?.versionsIn?.(detail.workspace);
+        return held => store?.pageTook?.(versions, held);
+      };
+      window.dispatchEvent(new window.CustomEvent('astra:cloud-workspace-committed', { detail: { ...detail, taking } }));
     }),
     userId: user.id,
     cryptoProvider,

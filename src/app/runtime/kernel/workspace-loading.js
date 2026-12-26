@@ -5,7 +5,12 @@ import { normalizeConversationRecord, normalizeLoadedLegacyAppData } from './app
 import { refreezeStubs } from './conversation-stub.js';
 import { conversationStubFlags } from './conversation-stub-flags.js';
 import { isOnDemandLoadingEnabled, isWorkspaceV2Enabled, readWorkspaceV2Request, selectWorkspaceStorage } from './workspace-storage-selection.js';
-import { setActiveWorkspaceStore } from './workspace-store-registry.js';
+import { mergeConversationVersions } from '../../sync/cloud-sync-versioning.js';
+import { withWorkspaceStorageExclusive } from '../../sync/workspace-storage-coordinator.js';
+import { getActiveWorkspaceStore, setActiveWorkspaceStore } from './workspace-store-registry.js';
+import { createWorkspaceTabs } from './workspace-tabs.js';
+
+let tabs = null;
 
 const emptyWorkspace = () => ({ conversations: [], folders: [], astras: [], personalMemories: [] });
 
@@ -17,7 +22,10 @@ export async function loadSplitWorkspace({ storage, user, context, logger = cons
   const legacyKey = `chatAppData_v8.6_${username}`;
   const request = readWorkspaceV2Request();
   const onDemand = isOnDemandLoadingEnabled();
-  const selection = await selectWorkspaceStorage({ storage, username, legacyKey, enabled: isWorkspaceV2Enabled(), request, logger, onDemand, stubFlags: conversationStubFlags });
+  tabs?.stop();
+  tabs = createWorkspaceTabs({ username, store: () => getActiveWorkspaceStore(username), exclusive: withWorkspaceStorageExclusive, logger });
+  const { saved } = tabs;
+  const selection = await selectWorkspaceStorage({ storage, username, legacyKey, enabled: isWorkspaceV2Enabled(), request, logger, onDemand, stubFlags: conversationStubFlags, mergeVersions: mergeConversationVersions, onSaved: saved });
   setActiveWorkspaceStore(username, selection.mode === 'v2' ? selection.store : null);
   // For diagnosis from the console: which storage is in use, and why.
   globalThis.__noureonWorkspaceStorage = {
@@ -29,6 +37,7 @@ export async function loadSplitWorkspace({ storage, user, context, logger = cons
     rollbackFailed: Boolean(selection.rollback && selection.rollback.state !== 'exported')
   };
   if (selection.mode !== 'v2') return null;
+  selection.store.pageLoaded(selection.loaded);
   if (selection.loaded?.state === 'degraded') {
     logger.warn?.('Some conversations could not be read from the split workspace; they are kept in storage.', selection.loaded.problems);
   }

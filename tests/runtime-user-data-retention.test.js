@@ -29,7 +29,7 @@ test('stored user workspace keys cover account config app data sensitive config 
   ]);
 });
 
-test('same workspace owner is remembered without removing existing data', async () => {
+test('the same workspace owner is left as it is: nothing is removed, and nothing is written (every start of the app comes by here)', async () => {
   const calls = [];
   const storage = new Map([[STORAGE_OWNER_KEY, 'alice']]);
 
@@ -44,9 +44,7 @@ test('same workspace owner is remembered without removing existing data', async 
     storageAdapter: { removeItemsByPrefix: async (...args) => calls.push(['removeItemsByPrefix', ...args]) }
   });
 
-  assert.deepEqual(calls, [
-    ['setItem', STORAGE_OWNER_KEY, 'alice']
-  ]);
+  assert.deepEqual(calls, []);
 });
 
 test('switching workspace owner removes the previous account namespace', async () => {

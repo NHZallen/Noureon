@@ -111,3 +111,60 @@ test('invalid workspace operations reject before requesting a lock', async () =>
   );
   assert.equal(lockManager.calls.length, 0);
 });
+
+// A tab that iOS froze keeps its lock (Allen, 2026-12-26): the others ask whether it is still there, and take over when nobody answers.
+function createTabs() {
+  const listeners = new Set();
+  const makeChannel = () => {
+    const mine = new Set();
+    listeners.add(mine);
+    return { mine, addEventListener: (_type, listen) => mine.add(listen), postMessage: (data) => { for (const other of listeners) if (other !== mine) for (const listen of other) queueMicrotask(() => listen({ data })); } };
+  };
+  let held = null;
+  const queue = [];
+  const next = () => {
+    if (held || !queue.length) return;
+    const entry = queue.shift();
+    held = entry;
+    Promise.resolve(entry.operation()).then(entry.resolve, entry.reject).finally(() => { if (held === entry) { held = null; next(); } });
+  };
+  const lockManager = {
+    request: (_name, options, operation) => new Promise((resolve, reject) => {
+      const entry = { operation, resolve, reject };
+      if (options.steal) { held?.reject(new Error('stolen')); held = null; queue.unshift(entry); } else queue.push(entry);
+      next();
+    })
+  };
+  return { listeners, tab: (options = {}) => createWorkspaceStorageCoordinator({ lockManager, makeChannel, patienceMs: 20, answerMs: 20, ...options }) };
+}
+
+test('the lock of a tab that is frozen is taken over; what that tab had begun still ends for its caller', async () => {
+  const tabs = createTabs();
+  const frozen = tabs.tab();
+  const wakes = deferred();
+  const begun = frozen.withWorkspaceStorageExclusive(() => wakes.promise);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  tabs.listeners.forEach((mine) => mine.clear());
+  const other = tabs.tab();
+  let runs = 0;
+  assert.equal(await other.withWorkspaceStorageExclusive(async () => { runs += 1; return 'saved'; }), 'saved');
+  assert.equal(await other.withWorkspaceStorageExclusive(async () => 'again'), 'again');
+  assert.equal(runs, 1, 'its first place in the queue does not run it a second time');
+  wakes.resolve('done late');
+  assert.equal(await begun, 'done late');
+});
+
+test('a tab that is only slow keeps its lock: it answers, and the other one waits', async () => {
+  const tabs = createTabs();
+  const slow = tabs.tab();
+  const ends = deferred();
+  const order = [];
+  const first = slow.withWorkspaceStorageExclusive(async () => { await ends.promise; order.push('slow'); });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const second = tabs.tab().withWorkspaceStorageExclusive(async () => { order.push('other'); });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.deepEqual(order, []);
+  ends.resolve();
+  await Promise.all([first, second]);
+  assert.deepEqual(order, ['slow', 'other']);
+});

@@ -3,7 +3,7 @@
 // version of the model that made it: another model means another index, so the old one is thrown away. `createMemoryBackend` is the same thing in memory (for tests and for a browser with
 // no IndexedDB); `createIdbBackend` is the real one. No `window`: the page gives the `indexedDB` it has.
 
-import { openDatabase } from '../kernel/idb-open.js';
+import { commitNow, openDatabase } from '../kernel/idb-open.js';
 
 const DB_VERSION = 1;
 const VECTORS = 'vectors';
@@ -51,20 +51,24 @@ export function createIdbBackend({ indexedDB, name }) {
     const db = await open();
     const transaction = db.transaction(stores, mode);
     const result = work(transaction);
-    await done(transaction);
+    const ended = done(transaction);
+    commitNow(transaction);
+    await ended;
     return result;
   };
+  const read = async (store, ask) => {
+    const transaction = (await open()).transaction(store, 'readonly');
+    const answer = wrap(ask(transaction.objectStore(store)));
+    commitNow(transaction);
+    return answer;
+  };
   return {
-    async readAll() {
-      const db = await open();
-      return wrap(db.transaction(VECTORS, 'readonly').objectStore(VECTORS).getAll());
-    },
+    readAll: () => read(VECTORS, (store) => store.getAll()),
     put: (batch) => run(VECTORS, 'readwrite', (transaction) => { for (const record of batch) transaction.objectStore(VECTORS).put(record); }),
     remove: (ids) => run(VECTORS, 'readwrite', (transaction) => { for (const id of ids) transaction.objectStore(VECTORS).delete(id); }),
     clear: () => run([VECTORS, META], 'readwrite', (transaction) => { transaction.objectStore(VECTORS).clear(); transaction.objectStore(META).clear(); }),
     async getMeta(key) {
-      const db = await open();
-      const value = await wrap(db.transaction(META, 'readonly').objectStore(META).get(key));
+      const value = await read(META, (store) => store.get(key));
       return value === undefined ? null : value;
     },
     setMeta: (key, value) => run(META, 'readwrite', (transaction) => { transaction.objectStore(META).put(value, key); })

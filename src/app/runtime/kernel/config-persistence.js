@@ -1,4 +1,5 @@
 import { removeSensitiveConfig } from '../security/sensitive-config-redaction.js';
+import { goOnWhenHeld } from './go-on-when-held.js';
 
 export function createRuntimeConfigPersistence({
   getCurrentUser,
@@ -26,6 +27,6 @@ export function createRuntimeConfigPersistence({
   }
 
   return {
-    saveConfig
+    saveConfig: goOnWhenHeld(saveConfig)
   };
 }

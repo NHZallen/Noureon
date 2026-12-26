@@ -15,7 +15,7 @@ const KEY_ID = 'device-v1';
 export const DEVICE_PREFIX = 'nd1';
 export const VAULT_PREFIX = 'nv1';
 
-import { openDatabase } from '../kernel/idb-open.js';
+import { commitNow, openDatabase } from '../kernel/idb-open.js';
 import { LocalKeyError, markLocalKeysUnreadable, readProtection, sealRuleOf, sensitiveKeyOwner } from './local-key-rules.js';
 import { getUnlockedSyncVaultKey } from '../../sync/sync-vault.js';
 
@@ -65,12 +65,18 @@ export function createLocalKeySeal({
   async function loadOrCreateDeviceKey() {
     if (!indexedDBFactory?.open || !cryptoProvider?.subtle) return null;
     const database = await openDatabase(indexedDBFactory, DATABASE, 1, { upgrade: (made) => made.createObjectStore(STORE, { keyPath: 'id' }) });
-    const read = () => request(database.transaction(STORE, 'readonly').objectStore(STORE).get(KEY_ID));
+    const ask = (mode, make) => {
+      const transaction = database.transaction(STORE, mode);
+      const answer = request(make(transaction.objectStore(STORE)));
+      commitNow(transaction);
+      return answer;
+    };
+    const read = () => ask('readonly', (store) => store.get(KEY_ID));
     const found = await read();
     if (found?.key) return found.key;
     const key = await cryptoProvider.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     try {
-      await request(database.transaction(STORE, 'readwrite').objectStore(STORE).add({ id: KEY_ID, key, createdAt: Date.now() }));
+      await ask('readwrite', (store) => store.add({ id: KEY_ID, key, createdAt: Date.now() }));
       return key;
     } catch {
       // Another tab made one first: that one is the key of the device.

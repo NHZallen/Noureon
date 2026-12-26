@@ -1,5 +1,5 @@
 import { LocalKeyError, sealRuleOf } from '../security/local-key-rules.js';
-import { StorageSilentError, answerOrSilence, openDatabase } from './idb-open.js';
+import { StorageSilentError, answerOrSilence, commitNow, openDatabase } from './idb-open.js';
 
 // The seal does the cryptography and is loaded the first time one of the sealed keys is read or written (most pages of the app never need it before the keys are read).
 const lazySeal = (make) => {
@@ -53,7 +53,7 @@ export function createRuntimeStorageAdapter({
       if (db === idb) db = undefined;
       idb.close?.();
     }
-    if (!answered) throw new StorageSilentError(dbName);
+    if (!answered) throw new StorageSilentError(dbName, { held: true });
     return readRaw(await openDB(), key);
   }
 
@@ -64,6 +64,7 @@ export function createRuntimeStorageAdapter({
       const request = store.get(key);
       request.onsuccess = () => resolve(request.result ? request.result.value : null);
       request.onerror = reject;
+      commitNow(transaction);
     });
   }
 
@@ -91,11 +92,13 @@ export function createRuntimeStorageAdapter({
     const idb = await openDB();
     const transaction = idb.transaction(storeName, 'readonly');
     const store = transaction.objectStore(storeName);
-    const stored = await Promise.all(keys.map(key => new Promise((resolve, reject) => {
+    const reading = Promise.all(keys.map(key => new Promise((resolve, reject) => {
       const request = store.get(key);
       request.onsuccess = () => resolve(request.result ? request.result.value : null);
       request.onerror = event => reject(request.error || event?.target?.error || event);
     })));
+    commitNow(transaction);
+    const stored = await reading;
     return keys.some(sealRuleOf) ? Promise.all(stored.map((value, index) => unsealed(keys[index], value))) : stored;
   }
 
@@ -108,6 +111,7 @@ export function createRuntimeStorageAdapter({
       store.put({ key, value });
       transaction.oncomplete = resolve;
       transaction.onerror = reject;
+      commitNow(transaction);
     });
   }
 
@@ -149,6 +153,7 @@ export function createRuntimeStorageAdapter({
         for (const key of removes) {
           store.delete(key);
         }
+        commitNow(transaction);
       } catch (error) {
         reject(error);
         try {
@@ -175,6 +180,7 @@ export function createRuntimeStorageAdapter({
       store.delete(key);
       transaction.oncomplete = resolve;
       transaction.onerror = reject;
+      commitNow(transaction);
     });
   }
 
@@ -186,6 +192,7 @@ export function createRuntimeStorageAdapter({
       const request = store.clear();
       request.onsuccess = resolve;
       request.onerror = reject;
+      commitNow(transaction);
     });
   }
 
@@ -197,6 +204,7 @@ export function createRuntimeStorageAdapter({
       const request = store.getAllKeys();
       request.onsuccess = () => resolve(Array.from(request.result || []));
       request.onerror = reject;
+      commitNow(transaction);
     });
   }
 

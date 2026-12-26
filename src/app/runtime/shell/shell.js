@@ -252,7 +252,8 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             getCurrentUser,
             getAppData: () => runtimeAppDataStore.getSnapshot(),
             getAppDataKey,
-            onSaved: notifyCloudConversationSave
+            onSaved: notifyCloudConversationSave,
+            onHeld: () => showNotification(getText('storageHeld'), 'error')
         });
         const runtimeConfigPersistence = createRuntimeConfigPersistence({
             getCurrentUser,

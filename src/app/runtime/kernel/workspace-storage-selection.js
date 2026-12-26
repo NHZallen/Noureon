@@ -60,12 +60,15 @@ export async function selectWorkspaceStorage({
   createStore = createWorkspaceStoreV2,
   logger = console,
   onDemand = false,
-  stubFlags = null
+  stubFlags = null,
+  // For the store: how two versions of a conversation are put together, and who is told of a save.
+  mergeVersions = undefined,
+  onSaved = undefined
 } = {}) {
   const legacy = reason => ({ mode: 'legacy', reason });
   let store;
   try {
-    store = createStore({ storage, username, logger, ...(onDemand ? { stubs: true, stubFlags } : {}) });
+    store = createStore({ storage, username, logger, mergeVersions, onSaved, ...(onDemand ? { stubs: true, stubFlags } : {}) });
     // With on-demand loading the conversations come as stubs (their messages are read when something needs them).
     const read = () => (onDemand && typeof store.loadStubs === 'function' ? store.loadStubs() : store.load());
     let rollback = null;

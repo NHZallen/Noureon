@@ -5,7 +5,7 @@
 // reply, and each member of a council, looks into them by itself (the vectors find which file and which part, view_project_file shows it: project-files-access.js).
 // The page gives what it has through `setProjectFileDeps`; nothing here touches `window`.
 
-import { openDatabase } from '../kernel/idb-open.js';
+import { commitNow, openDatabase } from '../kernel/idb-open.js';
 
 const toBase64 = (bytes) => {
   let binary = '';
@@ -38,11 +38,16 @@ export function createIdbFileBackend({ indexedDB, name }) {
     }
     return opening;
   };
-  const store = async (mode) => (await open()).transaction('files', mode).objectStore('files');
+  const ask = async (mode, request) => {
+    const transaction = (await open()).transaction('files', mode);
+    const answer = wrap(request(transaction.objectStore('files')));
+    commitNow(transaction);
+    return answer;
+  };
   return {
-    async get(id) { const value = await wrap((await store('readonly')).get(id)); return value ?? null; },
-    async put(record) { await wrap((await store('readwrite')).put(record)); },
-    async remove(id) { await wrap((await store('readwrite')).delete(id)); }
+    async get(id) { const value = await ask('readonly', (files) => files.get(id)); return value ?? null; },
+    async put(record) { await ask('readwrite', (files) => files.put(record)); },
+    async remove(id) { await ask('readwrite', (files) => files.delete(id)); }
   };
 }
 

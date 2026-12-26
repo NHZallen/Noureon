@@ -6,11 +6,20 @@ const WAIT_MS = 1500;
 const TRIES = 6;
 
 export class StorageSilentError extends Error {
-  constructor(name) {
+  /** `held`: it could be opened, but nothing is read from it: another tab is in the middle of writing. */
+  constructor(name, { held = false } = {}) {
     super(`The storage of this device does not answer (${name}).`);
     this.name = 'StorageSilentError';
-    this.code = 'storage-silent';
+    this.code = held ? 'storage-held' : 'storage-silent';
   }
+}
+
+/**
+ * Ends a transaction as soon as what it asks for has been sent, instead of when the answers have been looked at. A tab that iOS freezes in between never looks at them, and its transaction stayed open for as long
+ * as it was frozen: no other tab could write, and an app opened there stood at "preparing the workspace" for good (Allen, 2026-12-26). The answers still come. Not for a transaction that asks again after an answer.
+ */
+export function commitNow(transaction) {
+  try { transaction.commit?.(); } catch { /* it is over already */ }
 }
 
 /** `upgrade(database, event)` makes the stores the first time. */

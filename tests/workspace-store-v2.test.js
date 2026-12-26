@@ -890,7 +890,8 @@ test('a file is hashed once: the same object holding the same string keeps its n
 test('the module is storage-only: no page, no runtime, no old-item writes', () => {
   const source = readFileSync(new URL('../src/app/runtime/kernel/workspace-store-v2.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\b(document|window|localStorage|indexedDB)\b/);
-  assert.doesNotMatch(source, /^import /m);
+  // (Its one helper is as pure.)
+  assert.deepEqual(source.match(/^import .*$/gm), ["import { createPageBase, nextRemoved, weaveOrder } from './workspace-page-base.js';"]);
   assert.doesNotMatch(source, /setItem\(|removeItem\(\s*legacyKey/);
 });
 

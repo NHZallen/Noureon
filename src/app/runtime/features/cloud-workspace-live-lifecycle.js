@@ -266,6 +266,8 @@ export function createCloudWorkspaceLiveLifecycle({
       if (deferredRenderTimer == null) deferredRenderTimer = schedule(renderWhenResponseSettles, 100);
       return;
     }
+    // (Which stored versions the page is based on from now on: kernel/workspace-tabs.js, cloud-sync-v2-local-runtime.js.)
+    const taken = options.taking?.();
     const tombstoneIndex = normalizeTombstones(options.tombstones);
     const astraTombstoneIds = new Set(options.tombstones?.astraIds || []);
     const sanitizedRawData = applyAstraTombstones(
@@ -327,6 +329,7 @@ export function createCloudWorkspaceLiveLifecycle({
       astras: protectedRemote.astras,
       personalMemories: protectedRemote.personalMemories
     });
+    taken?.(appDataStore.getConversations());
     const activeConversationViewCurrent = activeConversationChanged
       && Boolean(isActiveConversationViewCurrent());
     const trashedMemoryPurge = newlyTrashedConversationIds.length > 0
@@ -423,7 +426,7 @@ export function createCloudWorkspaceLiveLifecycle({
   window.addEventListener('astra:cloud-app-data', event => applyAppData(event.detail));
   window.addEventListener('astra:cloud-workspace-committed', event => applyAppData(
     event.detail?.workspace,
-    { recordLevel: true, tombstones: event.detail?.tombstones }
+    { recordLevel: true, tombstones: event.detail?.tombstones, taking: event.detail?.taking }
   ));
   window.addEventListener('astra:cloud-config', event => applyConfig(event.detail));
   // The lists of the CLI tools, merged with the cloud's while the settings were being sent: this page takes them up at once.

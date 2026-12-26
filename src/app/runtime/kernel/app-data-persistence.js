@@ -6,6 +6,7 @@ import {
   normalizeCloudSyncJournal
 } from '../../sync/cloud-sync-journal.js';
 import { createPersistableAppDataSnapshot } from '../features/temporary-chat-state.js';
+import { goOnWhenHeld } from './go-on-when-held.js';
 import { getActiveWorkspaceStore } from './workspace-store-registry.js';
 
 function parseStoredWorkspace(value) {
@@ -33,6 +34,9 @@ export function createRuntimeAppDataPersistence({
   now = Date.now,
   shouldPersistSyncJournal = user => user?.authProvider === 'supabase',
   onSaved = () => {},
+  // Told when a save cannot be made because another tab has the storage (go-on-when-held.js).
+  onHeld = () => {},
+  heldMs = undefined,
   logger = console
 } = {}) {
   // The same promises as the single-item path below, for a workspace kept as one record per conversation: nothing is written when nothing
@@ -40,7 +44,7 @@ export function createRuntimeAppDataPersistence({
   // the store (the conversations whose fingerprint changed), and the entity-level diff reads only those from storage.
   async function persistToWorkspaceStore({ workspaceStore, snapshot, currentUser, immediateCloudSync }) {
     if (!shouldPersistSyncJournal(currentUser)) {
-      const result = await workspaceStore.save(snapshot);
+      const result = await workspaceStore.save(snapshot, { ofPage: true });
       return result.wrote ? { snapshot, syncMetadata: null } : null;
     }
 
@@ -56,6 +60,7 @@ export function createRuntimeAppDataPersistence({
     const currentJournal = normalizeCloudSyncJournal(storedJournal, { username: currentUser.username });
     let outcome = null;
     await workspaceStore.save(snapshot, {
+      ofPage: true,
       beforeWrite: async plan => {
         if (plan.unchanged && !currentJournal.dirty && !currentJournal.fullResyncRequired) return { skip: true };
         const requeue = plan.unchanged && currentJournal.dirty;
@@ -82,14 +87,15 @@ export function createRuntimeAppDataPersistence({
 
   async function diffChangedEntities(plan, snapshot) {
     if (!plan.hadPrevious) return diffCloudSyncWorkspaceEntities(null, snapshot);
-    const { conversations = [], memoryState, ...nextShared } = snapshot;
+    const { conversations = [], memoryState, ...pageShared } = snapshot;
+    const nextShared = plan.nextShared || pageShared;
     if (plan.unchanged) return diffCloudSyncWorkspaceEntities({ conversations: [], ...nextShared }, { conversations: [], ...nextShared });
     const ids = [...plan.changedConversationIds, ...plan.removedConversationIds];
     const [previousById, previousShared] = await Promise.all([plan.readPreviousConversations(ids), plan.readPreviousShared()]);
     const nextById = new Map(conversations.map(conversation => [conversation.id, conversation]));
     return diffCloudSyncWorkspaceEntities(
       { ...(previousShared || {}), conversations: ids.map(id => previousById.get(id)).filter(Boolean) },
-      { ...nextShared, conversations: plan.changedConversationIds.map(id => nextById.get(id)) }
+      { ...nextShared, conversations: plan.changedConversationIds.map(id => plan.nextConversations?.get(id) || nextById.get(id)) }
     );
   }
 
@@ -212,6 +218,6 @@ export function createRuntimeAppDataPersistence({
   }
 
   return {
-    saveAppData
+    saveAppData: goOnWhenHeld(saveAppData, { onHeld, ms: heldMs, logger })
   };
 }

@@ -54,5 +54,5 @@ export async function reconcileStoredWorkspaceOwner({
       storageAdapter
     });
   }
-  await setItem(STORAGE_OWNER_KEY, nextUsername);
+  if (previousUsername !== nextUsername) await setItem(STORAGE_OWNER_KEY, nextUsername);
 }

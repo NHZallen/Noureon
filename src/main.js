@@ -4,7 +4,8 @@ import './styles/main.css';
 import {
   dismissStartupSkeleton,
   mountAppShell,
-  showStartupFailure
+  showStartupFailure,
+  watchStartup
 } from './app/bootstrap/mount-shell.js';
 import { STARTUP_STEPS, setStartupProgress } from './app/bootstrap/startup-progress.js';
 import { rememberWorkspaceHint } from './app/bootstrap/startup-hint.js';
@@ -237,7 +238,8 @@ async function bootstrap() {
   });
 }
 
-bootstrap().catch((error) => {
+const endWatch = watchStartup(document);
+bootstrap().finally(endWatch).catch((error) => {
   recordBootstrapMilestone(
     STARTUP_MARKS.BOOTSTRAP_FAILED,
     STARTUP_MEASURES.TO_FAILURE
@@ -245,5 +247,10 @@ bootstrap().catch((error) => {
   console.error('Noureon failed to bootstrap:', error);
   if (!showStartupFailure(error, document)) {
     document.body.innerHTML = '<main style="padding:2rem;font-family:system-ui,sans-serif"><h1>Noureon failed to start</h1></main>';
+  }
+  // The storage of this device is not there for this tab: the page starts over when it is.
+  if (/^storage-/.test(error?.code || '')) {
+    void Promise.all([import('./app/bootstrap/storage-comes-back.js'), import('./app/runtime/kernel/storage-adapter.js')])
+      .then(([{ startOverWhenStorageAnswers }, { createRuntimeStorageAdapter }]) => startOverWhenStorageAnswers({ makeStorage: createRuntimeStorageAdapter, reload: () => window.location.reload() }));
   }
 });
