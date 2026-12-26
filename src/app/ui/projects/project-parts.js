@@ -102,7 +102,8 @@ export function openMenu({ document, root, anchor, point = null, items, align = 
     entry.type = 'button';
     entry.setAttribute('role', 'menuitem');
     const icon = make(document, 'span', 'pj-menu-icon');
-    if (item.icon) icon.innerHTML = ICONS[item.icon]?.(18) || '';
+    // (`mark`: the icon itself, for a menu whose icons are not among these.)
+    if (item.mark || item.icon) icon.innerHTML = item.mark || ICONS[item.icon]?.(18) || '';
     entry.append(icon, make(document, 'span', 'pj-menu-label', item.label));
     entry.addEventListener('click', (event) => { event.stopPropagation(); close(); void item.action(); });
     menu.appendChild(entry);

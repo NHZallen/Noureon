@@ -199,6 +199,8 @@ const TEXTS = Object.freeze({
     memorySearching: '正在回憶…',
     memoryReviewing: '正在回顧對話…',
     memoryWriting: '更新記憶',
+    scheduleWriting: '安排定時任務',
+    scheduleWrote: '已安排定時任務',
     projectFilesSearching: '正在查閱專案檔案…',
     projectFilesReading: '正在閱讀專案檔案…',
     projectFilesViewing: '正在查看專案圖片…',
@@ -500,6 +502,8 @@ const TEXTS = Object.freeze({
     memorySearching: 'Recalling…',
     memoryReviewing: 'Reviewing past conversations…',
     memoryWriting: 'Updating memory',
+    scheduleWriting: 'Setting up the scheduled task',
+    scheduleWrote: 'Set up the scheduled task',
     projectFilesSearching: 'Looking through the project files…',
     projectFilesReading: 'Reading a project file…',
     projectFilesViewing: 'Looking at a project picture…',
@@ -801,6 +805,8 @@ const TEXTS = Object.freeze({
     memorySearching: 'Rappel en cours…',
     memoryReviewing: 'Relecture des discussions passées…',
     memoryWriting: 'Mise à jour de la mémoire',
+    scheduleWriting: 'Programmation de la tâche',
+    scheduleWrote: 'Tâche programmée',
     projectFilesSearching: 'Consultation des fichiers du projet…',
     projectFilesReading: 'Lecture d’un fichier du projet…',
     projectFilesViewing: 'Examen d’une image du projet…',
@@ -1102,6 +1108,8 @@ const TEXTS = Object.freeze({
     memorySearching: 'Вспоминаю…',
     memoryReviewing: 'Просматриваю прошлые диалоги…',
     memoryWriting: 'Обновление памяти',
+    scheduleWriting: 'Настройка запланированной задачи',
+    scheduleWrote: 'Запланированная задача настроена',
     projectFilesSearching: 'Просматриваю файлы проекта…',
     projectFilesReading: 'Читаю файл проекта…',
     projectFilesViewing: 'Смотрю изображение проекта…',
@@ -1403,6 +1411,8 @@ const TEXTS = Object.freeze({
     memorySearching: 'Recordando…',
     memoryReviewing: 'Repasando conversaciones pasadas…',
     memoryWriting: 'Actualizando la memoria',
+    scheduleWriting: 'Programando la tarea',
+    scheduleWrote: 'Tarea programada',
     projectFilesSearching: 'Consultando los archivos del proyecto…',
     projectFilesReading: 'Leyendo un archivo del proyecto…',
     projectFilesViewing: 'Mirando una imagen del proyecto…',
@@ -1532,6 +1542,7 @@ export function memoryDoneLabel(language, key, count) {
   if (key === 'projectFilesReading') return sandboxText(language, 'projectFilesRead');
   if (key === 'projectFilesViewing') return sandboxText(language, 'projectFilesViewed');
   if (key === 'projectFilesSearching') return !Number.isInteger(count) || count < 0 ? sandboxText(language, 'projectFilesSearched') : count > 0 ? sandboxText(language, 'projectFilesSearchedCount', { n: count }) : sandboxText(language, 'projectFilesSearchedNone');
+  if (key === 'scheduleWriting') return sandboxText(language, 'scheduleWrote');
   const reviewing = key === 'memoryReviewing';
   if (!Number.isInteger(count) || count < 0) return sandboxText(language, key === 'memoryWriting' ? 'memoryWrote' : reviewing ? 'memoryReviewed' : 'memoryRecalled');
   if (key === 'memoryWriting') return sandboxText(language, 'memoryWrote');

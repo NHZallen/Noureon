@@ -82,13 +82,14 @@ export function createBrowserServerReply({
     return assets?.externalize ? assets.externalize(parts) : parts;
   };
 
+  // (Not a run of a scheduled task: its message comes whole, when it is over.)
   const findLiveRun = async (conversationId) => {
     const client = await getClient();
     if (!client || !conversationId) return null;
     // Nobody signed in to the cloud: there is nothing of the server to look for.
     const { data: auth } = await client.auth.getSession();
     if (!auth?.session) return null;
-    const { data, error } = await client.from('server_runs').select('id,message_id,kind:model->>kind,vision:model->>vision,created_at').eq('conversation_id', conversationId).in('status', ['queued', 'running']).order('created_at', { ascending: false }).limit(1);
+    const { data, error } = await client.from('server_runs').select('id,message_id,kind:model->>kind,vision:model->>vision,created_at').eq('conversation_id', conversationId).in('status', ['queued', 'running']).or('model->>kind.is.null,model->>kind.neq.schedule').order('created_at', { ascending: false }).limit(1);
     if (error) throw error;
     return data?.[0] || null;
   };

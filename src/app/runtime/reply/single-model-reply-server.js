@@ -7,7 +7,7 @@ import { getRuntimeText } from '../i18n/runtime-texts.js';
 import { cliIdsForReply } from '../cli/cli-state.js';
 import { connectorProblem } from '../connector/connector-chosen.js';
 import { registerSandboxFileParts } from '../../../shared/sandbox/sandbox-files.js';
-import { recordEvent, recordFiles, recordHistory, recordUsed } from '../memory-store/memory-trace.js';
+import { recordEvent, recordFiles, recordHistory, recordSchedules, recordUsed } from '../memory-store/memory-trace.js';
 
 // What the server says it is doing with the message's files and addresses, as the stage the wait row draws (the page's own names for them).
 const DOCUMENT_STAGES = { reading: 'fileReading', pdf: 'makingPdf', translating: 'documentTranslation', links: 'linkedPages' };
@@ -53,6 +53,9 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
     connectors: canCallTools && !ownSearchReply,
     // The interactive panels as a tool: the server gives the guide when the model asks for it.
     panels: panels || null,
+    // The scheduled tasks: a model that calls tools may make them. How it searches when a task runs, and whether it has Python then.
+    schedules: canCallTools && !ownSearchReply ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, webSearch: prep.searchesByTool ? 'research' : modelInfo?.provider === 'gemini' ? 'grounding' : 'off', advanced: replyMode.advanced } : null,
+    collect: request.collect,
     // The memory of notes: whether the reply may write to it and what the person said in this conversation (the server reads the notes from the person's table).
     memory: memoryAccess ? memoryAccess.snapshot({ curator: !memoryTools }) : null,
     // The files of the project the model may look into by itself (the server reads them from the cloud).
@@ -147,6 +150,7 @@ export async function followServerReply({ serverReply, now, setRunStartedAt, get
       (outcome.memory.events || []).forEach((id) => recordEvent(conversationId, id));
       recordHistory(conversationId, outcome.memory.history);
       recordFiles(conversationId, outcome.memory.files);
+      recordSchedules(conversationId, outcome.memory.schedules);
     }
     reply.cut = outcome.segment || null;
     if (outcome.rewritten && targetElement?.dataset) targetElement.dataset.streamRendered = 'false';

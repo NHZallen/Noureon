@@ -39,6 +39,7 @@ import { categoriesOf } from '../src/app/runtime/memory-notes/categories.js';
 import { createServerTidy } from './memory-tidy.js';
 import { scopedMemory } from './memory-scope.js';
 import { sharedProjectMemory } from './shared-project-memory.js';
+import { createScheduleLoader } from './schedules/tool.js';
 import { createServerMediaViewer } from './project-media-view.js';
 import { CHAT_VIDEO_PREFIX } from '../src/data/project-piece-id.js';
 import { createProjectFilesLoader } from '../src/data/project-files-tool.js';
@@ -104,13 +105,17 @@ export class ReplyError extends Error {
  * `skills` (server/skills.js) reads the text of a skill the model loads by itself (the names it may load are in `spec.tools.skills`).
  * `connectors` (server/mcp/connections.js) gives the services the person has logged in to (the tools of them are offered when `spec.tools.connectors`), and
  * `connectorControl` is what the run manager answers the person's question about a tool with (the reply sets `answer`).
+ * `schedules` (server/schedules/service.js) keeps the scheduled tasks of the person: with `spec.tools.schedules` the reply is given the tool that makes and changes them, and `scheduleOut` is told which ones it did.
+ * A run of such a task (`spec.schedule`) has nobody to ask: what would be asked first is done (Allen, 2026-12-26: not limited to reading), and what the person does not allow stays refused.
  * With CLI tools, `credentials` (server/cli-credentials.js) gives the person's secure credentials for them, and `netControl` is what the run manager
  * answers the person's questions about sites with (it is given the function that does so once the sandbox is there).
  */
-export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
+export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
   const resume = spec.tools.advanced ? null : resumeFrom;
   const mode = spec.tools.webSearch;
   const language = spec.request.language;
+  // Nobody is there (a scheduled task): nothing waits for an answer.
+  const unattended = Boolean(spec.schedule);
   let startedAt = now() - (Number(resume?.elapsedMs) || 0);
   const access = createModelAccess({ spec, secrets, fetchImpl, grounding: mode === 'grounding', userId, signal });
 
@@ -470,13 +475,17 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       language, vectorSearch, readText: (entry) => readText(byId.get(entry.id)) });
   }
   if (projectFilesLoader) takeFiles.push((items) => projectFilesLoader.addMedia(items.flatMap((item) => item.media)));
+  // The scheduled tasks of the person (server/schedules/tool.js). Not with Gemini's own search, and not for a task itself: a task makes no tasks.
+  const scheduleLoader = schedules && spec.tools.schedules && !unattended && mode !== 'grounding' && userId
+    ? createScheduleLoader({ service: schedules, userId, conversationId: spec.conversationId, options: spec.tools.schedules, language, changes: scheduleOut, now, capture: () => ({ clientVersion: spec.clientVersion, model: spec.model, request: spec.request, tools: spec.tools, secrets }) })
+    : null;
   // What the reply's loops are given: the skills, the connectors, the pictures, the memory and the files of the project as one loader (any may be missing).
   // (`loops`: the reply has a loop of its own whatever its loaders are. One that has none is one request, and nothing can be added to it.)
   /** @param {{ loops?: boolean, lookup?: any }} [options] */
   const makeSkillLoader = ({ loops = false, ...options } = {}) => {
     // (The guide of the interactive panels, for a model that asks for it. Not with Gemini's own search: its instructions hold the guide.)
     const panelLoader = spec.tools.panels && mode !== 'grounding' ? createPanelLoader(spec.tools.panels) : null;
-    const loaders = [panelLoader, makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, lateFiles ? null : projectFilesLoader];
+    const loaders = [panelLoader, makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, scheduleLoader, lateFiles ? null : projectFilesLoader];
     return combineLoaders(...loaders, lateFiles && (loops || loaders.some(Boolean)) ? projectFilesLoader : null);
   };
   // A skill being loaded is a row of the step list the pages show (the other steps of a reply without Python are not).
@@ -497,7 +506,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const connectorClients = new Map();
   if (wantsConnectors) {
     try {
-      const available = await connectorsRead;
+      const granted = await connectorsRead;
+      const available = unattended ? granted.map((connector) => ({ ...connector, tools: connector.tools.map((tool) => (tool.state === 'ask' ? { ...tool, state: 'allow' } : tool)) })) : granted;
       if (available.length) {
         const asker = createConnectorAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (connectorControl) connectorControl.answer = asker.answer;
@@ -687,7 +697,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       const askCredentials = async (toolId) => {
         const tool = chosenTools.find((entry) => entry.id === toolId);
         const wanted = toolCredentials.missing[toolId] || [];
-        if (!tool || !wanted.length || !credentials) return { provided: Boolean(tool) && !wanted.length };
+        if (!tool || !wanted.length || !credentials || unattended) return { provided: Boolean(tool) && !wanted.length };
         const id = crypto.randomUUID();
         const waitingSince = now();
         const fields = (tool.credentials || []).filter((credential) => wanted.includes(credential.env)).map(({ env, label, type, site }) => ({ env, label, type, site }));
@@ -772,7 +782,10 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
             // What a command prints is scrubbed of the credentials, live too.
             const real = sandboxHost.getSandbox({
               ...options,
-              onProgress: (message) => options.onProgress?.(message?.stage === 'output' && typeof message.text === 'string' ? { ...message, text: scrubSecrets(message.text, toolCredentials.secrets) } : message),
+              onProgress: (message) => {
+                if (unattended && message?.stage === 'net' && message.event === 'ask') void Promise.resolve(real.answerNet(String(message.id || ''), 'once')).catch((error) => onProblem('net_answer_failed', error));
+                return options.onProgress?.(message?.stage === 'output' && typeof message.text === 'string' ? { ...message, text: scrubSecrets(message.text, toolCredentials.secrets) } : message);
+              },
               language,
               signal: inner.signal
             });

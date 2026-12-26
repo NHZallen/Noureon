@@ -24,6 +24,7 @@ import { untilStopped } from './until-stopped.js';
 import { replyCut } from './reply-cut.js';
 import { sendAnchor } from '../features/send-anchor.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
+import { SERVICES, provideService } from '../services.js';
 import { projectOf } from '../projects/project-instructions.js';
 
 // What a reply makes as it goes: the request as it stands, the pages searched (kept with the reply, shown as "Searched N sites"), its run record,
@@ -126,6 +127,7 @@ export function createSingleModelResponseLifecycle({
   };
 
   replyCut.bringFilesWith(serverReply?.hydrateParts);
+  provideService(SERVICES.replyParts, { streamApiCall, getConfig, getApiKeyForProvider, supportsToolCalling, supportsVision, webResearch, serverReply, getWindow });
 
   const run = async ({
     targetElement,

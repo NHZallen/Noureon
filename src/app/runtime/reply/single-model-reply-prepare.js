@@ -113,6 +113,7 @@ export async function prepareReply({ getConfig, getApiKeyForProvider = () => '',
   return {
     replyMode,
     researchByModel,
+    searchesByTool: Boolean(webResearch?.canUse(modelInfo)),
     addressIsForTool,
     canCallTools,
     cli,

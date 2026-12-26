@@ -16,6 +16,7 @@ import { visionText } from '../src/shared/files/vision/vision-texts.js';
 import { MAX_ROUND_TIMES } from './round-times.js';
 import { createSteerQueue } from '../src/app/runtime/reply/steer-queue.js';
 import { SteerMessageError, readSteerMessage } from './steer-message.js';
+import { isQuietAnswer } from './schedules/template.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
 const HEARTBEAT_MS = 15_000;
@@ -60,6 +61,8 @@ export function createRunManager({
   browser = null,
   // The person's memory of notes (server/memory-records.js), or null: then a reply is given no memory tools.
   memory = null,
+  // The scheduled tasks (server/schedules/service.js), or null: their runs are ordinary replies with `spec.schedule`, and a reply may be given the tool that keeps them.
+  schedules = null,
   // Where the pictures an image run makes are kept (server/file-store.js), or null: then images are not made here.
   files = null,
   // The visual check that follows a reply with a presentation (server/vision-check.js): whether the server can draw slides, and how.
@@ -283,6 +286,11 @@ export function createRunManager({
     const isResearch = spec.kind === 'research';
     const isImage = spec.kind === 'image';
     const isCouncil = spec.kind === 'council';
+    // A run of a scheduled task: nobody is there, and the person may be writing in the same chat at that moment. Its message is written once, whole, when it is over (the database gives it the next place
+    // then), and not at all when there is nothing to tell.
+    const task = spec.schedule || null;
+    const scheduleOut = [];
+    const taskEnd = { status: 'failed', code: '' };
     // How a person's requests reach a deep research that is running (start, pause, stop and the rest).
     const controls = isResearch ? createResearchControls() : null;
     const controller = new AbortController();
@@ -303,10 +311,10 @@ export function createRunManager({
     const councilControl = { exit: null };
     // The title of the conversation, when the page may be closed before it makes one (server/conversation-naming.js): the page asks once the reply is taken, it is done
     // a little later or when the reply ends, with the model and the key of this reply. Not for a visual check, a picture or a council (their model or key is not one that writes a title).
-    const naming = isVision || isImage || isCouncil ? null : createRunNaming({ db, userId, spec, secrets, fetchImpl, setTimer, clearTimer, log });
+    const naming = isVision || isImage || isCouncil || task ? null : createRunNaming({ db, userId, spec, secrets, fetchImpl, setTimer, clearTimer, log });
     const live = { holding: false, answer: '', thought: { text: '', kind: 'model', ended: false, ms: 0, first: null }, sources: [], elapsedFrom: 0, elapsedAt: now(), steps: { events: [], chars: 0 }, vision: { events: [], chars: 0 }, research: { state: null, activity: [] }, searching: '', documents: '', council: null, councilAt: 0, subscribers: new Set() };
     // What the person adds while an ordinary reply is made is taken at the next boundary of its loop (reply/steer-queue.js), where the reply is cut (below).
-    const steer = isVision || isResearch || isImage || isCouncil ? null : createSteerQueue({ now });
+    const steer = isVision || isResearch || isImage || isCouncil || task ? null : createSteerQueue({ now });
     // The record says that the run is under way, and holds the request. Nothing waits for that but what is written into the record after it (it would be written over).
     const opened = Promise.all([saved, store.markRunning(runId).catch((error) => log('mark_running_failed', { runId, message: String(error?.message || '').slice(0, 160) }))]);
     active.set(runId, { opened, steer, controller, userId, live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, councilControl, naming });
@@ -327,6 +335,7 @@ export function createRunManager({
     let segment = { writer: newWriter(cursor.messageId, cursor.sequence), ready: Promise.resolve(), isReady: true, latest: null };
     const writer = {
       update(parts) {
+        if (task) return;
         const current = segment;
         if (current.isReady) {
           current.writer.update(parts);
@@ -493,6 +502,8 @@ export function createRunManager({
         onRoundTime: (time) => { if (times.length < MAX_ROUND_TIMES) times.push(time); },
         memory,
         memoryOut,
+        schedules,
+        scheduleOut,
         netControl,
         credentialControl,
         connectorControl,
@@ -528,6 +539,7 @@ export function createRunManager({
         await close(runId, { status: controller.signal.aborted ? 'stopped' : 'done', usage: { checked: result.checked, outcomes: result.outcomes || [], details: result.details || [] } });
         return;
       }
+      if (task) taskEnd.status = 'done';
       if (controller.signal.reason === 'time_limit') {
         // What was written in that time stays, and says why it ends there; with nothing written it is an error.
         const words = String(result.parts[0]?.text || '').trim() || result.parts.length > 1;
@@ -535,6 +547,7 @@ export function createRunManager({
         if (words) await writer.finish(result.parts, 'complete', { replyNotice: { kind: 'time_limit' } });
         else await writer.finish([{ text: errorText(spec.request.language, failure) }], 'error', { serverError: failure, replyNotice: { kind: 'failed', detail: errorWords(spec.request.language, failure) } });
         if (words) finalStatus = 'complete';
+        else Object.assign(taskEnd, { status: 'failed', code: ERROR_CODES.timeLimit });
         await close(runId, { status: 'failed', errorCode: ERROR_CODES.timeLimit, usage: { toolCalls: result.toolCalls }, ...(isImage ? { clearSpec: true } : {}) });
         return;
       }
@@ -543,7 +556,13 @@ export function createRunManager({
       // (From here on nothing more is taken: it would be in neither place.)
       const entry = active.get(runId);
       if (entry) entry.closed = true;
-      const extras = { ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
+      if (task && isQuietAnswer(live.answer)) {
+        taskEnd.status = 'quiet';
+        finalStatus = 'quiet';
+        await close(runId, { status: 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, quiet: true } });
+        return;
+      }
+      const extras = { ...(scheduleOut.length ? { scheduleUpdates: scheduleOut.slice(0, 10) } : {}), ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
       // (`shown`: the person's own Stop ends an ordinary reply at the last word they saw.)
       const parts = steer && result.status === 'stopped' ? cutToShown(result.parts, live.answer, entry?.shown) : result.parts;
       await writer.finish(parts, 'complete', Object.keys(extras).length ? extras : null);
@@ -557,6 +576,7 @@ export function createRunManager({
     } catch (error) {
       if (controller.signal.reason === RESTART) return;
       const failure = failureOf(error, secrets);
+      Object.assign(taskEnd, { status: 'failed', code: failure.code });
       log('run_failed', { runId, code: failure.code, ...diagnosis(error, secrets) });
       if (isVision) {
         // The check could not be made at all: a note says so in the conversation (it can be checked again from there), and the page is told.
@@ -590,6 +610,7 @@ export function createRunManager({
       if (beat) clearRepeating(beat);
       if (limit) clearTimer(limit);
       active.delete(runId);
+      if (task && controller.signal.reason !== RESTART) void schedules?.runEnded({ userId, taskId: task.id, ...taskEnd, conversationId: spec.conversationId });
       if (naming && controller.signal.reason !== RESTART) void naming.flush();
       if (!ended && controller.signal.reason !== RESTART && !controller.signal.aborted) log('run_left_open', { runId });
       if (visionNext && controller.signal.reason !== RESTART) void run(visionNext);
@@ -725,7 +746,7 @@ export function createRunManager({
           keyVersion,
           // A deep research may wait a day (paused), so its keys are kept longer.
           ...(research ? { keyTtlMs: limits.researchKeyTtlMs } : image ? { keyTtlMs: limits.imageKeyTtlMs } : {}),
-          flags: research ? { kind: 'research' } : image ? { kind: 'image' } : spec.kind === 'council' ? { kind: 'council' } : spec.kind === 'vision' ? { kind: 'vision' } : spec.tools.visionCheck ? { vision: true } : null
+          flags: spec.schedule ? { kind: 'schedule' } : research ? { kind: 'research' } : image ? { kind: 'image' } : spec.kind === 'council' ? { kind: 'council' } : spec.kind === 'vision' ? { kind: 'vision' } : spec.tools.visionCheck ? { vision: true } : null
         });
       } catch (error) {
         const code = runStartErrorCode(error);

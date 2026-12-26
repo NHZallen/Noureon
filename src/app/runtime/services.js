@@ -22,6 +22,8 @@ export const SERVICES = Object.freeze({
   settingsAccess: 'settings-access',
   // (messageText, conversation) -> a promise of true when the words of the message switched the browser agent on for the conversation (null for a message that does not ask for a browser) (ui/browser-agent/browser-agent-menu.js).
   browserAutoOn: 'browser-auto-on',
+  // What a reply of one model is made with ({ streamApiCall, serverReply, webResearch, … }, reply/single-model-response-lifecycle.js): the scheduled tasks put a request together as a reply does.
+  replyParts: 'reply-parts',
   // { confirm({ onlyIfSet }) -> a promise of true when the person was confirmed again (the six digits of the authenticator, or the passkey; once for ten minutes), strong() -> a promise of whether they have one of the two } (settings-sync-vault-controls.js).
   confirmIdentity: 'confirm-identity'
 });

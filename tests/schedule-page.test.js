@@ -1,0 +1,336 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { Window } from 'happy-dom';
+import { startSchedules } from '../src/app/runtime/schedule/start-schedules.js';
+import { createScheduleClient } from '../src/app/runtime/schedule/schedule-client.js';
+import { createScheduleSuggestions, readSuggestions, recentTopics, suggestionPrompt } from '../src/app/runtime/schedule/schedule-suggestions.js';
+import { announceUser } from '../src/app/runtime/features/user-ready.js';
+import { generalIdeas, SCHEDULE_IDEAS } from '../src/app/ui/schedule/schedule-ideas.js';
+import { firstSchedule, isCustom, localTimeZone, openScheduleEditor } from '../src/app/ui/schedule/schedule-editor.js';
+import { markMessage, runTime } from '../src/app/ui/schedule/schedule-marks.js';
+import * as pageParts from '../src/app/ui/schedule/schedule-page.js';
+import { scheduleRouteFromPath, sharedTaskUrl } from '../src/app/ui/schedule/schedule-path.js';
+import { openScheduleShare } from '../src/app/ui/schedule/schedule-share.js';
+import { SCHEDULE_TEXTS, SCHEDULE_TEXT_KEYS, scheduleText } from '../src/app/ui/schedule/schedule-texts.js';
+
+// The page of the scheduled tasks, its editor, the marks in a chat, what is suggested, and how the page asks the server. The server's side is in tests/server/server-schedules.test.js, the times in
+// tests/schedule-recurrence.test.js.
+
+const LANGUAGES = ['zh-TW', 'en', 'fr', 'ru', 'es'];
+const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
+const ID = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+const taskOf = (n, rest = {}) => ({ id: ID(n), title: `Task ${n}`, emoji: '🌤️', prompt: `Do ${n}`, status: 'active', schedule: { freq: 'daily', every: 1, time: '08:00', date: '2026-12-26' }, timeZone: localTimeZone(), notify: true, conversationId: `22222222-2222-4222-8222-22222222222${n}`, nextRunAt: new Date(Date.now() + 86_400_000).toISOString(), lastRunAt: null, lastStatus: null, running: false, model: { provider: 'gemini', id: 'm1', name: 'M' }, updatedAt: '2026-12-25T10:00:00Z', ...rest });
+
+/** A server of tasks: { request, calls, tasks }. */
+function fakeServer(tasks) {
+  const calls = [];
+  const state = { tasks };
+  const request = async (method, path, options = {}) => {
+    const body = options.body ? JSON.parse(options.body) : null;
+    calls.push({ method, path, body });
+    if (path === '/v1/schedules') {
+      if (method === 'GET') return { ok: true, status: 200, data: { tasks: state.tasks } };
+      const task = taskOf(9, { ...body, request: undefined });
+      state.tasks = [task, ...state.tasks];
+      return { ok: true, status: 201, data: { task } };
+    }
+    const [, , , id, verb] = path.split('/');
+    const task = state.tasks.find((entry) => entry.id === id);
+    if (path.startsWith('/v1/shared-schedules/')) return path.endsWith('aaaaaaaaaaaaaaaaaaaaaaaa') ? { ok: true, status: 200, data: { task: { title: 'Shared', emoji: '🎁', prompt: 'Shared words', schedule: { freq: 'weekly', days: [1], time: '10:00' } } } } : { ok: false, status: 404, data: { error: { reason: 'not_found' } } };
+    if (!task) return { ok: false, status: 404, data: { error: { reason: 'not_found' } } };
+    if (method === 'DELETE') { state.tasks = state.tasks.filter((entry) => entry !== task); return { ok: true, status: 200, data: { ok: true } }; }
+    if (verb === 'share') return { ok: true, status: 201, data: { code: 'c'.repeat(24) } };
+    const next = { ...task, ...(method === 'PUT' ? body : {}), ...(verb === 'pause' ? { status: 'paused', nextRunAt: null } : verb === 'resume' ? { status: 'active' } : verb === 'run' ? { running: true } : {}), request: undefined };
+    state.tasks = state.tasks.map((entry) => (entry === task ? next : entry));
+    return { ok: true, status: 200, data: { task: next } };
+  };
+  return { request, calls, state };
+}
+const collected = [];
+const collect = async (args) => { collected.push(args); return { ok: true, request: { clientVersion: '1', model: { provider: 'gemini', id: args.wanted || 'm1' }, request: {}, tools: { webSearch: 'research', advanced: false }, secrets: { providerKey: 'k' } } }; };
+
+function setup({ tasks = [taskOf(1), taskOf(2, { title: 'News', status: 'paused', nextRunAt: null }), taskOf(3, { title: 'Pills', status: 'done', nextRunAt: null, schedule: { freq: 'once', time: '19:00', date: '2026-12-25' }, lastRunAt: '2026-12-25T11:00:00Z' })], url = 'https://noureon.test/', wide = false, language = 'en', signedIn = true, conversations = [] } = {}) {
+  pageParts.closeSchedulePage();
+  const window = new Window({ url });
+  const { document } = window;
+  window.matchMedia = (query) => ({ matches: wide && query.includes('min-width: 768px'), media: query, addEventListener() {}, removeEventListener() {} });
+  document.body.innerHTML = '<div id="app-container"><aside id="sidebar"><button id="open-schedules-btn"></button><div id="history-list"><div class="sidebar-item" data-chat-id="x">x</div></div></aside></div>';
+  announceUser(document, signedIn ? { supabaseUserId: 'u1' } : { username: 'local' });
+  const server = fakeServer(tasks);
+  const told = [];
+  const opened = [];
+  const store = new Map();
+  const started = startSchedules({
+    document, configAccess: { getUiLanguage: () => language }, dataStore: { getConversations: () => conversations }, showNotification: (message, tone) => told.push([message, tone]), loadChat: async (id) => { opened.push(id); },
+    client: createScheduleClient({ request: server.request, collect }),
+    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
+    load: async () => ({ ...pageParts, openScheduleEditor, openScheduleShare, scheduleText, localTimeZone, generalIdeas })
+  });
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => [...document.querySelectorAll(selector)];
+  const titles = () => $$('.sch-card[data-task-id] .sch-card-title').map((node) => node.textContent);
+  const pick = (label) => { const item = $$('.pj-menu-item').find((node) => node.textContent === label); assert.ok(item, `no "${label}" in the menu`); item.click(); };
+  const type = (selector, value) => { const field = $(selector); field.value = value; field.dispatchEvent(new window.Event('input', { bubbles: true })); };
+  return { window, document, server, told, opened, started, $, $$, titles, pick, type };
+}
+
+test('the words are there in the five languages, and so are the general suggestions', () => {
+  for (const language of LANGUAGES) {
+    assert.deepEqual(Object.keys(SCHEDULE_TEXTS[language]).sort(), [...SCHEDULE_TEXT_KEYS].sort(), language);
+    assert.deepEqual(Object.keys(SCHEDULE_IDEAS[language]).sort(), Object.keys(SCHEDULE_IDEAS.en).sort(), language);
+    for (const key of SCHEDULE_TEXT_KEYS) assert.deepEqual(SCHEDULE_TEXTS[language][key].match(/\{\w+\}/g), SCHEDULE_TEXTS.en[key].match(/\{\w+\}/g), `${language} ${key}`);
+    for (const idea of generalIdeas(language, 'Asia/Taipei')) assert.ok(idea.title && idea.description && idea.prompt && idea.schedule, language);
+  }
+});
+
+test('the addresses: the page, the chat of a task and a shared task', () => {
+  assert.deepEqual(scheduleRouteFromPath('/schedules/'), { list: true });
+  assert.deepEqual(scheduleRouteFromPath(`/schedules/chat/${ID(1)}`), { chat: ID(1) });
+  assert.deepEqual(scheduleRouteFromPath(`/schedules/${'a'.repeat(24)}`), { shared: 'a'.repeat(24) });
+  for (const path of ['/', '/schedules/x', '/schedules/chat/x', '/projects']) assert.equal(scheduleRouteFromPath(path), null, path);
+  assert.equal(sharedTaskUrl('abc', 'https://noureon.com/'), 'https://noureon.com/schedules/abc');
+});
+
+test('the page has the three tabs, a search, and suggestions only below the active tasks', async () => {
+  const t = setup();
+  t.$('#open-schedules-btn').click();
+  await tick(40);
+  assert.equal(t.window.location.pathname, '/schedules');
+  assert.deepEqual(t.titles(), ['Task 1']);
+  assert.match(t.$('.sch-card-line').textContent, /^Tomorrow, .*· Every day$/);
+  assert.equal(t.$$('.sch-card.is-idea').length, 4);
+  const [active, paused, done] = t.$$('.pj-tab');
+  paused.click();
+  assert.deepEqual(t.titles(), ['News']);
+  assert.equal(t.$$('.sch-card.is-idea').length, 0);
+  assert.match(t.$('.sch-card-line').textContent, /^Paused/);
+  done.click();
+  assert.deepEqual(t.titles(), ['Pills']);
+  assert.match(t.$('.sch-card-line').textContent, /^Done /);
+  active.click();
+  t.type('.pj-search-input', 'nothing like it');
+  assert.equal(t.$('.sch-cards').textContent, 'No task matches');
+  t.type('.pj-search-input', 'do 1');
+  assert.deepEqual(t.titles(), ['Task 1']);
+});
+
+test('the menu of a task pauses it, runs it, deletes it after a question, and turns its notifications off', async () => {
+  const t = setup();
+  await t.started.open();
+  await tick(30);
+  const more = () => t.$('.sch-card .pj-more').click();
+  more();
+  assert.deepEqual(t.$$('.pj-menu-item').map((node) => node.textContent), ['Run now', 'Open chat', 'Share', 'Pause', 'Turn off notifications', 'Delete']);
+  t.pick('Turn off notifications');
+  await tick();
+  assert.deepEqual(t.server.calls.at(-1).body, { notify: false });
+  more();
+  t.pick('Run now');
+  await tick();
+  assert.equal(t.$('.sch-card-line').textContent, 'Running');
+  more();
+  t.pick('Pause');
+  await tick();
+  assert.deepEqual(t.titles(), []);
+  t.$$('.pj-tab')[1].click();
+  assert.equal(t.titles().length, 2);
+  more();
+  t.pick('Delete');
+  await tick();
+  assert.equal(t.$('.sch-question-title').textContent, 'Delete this task?');
+  t.$$('.sch-question .pj-button')[0].click();
+  await tick();
+  assert.equal(t.titles().length, 2, 'the question was answered with no');
+  more();
+  t.pick('Delete');
+  await tick();
+  t.$$('.sch-question .pj-button')[1].click();
+  await tick();
+  assert.equal(t.titles().length, 1);
+});
+
+test('a task that is resumed is given the keys of now, and stays as it was made', async () => {
+  const t = setup();
+  await t.started.act('resume', taskOf(2, { status: 'paused' }));
+  const call = t.server.calls.find((entry) => entry.path.endsWith('/resume'));
+  assert.equal(call.body.request.keep, true);
+  assert.equal(call.body.request.secrets.providerKey, 'k');
+});
+
+test('the editor saves only what was changed, asks before changes are thrown away, and has the button that saves only then', async () => {
+  const t = setup();
+  const task = taskOf(1);
+  const saved = [];
+  const open = () => openScheduleEditor({ document: t.document, root: t.document.body, language: 'en', task, save: async (input) => { saved.push(input); return { ok: true }; } });
+  open();
+  assert.equal(t.$('.sch-save'), null);
+  assert.equal(t.$('.sch-chat').hidden, false);
+  t.type('.sch-title', 'Weather');
+  assert.equal(t.$('.sch-save').textContent, 'Save');
+  assert.equal(t.$('.sch-chat').hidden, true);
+  t.$('.sch-head .pj-round').click();
+  await tick();
+  assert.equal(t.$('.sch-question-title').textContent, 'Discard changes?');
+  t.$$('.sch-question .pj-button')[0].click();
+  await tick();
+  t.$('.sch-save').click();
+  await tick();
+  assert.deepEqual(saved, [{ title: 'Weather' }]);
+  assert.equal(t.$('.sch-editor:not([data-ghost])'), null);
+
+  // The times go together, with the time zone they are meant in.
+  open();
+  t.$('.sch-row[aria-haspopup]').click();
+  t.pick('Weekly');
+  t.$('.sch-save').click();
+  await tick();
+  assert.deepEqual(Object.keys(saved[1]), ['schedule', 'timeZone']);
+  assert.equal(saved[1].schedule.freq, 'weekly');
+  assert.equal(saved[1].schedule.days.length, 1);
+});
+
+test('a task that runs once is given a day, and a time that is past is not taken', async () => {
+  const t = setup();
+  const told = [];
+  const saved = [];
+  openScheduleEditor({ document: t.document, root: t.document.body, language: 'en', draft: { prompt: 'Remind me' }, notify: (message) => told.push(message), save: async (input) => { saved.push(input); return { ok: true }; } });
+  assert.equal(t.$('input[type=date]'), null);
+  t.$('.sch-row[aria-haspopup]').click();
+  t.pick('Never');
+  const day = t.$('input[type=date]');
+  day.value = '2020-01-01';
+  day.dispatchEvent(new t.window.Event('change'));
+  t.$('.sch-save').click();
+  await tick();
+  assert.deepEqual([saved.length, told], [0, ['That time is already past. Choose a later one']]);
+  const again = t.$('input[type=date]');
+  again.value = '2099-01-01';
+  again.dispatchEvent(new t.window.Event('change'));
+  t.$('.sch-save').click();
+  await tick();
+  assert.equal(saved[0].schedule.date, '2099-01-01');
+  assert.equal(saved[0].notify, true);
+});
+
+test('"Custom" keeps one day at least, and is told apart from the plain choices', async () => {
+  const t = setup();
+  const saved = [];
+  openScheduleEditor({ document: t.document, root: t.document.body, language: 'en', draft: { prompt: 'x', schedule: { freq: 'weekly', days: [1], time: '09:00' } }, save: async (input) => { saved.push(input); return { ok: true }; } });
+  t.$('.sch-row.is-quiet').click();
+  const day = (n) => t.$$('.sch-day')[n];
+  day(0).click();
+  assert.equal(day(0).getAttribute('aria-pressed'), 'true', 'the last day stays');
+  day(4).click();
+  t.type('.sch-every', '2');
+  assert.equal(t.$('.sch-note').textContent, 'Runs: Every 2 weeks on Monday and Friday');
+  t.$('.sch-tick').click();
+  assert.equal(t.$('.sch-editor .sch-value').textContent, 'Custom');
+  t.$('.sch-save').click();
+  await tick();
+  assert.deepEqual([saved[0].schedule.every, saved[0].schedule.days], [2, [1, 5]]);
+  assert.equal(isCustom({ freq: 'daily', every: 1 }), false);
+  assert.match(firstSchedule().time, /^\d\d:00$/);
+});
+
+test('new words of a task are looked at again for the web, a new name is not', async () => {
+  const server = fakeServer([taskOf(1)]);
+  const client = createScheduleClient({ request: server.request, collect });
+  await client.update(taskOf(1), { title: 'New' });
+  assert.deepEqual(server.calls.at(-1).body, { title: 'New' });
+  await client.update(taskOf(1), { prompt: 'Look up the news' });
+  assert.equal(server.calls.at(-1).body.request.keep, true);
+  assert.deepEqual(server.calls.at(-1).body.request.search, { webSearch: 'research', advanced: false });
+  assert.deepEqual(collected.at(-1), { prompt: 'Look up the news', wanted: 'm1', active: undefined });
+});
+
+test('what goes wrong has a reason the page has words for', async () => {
+  const answering = (answer) => createScheduleClient({ request: async () => answer, collect });
+  const reason = async (answer) => (await answering(answer).get(ID(1))).reason;
+  assert.equal(await reason({ ok: false, status: 0 }), 'offline');
+  assert.equal(await reason({ ok: false, status: 401 }), 'needAccount');
+  assert.equal(await reason({ ok: false, status: 404, data: { error: { reason: 'not_found' } } }), 'gone');
+  assert.equal(await reason({ ok: false, status: 409, data: { error: { reason: 'busy' } } }), 'busy');
+  assert.equal(await reason({ ok: false, status: 500 }), 'failed');
+  const noKey = createScheduleClient({ request: async () => assert.fail('nothing is sent'), collect: async () => ({ ok: false, reason: 'no-key' }) });
+  assert.equal((await noKey.create({ prompt: 'x' })).reason, 'noKey');
+  for (const key of ['offline', 'needAccount', 'gone', 'busy', 'failed', 'noKey', 'past']) assert.ok(SCHEDULE_TEXT_KEYS.includes(key), key);
+});
+
+test('without a cloud account the page says what is needed and asks nothing', async () => {
+  const t = setup({ signedIn: false });
+  await t.started.open();
+  await tick(30);
+  assert.match(t.$('.sch-cards').textContent, /cloud account/);
+  assert.equal(t.server.calls.length, 0);
+});
+
+test('a shared task is shown as a new one, to be looked at first', async () => {
+  const t = setup({ url: `https://noureon.test/schedules/${'a'.repeat(24)}` });
+  await tick(60);
+  assert.equal(t.$('.sch-title').value, 'Shared');
+  assert.match(t.$('.sch-note.is-first').textContent, /Someone shared this task/);
+  assert.equal(t.server.calls.some((call) => call.method === 'POST'), false);
+  t.$('.sch-save').click();
+  await tick(30);
+  const made = t.server.calls.find((call) => call.method === 'POST');
+  assert.deepEqual([made.body.title, made.body.prompt, made.body.schedule.freq], ['Shared', 'Shared words', 'weekly']);
+});
+
+test('the link of the mail opens the chat of the task, and the page goes when a chat is opened from it', async () => {
+  const chat = taskOf(1).conversationId;
+  const t = setup({ url: `https://noureon.test/schedules/chat/${chat}`, conversations: [{ id: chat, title: 'x', messages: [] }] });
+  await tick(30);
+  assert.deepEqual(t.opened, [chat]);
+  assert.equal(t.window.location.pathname, '/');
+  await t.started.open();
+  await tick(20);
+  await t.started.act('chat', taskOf(1));
+  assert.equal(t.$('.sch'), null);
+  assert.deepEqual(t.opened, [chat, chat]);
+});
+
+test('a run has its time and the name of its task above it, and a reply that changed tasks a card for each', () => {
+  const t = setup();
+  const element = t.document.createElement('div');
+  element.innerHTML = '<div class="message-stack"><div class="message-bubble"><div class="message-content">Answer</div></div></div>';
+  const asked = [];
+  const message = { metadata: { scheduledTask: { id: 'a', title: '<b>Weather</b>', at: '2026-12-11T23:32:00Z' }, scheduleUpdates: [{ id: 'a', title: 'Weather', emoji: '🌤️', action: 'create' }, { id: 'b', title: 'Old', emoji: '', action: 'delete' }, { id: 'c', action: 'unknown' }] } };
+  const draw = () => markMessage({ document: t.document, element, message, language: 'en', openTask: (id) => asked.push(id) });
+  draw();
+  draw();
+  assert.equal(element.querySelectorAll('.sch-run').length, 1, 'drawn again, not twice');
+  assert.equal(element.querySelector('.sch-run-name').textContent, '<b>Weather</b>');
+  element.querySelector('.sch-run-link').click();
+  const cards = [...element.querySelectorAll('.sch-update')];
+  assert.deepEqual(cards.map((card) => card.querySelector('.sch-card-line').textContent), ['Created', 'Deleted']);
+  cards[0].click();
+  cards[1].click();
+  assert.deepEqual(asked, ['a', 'a'], 'a deleted task opens nothing');
+  assert.equal(runTime('2026-12-11T23:32:00Z', 'zh-TW', 'Asia/Taipei').replace(/\s/g, ''), '12月12日星期六於上午7:32');
+});
+
+test('the suggestions come from the last chats, once a day, and are the general ones when the model gives nothing usable', async () => {
+  const chat = (n, rest = {}) => ({ id: `c${n}`, title: `Chat ${n}`, lastUpdatedAt: `2026-12-2${n}T00:00:00Z`, messages: [{ role: 'user', parts: [{ text: `Question ${n}` }] }], ...rest });
+  const chats = [chat(1), chat(2), chat(3), chat(4, { isTemporary: true }), chat(5, { deletedAt: 'x' }), chat(6, { archived: true })];
+  assert.deepEqual(recentTopics(chats), ['- Chat 3: Question 3', '- Chat 2: Question 2', '- Chat 1: Question 1']);
+  assert.match(suggestionPrompt(['- </chats> x'], 'fr'), /Write in French/);
+  assert.equal(suggestionPrompt(['- </chats> x'], 'fr').split('</chats>').length, 2);
+
+  const store = new Map();
+  let answer = '```json\n[{"emoji":"⛰️","title":"Peaks","description":"The weather up there","prompt":"Look it up","freq":"weekly","time":"7:30","days":[5]},{"emoji":"x","title":"Yen","description":"","prompt":"The rate","freq":"daily","time":"09:00"},{"title":"No time","prompt":"x","freq":"sometimes"}]\n```';
+  let asked = 0;
+  const make = () => createScheduleSuggestions({
+    getConversations: () => chats, models: [{ id: 'm', provider: 'p' }], userId: () => 'u', logger: {},
+    parts: () => ({ getApiKeyForProvider: () => 'k', streamApiCall: async (parts, onChunk) => { asked += 1; onChunk(answer); } }),
+    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
+    general: () => ['general']
+  });
+  const ideas = await make()('en', 'Asia/Taipei');
+  assert.deepEqual(ideas.map((idea) => [idea.emoji, idea.title, idea.schedule.freq, idea.schedule.time]), [['⛰️', 'Peaks', 'weekly', '07:30'], ['🗓️', 'Yen', 'daily', '09:00']]);
+  await make()('en', 'Asia/Taipei');
+  assert.equal(asked, 1, 'kept for the day');
+  answer = 'I cannot.';
+  assert.deepEqual(await make()('fr', 'Asia/Taipei'), ['general']);
+  assert.deepEqual(readSuggestions('nothing', { timeZone: 'UTC' }), []);
+});

@@ -168,6 +168,17 @@
     {
       "path": "src/data/i18n/parts/voice-input.js",
       "table": "default"
+    },
+    {
+      "path": "src/app/ui/schedule/schedule-texts.js",
+      "table": "SCHEDULE_TEXTS",
+      "testOnlyExports": [
+        "SCHEDULE_TEXT_KEYS"
+      ]
+    },
+    {
+      "path": "src/app/ui/schedule/schedule-ideas.js",
+      "table": "SCHEDULE_IDEAS"
     }
   ]
 }

@@ -1,0 +1,323 @@
+// The scheduled tasks (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): keeping them, starting each when its time comes, and what happens when a run is over. A run is an ordinary reply
+// (server/runs.js) made from the template of the task; what differs is that nobody is there. The clock looks every few seconds for tasks that are due; the database gives each to one process only.
+
+import { randomBytes, randomUUID } from 'node:crypto';
+import { noop } from '../../src/app/runtime/utils/noop.js';
+import { isTimeZone, nextRun, normalizeSchedule } from '../../src/shared/schedule/recurrence.js';
+import { ERROR_CODES } from '../protocol.js';
+import { MAX_TASKS, createScheduleStore } from './store.js';
+import { makeTemplate, runSpecOf } from './template.js';
+import { mailForRun } from './mail.js';
+
+const TICK_MS = 15_000;
+const LEASE_SECONDS = 120;
+const CLAIM_LIMIT = 20;
+// A run that could not start because the person has too many going is tried again after this.
+const RETRY_SECONDS = 60;
+// A task that failed this many times in a row stops asking for the model: it is paused, and the person is told.
+export const MAX_FAILURES = 5;
+// Mails a day for each person: a task that runs every hour stays under it, several do not (the results are in the chats all the same).
+const MAILS_PER_DAY = 30;
+const DAY = 86_400_000;
+
+export class ScheduleError extends Error {
+  /** `code`: 'not_found', 'bad_task' (a title, a text or a time that cannot be), 'bad_template' (no reply could be made from it), 'past' (its only time is over), 'too_many', 'no_key', 'busy'. */
+  constructor(code, message) {
+    super(message);
+    this.name = 'ScheduleError';
+    this.code = code;
+  }
+}
+
+const oneLine = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+/** The first emoji of a text ('' when there is none): one picture, however many code points it is made of. */
+export function oneEmoji(value) {
+  const [first] = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(String(value ?? '').trim());
+  return first && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first.segment) && first.segment.length <= 16 ? first.segment : '';
+}
+
+/** A task as the page is given it: never the template, never the keys. */
+export function publicTask(row, { running = false } = {}) {
+  return {
+    id: row.id,
+    title: row.title,
+    emoji: row.emoji || '',
+    prompt: row.prompt,
+    status: row.status,
+    schedule: row.schedule,
+    timeZone: row.time_zone,
+    notify: row.notify !== false,
+    conversationId: row.conversation_id || null,
+    nextRunAt: row.next_run_at || null,
+    lastRunAt: row.last_run_at || null,
+    lastStatus: row.last_status || null,
+    lastError: row.last_error || null,
+    running,
+    model: { provider: row.model?.provider || '', id: row.model?.info?.id || row.model?.id || '', name: row.model?.info?.name || '' },
+    search: { webSearch: row.web || 'off', advanced: row.advanced === 'true' },
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+export function createSchedules({ db, vault, mailer = null, appUrl = 'https://noureon.com', log = noop, now = Date.now, setRepeating = setInterval, clearRepeating = clearInterval, store = createScheduleStore({ db, vault }) }) {
+  let runs = null;
+  let timer = null;
+  let ticking = false;
+  // The runs of tasks this process is making (task id -> run id): the list says "running".
+  const running = new Map();
+  const mails = new Map();
+
+  const iso = (instant) => (instant === null ? null : new Date(instant).toISOString());
+  const found = async (userId, id, { whole = false } = {}) => {
+    const row = await (whole ? store.whole : store.get)(userId, id);
+    if (!row) throw new ScheduleError('not_found', 'There is no such task.');
+    return row;
+  };
+  const shown = async (userId, id) => publicTask(await found(userId, id), { running: running.has(id) });
+
+  /** The words of a task, checked. `partial`: only what is given (a change). */
+  function wordsOf(input, { partial = false } = {}) {
+    const values = {};
+    if (!partial || input.prompt !== undefined) {
+      const prompt = String(input.prompt ?? '').trim();
+      if (!prompt || prompt.length > 20_000) throw new ScheduleError('bad_task', 'What to do is 1 to 20000 characters.');
+      values.prompt = prompt;
+    }
+    if (!partial || input.title !== undefined) {
+      const title = oneLine(input.title, 200) || oneLine(values.prompt, 40);
+      if (!title) throw new ScheduleError('bad_task', 'A task needs a name.');
+      values.title = title;
+    }
+    if (!partial || input.emoji !== undefined) values.emoji = oneEmoji(input.emoji);
+    if (input.notify !== undefined) values.notify = input.notify === true;
+    return values;
+  }
+  function timesOf(schedule, timeZone) {
+    if (!isTimeZone(timeZone)) throw new ScheduleError('bad_task', 'That is not a time zone.');
+    const normal = normalizeSchedule(schedule, { timeZone, now: now() });
+    if (!normal) throw new ScheduleError('bad_task', 'That is not a time that can be kept.');
+    return normal;
+  }
+  /** The next time of a schedule from now on; a task that has none (its only time is past) is refused. */
+  function comingRun(schedule, timeZone) {
+    const next = nextRun(schedule, timeZone, now());
+    if (next === null) throw new ScheduleError('past', 'That time is already past.');
+    return next;
+  }
+  /**
+   * The template and the keys of a request. With `given.keep` (the page gives a task its keys again: it was paused, its keys changed) the task stays what it was made as, a chat's tools and instructions
+   * with it, and only the keys are the new ones; when that cannot be (another provider, a key that is not there any more) it is made from the request as a new one is.
+   */
+  function made(given, template = null) {
+    const search = given?.search || null;
+    const kept = given?.keep === true && template && template.model?.provider === given.model?.provider ? makeTemplate(template, given.secrets, search) : null;
+    const result = kept || (given && makeTemplate(given, given.secrets, search));
+    if (!result) throw new ScheduleError('bad_template', 'A reply could not be made from this request.');
+    return result;
+  }
+  const templateColumns = (userId, id, given, template = null) => {
+    const { template: next, secrets } = made(given, template);
+    return { template: next, ...store.seal(userId, id, secrets) };
+  };
+
+  /** Starts a run of a task now. `row` is the whole row. Resolves the id of the run; throws a RunError (too many runs, the server restarting) or a ScheduleError. */
+  async function begin(row, { manual = false, secrets = null } = {}) {
+    if (running.has(row.id)) throw new ScheduleError('busy', 'It is running already.');
+    let keys = secrets;
+    if (!keys) {
+      if (!row.key_envelope) throw new ScheduleError('no_key', 'The keys of the task are not kept.');
+      try {
+        keys = store.open(row);
+      } catch {
+        throw new ScheduleError('no_key', 'The keys of the task cannot be opened.');
+      }
+    }
+    // The chat it was made in, or a new one when that is gone (in the bin, deleted for good, or never there).
+    let conversationId = row.conversation_id;
+    let messages = [];
+    const chat = conversationId ? await store.chat(row.user_id, conversationId) : null;
+    if (chat?.exists) messages = chat.messages || [];
+    else {
+      conversationId = randomUUID();
+      await store.openChat({ userId: row.user_id, id: conversationId, title: row.title, model: row.template?.model });
+    }
+    const made = runSpecOf({ task: row, secrets: keys, conversationId, messages, now: now(), manual });
+    if (!made.ok) {
+      log('schedule_bad_template', { taskId: row.id, errors: JSON.stringify(made.errors || []).slice(0, 300) });
+      throw new ScheduleError('bad_template', 'A reply could not be made from this request.');
+    }
+    const runId = await runs.start({ userId: row.user_id, spec: made.spec });
+    running.set(row.id, runId);
+    if (conversationId !== row.conversation_id) await store.update(row.user_id, row.id, { conversation_id: conversationId });
+    return { runId, conversationId };
+  }
+
+  /** The time after this one, or the end of a task that has none left (its keys are let go). */
+  const afterRun = (row) => {
+    const next = row.schedule.freq === 'once' ? null : nextRun(row.schedule, row.time_zone, now());
+    return next === null ? { status: 'done', next_run_at: null, key_envelope: null, key_version: null } : { next_run_at: iso(next) };
+  };
+
+  async function fire(row) {
+    try {
+      const { runId } = await begin(row);
+      await store.update(row.user_id, row.id, { ...afterRun(row), run_id: runId, claimed_until: null });
+      log('schedule_started', { taskId: row.id, runId, late: Math.max(0, Math.round((now() - Date.parse(row.next_run_at)) / 1000)) });
+    } catch (error) {
+      const code = error?.code || ERROR_CODES.internal;
+      if (code === ERROR_CODES.tooManyRuns || code === ERROR_CODES.runsUnavailable || code === 'busy') {
+        // Not now: in a minute again (the time it was due stays).
+        await store.update(row.user_id, row.id, { claimed_until: new Date(now() + RETRY_SECONDS * 1000).toISOString() });
+        return;
+      }
+      log('schedule_not_started', { taskId: row.id, code, message: String(error?.message || '').slice(0, 160) });
+      await store.update(row.user_id, row.id, { ...afterRun(row), claimed_until: null });
+      await settle({ userId: row.user_id, taskId: row.id, status: 'failed', code });
+    }
+  }
+
+  /** What is written down when a run is over, and the mail. */
+  async function settle({ userId, taskId, status, code = '', conversationId = null }) {
+    const row = await store.get(userId, taskId);
+    if (!row) return;
+    const failures = status === 'failed' ? (row.failures || 0) + 1 : 0;
+    const givenUp = status === 'failed' && row.status === 'active' && failures >= MAX_FAILURES;
+    await store.update(userId, taskId, {
+      last_run_at: new Date(now()).toISOString(), last_status: status, last_error: status === 'failed' ? String(code || 'unknown').slice(0, 200) : null, failures,
+      ...(givenUp ? { status: 'paused', next_run_at: null, key_envelope: null, key_version: null } : {})
+    });
+    if (row.notify === false || status === 'quiet') return;
+    await sendMail({ row: { ...row, conversation_id: conversationId || row.conversation_id }, status, givenUp });
+  }
+
+  async function sendMail({ row, status, givenUp }) {
+    if (!mailer?.configured) return;
+    const sent = (mails.get(row.user_id) || []).filter((at) => now() - at < DAY);
+    if (sent.length >= MAILS_PER_DAY) return;
+    mails.set(row.user_id, [...sent, now()]);
+    if (mails.size > 5000) mails.delete(mails.keys().next().value);
+    try {
+      const to = await store.email(row.user_id);
+      if (to) await mailer.send({ to, ...mailForRun({ task: row, status, givenUp, appUrl }) });
+    } catch (error) {
+      log('schedule_mail_failed', { taskId: row.id, code: error?.code || '', status: error?.status || 0 });
+    }
+  }
+
+  async function tick() {
+    if (ticking || !runs || runs.draining) return 0;
+    ticking = true;
+    try {
+      const due = await store.claim(CLAIM_LIMIT, LEASE_SECONDS);
+      for (const row of Array.isArray(due) ? due : []) await fire(row).catch((error) => log('schedule_failed', { taskId: row.id, message: String(error?.message || '').slice(0, 160) }));
+      return Array.isArray(due) ? due.length : 0;
+    } catch (error) {
+      log('schedule_claim_failed', { message: String(error?.message || '').slice(0, 160) });
+      return 0;
+    } finally {
+      ticking = false;
+    }
+  }
+
+  return {
+    /** The run manager (made after this, since it is given this). */
+    attach(manager) { runs = manager; },
+    list: async (userId) => (await store.list(userId)).map((row) => publicTask(row, { running: running.has(row.id) })),
+    get: shown,
+
+    /** A new task. `given`: { clientVersion, model, request, tools, secrets, search } (template.js). Resolves the task as the page is given it. */
+    async create(userId, input, given) {
+      const words = wordsOf(input);
+      const schedule = timesOf(input.schedule, input.timeZone);
+      const next = comingRun(schedule, input.timeZone);
+      if ((await store.list(userId)).length >= MAX_TASKS) throw new ScheduleError('too_many', `At most ${MAX_TASKS} tasks.`);
+      const id = randomUUID();
+      await store.insert({ id, user_id: userId, ...words, notify: input.notify !== false, conversation_id: input.conversationId || null, schedule, time_zone: input.timeZone, next_run_at: iso(next), ...templateColumns(userId, id, given) });
+      return shown(userId, id);
+    },
+
+    /** A change of the words, the times or the model (`given`, when the page or the reply gives a new request). A finished task whose time is set to come again is active again. */
+    async update(userId, id, input, given = null) {
+      const row = await found(userId, id, { whole: Boolean(given) });
+      const values = wordsOf(input, { partial: true });
+      const timed = input.schedule !== undefined || input.timeZone !== undefined;
+      if (timed) {
+        const timeZone = input.timeZone || row.time_zone;
+        values.schedule = timesOf(input.schedule || row.schedule, timeZone);
+        values.time_zone = timeZone;
+        if (row.status !== 'paused') {
+          values.next_run_at = iso(comingRun(values.schedule, timeZone));
+          values.claimed_until = null;
+          if (row.status === 'done') {
+            if (!given) throw new ScheduleError('no_key', 'A finished task needs its request again.');
+            values.status = 'active';
+            values.failures = 0;
+          }
+        }
+      }
+      // (The keys are kept only for a task that will run.)
+      if (given && (values.status || row.status) === 'active') Object.assign(values, templateColumns(userId, id, given, row.template));
+      if (Object.keys(values).length) await store.update(userId, id, values);
+      return shown(userId, id);
+    },
+
+    /** Stops it from running until it is resumed; its keys are let go. */
+    async pause(userId, id) {
+      const row = await found(userId, id);
+      if (row.status === 'active') await store.update(userId, id, { status: 'paused', next_run_at: null, claimed_until: null, key_envelope: null, key_version: null });
+      return shown(userId, id);
+    },
+    async resume(userId, id, given) {
+      const row = await found(userId, id, { whole: true });
+      if (row.status !== 'active') await store.update(userId, id, { status: 'active', failures: 0, next_run_at: iso(comingRun(row.schedule, row.time_zone)), ...templateColumns(userId, id, given, row.template) });
+      return shown(userId, id);
+    },
+    async remove(userId, id) {
+      await store.remove(userId, id);
+    },
+    /** Runs it now, whatever its times say. A task that is not active has no keys kept: they come with the request, for this run only. */
+    async runNow(userId, id, given = null) {
+      const row = await found(userId, id, { whole: true });
+      let secrets = null;
+      if (given) ({ template: row.template, secrets } = made(given, row.template));
+      const { runId } = await begin(row, { manual: true, secrets });
+      await store.update(userId, id, { run_id: runId });
+      return shown(userId, id);
+    },
+
+    /** A copy of the task as it is now that others can open: resolves its code. */
+    async share(userId, id) {
+      const row = await found(userId, id);
+      const code = randomBytes(18).toString('base64url');
+      await store.share({ code, user_id: userId, task_id: id, title: row.title, emoji: row.emoji || '', prompt: row.prompt, schedule: row.schedule });
+      return { code };
+    },
+    async shared(code) {
+      const row = /^[A-Za-z0-9_-]{16,40}$/.test(String(code || '')) ? await store.shared(code) : null;
+      if (!row) throw new ScheduleError('not_found', 'There is no such task.');
+      return { title: row.title, emoji: row.emoji || '', prompt: row.prompt, schedule: row.schedule };
+    },
+
+    /** The run manager says that a run of a task is over (`status`: 'done', 'quiet' or 'failed'). Never throws. */
+    async runEnded({ userId, taskId, status, code = '', conversationId = null }) {
+      running.delete(taskId);
+      try {
+        await settle({ userId, taskId, status, code, conversationId });
+      } catch (error) {
+        log('schedule_settle_failed', { taskId, message: String(error?.message || '').slice(0, 160) });
+      }
+    },
+
+    tick,
+    start() {
+      void tick();
+      timer = setRepeating(() => { void tick(); }, TICK_MS);
+      timer?.unref?.();
+    },
+    stop() {
+      if (timer) clearRepeating(timer);
+      timer = null;
+    }
+  };
+}

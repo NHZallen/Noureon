@@ -779,6 +779,14 @@
     {
       "path": "src/shared/net/public-fetch.js",
       "note": "Reviewed 2026-12-25: Node only, no browser globals (a fetch that reaches public sites alone, for the pictures of the interactive panels; the web host uses it for site icons)."
+    },
+    {
+      "path": "src/shared/schedule/recurrence.js",
+      "note": "Reviewed 2026-12-26: no browser globals (when a scheduled task runs next; docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md)."
+    },
+    {
+      "path": "src/shared/schedule/schedule-words.js",
+      "note": "Reviewed 2026-12-26: no browser globals (how the times of a scheduled task are said in the five languages)."
     }
   ]
 }

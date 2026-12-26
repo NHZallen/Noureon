@@ -3,6 +3,7 @@
 
 import { USER_READY_EVENT, getAnnouncedUser } from '../features/user-ready.js';
 import { projectsRouteFromPath } from '../../ui/projects/project-path.js';
+import { createMenuNeighbour } from '../../ui/pages/page-and-menu.js';
 import { createSidebarProjects } from '../../ui/projects/sidebar-projects.js';
 import { createProjectActions } from './project-actions.js';
 import { createProjectComposer } from './project-composer.js';
@@ -28,7 +29,7 @@ const folderIcon = '<svg class="cli-sidebar-icon" viewBox="0 0 24 24" width="18"
  */
 export function startProjects({
   document, configAccess, dataStore, i18n, getDefaultFolder, saveAppData, renderSidebar, showNotification = () => {}, deleteFolderFromCloud, deferConversationFolderSync,
-  startNewChat, loadChat, archiveChat, deleteChat, getCurrentConversationId, getMessageInput = () => null, submitChatForm = () => {}, load = null
+  startNewChat, loadChat, archiveChat, deleteChat, getCurrentConversationId, getMessageInput = () => null, submitChatForm = () => {}, load = null, loadSchedules = () => import('../schedule/start-schedules.js')
 }) {
   const win = document.defaultView || globalThis;
   const text = (key, values = {}) => {
@@ -110,49 +111,9 @@ export function startProjects({
     isInProject: (id) => dataStore.getConversations().some((conversation) => conversation.id === id && conversation.folderId),
     conversationExists: (id) => dataStore.getConversations().some((conversation) => conversation.id === id && !conversation.deletedAt)
   });
-  // The left menu next to or over the page, the same on a phone and on a computer: the back button of the overview opens the menu (on a phone a drawer over the page, which stays behind its dim layer; on a wide
-  // computer the menu is docked and the page moves over to make room, styles/projects-wide.css); with the menu already open the back leaves the page. A tap on the dim layer shuts the menu and leaves the
-  // page there; a choice in the menu leaves the page for what was chosen.
-  let drawerPage = null;
-  // With the rail of a computer (ui/rail/) the left menu is beside the page or comes by itself on hover: the page neither brings it nor shuts it.
-  const railDocked = () => ['pinned', 'hover'].includes(document.documentElement.getAttribute('data-rail-layout'));
-  const drawerOpen = () => railDocked() || Boolean(document.getElementById('sidebar')?.classList.contains('open') || document.getElementById('sidebar-overlay')?.classList.contains('visible') || document.getElementById('app-container')?.classList.contains('sidebar-open'));
-  const drawerOverPage = () => {
-    if (drawerOpen()) return false;
-    const toggle = document.getElementById('menu-toggle-btn');
-    if (!toggle) return false;
-    toggle.click();
-    return true;
-  };
-  // Choosing something in the menu shuts it, as choosing a chat of the history does (on a phone the drawer, on a wide computer the docked menu).
-  const closeDrawer = () => { if (!railDocked() && drawerOpen()) document.getElementById('menu-toggle-btn')?.click(); };
-  const watchDrawer = (page) => {
-    if (drawerPage === page) return;
-    drawerPage = page;
-    const side = document.getElementById('sidebar');
-    if (!side) return;
-    const stop = () => {
-      side.removeEventListener('click', onPick, true);
-      document.removeEventListener('noureon:chat-picked', leave);
-      if (drawerPage === page) drawerPage = null;
-    };
-    // (Also for a chat chosen in the search, which lies over the page.)
-    const leave = () => { stop(); if (page.element?.isConnected) page.close({ restore: false }); };
-    const onPick = (event) => {
-      if (!page.element?.isConnected) { stop(); return; }
-      const target = event.target;
-      // Leaving: a chat or a Noura of the lists, a new chat, the Extensions (not the buttons inside a row: the ⋯ of a chat, selecting). Everything else (the entry of the projects, the projects themselves, the windows
-      // of the menu: search, settings, account) keeps the page; a chat chosen in the search leaves it (above).
-      const row = target?.closest?.('#history-list .sidebar-item, #astras-list > *, [data-chat-id], #new-chat-btn, #open-cli-store-btn');
-      if (!row || row.closest('#sidebar-projects-list') && !row.matches('[data-chat-id]')) return;
-      const button = target.closest('button');
-      if (button && button !== row) return;
-      if (target.closest('.conv-select-checkbox') || document.querySelector('#history-list .conv-select-checkbox')) return;
-      leave();
-    };
-    side.addEventListener('click', onPick, true);
-    document.addEventListener('noureon:chat-picked', leave);
-  };
+  // The left menu beside or over the page (ui/pages/page-and-menu.js).
+  const menu = createMenuNeighbour({ document, name: 'projects' });
+  const closeDrawer = () => menu.shut();
   // A shared project of someone else (joined, or opened by a link) is shown by this page like any project.
   document.addEventListener('noureon:open-project', (event) => { if (event.detail?.id) void open({ id: event.detail.id }); });
   // Looking at a source and having it as a file (ui/projects/project-source-open.js): the page of the sources uses it, and so does the panel of the sources of a reply (for the files the model looked into).
@@ -166,6 +127,7 @@ export function startProjects({
     // A second tap while the page is being loaded does not load it again.
     opening = opening || loadPage().finally(() => { opening = null; });
     const page = await opening;
+    menu.opens();
     const opened = page.openProjectsPage({
       document, text, actions, route, sourcesEnabled: true, composer,
       readFile: (file) => readProjectFile(file), drive, sourceOpener: sourceOpenerOf(),
@@ -174,10 +136,10 @@ export function startProjects({
       openChat: (id) => { loadChat(id); closeDrawer(); },
       notify: (message, type = 'success') => showNotification(message, type),
       // Going back out of the overview on a phone brings the left menu (the drawer) over the page, which stays behind its dim layer (as in the apps this one is modelled on).
-      backOut: () => drawerOverPage(),
+      backOut: () => menu.bring(),
       onClose: () => {}
     });
-    watchDrawer(opened);
+    menu.watch(opened);
     return opened;
   };
 
@@ -284,5 +246,7 @@ export function startProjects({
     if (getAnnouncedUser()) void start();
     else document.addEventListener(USER_READY_EVENT, () => { void start(); }, { once: true });
   }
+  // The scheduled tasks start here because they need the same hands (opening a chat, the model of the open one, telling the person) and the shell has no room for another line (check:sizes).
+  void loadSchedules().then(({ startSchedules }) => startSchedules({ document, configAccess, dataStore, showNotification, loadChat, getCurrentConversationId })).catch((error) => console.warn('The scheduled tasks did not start.', error));
   return { open, actions, ensureEntry, sidebarProjects };
 }

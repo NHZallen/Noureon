@@ -8,6 +8,7 @@ import { createAssetSweeper } from './asset-sweeper.js';
 import { createAvatarFileStore } from './avatar-files.js';
 import { createCredentialStore } from './cli-credentials.js';
 import { createConnectorService, createDbClientStore } from './mcp/connections.js';
+import { createSchedules } from './schedules/service.js';
 import { createMailer } from './mailer.js';
 import { createKeyVault } from './key-vault.js';
 import { createLogger } from './log.js';
@@ -66,6 +67,7 @@ let runs = null;
 let credentials = null;
 let connectors = null;
 let browser = null;
+let schedules = null;
 let memoryRebuild = null;
 let shares = null;
 let projectReader = null;
@@ -107,7 +109,10 @@ if (config.runsConfigured) {
     credentials = createCredentialStore({ db, vault });
     connectors = createConnectorService({ db, vault, log, config: { allowed: config.connectorAllowed, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), waitlistTo: config.waitlistTo, preregistered: config.connectorPreregistered, redirectUri: config.connectorRedirectUri, cimdUrl: config.connectorClientId, identity: { clientUri: config.siteUrl, logoUri: `${config.siteUrl}/logo-small.png`, tosUri: `${config.siteUrl}/terms`, policyUri: `${config.siteUrl}/privacy` }, clientStore: createDbClientStore(db, vault) } });
     browser = createBrowserService({ config: config.browser, db, vault, url: config.supabaseUrl, serviceKey: config.serviceKey, log, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), alertTo: config.reportTo });
-    runs = createRunManager({ store: createRunStore({ db, limits: LIMITS }), db, vault, sandbox, files, credentials, connectors, browser, skills: createServerSkills({ db, bundles: skillBundles }), memory: Object.assign(createMemoryRecords({ db }), { history: createHistorySearch({ db }), projectVectors: createProjectVectorSearch({ db }) }), vision: { available: canDrawSlides, execute: executeVisionCheck, getKit: getFontKit }, limits: LIMITS, log });
+    // The scheduled tasks (server/schedules/): their runs are ordinary replies, so the manager of the replies is given them and they are given it.
+    schedules = createSchedules({ db, vault, log, appUrl: config.appUrl, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }) });
+    runs = createRunManager({ schedules, store: createRunStore({ db, limits: LIMITS }), db, vault, sandbox, files, credentials, connectors, browser, skills: createServerSkills({ db, bundles: skillBundles }), memory: Object.assign(createMemoryRecords({ db }), { history: createHistorySearch({ db }), projectVectors: createProjectVectorSearch({ db }) }), vision: { available: canDrawSlides, execute: executeVisionCheck, getKit: getFontKit }, limits: LIMITS, log });
+    schedules.attach(runs);
     // The rebuild of the memory from the past conversations, which goes on when the page is closed (server/memory-rebuild.js).
     memoryRebuild = createRebuildJobs({ memory: createMemoryRecords({ db }), db, log });
     projectReader = createProjectReader({ db, files });
@@ -121,7 +126,7 @@ if (config.runsConfigured) {
 }
 
 const sessionKeys = createSessionKeys({ supabaseUrl: config.supabaseUrl, log });
-const server = createServer(createApp({ sessionKeys, config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser }));
+const server = createServer(createApp({ sessionKeys, config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser, schedules }));
 // A long request (a reply that streams) is never cut by these; the replies themselves run apart from the request.
 server.requestTimeout = 60_000;
 server.headersTimeout = 30_000;
@@ -135,6 +140,7 @@ server.listen(config.port, () => {
   browser?.start();
   void browser?.check();
   runs?.startSweeping();
+  schedules?.start();
   sweeper?.start();
   shares?.start();
 });
@@ -144,6 +150,7 @@ const stop = async (signal) => {
   server.close();
   sessionKeys.stop();
   sweeper?.stop();
+  schedules?.stop();
   shares?.stop();
   // The replies that are running are put down where they are and handed over for the next process to take up.
   await browser?.stop().catch(() => {});

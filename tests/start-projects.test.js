@@ -28,6 +28,7 @@ const setup = ({ url = 'https://noureon.test/', language = 'en', withExtensions 
     getDefaultFolder: () => ({ color: 'gray', icon: 'default', textColor: 'gray', isOpen: false }),
     saveAppData: async () => {}, renderSidebar: () => {}, deleteFolderFromCloud: async () => {}, deferConversationFolderSync: () => {},
     startNewChat: async () => {}, loadChat: () => {}, archiveChat: async () => {}, deleteChat: async () => {}, getCurrentConversationId: () => currentId,
+    loadSchedules: async () => ({ startSchedules: () => {} }),
     load: load || (async () => ({ openProjectsPage: (args) => { opened.push(args.route); return { go: (route) => opened.push(['go', route]) }; } }))
   });
   return { window, document, config, opened, state, started, $: (selector) => document.querySelector(selector) };

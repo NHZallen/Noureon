@@ -3,6 +3,7 @@
 export default {
     'zh-TW': {
         pjEntry: '專案',
+        schedEntry: '已排程',
         pjTitle: '專案',
         pjTabAll: '全部',
         pjTabMine: '由你建立',
@@ -148,6 +149,7 @@ export default {
     },
     en: {
         pjEntry: 'Projects',
+        schedEntry: 'Scheduled',
         pjTitle: 'Projects',
         pjTabAll: 'All',
         pjTabMine: 'Created by you',
@@ -293,6 +295,7 @@ export default {
     },
     fr: {
         pjEntry: 'Projets',
+        schedEntry: 'Programmées',
         pjTitle: 'Projets',
         pjTabAll: 'Tous',
         pjTabMine: 'Créés par vous',
@@ -438,6 +441,7 @@ export default {
     },
     ru: {
         pjEntry: 'Проекты',
+        schedEntry: 'Запланированные',
         pjTitle: 'Проекты',
         pjTabAll: 'Все',
         pjTabMine: 'Созданные вами',
@@ -583,6 +587,7 @@ export default {
     },
     es: {
         pjEntry: 'Proyectos',
+        schedEntry: 'Programadas',
         pjTitle: 'Proyectos',
         pjTabAll: 'Todos',
         pjTabMine: 'Creados por ti',

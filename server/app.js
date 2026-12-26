@@ -22,6 +22,7 @@ import { deviceName } from '../src/app/runtime/security/device-name.js';
 import { createBrowserLiveRoutes } from './browser-live-routes.js';
 import { createBrowserLoginRoutes } from './browser-login-routes.js';
 import { createBrowserAccountRoutes } from './browser-account-routes.js';
+import { createScheduleRoutes } from './schedules/routes.js';
 
 const STATUS_FOR = {
   [ERROR_CODES.unauthorized]: 401,
@@ -109,7 +110,7 @@ export function clientAddress(request) {
 }
 
 /** Returns the function that answers one request: `(request, response) => Promise<void>`. */
-export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null, sessionKeys = null } = {}) {
+export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null, schedules = null, sessionKeys = null } = {}) {
   const verify = createTokenVerifier({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetchImpl, now, sessionKeys });
   const startLimiter = createRateLimiter({ limit: LIMITS.createPerMinute, windowMs: 60_000, now });
   const credentialLimiter = createRateLimiter({ limit: 30, windowMs: 60_000, now });
@@ -121,6 +122,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const startedAt = now();
   const browserLive = createBrowserLiveRoutes({ browser, log, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }) });
   const browserAccount = createBrowserAccountRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
+  const scheduleRoutes = createScheduleRoutes({ schedules, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }) });
   const browserLogins = createBrowserLoginRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
 
   const relay = createRelay({ fetchImpl, allowedOrigins: config.allowedOrigins, now });
@@ -180,7 +182,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
       status = await relay(request, response, passing) || await pictures(request, response, passing);
       if (status) return;
       const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); } };
-      if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext)) return;
+      if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext) || await scheduleRoutes(request, browserContext)) return;
       if (route === 'GET /metricsz' && config.metricsToken) {
         const given = Buffer.from(String(request.headers.authorization || '').replace(/^Bearer\s+/i, ''));
         const expected = Buffer.from(config.metricsToken);

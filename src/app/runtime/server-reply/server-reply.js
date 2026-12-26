@@ -263,7 +263,7 @@ export function createServerReply({
    * Hands a reply to the server. Resolves { ok: true, run } when it was accepted (the server has it now) or { ok: false, reason,
    * notify } when it was not and the reply is to be made here ('notify' is true when the person should be told).
    */
-  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, panels = null, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [], signal = null }) => {
+  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, panels = null, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, schedules = null, collect = false, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [], signal = null }) => {
     const providerKey = getApiKeyForProvider(modelInfo?.provider);
     if (!providerKey) return { ok: false, reason: 'no-key', notify: false };
     // The key for the question of a search by meaning goes in `secrets`, not in the memory part of the request.
@@ -282,13 +282,15 @@ export function createServerReply({
       // The web addresses of the project are read, when the model asks, with the key of the search source (without one the model is told it cannot read them).
       search = searchKeyFor(config);
     }
+    // (A task the reply makes may search when it runs, though the reply does not.)
+    if (schedules?.webSearch === 'research') search ||= searchKeyFor(config);
     // The model that writes down the documents the reply's model cannot read: with the key of its own provider when that is not the reply's.
     const translator = documents?.translator || null;
     const translatorKey = translator && translator.provider !== modelInfo?.provider ? getApiKeyForProvider(translator.provider) : '';
     if (translator && translator.provider !== modelInfo?.provider && !translatorKey) return { ok: false, reason: 'no-key', notify: false };
     let described;
     try {
-      described = await describeRequest(requestParts, { ...requestOptions, conversation, modelInfo, markMemoryUsed: true });
+      described = await describeRequest(requestParts, { ...requestOptions, conversation, modelInfo, markMemoryUsed: !collect });
     } catch (error) {
       warn('Putting the request for the server together failed; the reply is made here.', error);
       return { ok: false, reason: 'prepare-failed', notify: false };
@@ -343,6 +345,8 @@ export function createServerReply({
         // The connectors the person logged in to may be used (the server reads which ones from the person's own connections).
         ...(connectors ? { connectors: true } : {}),
         ...(panels ? { panels } : {}),
+        // The scheduled tasks: the model may keep tasks for the person (server/schedules/tool.js).
+        ...(schedules ? { schedules } : {}),
         // The browser (a temporary switch for the test site; the server decides who may use it).
         ...(browserAsked(modelInfo, conversation.id) ? { browser: true, ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
         // The memory of notes: the server gives the model search_memory and memory_write (it reads the notes from the table, checks a write and saves it there).
@@ -356,6 +360,8 @@ export function createServerReply({
       },
       secrets: { providerKey, ...(embeddingKey ? { embeddingKey } : {}), ...(sttKey ? { sttKey } : {}), ...(search ? { searchKey: search.searchKey, ...(search.searchKeyAlt ? { searchKeyAlt: search.searchKeyAlt } : {}) } : {}), ...(translatorKey ? { translatorKey } : {}), ...(drawing ? { imageKey: drawing.imageKey } : {}) }
     };
+    // Only what the request would be (a scheduled task keeps it): nothing is sent.
+    if (collect) return { ok: true, spec };
     const body = JSON.stringify(spec);
     if (body.length > MAX_REQUEST_CHARS) return { ok: false, reason: LOCAL_REASONS.tooLarge, notify: false };
 
@@ -719,7 +725,7 @@ export function createServerReply({
           notice: normalizeNotice(row.metadata?.replyNotice),
           steersLeft: (Array.isArray(row.metadata?.steersLeft) ? row.metadata.steersLeft : []).map((entry) => ({ id: String(entry?.id || ''), text: String(entry?.text ?? '').trim(), ...(Array.isArray(entry?.parts) ? { parts: entry.parts } : {}) })).filter((entry) => entry.text || entry.parts),
           // What the memory did on the server for this reply (the notes looked up, the changes it made, the conversations looked into): the message the page saves keeps it.
-          memory: Object.fromEntries([['used', 'memoryUsed'], ['events', 'memoryUpdated'], ['history', 'memoryHistory'], ['files', 'projectFilesUsed']].map(([key, name]) => [key, Array.isArray(row.metadata?.[name]) ? row.metadata[name] : []])) };
+          memory: Object.fromEntries([['used', 'memoryUsed'], ['events', 'memoryUpdated'], ['history', 'memoryHistory'], ['files', 'projectFilesUsed'], ['schedules', 'scheduleUpdates']].map(([key, name]) => [key, Array.isArray(row.metadata?.[name]) ? row.metadata[name] : []])) };
       }
     }
   });
