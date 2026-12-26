@@ -15,6 +15,18 @@ export function modelForTask({ wanted = '', active = '', config, hasKey }) {
   return usable(wanted) || usable(active) || usable(config.defaultModel) || MODELS.find((model) => isTextModel(model) && hasKey(model.provider)) || null;
 }
 
+// What is the person's own, at a service they connected: the task has to reach it with a tool.
+const OWN_THINGS = /信箱|郵件|信件|未讀|回信|寄信|行事曆|日曆|行程|雲端硬碟|試算表|e-?mails?\b|\bmails?\b|gmail|inbox|calendar|agenda|calendario|correos?\b|courriels?|bo[iî]te de réception|почт|письм|календар|\bdrive\b|spreadsheets?|google (?:docs|sheets|slides)|notion|linear|github|supabase|vercel|canva|miro/i;
+
+/**
+ * Whether a task made on the page has the web at hand. A model that is given the search as a tool always has (`byTool`). Gemini's own search cannot stand beside a tool: it has the search unless the task is
+ * about the person's own things (mail, calendar, …), which need the tools. For the others a search is made before each run, so only when the words ask for it.
+ */
+export function taskSearches({ prompt, modelInfo, byTool = false }) {
+  if (byTool) return true;
+  return modelInfo?.provider === 'gemini' ? !OWN_THINGS.test(prompt) : shouldAutoEnableWebSearch(prompt);
+}
+
 /**
  * Resolves { ok: true, request } ({ clientVersion, model, request, tools, secrets }) or { ok: false, reason }: 'no-key' (no model of the person can write it), 'unavailable' (the reply parts are not there, or
  * the server does not make replies for this person: the setting, or no cloud account).
@@ -28,8 +40,7 @@ export async function collectTaskRequest({ prompt, wanted = '', active = '' }) {
   if (!modelInfo) return { ok: false, reason: 'no-key' };
   const userParts = [{ text: prompt }];
   const conversation = { id: crypto.randomUUID(), model: modelInfo.id, provider: modelInfo.provider, messages: [{ role: 'user', parts: userParts }], isTemporary: false };
-  // A model that searches by itself has the search at hand; for the others the text says whether the web is needed.
-  const webSearchEnabled = Boolean(webResearch?.canUse(modelInfo)) || shouldAutoEnableWebSearch(prompt);
+  const webSearchEnabled = taskSearches({ prompt, modelInfo, byTool: Boolean(webResearch?.canUse(modelInfo)) });
   const request = { userParts, requestParts: userParts, modelInfo, conversation, webSearchEnabled, uiLanguage: getConfig().uiLanguage, assistantMessageId: crypto.randomUUID(), sequence: 1, getHistorySourceIds: () => [], onMemoryContextResolved: () => {}, collect: true };
   const prep = await prepareReply(parts, request);
   if (!prep.plan?.ok) return { ok: false, reason: 'unavailable' };
