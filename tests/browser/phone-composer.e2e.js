@@ -54,6 +54,9 @@ after(async () => {
   await site?.close();
 });
 
+/** A finger on the box: while it is one line the words over it take it, and put the caret in the box (composer-rich-editor.js). */
+const tapBox = () => page.tap('#message-input', { force: true });
+
 /** Every picture of the next `ms`: how high the box is, and how far the last words of the chat stand above it. */
 const watch = (act, ms = 600) => page.evaluate(async ([act, ms]) => {
   const box = document.querySelector('#input-bar-container .input-wrapper');
@@ -100,7 +103,7 @@ test('the box opens to two rows and becomes one line again without a jump, and a
 });
 
 test('the slider grows out of the button and goes back into it', { timeout: 60_000 }, async () => {
-  await page.tap('#message-input');
+  await tapBox();
   await page.waitForTimeout(450);
   const widths = (act, ms) => page.evaluate(async ([act, ms]) => {
     document.querySelector(act).click();
@@ -165,7 +168,7 @@ const phoneBox = () => page.evaluate(() => ({
 
 test('the slider goes when the keyboard is sent away under it, and what is left is the box as one line', { timeout: 60_000 }, async () => {
   const raise = async () => {
-    await page.tap('#message-input');
+    await tapBox();
     await page.waitForTimeout(400);
     await page.tap('#model-picker-btn');
     await page.waitForTimeout(500);
@@ -203,7 +206,7 @@ test('a tool chosen from the "+" stands in the line of the text with the box ope
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(500);
   assert.equal((await phoneBox()).height, chosen.height, 'the keyboard may go: the box keeps its two rows');
-  await page.tap('#message-input');
+  await tapBox();
   // The space after it goes first, as a space does.
   const space = () => page.evaluate(() => document.querySelector('#message-input .composer-inline-mode-separator')?.getBoundingClientRect().width || 0);
   assert.ok(await space() > 7, `it is seen: ${await space()}`);
@@ -218,7 +221,7 @@ test('a tool chosen from the "+" stands in the line of the text with the box ope
 });
 
 test('"@" offers the add-ons: one stands in the line of the text and the box stays typed in, the council opens its list', { timeout: 60_000 }, async () => {
-  await page.tap('#message-input');
+  await tapBox();
   await page.waitForTimeout(400);
   await page.keyboard.type('@');
   const list = page.locator('#cli-mention-menu:not([hidden])');
@@ -243,7 +246,7 @@ test('"@" offers the add-ons: one stands in the line of the text and the box sta
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(500);
   assert.equal(await list.count(), 0);
-  await page.tap('#message-input');
+  await tapBox();
   await list.waitFor();
   for (let press = 0; press < 3; press += 1) await page.keyboard.press('Backspace');
   await page.waitForTimeout(300);
@@ -284,7 +287,7 @@ test('files come first, then the keyboard: nothing is typed in while the phone s
 });
 
 test('a council chosen in the list is followed by writing, and its notice waits for the list to go', { timeout: 60_000 }, async () => {
-  await page.tap('#message-input');
+  await tapBox();
   await page.waitForTimeout(400);
   await page.tap('#model-picker-btn');
   await page.waitForTimeout(400);

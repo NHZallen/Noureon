@@ -35,6 +35,11 @@ test('on a phone the box is held to speak and the send button is held to choose 
   const problems = [];
   page.on('pageerror', (error) => problems.push(String(error)));
   const replies = [];
+  // The microphone was never had on this page, as far as it can tell (a phone that asks each time it is loaded).
+  await context.addInitScript(() => {
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (what) => (what?.name === 'microphone' ? Promise.resolve({ state: 'prompt' }) : query(what));
+  });
   await context.route((url) => !url.href.startsWith(site.url) && !url.href.startsWith('data:') && !url.href.startsWith('blob:'), (route) => route.abort());
   await context.route('https://openrouter.ai/**', async (route) => {
     const request = route.request();
@@ -62,11 +67,20 @@ test('on a phone the box is held to speak and the send button is held to choose 
     await page.waitForSelector('#app-container.visible');
     await page.click('#close-latest-update-modal-btn').catch(() => {});
     await page.waitForSelector('.voice-mic', { state: 'visible' });
-    // (Where the sound goes is agreed to once, by the microphone's press.)
+    // The phone's question about the microphone is held back until it is answered.
+    await page.evaluate(() => {
+      const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      const waiting = [];
+      window.__allow = () => waiting.splice(0).forEach((go) => go());
+      navigator.mediaDevices.getUserMedia = (constraints) => new Promise((resolve, reject) => waiting.push(() => ask(constraints).then(resolve, reject)));
+      window.__restore = () => { navigator.mediaDevices.getUserMedia = ask; };
+    });
+    // (Where the sound goes is agreed to once, by the microphone's press: the row with buttons then says what it waits for.)
     await page.tap('.voice-mic');
     await page.waitForSelector('#custom-dialog-modal.visible');
     await page.locator('#custom-dialog-buttons button').last().tap();
-    await page.waitForSelector('.voice-bar canvas');
+    await page.waitForSelector('.voice-bar.is-waiting .voice-status', { state: 'visible' });
+    assert.match(await page.locator('.voice-status').innerText(), /麥克風/);
     await page.tap('.voice-cancel');
     await page.waitForSelector('.voice-bar', { state: 'detached' });
     await page.waitForTimeout(800);
@@ -78,8 +92,20 @@ test('on a phone the box is held to speak and the send button is held to choose 
     // (Long enough for the fake microphone to make some sound.)
     const hold = async (x, y, ms = 900) => { await touch('touchStart', x, y); await page.waitForTimeout(ms); };
 
-    // Held on the left: the words are put in the box, nothing is sent, no keyboard.
+    // Held while the microphone is still asked for, and let go to answer: the box comes back (no row with buttons is left), and once allowed it says to hold again.
     let line = await middle('.input-wrapper');
+    await hold(line.left + 120, line.y);
+    await touch('touchEnd');
+    await page.waitForSelector('.voice-bar', { state: 'detached' });
+    assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'message-input');
+    await page.evaluate(() => window.__allow());
+    await page.getByText('麥克風可以用了').waitFor();
+    assert.equal(await page.locator('.voice-bar').count(), 0);
+    await page.evaluate(() => window.__restore());
+    await page.waitForTimeout(800);
+
+    // Held on the left: the words are put in the box, nothing is sent, no keyboard.
+    line = await middle('.input-wrapper');
     await hold(line.left + 120, line.y, 1800);
     await page.waitForSelector('.voice-bar.is-hold[data-aim="stop"]');
     await touch('touchMove', line.left + line.width - 60, line.y);
@@ -101,35 +127,11 @@ test('on a phone the box is held to speak and the send button is held to choose 
     await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('好的。'));
     assert.match(JSON.stringify(replies.at(-1).messages.at(-1).content), /明天天氣/);
 
-    // Let go while the microphone is still being asked for: nothing is stopped, the row stays with its buttons, says what it waits for, and records once it may.
-    await page.evaluate(() => {
-      const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      window.__allow = null;
-      navigator.mediaDevices.getUserMedia = (constraints) => new Promise((resolve, reject) => { window.__allow = () => ask(constraints).then(resolve, reject); });
-      window.__restore = () => { navigator.mediaDevices.getUserMedia = ask; };
-    });
+    // A short press types in the box: the words over it take the finger (no field, so a phone raises no glass), and the tap puts the caret in it.
     await page.evaluate(() => document.activeElement?.blur());
     await page.waitForTimeout(900);
     line = await middle('.input-wrapper');
-    const sent = replies.length;
-    await hold(line.left + 120, line.y);
-    await touch('touchEnd');
-    await page.waitForSelector('.voice-bar.is-waiting:not(.is-hold):not(.is-released) .voice-cancel', { state: 'visible' });
-    assert.match(await page.locator('.voice-status').innerText(), /麥克風/);
-    await page.evaluate(() => window.__allow());
-    await page.waitForSelector('.voice-bar:not(.is-waiting)');
-    await page.waitForTimeout(1800);
-    await page.tap('.voice-stop');
-    await page.waitForSelector('.voice-bar', { state: 'detached' });
-    assert.equal(await words(), '明天天氣');
-    assert.equal(replies.length, sent);
-    await page.evaluate(() => window.__restore());
-    await page.fill('#message-input', '');
-
-    // A short press types in the box.
-    await page.evaluate(() => document.activeElement?.blur());
-    await page.waitForTimeout(900);
-    line = await middle('.input-wrapper');
+    assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, line), 'composer-ask');
     await page.touchscreen.tap(line.x, line.y);
     await page.waitForFunction(() => document.activeElement?.id === 'message-input');
     assert.equal(await page.locator('.voice-bar').count(), 0);

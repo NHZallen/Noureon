@@ -47,6 +47,10 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
   submitButton.before(mic);
   wrapper.dataset.mic = 'on';
 
+  // Whether the microphone has been had on this page: until then the phone asks for it first (an iPhone once each time the page is loaded).
+  let micReady = false;
+  window.navigator.permissions?.query?.({ name: 'microphone' }).then((status) => { if (status.state === 'granted') micReady = true; }, () => {});
+
   let session = null;
   let bar = null;
   let wave = null;
@@ -173,12 +177,16 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     }, WAITING_MS);
     try {
       const recording = await capture.startCapture({ window, context: mine.context, onLevel: (level) => wave?.push(level), onEnded: () => { void finish(false); } });
+      micReady = true;
       if (session !== mine) {
         recording.cancel();
+        // (The hold that asked was let go to answer the question: the next one records at once.)
+        if (mine.letGo && !session) notify(text('voiceMicReady'), 'success');
         return;
       }
       mine.capture = recording;
       mine.state = 'recording';
+      sayHint();
       window.clearTimeout(asked);
       if (bar?.classList.contains('is-waiting')) {
         bar.classList.remove('is-waiting');
@@ -186,7 +194,10 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
       }
       if (mine.stopAsked) await finish(mine.sendAfter);
     } catch (error) {
-      if (session !== mine) return;
+      if (session !== mine) {
+        if (mine.letGo && ['NotAllowedError', 'SecurityError'].includes(error?.name)) notify(text('voiceNoMic'), 'warning');
+        return;
+      }
       cancel();
       console.warn('The microphone did not start.', error);
       notify(text(['NotAllowedError', 'SecurityError'].includes(error?.name) ? 'voiceNoMic' : 'voiceNoDevice'), 'warning');
@@ -245,6 +256,12 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
 
   mic.addEventListener('click', () => { void start(); });
 
+  /** What the row under a finger says: what letting go does, once the microphone is there. */
+  const sayHint = () => {
+    if (!bar?.classList.contains('is-hold') || !session) return;
+    bar.querySelector('.voice-hint').textContent = text(session.state !== 'recording' ? 'voiceHoldWait' : bar.dataset.aim === 'send' ? 'voiceHoldSend' : 'voiceHoldStop');
+  };
+
   // The line of the box is held: it records at once. Before the person has agreed to where the sound goes, it is the microphone's press instead (a question under a finger cannot be answered).
   const hold = () => {
     if (session) return null;
@@ -253,27 +270,33 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     void start({ held: agreed });
     const mine = session;
     // (Asked, or told that it cannot: the finger that is still down does nothing more, and its lifting does not type in the box either.)
-    if (!agreed || !mine) return { aim() {}, release() {}, keep() {} };
+    if (!agreed || !mine) return { aim() {}, release() {}, lost() {} };
     let side = 'stop';
-    const shown = () => (session === mine ? bar : null);
+    const letGo = (thenSend) => {
+      if (session !== mine) return;
+      // Let go before the microphone was there: nothing has been heard. Where the phone is asking for it, the box comes back and the next hold records (no row with buttons is left behind).
+      if (mine.state === 'starting') {
+        if (micReady) {
+          cancel();
+          notify(text('voiceNothing'), 'warning');
+          return;
+        }
+        mine.letGo = true;
+        end();
+        return;
+      }
+      bar?.classList.add('is-released');
+      void finish(thenSend);
+    };
     return {
       aim: (to) => {
         side = to;
-        const row = shown();
-        if (!row || row.dataset.aim === to) return;
-        row.dataset.aim = to;
-        row.querySelector('.voice-hint').textContent = text(to === 'send' ? 'voiceHoldSend' : 'voiceHoldStop');
+        if (session !== mine || !bar || bar.dataset.aim === to) return;
+        bar.dataset.aim = to;
+        sayHint();
       },
-      release: () => {
-        // (Let go before the microphone was there, most often to answer the phone's question: nothing has been heard yet, so nothing is stopped. The row stays, to be tapped.)
-        if (session === mine && mine.state === 'starting') {
-          shown()?.classList.remove('is-hold');
-          return;
-        }
-        shown()?.classList.add('is-released');
-        void finish(side === 'send');
-      },
-      keep: () => shown()?.classList.remove('is-hold')
+      release: () => letGo(side === 'send'),
+      lost: () => letGo(false)
     };
   };
   installVoiceHold({

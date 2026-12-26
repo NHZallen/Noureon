@@ -9,7 +9,7 @@ export const STILL_MS = 180;
 const TAP = 10;
 const NOT_THE_LINE = 'button, a, input, label, select, textarea, [role="button"], #file-input-container, #model-council-control';
 
-/** `isLine()`: the box is one line now and may record. `hold()` starts and gives { aim(side), release(), keep() }, or null when holding does nothing. */
+/** `isLine()`: the box is one line now and may record. `hold()` starts and gives { aim(side), release(), lost() }, or null when holding does nothing. */
 export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
   let press = null;
   let holding = null;
@@ -71,11 +71,11 @@ export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
     if (event.cancelable) event.preventDefault();
     over((was) => was.release());
   }, { passive: false });
-  // The phone took the touch for itself (it asks for the microphone): the recording stays, with the buttons to tap.
+  // The phone took the touch for itself (it asks for the microphone, or something of its own comes over the page).
   wrapper.addEventListener('touchcancel', () => {
     forget();
-    over((was) => was.keep());
+    over((was) => was.lost());
   }, { passive: true });
-  // (Android has a menu for a long press.)
-  wrapper.addEventListener('contextmenu', (event) => { if (press || holding) event.preventDefault(); });
+  // (Android has a menu for a long press, and no words are marked by one.)
+  for (const name of ['contextmenu', 'selectstart']) wrapper.addEventListener(name, (event) => { if (press || holding) event.preventDefault(); });
 }

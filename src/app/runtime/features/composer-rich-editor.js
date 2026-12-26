@@ -253,6 +253,9 @@ export function initializeComposerRichEditor({
     const ask = form && Object.assign(document.createElement('span'), { className: 'composer-ask' });
     ask?.setAttribute('aria-hidden', 'true');
     ask && form.prepend(ask);
+    // On the one-line box of a phone they take the finger (mobile-composer-layout.css): pressed, they are no field, so an iPhone raises no magnifying glass while the box is held to speak
+    // (ui/voice/voice-hold.js). A tap on them types in the box, in the press itself.
+    ask?.addEventListener('click', () => { if (editor.getAttribute('aria-disabled') !== 'true') editor.focus(); });
     const askOnForm = () => {
         if (!form) return;
         const words = editor.dataset.placeholder || '';

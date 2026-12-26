@@ -26,7 +26,7 @@ test('holding the line records; the half the finger is on says what letting go d
     wrapper.getBoundingClientRect = rect({ left: 0, top: 700, width: 390, height: 56 });
     const calls = [];
     let line = true;
-    installVoiceHold({ window, wrapper, isLine: () => line, hold: () => ({ aim: (side) => calls.push(side), release: () => calls.push('release'), keep: () => calls.push('keep') }) });
+    installVoiceHold({ window, wrapper, isLine: () => line, hold: () => ({ aim: (side) => calls.push(side), release: () => calls.push('release'), lost: () => calls.push('lost') }) });
 
     touch(window, box, 'touchstart', 100, 720);
     assert.equal(touch(window, box, 'touchend').defaultPrevented, false, 'a short press types in the box');
@@ -46,7 +46,7 @@ test('holding the line records; the half the finger is on says what letting go d
     touch(window, box, 'touchstart', 300, 720);
     await wait(HOLD_MS + 60);
     touch(window, box, 'touchcancel');
-    assert.deepEqual(calls, ['send', 'keep'], 'the phone took the touch: the recording stays');
+    assert.deepEqual(calls, ['send', 'lost'], 'the phone took the touch: told, so that nothing is left waiting for a lift');
 
     // Moved before the time, a button, and a box that is not one line: nothing.
     calls.length = 0;
@@ -147,7 +147,7 @@ test('from a little before a hold nothing of the page can be selected, and a qui
     const wrapper = document.querySelector('.input-wrapper');
     const box = document.getElementById('box');
     wrapper.getBoundingClientRect = rect({ left: 0, top: 700, width: 390, height: 56 });
-    installVoiceHold({ window, wrapper, isLine: () => true, hold: () => ({ aim() {}, release() {}, keep() {} }) });
+    installVoiceHold({ window, wrapper, isLine: () => true, hold: () => ({ aim() {}, release() {}, lost() {} }) });
     const marked = () => document.documentElement.hasAttribute('data-holding');
     touch(window, box, 'touchstart', 100, 720);
     assert.equal(marked(), false);

@@ -160,6 +160,10 @@
     opacity: 0;
 }
 
+.voice-bar.is-hold.is-waiting .voice-hint {
+    display: none;
+}
+
 /* The line of the box held on a phone (voice-hold.js): ■ at the left and ↑ at the right are not pressed but say which of the two letting go does, with its words; ✕ has no finger to press it. */
 .voice-hint {
     display: none;

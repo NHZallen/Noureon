@@ -107,6 +107,12 @@
 
     #input-bar-container .input-wrapper:not(:focus-within):not(.has-file-previews):not(.has-quote-inquiry):not([data-rows]):not([data-voice])[data-asks]:not(:has(.mp-depth-panel.visible)) #chat-form .composer-ask {
         text-align: center;
+        /* (What a finger on the line presses, instead of the field under it: see composer-rich-editor.js.) */
+        pointer-events: auto;
+        cursor: text;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
     }
 
     /* The words that ask lie over the box that is typed in and not in it: with something in the box, though it is nobody's text, an iPhone draws the caret of an empty box at the top of the
