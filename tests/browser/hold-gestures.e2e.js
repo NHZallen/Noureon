@@ -101,6 +101,31 @@ test('on a phone the box is held to speak and the send button is held to choose 
     await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('好的。'));
     assert.match(JSON.stringify(replies.at(-1).messages.at(-1).content), /明天天氣/);
 
+    // Let go while the microphone is still being asked for: nothing is stopped, the row stays with its buttons, says what it waits for, and records once it may.
+    await page.evaluate(() => {
+      const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      window.__allow = null;
+      navigator.mediaDevices.getUserMedia = (constraints) => new Promise((resolve, reject) => { window.__allow = () => ask(constraints).then(resolve, reject); });
+      window.__restore = () => { navigator.mediaDevices.getUserMedia = ask; };
+    });
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(900);
+    line = await middle('.input-wrapper');
+    const sent = replies.length;
+    await hold(line.left + 120, line.y);
+    await touch('touchEnd');
+    await page.waitForSelector('.voice-bar.is-waiting:not(.is-hold):not(.is-released) .voice-cancel', { state: 'visible' });
+    assert.match(await page.locator('.voice-status').innerText(), /麥克風/);
+    await page.evaluate(() => window.__allow());
+    await page.waitForSelector('.voice-bar:not(.is-waiting)');
+    await page.waitForTimeout(1800);
+    await page.tap('.voice-stop');
+    await page.waitForSelector('.voice-bar', { state: 'detached' });
+    assert.equal(await words(), '明天天氣');
+    assert.equal(replies.length, sent);
+    await page.evaluate(() => window.__restore());
+    await page.fill('#message-input', '');
+
     // A short press types in the box.
     await page.evaluate(() => document.activeElement?.blur());
     await page.waitForTimeout(900);

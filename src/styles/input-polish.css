@@ -406,3 +406,11 @@
     stroke: currentColor;
 }
 
+/* A finger holds the message box or the send button of a phone (ui/voice/voice-hold.js, ui/model-picker/send-depth.js): nothing of the page is selected, and no magnifying glass is raised over it. The field
+   that is typed in is left as it is: taken from it, a phone would lose its caret. */
+html[data-holding] body *:not(:focus-within):not(:focus *) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+

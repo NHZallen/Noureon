@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { Window } from 'happy-dom';
-import { HOLD_MS, installVoiceHold } from '../src/app/ui/voice/voice-hold.js';
+import { HOLD_MS, STILL_MS, installVoiceHold } from '../src/app/ui/voice/voice-hold.js';
 import { installSendDepth } from '../src/app/ui/model-picker/send-depth.js';
 
 // The two holds of a phone (Allen's recordings of 2026-12-26): the line of the message box records while it is held, and the send button offers how much to think.
@@ -137,4 +137,28 @@ test('a short press sends as ever; a model without levels, and a reply under way
       assert.equal(page.document.querySelector('.sd-root'), null);
     } finally { await page.done(); }
   }
+});
+
+test('from a little before a hold nothing of the page can be selected, and a quick press is left to the phone', async () => {
+  const window = new Window({ url: 'https://noureon.test/' });
+  const { document } = window;
+  try {
+    document.body.innerHTML = '<div class="input-wrapper"><div id="box"></div></div>';
+    const wrapper = document.querySelector('.input-wrapper');
+    const box = document.getElementById('box');
+    wrapper.getBoundingClientRect = rect({ left: 0, top: 700, width: 390, height: 56 });
+    installVoiceHold({ window, wrapper, isLine: () => true, hold: () => ({ aim() {}, release() {}, keep() {} }) });
+    const marked = () => document.documentElement.hasAttribute('data-holding');
+    touch(window, box, 'touchstart', 100, 720);
+    assert.equal(marked(), false);
+    await wait(STILL_MS + 40);
+    assert.equal(marked(), true, 'before an iPhone takes it for a long press of its own');
+    touch(window, box, 'touchend');
+    assert.equal(marked(), false, 'gone again before the press is told: the box is typed in as ever');
+    touch(window, box, 'touchstart', 100, 720);
+    await wait(HOLD_MS + 60);
+    assert.equal(marked(), true);
+    touch(window, box, 'touchend');
+    assert.equal(marked(), false);
+  } finally { await window.happyDOM.abort(); }
 });

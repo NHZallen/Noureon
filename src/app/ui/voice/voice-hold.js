@@ -3,6 +3,8 @@
 
 /** Kept down so long, it is a hold (an iPhone takes about half a second for its own long press). */
 export const HOLD_MS = 350;
+/** Down so long, the press is no quick one: from here on nothing of the page is selected under it. A quicker press is left altogether to the phone. */
+export const STILL_MS = 180;
 /** A finger that went further than this did not hold. */
 const TAP = 10;
 const NOT_THE_LINE = 'button, a, input, label, select, textarea, [role="button"], #file-input-container, #model-council-control';
@@ -15,9 +17,14 @@ export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
     const box = wrapper.getBoundingClientRect();
     return x < box.left + box.width / 2 ? 'stop' : 'send';
   };
+  // (An iPhone raises a magnifying glass over what is typed in, and selects words elsewhere on the page, for a long press: neither while the finger holds.)
+  const root = win.document.documentElement;
+  const unselectable = (on) => root.toggleAttribute('data-holding', on);
   const forget = () => {
     win.clearTimeout(press?.timer);
+    win.clearTimeout(press?.still);
     press = null;
+    if (!holding) unselectable(false);
   };
   const start = () => {
     if (!press || !isLine()) return;
@@ -25,6 +32,9 @@ export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
     if (!made) return;
     holding = made;
     wrapper.dataset.held = '';
+    // (Words that are marked are let go of; a caret in the box stays.)
+    const marked = win.getSelection?.();
+    if (marked && !marked.isCollapsed) marked.removeAllRanges();
     try { win.navigator.vibrate?.(10); } catch { /* no haptics here */ }
     holding.aim(sideOf(press.x));
   };
@@ -32,6 +42,7 @@ export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
     const was = holding;
     holding = null;
     delete wrapper.dataset.held;
+    unselectable(false);
     if (was) release(was);
   };
 
@@ -39,7 +50,7 @@ export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
     forget();
     const touch = event.touches?.[0];
     if (holding || !touch || event.touches.length !== 1 || event.target.closest?.(NOT_THE_LINE) || !isLine()) return;
-    press = { id: touch.identifier, x: touch.clientX, y: touch.clientY, timer: win.setTimeout(start, HOLD_MS) };
+    press = { id: touch.identifier, x: touch.clientX, y: touch.clientY, still: win.setTimeout(() => unselectable(true), STILL_MS), timer: win.setTimeout(start, HOLD_MS) };
   }, { passive: true });
   wrapper.addEventListener('touchmove', (event) => {
     const touch = event.touches?.[0];

@@ -151,8 +151,13 @@
     opacity: 0.2;
 }
 
-.input-wrapper[data-voice="transcribing"] .voice-status {
+.input-wrapper[data-voice="transcribing"] .voice-status,
+.voice-bar.is-waiting .voice-status {
     display: flex;
+}
+
+.voice-bar.is-waiting .voice-wave canvas {
+    opacity: 0;
 }
 
 /* The line of the box held on a phone (voice-hold.js): ■ at the left and ↑ at the right are not pressed but say which of the two letting go does, with its words; ✕ has no finger to press it. */

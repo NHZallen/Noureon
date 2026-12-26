@@ -4,6 +4,8 @@
 
 /** Kept down so long, it is a hold. */
 export const HOLD_MS = 350;
+/** Down so long, the press is no quick one: from here on nothing of the page is selected under it. */
+const STILL_MS = 180;
 /** A finger that went further than this did not hold. */
 const TAP = 10;
 /** The rows are this far apart (px), less where there is not the room. */
@@ -143,11 +145,15 @@ export function installSendDepth({ window: win, document: doc, button, read, cho
     win.addEventListener('resize', close);
   };
 
+  const root = doc.documentElement;
+  const unselectable = (on) => root.toggleAttribute('data-holding', on);
+  let holding = false;
   const forget = () => {
     win.clearTimeout(press?.timer);
+    win.clearTimeout(press?.still);
     press = null;
+    if (!holding) unselectable(false);
   };
-  let holding = false;
   button.addEventListener('touchstart', (event) => {
     forget();
     const touch = event.touches?.[0];
@@ -156,10 +162,14 @@ export function installSendDepth({ window: win, document: doc, button, read, cho
     if (!depth || depth.labels.length < 2) return;
     press = {
       x: touch.clientX, y: touch.clientY,
+      still: win.setTimeout(() => unselectable(true), STILL_MS),
       timer: win.setTimeout(() => {
         press = null;
         holding = true;
         buzz(10);
+        // (Words that are marked are let go of; a caret in the box stays.)
+        const marked = win.getSelection?.();
+        if (marked && !marked.isCollapsed) marked.removeAllRanges();
         raise(depth);
       }, HOLD_MS)
     };
@@ -177,6 +187,7 @@ export function installSendDepth({ window: win, document: doc, button, read, cho
     forget();
     if (!holding) return;
     holding = false;
+    unselectable(false);
     // (No press of the button comes of it: the column stays, or the level is taken.)
     if (event.cancelable) event.preventDefault();
     if (event.type === 'touchend' && open && open.aim !== null) take(open.aim);

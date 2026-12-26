@@ -9,6 +9,8 @@ import { createWave } from './voice-wave.js';
 import { installVoiceHold } from './voice-hold.js';
 
 const MOVE_MS = 300;
+/** A microphone that is not there so long after is being asked for. */
+const WAITING_MS = 700;
 const MOVE_CURVE = 'cubic-bezier(0.25, 0.6, 0.25, 1)';
 const svg = (body, width = 2) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = Object.freeze({
@@ -163,6 +165,12 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     }
     mine.state = 'starting';
     showBar(held);
+    // (A phone asks before it lets the microphone be heard, once each time the page is loaded: the row says what it waits for.)
+    const asked = window.setTimeout(() => {
+      if (session !== mine || mine.state !== 'starting' || !bar) return;
+      bar.classList.add('is-waiting');
+      bar.querySelector('.voice-status').textContent = text('voiceAllowMic');
+    }, WAITING_MS);
     try {
       const recording = await capture.startCapture({ window, context: mine.context, onLevel: (level) => wave?.push(level), onEnded: () => { void finish(false); } });
       if (session !== mine) {
@@ -171,6 +179,11 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
       }
       mine.capture = recording;
       mine.state = 'recording';
+      window.clearTimeout(asked);
+      if (bar?.classList.contains('is-waiting')) {
+        bar.classList.remove('is-waiting');
+        bar.querySelector('.voice-status').textContent = '';
+      }
       if (mine.stopAsked) await finish(mine.sendAfter);
     } catch (error) {
       if (session !== mine) return;
@@ -252,6 +265,11 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
         row.querySelector('.voice-hint').textContent = text(to === 'send' ? 'voiceHoldSend' : 'voiceHoldStop');
       },
       release: () => {
+        // (Let go before the microphone was there, most often to answer the phone's question: nothing has been heard yet, so nothing is stopped. The row stays, to be tapped.)
+        if (session === mine && mine.state === 'starting') {
+          shown()?.classList.remove('is-hold');
+          return;
+        }
         shown()?.classList.add('is-released');
         void finish(side === 'send');
       },
