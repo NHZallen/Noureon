@@ -6,7 +6,8 @@
     position: fixed;
     top: 1rem;
     right: 1rem;
-    z-index: 100;
+    /* Above every page and dialog (projects.css, share-menu.css, generated-image-editor.css): a notice under one was not seen, on a phone not at all. */
+    z-index: 10030;
     display: flex;
     flex-direction: column;
     align-items: flex-end;

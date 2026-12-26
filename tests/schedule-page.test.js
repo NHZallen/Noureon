@@ -42,6 +42,7 @@ function fakeServer(tasks) {
     const task = state.tasks.find((entry) => entry.id === id);
     if (!task) return { ok: false, status: 404, data: { error: { reason: 'not_found' } } };
     if (method === 'DELETE') { state.tasks = state.tasks.filter((entry) => entry !== task); return { ok: true, status: 200, data: { ok: true } }; }
+    if (verb === 'chat') return { ok: true, status: 200, data: { conversationId: task.conversationId, exists: !state.gone?.includes(task.conversationId) } };
     if (verb === 'share') return { ok: true, status: 201, data: { code: 'c'.repeat(24) } };
     const next = { ...task, ...(method === 'PUT' ? body : {}), ...(verb === 'pause' ? { status: 'paused', nextRunAt: null } : verb === 'resume' ? { status: 'active' } : verb === 'run' ? { running: true } : {}), request: undefined };
     state.tasks = state.tasks.map((entry) => (entry === task ? next : entry));
@@ -382,15 +383,61 @@ test('the icon is chosen from a list: in a box at the button on a computer', asy
 
 test('the page goes when the chat of a task is opened from it, and a chat that is not there yet is said to come later', async () => {
   const chat = taskOf(1).conversationId;
-  const t = setup({ conversations: [{ id: chat, title: 'x', messages: [] }] });
+  const t = setup({ tasks: [taskOf(1), taskOf(2, { conversationId: null })], conversations: [{ id: chat, title: 'x', messages: [] }] });
   await t.started.open();
   await tick(20);
   await t.started.act('chat', taskOf(1));
   assert.equal(t.$('.sch'), null);
   assert.deepEqual(t.opened, [chat]);
   assert.equal(t.window.location.pathname, '/');
-  await t.started.act('chat', taskOf(1, { conversationId: null }));
+  await t.started.act('chat', taskOf(2, { conversationId: null }));
   assert.equal(t.told.at(-1)[0], 'The chat is there after the first run');
+});
+
+test('a chat that was deleted is said to be, at once, and what was open stays', async () => {
+  const chat = taskOf(1).conversationId;
+  const conversations = [{ id: chat, title: 'x', messages: [], deletedAt: '2026-12-26T00:00:00Z' }];
+  const t = setup({ conversations });
+  const gone = () => t.told.filter(([words]) => words === 'The original chat was deleted').length;
+  await t.started.open();
+  await tick(20);
+  // In the bin: nothing has to be asked.
+  const asked = () => t.server.calls.filter((call) => call.path.endsWith('/chat')).length;
+  t.$(`.sch-card[data-task-id="${ID(1)}"]`).click();
+  await tick(20);
+  t.$('.sch-chat').click();
+  await tick(20);
+  assert.deepEqual([gone(), asked(), t.opened], [1, 0, []]);
+  assert.ok(t.$('.sch-editor'), 'the task is still open');
+  assert.ok(t.$('.sch'), 'and so is the page');
+  // Deleted for good, here or on another device: the server says so. Pressed twice it is said once.
+  conversations.length = 0;
+  t.server.state.gone = [chat];
+  t.$('.sch-chat').click();
+  t.$('.sch-chat').click();
+  await tick(30);
+  assert.deepEqual([gone(), asked(), t.opened], [2, 1, []]);
+  // The server does not answer: nothing is said about the chat.
+  t.server.fail = true;
+  t.$('.sch-chat').click();
+  await tick(30);
+  assert.equal(gone(), 2);
+  assert.equal(t.told.at(-1)[1], 'error');
+  assert.ok(t.$('.sch-editor'));
+});
+
+test('a chat a run made a moment ago is waited for, also when the page still knows the one before it', async () => {
+  const conversations = [];
+  const t = setup({ conversations });
+  await t.started.open();
+  await tick(20);
+  t.server.state.tasks = [taskOf(1, { conversationId: ID(77) })];
+  provideService(SERVICES.cloudSync, { getStatus: () => ({ enabled: true }), refresh: async () => { conversations.push({ id: ID(77), title: 'new', messages: [] }); return { state: 'ready' }; } });
+  try {
+    await t.started.act('chat', taskOf(1));
+    assert.deepEqual(t.opened, [ID(77)]);
+    assert.equal(t.$('.sch'), null);
+  } finally { provideService(SERVICES.cloudSync, null); }
 });
 
 test('a run has its time and the name of its task above it, and a reply that changed tasks a card for each', () => {

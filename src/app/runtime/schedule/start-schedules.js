@@ -54,15 +54,35 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   const activeModel = () => { const chat = dataStore.getConversations().find((entry) => entry.id === getCurrentConversationId()); return MODELS.find((model) => model.id === chat?.model) || null; };
 
   // ----- the chat of a task: the server may have made it while this page did not look
-  const openChat = async (id) => {
-    if (!id) { await say('noChat', 'info'); return; }
-    const isThere = () => dataStore.getConversations().some((chat) => chat.id === id && !chat.deletedAt);
-    for (let tries = 0; !isThere() && tries < CHAT_TRIES; tries += 1) {
-      const sync = getService(SERVICES.cloudSync);
-      if (sync?.getStatus?.()?.enabled) await sync.refresh?.().catch?.(() => {});
-      if (!isThere()) await new Promise((resolve) => win.setTimeout(resolve, 700));
+  /** Goes to the chat of a task. `leave` closes what it was asked from, once there is a chat to go to; when the person deleted that chat they are told, and stay where they are. */
+  let finding = false;
+  const openChat = async (task, leave = () => {}) => {
+    let id = (client.known || []).find((entry) => entry.id === task.id)?.conversationId || task.conversationId;
+    const here = () => dataStore.getConversations().find((chat) => chat.id === id);
+    const isThere = () => { const chat = here(); return Boolean(chat) && !chat.deletedAt; };
+    if (!id) { await say('noChat', 'warning'); return; }
+    if (!isThere()) {
+      if (finding) return;
+      // (In the bin: said at once.)
+      if (here()) { await say('chatGone', 'warning'); return; }
+      finding = true;
+      try {
+        const known = await client.chatOf(task.id);
+        if (!known.ok) { await say(known.reason, 'error'); return; }
+        if (!known.exists) { await say('chatGone', 'warning'); return; }
+        // It is there, and this device does not have it yet (a run made it a moment ago, or another device).
+        id = known.id;
+        let synced = false;
+        for (let tries = 0; !isThere() && tries < CHAT_TRIES; tries += 1) {
+          const sync = getService(SERVICES.cloudSync);
+          if (sync?.getStatus?.()?.enabled) synced = (await sync.refresh?.().catch?.(() => null))?.state === 'ready' || synced;
+          if (!isThere()) await new Promise((resolve) => win.setTimeout(resolve, 700));
+        }
+        // (The server has not heard yet that it was deleted here.)
+        if (!isThere()) { await say(synced ? 'chatGone' : 'offline', synced ? 'warning' : 'error'); return; }
+      } finally { finding = false; }
     }
-    if (!isThere()) { await say('noChat', 'info'); return; }
+    leave();
     page?.close?.();
     await loadChat(id);
     menu.shut();
@@ -88,7 +108,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     return result;
   };
   const act = async (name, task, { onGone = () => {} } = {}) => {
-    if (name === 'chat') { onGone(); await openChat(task.conversationId); return; }
+    if (name === 'chat') { await openChat(task, onGone); return; }
     if (name === 'share') { const { openScheduleShare } = await loadParts(); openScheduleShare({ document, language: language(), task, name: getAnnouncedUser()?.displayName || '', makeCode: () => client.share(task), notify: showNotification }); return; }
     if (name === 'remove') {
       const { askRemove } = await loadParts();
@@ -119,7 +139,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
         document, root: document.body, language: language(), task, draft, note, changes,
         notify: showNotification,
         menuItems: (shown, panel) => taskMenuItems(shown, language(), (name) => act(name, shown, { onGone: panel.close })),
-        openChat: (shown) => { void openChat(shown.conversationId); },
+        openChat: (shown, leave) => { void openChat(shown, leave); },
         save: (input, shown) => { void (task ? change(shown, input) : make(input, note, sharedFrom)); },
         onClose: () => { editor = null; const next = waiting.shift(); if (next) win.setTimeout(() => { void editAgain(...next); }, 350); }
       });

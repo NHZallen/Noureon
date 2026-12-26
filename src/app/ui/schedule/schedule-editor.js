@@ -122,7 +122,7 @@ const DEFAULT_EMOJI = '🗓️';
 /**
  * Opens the editor. `task`: the one to change ({ loading: true } with what is known of it, its id, name and icon, when the rest is still on its way: `update` brings it), or null for a new one, which may
  * begin with `draft` ({ emoji, title, prompt, schedule }). `changes`: what the person had written already (a save that did not work comes back with it). `save(input)` is told what to keep and the editor
- * goes at once: whoever saves says how it ended. `menuItems(task)` are the items of the "⋯"; `openChat(task)` goes to its chat; `notify(message, tone)` tells the person.
+ * goes at once: whoever saves says how it ended. `menuItems(task)` are the items of the "⋯"; `openChat(task, leave)` goes to its chat (`leave` closes the panel, when there is one to go to); `notify(message, tone)` tells the person.
  * Returns { close, update(task) }.
  */
 export function openScheduleEditor({ document, root, language, task = null, draft = null, changes = null, note = '', save, menuItems = () => [], openChat = () => {}, notify = () => {}, onClose = () => {}, now = Date.now }) {
@@ -150,7 +150,7 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   keepButton.type = 'button';
   const chatButton = make(document, 'button', 'sch-chat', t('openChat'));
   chatButton.type = 'button';
-  chatButton.addEventListener('click', () => { panel.close(); openChat(shown); });
+  chatButton.addEventListener('click', () => openChat(shown, panel.close));
   const refresh = () => {
     if (!state) { panel.setRight(); chatButton.hidden = true; return; }
     const changed = !task || dirty();

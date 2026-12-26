@@ -18,7 +18,7 @@ export const SCHEDULE_TEXTS = {
     sharedNote: '這是別人分享的任務。看過內容再建立，它會用你自己的模型和帳號執行。', sharedNoteBy: '這是 {name} 分享的任務。看過內容再建立，它會用你自己的模型和帳號執行。', owned: '無法添加已擁有的排程',
     started: '開始執行，完成後結果會放進對話', saved: '已儲存', created: '已建立任務', createdNoSearch: '已建立。這個任務看起來要上網查，但還沒有搜尋金鑰，請到設定加入 Tavily 或 TinyFish 的金鑰', needsSearch: '這個任務看起來要上網查，但還沒有搜尋金鑰，請到設定加入 Tavily 或 TinyFish 的金鑰', noSearch: '要讀網址需要搜尋金鑰，請先到設定加入 Tavily 或 TinyFish 的金鑰', pausedNow: '已暫停', resumedNow: '已繼續', removed: '已刪除任務',
     failed: '沒有成功，請再試一次', offline: '連不到伺服器，請再試一次', needAccount: '定時任務要登入雲端帳號，並讓回答在伺服器執行', pausedNoKey: '沒有可以用的金鑰，定時任務已暫停', noKey: '還沒有可以用的模型金鑰，請先到設定加入', past: '這個時間已經過了，請選晚一點的時間',
-    needPrompt: '請寫下要做什麼', busy: '正在執行中', noChat: '第一次執行後才會有對話', gone: '這個任務已經刪除',
+    needPrompt: '請寫下要做什麼', busy: '正在執行中', noChat: '第一次執行後才會有對話', chatGone: '原對話已刪除', gone: '這個任務已經刪除',
     runAt: '{day} 於 {time}', cardCreate: '已建立', cardUpdate: '已更新', cardPause: '已暫停', cardResume: '已繼續', cardDelete: '已刪除', open: '開啟'
   },
   en: {
@@ -37,7 +37,7 @@ export const SCHEDULE_TEXTS = {
     sharedNote: 'Someone shared this task. Read it before you create it: it will run with your own model and accounts.', sharedNoteBy: '{name} shared this task. Read it before you create it: it will run with your own model and accounts.', owned: 'You already have this task, so it cannot be added again',
     started: 'Started. The result will be in the chat', saved: 'Saved', created: 'Task created', createdNoSearch: 'Created. This task seems to need the web, but there is no search key yet: add one for Tavily or TinyFish in the settings', needsSearch: 'This task seems to need the web, but there is no search key yet: add one for Tavily or TinyFish in the settings', noSearch: 'Reading an address needs a search key: add one for Tavily or TinyFish in the settings first', pausedNow: 'Paused', resumedNow: 'Resumed', removed: 'Task deleted',
     failed: 'That did not work. Please try again', offline: 'The server could not be reached. Please try again', needAccount: 'Scheduled tasks need a cloud account, with replies made on the server', pausedNoKey: 'No key is left for them, so the scheduled tasks were paused', noKey: 'There is no model key yet. Add one in Settings first', past: 'That time is already past. Choose a later one',
-    needPrompt: 'Write down what should be done', busy: 'It is running already', noChat: 'The chat is there after the first run', gone: 'This task was deleted',
+    needPrompt: 'Write down what should be done', busy: 'It is running already', noChat: 'The chat is there after the first run', chatGone: 'The original chat was deleted', gone: 'This task was deleted',
     runAt: '{day} at {time}', cardCreate: 'Created', cardUpdate: 'Updated', cardPause: 'Paused', cardResume: 'Resumed', cardDelete: 'Deleted', open: 'Open'
   },
   fr: {
@@ -56,7 +56,7 @@ export const SCHEDULE_TEXTS = {
     sharedNote: 'Quelqu’un a partagé cette tâche. Lisez-la avant de la créer : elle utilisera votre modèle et vos comptes.', sharedNoteBy: '{name} a partagé cette tâche. Lisez-la avant de la créer : elle utilisera votre modèle et vos comptes.', owned: 'Vous avez déjà cette tâche, elle ne peut pas être ajoutée',
     started: 'Lancée. Le résultat sera dans la conversation', saved: 'Enregistré', created: 'Tâche créée', createdNoSearch: 'Créée. Cette tâche semble avoir besoin du web, mais il n’y a pas encore de clé de recherche : ajoutez-en une (Tavily ou TinyFish) dans les réglages', needsSearch: 'Cette tâche semble avoir besoin du web, mais il n’y a pas encore de clé de recherche : ajoutez-en une (Tavily ou TinyFish) dans les réglages', noSearch: 'Lire une adresse demande une clé de recherche : ajoutez-en d’abord une (Tavily ou TinyFish) dans les réglages', pausedNow: 'En pause', resumedNow: 'Reprise', removed: 'Tâche supprimée',
     failed: 'Échec, veuillez réessayer', offline: 'Serveur injoignable, veuillez réessayer', needAccount: 'Les tâches programmées nécessitent un compte cloud et des réponses faites sur le serveur', pausedNoKey: 'Plus aucune clé utilisable : les tâches programmées ont été mises en pause', noKey: 'Aucune clé de modèle pour l’instant. Ajoutez-en une dans les réglages', past: 'Cette heure est déjà passée, choisissez-en une plus tardive',
-    needPrompt: 'Indiquez ce qu’il faut faire', busy: 'Déjà en cours', noChat: 'La conversation apparaît après la première exécution', gone: 'Cette tâche a été supprimée',
+    needPrompt: 'Indiquez ce qu’il faut faire', busy: 'Déjà en cours', noChat: 'La conversation apparaît après la première exécution', chatGone: 'La conversation d’origine a été supprimée', gone: 'Cette tâche a été supprimée',
     runAt: '{day} à {time}', cardCreate: 'Créée', cardUpdate: 'Modifiée', cardPause: 'En pause', cardResume: 'Reprise', cardDelete: 'Supprimée', open: 'Ouvrir'
   },
   ru: {
@@ -75,7 +75,7 @@ export const SCHEDULE_TEXTS = {
     sharedNote: 'Этой задачей с вами поделились. Прочитайте её перед созданием: она будет работать с вашей моделью и вашими аккаунтами.', sharedNoteBy: 'Этой задачей с вами поделились ({name}). Прочитайте её перед созданием: она будет работать с вашей моделью и вашими аккаунтами.', owned: 'Эта задача у вас уже есть, добавить её нельзя',
     started: 'Запущено. Результат появится в чате', saved: 'Сохранено', created: 'Задача создана', createdNoSearch: 'Создано. Похоже, этой задаче нужен интернет, но ключа для поиска ещё нет: добавьте ключ Tavily или TinyFish в настройках', needsSearch: 'Похоже, этой задаче нужен интернет, но ключа для поиска ещё нет: добавьте ключ Tavily или TinyFish в настройках', noSearch: 'Чтобы читать адреса, нужен ключ поиска: сначала добавьте ключ Tavily или TinyFish в настройках', pausedNow: 'Приостановлено', resumedNow: 'Возобновлено', removed: 'Задача удалена',
     failed: 'Не получилось, попробуйте ещё раз', offline: 'Сервер недоступен, попробуйте ещё раз', needAccount: 'Для запланированных задач нужен облачный аккаунт и ответы на сервере', pausedNoKey: 'Подходящих ключей больше нет, запланированные задачи приостановлены', noKey: 'Ключа модели пока нет. Добавьте его в настройках', past: 'Это время уже прошло, выберите более позднее',
-    needPrompt: 'Напишите, что нужно сделать', busy: 'Уже выполняется', noChat: 'Чат появится после первого запуска', gone: 'Эта задача удалена',
+    needPrompt: 'Напишите, что нужно сделать', busy: 'Уже выполняется', noChat: 'Чат появится после первого запуска', chatGone: 'Исходный чат удалён', gone: 'Эта задача удалена',
     runAt: '{day} в {time}', cardCreate: 'Создано', cardUpdate: 'Изменено', cardPause: 'На паузе', cardResume: 'Возобновлено', cardDelete: 'Удалено', open: 'Открыть'
   },
   es: {
@@ -94,7 +94,7 @@ export const SCHEDULE_TEXTS = {
     sharedNote: 'Alguien compartió esta tarea. Léela antes de crearla: usará tu modelo y tus cuentas.', sharedNoteBy: '{name} compartió esta tarea. Léela antes de crearla: usará tu modelo y tus cuentas.', owned: 'Ya tienes esta tarea, no se puede añadir',
     started: 'En marcha. El resultado estará en el chat', saved: 'Guardado', created: 'Tarea creada', createdNoSearch: 'Creada. Parece que esta tarea necesita la web, pero aún no hay clave de búsqueda: añade una de Tavily o TinyFish en los ajustes', needsSearch: 'Parece que esta tarea necesita la web, pero aún no hay clave de búsqueda: añade una de Tavily o TinyFish en los ajustes', noSearch: 'Leer una dirección necesita una clave de búsqueda: añade antes una de Tavily o TinyFish en los ajustes', pausedNow: 'En pausa', resumedNow: 'Reanudada', removed: 'Tarea eliminada',
     failed: 'No funcionó, inténtalo de nuevo', offline: 'No se pudo conectar con el servidor, inténtalo de nuevo', needAccount: 'Las tareas programadas necesitan una cuenta en la nube y respuestas hechas en el servidor', pausedNoKey: 'Ya no hay ninguna clave para ellas, así que las tareas programadas se han pausado', noKey: 'Aún no hay clave de modelo. Añade una en Ajustes', past: 'Esa hora ya pasó, elige una posterior',
-    needPrompt: 'Escribe qué hay que hacer', busy: 'Ya está en curso', noChat: 'El chat aparece tras la primera ejecución', gone: 'Esta tarea se eliminó',
+    needPrompt: 'Escribe qué hay que hacer', busy: 'Ya está en curso', noChat: 'El chat aparece tras la primera ejecución', chatGone: 'El chat original se eliminó', gone: 'Esta tarea se eliminó',
     runAt: '{day} a las {time}', cardCreate: 'Creada', cardUpdate: 'Actualizada', cardPause: 'En pausa', cardResume: 'Reanudada', cardDelete: 'Eliminada', open: 'Abrir'
   }
 };

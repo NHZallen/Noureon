@@ -183,11 +183,15 @@ test('when the time comes it runs by itself: once, into the chat, with the mark 
 
 test('a chat that was deleted: the next run opens a new one with the name of the task, and stays in that one', async () => {
   const world = setup();
-  await world.schedules.create(USER, daily(), given());
+  const made = await world.schedules.create(USER, daily(), given());
+  assert.deepEqual(await world.schedules.chatOf(USER, made.id), { conversationId: CHAT, exists: true });
   world.db.living.delete(CHAT);
+  assert.deepEqual(await world.schedules.chatOf(USER, made.id), { conversationId: CHAT, exists: false });
+  await assert.rejects(world.schedules.chatOf(OTHER, made.id), { code: 'not_found' });
   world.at('2026-12-27T00:00:05Z');
   await world.tick();
   const second = world.row().conversation_id;
+  assert.deepEqual(await world.schedules.chatOf(USER, made.id), { conversationId: second, exists: true });
   assert.notEqual(second, CHAT);
   assert.deepEqual(world.db.living.get(second), { id: second, title: '天氣', model: 'openrouter-test', provider: 'openrouter' });
   assert.equal(world.db.messages.at(-1).conversation_id, second);
@@ -462,6 +466,7 @@ test('over the network: signed in only, the answers hold no key, and what cannot
     const path = `/v1/schedules/${made.data.task.id}`;
     assert.equal((await ask('GET', '/v1/schedules')).data.tasks.length, 1);
     assert.equal((await ask('PUT', path, { title: 'New name' })).data.task.title, 'New name');
+    assert.deepEqual((await ask('GET', `${path}/chat`)).data, { conversationId: CHAT, exists: true });
     assert.equal((await ask('POST', `${path}/pause`)).data.task.status, 'paused');
     assert.deepEqual((await ask('POST', `${path}/run`)).data.error.reason, 'no_key');
     assert.equal((await ask('POST', `${path}/resume`, { request: given() })).data.task.status, 'active');

@@ -85,6 +85,11 @@ export function createScheduleClient({ request = serverRequest, collect = async 
       return { ok: true, tasks: known };
     },
     async get(id) { return taskOf(await ask('GET', `/v1/schedules/${id}`)); },
+    /** The chat its results go into, as the server knows it: { ok: true, id ('' before the first run), exists }. */
+    async chatOf(id) {
+      const result = await ask('GET', `/v1/schedules/${id}/chat`);
+      return result?.ok ? { ok: true, id: result.data?.conversationId || '', exists: result.data?.exists === true } : failure(result);
+    },
     /** `active`: the model of the open chat. Resolves with `without: 'search'` too when the task should look at the web and cannot (no key for it). */
     async create(input, { active = '' } = {}) {
       const made = await requestFor({ prompt: input.prompt, active });

@@ -37,6 +37,7 @@ export function createScheduleStore({ db, vault }) {
     remove: (userId, id) => db.remove(TABLE, mine(userId, id)),
     claim: (limit, leaseSeconds) => db.rpc('server_claim_scheduled_tasks', { p_limit: limit, p_lease_seconds: leaseSeconds }),
     chat: (userId, conversationId) => db.rpc('server_schedule_conversation', { p_user_id: userId, p_conversation_id: conversationId, p_max_messages: 12 }),
+    hasChat: async (userId, conversationId) => Boolean((await db.rpc('server_schedule_conversation', { p_user_id: userId, p_conversation_id: conversationId, p_max_messages: 1 }))?.exists),
     openChat: ({ userId, id, title, model }) => db.rpc('server_create_schedule_conversation', { p_user_id: userId, p_conversation_id: id, p_title: title, p_model: String(model?.info?.id || model?.id || ''), p_provider: String(model?.provider || '') }),
     /** The name of an account, as the projects show it (public.project_person_name). */
     nameOf: async (userId) => String(await db.rpc('project_person_name', { p_user_id: userId }) || '').replace(/\s+/g, ' ').trim().slice(0, 80),

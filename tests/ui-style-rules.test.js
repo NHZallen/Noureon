@@ -36,6 +36,14 @@ test('Google\'s file picker is above the pages and the sheets of the projects', 
   assert.ok(layer('body > .picker-dialog') > layer('body > .picker-dialog-bg'), 'the picker itself');
 });
 
+test('a notice is above every page and dialog: under one it was not seen, on a phone not at all', () => {
+  const source = new URL('../src/', import.meta.url);
+  const layers = readdirSync(source, { recursive: true }).filter((file) => file.endsWith('.css')).flatMap((file) => [...stripComments(readFileSync(new URL(file, source), 'utf8')).matchAll(/([^{}]+)\{[^{}]*z-index:\s*(\d+)/g)].map(([, selector, layer]) => [selector.trim(), Number(layer)]));
+  const [[, notices]] = layers.filter(([selector]) => selector === '#notification-container');
+  // (The small menu of the image editor closes at the next press.)
+  assert.deepEqual(layers.filter(([selector, layer]) => layer >= notices && !['#notification-container', '.gif-speed-menu'].includes(selector)), []);
+});
+
 test('on a phone the pages laid over the app end where the seen area ends (the top of the keyboard), as the app does', () => {
   const layout = readFileSync(new URL('../src/styles/layout.css', import.meta.url), 'utf8');
   assert.match(layout, /#app-container[^}]*height: var\(--vv-bottom, 100%\)/);

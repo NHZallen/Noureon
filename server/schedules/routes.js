@@ -3,6 +3,7 @@
 //   GET    /v1/schedules               -> { tasks }
 //   POST   /v1/schedules               { title, emoji, prompt, schedule, timeZone, conversationId?, sharedFrom?, request } -> 201 { task }
 //   GET    /v1/schedules/:id           -> { task }
+//   GET    /v1/schedules/:id/chat      -> { conversationId, exists } (whether the chat of its results is still there)
 //   PUT    /v1/schedules/:id           { any of title, emoji, prompt, schedule, timeZone, request } -> { task }
 //   DELETE /v1/schedules/:id           -> { ok }
 //   POST   /v1/schedules/:id/pause     -> { task }
@@ -30,6 +31,7 @@ export function createScheduleRoutes({ schedules, limiter = null, visitors = nul
     { method: 'GET', re: /^\/v1\/schedules$/, run: async ({ user }) => [200, { tasks: await schedules.list(user.id) }] },
     { method: 'POST', re: /^\/v1\/schedules$/, body: true, run: async ({ user, body }) => [201, { task: await schedules.create(user.id, { ...wordsOf(body), conversationId: UUID.test(String(body?.conversationId || '')) ? body.conversationId : null, sharedFrom: String(body?.sharedFrom || '') }, requestOf(body)) }] },
     { method: 'GET', re: one(), run: async ({ user, id }) => [200, { task: await schedules.get(user.id, id) }] },
+    { method: 'GET', re: one('/chat'), run: async ({ user, id }) => [200, await schedules.chatOf(user.id, id)] },
     { method: 'PUT', re: one(), body: true, run: async ({ user, id, body }) => [200, { task: await schedules.update(user.id, id, wordsOf(body), requestOf(body)) }] },
     { method: 'DELETE', re: one(), run: async ({ user, id }) => { await schedules.remove(user.id, id); return [200, { ok: true }]; } },
     { method: 'POST', re: one('/pause'), run: async ({ user, id }) => [200, { task: await schedules.pause(user.id, id) }] },

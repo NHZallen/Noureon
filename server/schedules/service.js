@@ -233,6 +233,11 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     attach(manager) { runs = manager; },
     list: async (userId) => (await store.list(userId)).map((row) => publicTask(row, { running: running.has(row.id) })),
     get: shown,
+    /** The chat its results go into: { conversationId (null before the first run), exists: false when the person deleted it (the next run makes another) }. */
+    async chatOf(userId, id) {
+      const { conversationId } = await shown(userId, id);
+      return { conversationId, exists: Boolean(conversationId) && await store.hasChat(userId, conversationId) };
+    },
 
     /** A new task. `given`: { clientVersion, model, request, tools, secrets, search } (template.js); `input.sharedFrom`: the code of the link it was added from. Resolves the task as the page is given it. */
     async create(userId, input, given) {
