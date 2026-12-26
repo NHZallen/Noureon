@@ -30,7 +30,7 @@ test('the data management tab shows the cloud space used of 500 MB, once, and a 
   ensureStorageUsageBlock({ document, elements, config, getSync: signedIn, read });
   await flush();
   assert.equal(document.querySelectorAll('#storage-usage-block').length, 1);
-  assert.match(document.getElementById('storage-usage-block').textContent, /Cloud space 120 MB \/ 500 MB/);
+  assert.match(document.getElementById('storage-usage-block').textContent, /Cloud space\s*120 MB \/ 500 MB/);
   assert.equal(document.querySelector('.storage-usage-fill').style.width, '24%');
   assert.equal(document.querySelector('.storage-usage-fill.is-full'), null);
 });

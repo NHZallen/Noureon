@@ -73,7 +73,7 @@ test('the plan card counts down on the server\'s clock, and its buttons act on t
   mount({ host: cardHost, message: m, getLanguage: () => 'en', showNotification: () => {} });
   assert.match(cardHost.textContent, /Battery research/);
   assert.match(cardHost.textContent, /Chemistry/);
-  assert.match(cardHost.textContent, /Deep research has started on “batteries”/, 'the fixed line under the card');
+  assert.match(cardHost.textContent, /Researching “batteries”/, 'the fixed line under the card');
   const secs = Number(cardHost.querySelector('.rc-secs').textContent);
   assert.ok(secs >= 41 && secs <= 42, `about forty-two seconds left, got ${secs}`);
   assert.equal(cardHost.querySelector('.rc-ring'), null, 'the countdown is the number alone, no ring');
@@ -189,7 +189,7 @@ test('the report card has its statistics, its title, the start of the text faded
   assert.match(cardHost.querySelector('.rc-preview').innerHTML, /<h2>Summary<\/h2>/);
   assert.doesNotMatch(cardHost.querySelector('.rc-preview').innerHTML, /\[1\]/, 'the numbers of the sources are left out of the preview');
   assert.ok(cardHost.querySelector('.rc-fade'));
-  assert.match(cardHost.textContent, /Deep research has started on “solid-state batteries”/, 'the fixed line stays under the report');
+  assert.match(cardHost.textContent, /Researching “solid-state batteries”/, 'the fixed line stays under the report');
   click(window, cardHost.querySelector('.rc-report-body'));
   click(window, cardHost.querySelector('.rc-report-actions [data-act="expand"]'));
   await flush();

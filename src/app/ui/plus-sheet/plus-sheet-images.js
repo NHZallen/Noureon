@@ -51,7 +51,6 @@ function glyphFor(document, value) {
 
 export function buildRatioPage({ document, text }, page) {
   const select = document.getElementById('image-aspect-ratio-select');
-  page.append(element(document, 'p', 'ps-note', text('ratioNote')));
   const grid = element(document, 'div', 'ps-ratios');
   for (const option of optionsOf(select)) {
     const button = element(document, 'button', 'ps-ratio');

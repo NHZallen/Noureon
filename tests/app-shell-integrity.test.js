@@ -101,7 +101,7 @@ test('desktop composer shell exposes a stable layout root and descriptive tools 
   assert.equal(trigger.getAttribute('aria-controls'), 'file-options-popover');
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
   assert.equal(menu.getAttribute('role'), 'menu');
-  assert.equal(menu.querySelectorAll('.composer-menu-description').length, 6);
+  assert.deepEqual([...menu.querySelectorAll('.composer-menu-description')].map((node) => node.dataset.langKey), ['learningDescription'], 'only what its name does not say is explained');
   assert.equal(menu.querySelectorAll(':scope > button > .composer-menu-icon').length, 6);
   assert.equal(document.querySelector('#camera-btn > svg.composer-menu-icon')?.getAttribute('stroke'), 'currentColor');
   assert.equal(document.querySelector('#upload-image-btn > svg.composer-menu-icon')?.getAttribute('stroke'), 'currentColor');
@@ -113,8 +113,8 @@ test('desktop composer shell exposes a stable layout root and descriptive tools 
 
   applyLanguage(document, 'en');
   assert.equal(
-    document.querySelector('#upload-file-btn .composer-menu-description').textContent,
-    i18n.en.fileDescription
+    document.querySelector('#learning-mode-btn .composer-menu-description').textContent,
+    i18n.en.learningDescription
   );
 });
 

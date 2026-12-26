@@ -20,7 +20,8 @@ export function renderTranscriptionCard({ transcription, el, text, ask, showNoti
   const row = (title, description) => {
     const node = el('div', 'pz-row');
     const copy = el('div', 'pz-text');
-    copy.append(el('span', 'pz-label', title), el('p', 'pz-sub text-[var(--text-secondary)]', description));
+    copy.append(el('span', 'pz-label', title));
+    if (description) copy.append(el('p', 'pz-sub text-[var(--text-secondary)]', description));
     node.append(copy);
     card.append(node);
     return node;
@@ -100,13 +101,13 @@ export function renderTranscriptionCard({ transcription, el, text, ask, showNoti
   }
   select(text('mnSttProviderTitle'), text('mnSttProviderDesc'), 'provider', ways.map((way) => [way.name, way.label]), current.name, (name) => transcription.setProvider(name));
   if (current.name === 'gemini') {
-    select(text('mnSttGeminiTitle'), text('mnSttGeminiDesc'), 'model', [['gemini-transcribe-1', text('mnSttGeminiTranscribe')], ['gemini-helium', 'Gemini Helium']], transcription.geminiModel(), (model) => transcription.setGeminiModel(model));
+    select(text('mnSttGeminiTitle'), '', 'model', [['gemini-transcribe-1', text('mnSttGeminiTranscribe')], ['gemini-helium', 'Gemini Helium']], transcription.geminiModel(), (model) => transcription.setGeminiModel(model));
   }
   if (current.name === 'browser') {
-    select(text('mnSttSizeTitle'), text('mnSttSizeDesc'), 'size', [['small', text('mnSttSizeSmall')], ['base', text('mnSttSizeBase')]], transcription.whisperSize(), (size) => transcription.setWhisperSize(size));
+    select(text('mnSttSizeTitle'), '', 'size', [['small', text('mnSttSizeSmall')], ['base', text('mnSttSizeBase')]], transcription.whisperSize(), (size) => transcription.setWhisperSize(size));
   }
   // The language spoken: the hint Whisper needs (and the providers' own Whisper is told it too).
-  select(text('mnSttLangTitle'), text('mnSttLangDesc'), 'language', ['', ...Object.keys(LANGUAGE_NAMES)].map((code) => [code, code ? LANGUAGE_NAMES[code] : text('mnSttLangAuto')]), transcription.language(), (code) => transcription.setLanguage(code));
+  select(text('mnSttLangTitle'), '', 'language', ['', ...Object.keys(LANGUAGE_NAMES)].map((code) => [code, code ? LANGUAGE_NAMES[code] : text('mnSttLangAuto')]), transcription.language(), (code) => transcription.setLanguage(code));
   listModels();
   return card;
 }

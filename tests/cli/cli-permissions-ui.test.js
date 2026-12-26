@@ -145,7 +145,7 @@ test('the CLI tools: one row each with the switch "let the model use it by itsel
   const switches = () => [...t.host.querySelectorAll('.pm-switch .toggle-checkbox')];
   assert.ok(t.host.querySelector('.pm-switch .toggle-label'), 'the same switch as the other settings');
   assert.deepEqual(switches().map((toggle) => toggle.checked), [false, false]);
-  assert.match(t.host.querySelector('.pm-desc').textContent, /only when you choose it with @/);
+  assert.match(t.host.querySelector('.pm-desc').textContent, /may use it without being told/);
   const second = switches()[1];
   second.click();
   assert.equal(switches()[1], second, 'it slides where it is (a new switch would show no motion): the page is not drawn again');
@@ -266,7 +266,7 @@ test('without a cloud account the credentials say they need one; the tab is in t
   await flush();
   assert.equal(t.host.querySelector('.pm-sub').textContent, 'Accès réseau par défaut');
   t.row('credentials').click();
-  assert.match(t.host.querySelector('.pm-empty').textContent, /connectez-vous d’abord à un compte cloud/);
+  assert.match(t.host.querySelector('.pm-empty').textContent, /Connectez-vous d’abord à un compte cloud/);
   resetPermissionsView(t.host);
   t.draw();
   assert.ok(t.host.querySelector('input[name="cli-net-mode"]'), 'opened again at the first page');
@@ -297,7 +297,7 @@ test('a credential saved elsewhere (the window in a chat) shows in the open tab,
   await flush();
   t.row('credentials').click();
   await flush();
-  assert.match(t.host.textContent, /No secure credentials yet/);
+  assert.match(t.host.textContent, /No credentials yet/);
   // Saved from the window in a chat: the tab is told, and draws the new list at once.
   t.items.push({ name: 'TWITTER_CT0', value: 'v' });
   invalidatePermissionsCredentials(t.host);

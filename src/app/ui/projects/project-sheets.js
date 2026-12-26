@@ -239,7 +239,6 @@ function folderChoice(document, text, onChange) {
   const box = make(document, 'div', 'pj-folder');
   box.appendChild(make(document, 'div', 'pj-section-title', text('pjSourceFolder')));
   const area = make(document, 'div', 'pj-folder-box');
-  const hint = make(document, 'div', 'pj-folder-hint', text('pjFolderHint'));
   const input = make(document, 'input', 'pj-file-input');
   input.type = 'file';
   input.hidden = true;
@@ -266,11 +265,10 @@ function folderChoice(document, text, onChange) {
   const show = (picked) => {
     result.replaceChildren(make(document, 'span', 'pj-folder-name', text('pjFolderPicked', { n: picked.files.length, name: picked.name })), ...(picked.skipped ? [make(document, 'span', 'pj-row-meta', text('pjFolderSkipped', { n: picked.skipped }))] : []), clear);
     result.hidden = !picked.files.length;
-    hint.hidden = Boolean(picked.files.length);
     add.hidden = Boolean(picked.files.length);
   };
-  clear.addEventListener('click', () => { result.hidden = true; hint.hidden = false; add.hidden = false; onChange({ files: [], skipped: 0, name: '' }); });
-  area.append(hint, add, result, input);
+  clear.addEventListener('click', () => { result.hidden = true; add.hidden = false; onChange({ files: [], skipped: 0, name: '' }); });
+  area.append(add, result, input);
   box.appendChild(area);
   // A folder dropped on the sheet is taken the same way as one chosen with the button.
   box.setPicked = (picked) => { if (!picked.files.length && !picked.skipped) return; show(picked); onChange(picked); };
@@ -357,7 +355,6 @@ export function openCreateSheet({ document, root, text, actions, notify = () => 
   sheet = openSheet({
     document, root, title: text('pjNew'), close: text('pjCancel'), footer: foot, onClose,
     body: (body) => {
-      body.appendChild(make(document, 'p', 'pj-intro', text('pjNewIntro')));
       body.appendChild(field.element);
       const chips = make(document, 'div', 'pj-chips');
       for (const preset of PROJECT_PRESETS) {
@@ -481,7 +478,7 @@ export function openInstructionsSheet({ document, root, text, actions, project, 
   const sheet = openSheet({
     document, root, title: text(advanced ? 'pjAdvancedTitle' : 'pjInstructionsTitle'), close: text('pjCancel'), footer: foot,
     body: (body) => {
-      body.append(make(document, 'p', 'pj-intro', text('pjInstructionsHint')), area, count, make(document, 'p', 'pj-note', text('pjInstructionsNote')));
+      body.append(area, count);
       // Where the notes are kept was chosen when the project was made: shown, not changeable.
       const kept = project.memoryScope === 'project';
       const memory = make(document, 'div', 'pj-memory-shown-block');

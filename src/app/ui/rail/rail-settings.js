@@ -17,9 +17,7 @@ export function mountPanelModeRow({ document, text, onChange }) {
   const label = document.createElement('label');
   label.className = 'pz-label';
   label.htmlFor = 'rail-panel-select';
-  const sub = document.createElement('p');
-  sub.className = 'pz-sub text-[var(--text-secondary)]';
-  copy.append(label, sub);
+  copy.append(label);
   const select = document.createElement('select');
   select.id = 'rail-panel-select';
   select.className = 'pz-select';
@@ -33,7 +31,6 @@ export function mountPanelModeRow({ document, text, onChange }) {
   after.after(row);
   const labels = () => {
     label.textContent = text('railPanelMode');
-    sub.textContent = text('railPanelModeSub');
     for (const option of select.options) option.textContent = text(option.value === 'hover' ? 'railPanelHover' : 'railPanelPinned');
   };
   labels();

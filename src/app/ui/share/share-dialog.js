@@ -132,7 +132,7 @@ export function openShareDialog({ document, text, client, state, conversation, o
         box1.checked = showName;
         box1.addEventListener('change', () => { showName = box1.checked; });
         const nameText = el(document, 'span', 'cs-option-text');
-        nameText.append(el(document, 'span', 'cs-option-label', text('csShowName')), el(document, 'span', 'cs-option-desc', text('csShowNameDesc', { name: ownerName || '…' })));
+        nameText.append(el(document, 'span', 'cs-option-label', text('csShowName')));
         nameRow.append(box1, nameText);
         body.appendChild(nameRow);
       } else {

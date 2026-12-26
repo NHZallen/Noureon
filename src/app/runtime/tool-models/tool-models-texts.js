@@ -3,53 +3,43 @@
 export const TOOL_MODEL_TEXTS = Object.freeze({
   'zh-TW': {
     nav: '可呼叫的模型',
-    desc: '文字模型可以自己呼叫的模型。選好之後，模型選單裡標有「可呼叫模型」的文字模型就能直接用它。',
     imageTitle: '圖片生成',
-    imageDesc: '文字模型想畫圖時用的圖片模型。每次畫圖前，會依「權限」分頁的設定先問你。',
+    imageDesc: '文字模型想畫圖時使用',
     imageNone: '不使用',
-    imageNoneDesc: '文字模型不能自己畫圖。',
-    needsKey: '需要 {provider} 的 API 金鑰，請先在設定的 API 金鑰填入。',
-    note: '提示詞與參考圖會送到你選的圖片模型；文字模型也會看到對話裡的圖。'
+    needsKey: '需要 {provider} 金鑰',
+    note: '提示詞與參考圖會送到這個模型'
   },
   en: {
     nav: 'Models it can call',
-    desc: 'Models a text model can call by itself. Once one is chosen, the text models marked "Calls models" in the model menu can use it directly.',
     imageTitle: 'Image generation',
-    imageDesc: 'The picture model a text model draws with. You are asked before each picture, as set in the Permissions tab.',
+    imageDesc: 'Used when a text model wants to draw',
     imageNone: 'Not used',
-    imageNoneDesc: 'Text models cannot draw pictures by themselves.',
-    needsKey: 'Needs an API key for {provider}: add it under API keys in the settings first.',
-    note: 'The prompt and reference pictures go to the picture model you choose; the text model also sees the pictures in the chat.'
+    needsKey: 'Needs a {provider} key',
+    note: 'The prompt and reference pictures go to this model'
   },
   fr: {
     nav: 'Modèles appelables',
-    desc: 'Les modèles qu’un modèle de texte peut appeler lui-même. Une fois l’un d’eux choisi, les modèles de texte marqués « Appelle des modèles » dans le menu des modèles peuvent l’utiliser directement.',
     imageTitle: 'Génération d’images',
-    imageDesc: 'Le modèle d’images avec lequel un modèle de texte dessine. Il vous est demandé avant chaque image, selon l’onglet Autorisations.',
+    imageDesc: 'Utilisé quand un modèle de texte veut dessiner',
     imageNone: 'Non utilisé',
-    imageNoneDesc: 'Les modèles de texte ne peuvent pas dessiner seuls.',
-    needsKey: 'Nécessite une clé API pour {provider} : ajoutez-la d’abord dans les clés API des paramètres.',
-    note: 'Le texte de la demande et les images de référence sont envoyés au modèle d’images choisi ; le modèle de texte voit aussi les images de la conversation.'
+    needsKey: 'Nécessite une clé {provider}',
+    note: 'La consigne et les images de référence sont envoyées à ce modèle'
   },
   ru: {
     nav: 'Вызываемые модели',
-    desc: 'Модели, которые текстовая модель может вызывать сама. После выбора их смогут использовать текстовые модели с пометкой «Вызывает модели» в меню моделей.',
     imageTitle: 'Создание изображений',
-    imageDesc: 'Модель изображений, которой рисует текстовая модель. Перед каждой картинкой вас спросят — так, как задано на вкладке «Разрешения».',
+    imageDesc: 'Когда текстовая модель хочет нарисовать',
     imageNone: 'Не использовать',
-    imageNoneDesc: 'Текстовые модели не смогут рисовать сами.',
-    needsKey: 'Нужен API-ключ {provider}: сначала добавьте его в разделе API-ключей в настройках.',
-    note: 'Запрос и опорные изображения уходят выбранной модели изображений; текстовая модель тоже видит картинки в чате.'
+    needsKey: 'Нужен ключ {provider}',
+    note: 'Запрос и образцы отправляются этой модели'
   },
   es: {
     nav: 'Modelos que puede llamar',
-    desc: 'Los modelos que un modelo de texto puede llamar por sí mismo. Una vez elegido uno, los modelos de texto marcados «Llama a modelos» en el menú de modelos pueden usarlo directamente.',
     imageTitle: 'Generación de imágenes',
-    imageDesc: 'El modelo de imágenes con el que dibuja un modelo de texto. Se te pregunta antes de cada imagen, según la pestaña Permisos.',
+    imageDesc: 'Se usa cuando un modelo de texto quiere dibujar',
     imageNone: 'No usar',
-    imageNoneDesc: 'Los modelos de texto no pueden dibujar por sí mismos.',
-    needsKey: 'Necesita una clave de API de {provider}: añádela antes en las claves de API de los ajustes.',
-    note: 'El texto de la petición y las imágenes de referencia se envían al modelo de imágenes elegido; el modelo de texto también ve las imágenes del chat.'
+    needsKey: 'Necesita una clave de {provider}',
+    note: 'La indicación y las imágenes de referencia se envían a este modelo'
   }
 });
 

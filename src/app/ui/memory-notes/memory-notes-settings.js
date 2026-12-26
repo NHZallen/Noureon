@@ -202,14 +202,6 @@ export function createMemoryNotesSettings({
     return text(key, { text: info.text, before: info.beforeText });
   };
 
-  const renderMasterCard = () => {
-    const card = el('section', 'pz-card');
-    const head = el('div', 'pz-head mn-head');
-    head.append(el('h3', '', text('mnTitle')));
-    card.append(head, el('p', 'pz-sub mn-intro text-[var(--text-secondary)]', text('mnIntro')));
-    return card;
-  };
-
   const curatorRow = (live, settings) => {
     const models = getModels();
     if (!models.length) return null;
@@ -271,7 +263,7 @@ export function createMemoryNotesSettings({
     const vector = renderVectorCard({ vectors: getVectors(), el, button, text, ask, showNotification, render });
     const foot = el('section', 'pz-card mn-foot');
     // Taking the notes out and putting them in again is in Settings → Data, ticked among the rest.
-    foot.append(el('p', 'pz-sub mn-faint', text('mnTransferHint')), button(text('mnClear'), 'mn-btn mn-danger', () => void actions.clear()));
+    foot.append(button(text('mnClear'), 'mn-btn mn-danger', () => void actions.clear()));
     return [card, ...(rebuild ? [rebuild] : []), ...(tidy ? [tidy] : []), ...(vector ? [vector] : []), recent, foot];
   };
 
@@ -543,7 +535,7 @@ export function createMemoryNotesSettings({
     const chipsLeft = container.querySelector('.mn-chips')?.scrollLeft || 0;
     const scroller = scrollParentOf(container);
     const scrolled = scroller ? scroller.scrollTop : 0;
-    container.replaceChildren(...(state.view === 'manage' && store()?.isLoaded() ? [] : [renderMasterCard()]));
+    container.replaceChildren();
     const live = store();
     if (!live?.isLoaded()) {
       container.append(el('p', 'pz-sub mn-pad text-[var(--text-secondary)]', text(getMemory()?.failed?.() ? 'mnUnavailable' : 'mnLoading')));

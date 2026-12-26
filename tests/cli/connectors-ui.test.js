@@ -108,7 +108,6 @@ test('connecting: the sheet says what happens, a service with a read-only login 
   assert.equal(sheet.querySelector('.cs-seg-item[aria-pressed="true"]').textContent, '可讀寫連線');
   sheet.querySelector('.cs-seg-item').click();
   assert.equal(t.host.querySelector('.cs-dialog .cs-seg-item[aria-pressed="true"]').textContent, '唯讀連線');
-  assert.match(t.host.querySelector('.cs-dialog').textContent, /令牌本身就無法寫入/);
   assert.match(t.host.querySelector('.cs-dialog').textContent, /模型供應商/, 'where the data goes is said');
   t.host.querySelector('.cs-dialog .cs-button-primary').click();
   await flush();
@@ -246,7 +245,7 @@ test('disconnecting asks to be sure, then removes the connection from the list; 
   assert.equal(card().querySelector('.cs-button-danger'), null, 'cancelled');
   // Another access: the sheet of a new login, with the other choice.
   card().querySelectorAll('.cs-conn-card')[0].querySelectorAll('.cs-seg-item')[0].click();
-  assert.match(t.host.querySelector('.cs-dialog').textContent, /切換連線範圍需要重新登入 Linear/);
+  assert.match(t.host.querySelector('.cs-dialog').textContent, /切換後要重新登入/);
   assert.equal(t.host.querySelector('.cs-dialog .cs-seg-item[aria-pressed="true"]').textContent, '唯讀連線');
   t.part.closeSheet();
   card().querySelector('.cs-conn-side .cs-button').click();
@@ -423,7 +422,7 @@ test('in the list every connector opens where it is, with words about what it ca
   assert.equal(linear().classList.contains('is-open'), true);
   assert.equal(linear().querySelector('.cs-more').classList.contains('is-open'), true);
   assert.equal(linear().querySelector('.cs-text').getAttribute('aria-expanded'), 'true');
-  assert.match(linear().querySelector('.cs-about').textContent, /連接 Linear 後，模型可以查詢你的議題、專案與週期/);
+  assert.match(linear().querySelector('.cs-about').textContent, /查詢議題、專案與週期/);
   assert.equal(linear().querySelector('.cs-examples-title').textContent, '可以這樣問');
   assert.equal(linear().querySelectorAll('.cs-examples-list li').length, 3);
   assert.equal(linear().querySelector('.cs-feature'), null, 'words about it, not a list of its tools');
@@ -540,7 +539,6 @@ test('the Permissions tab of the settings has a page for the connectors, with th
   await flush();
   await flush();
   await flush();
-  assert.equal(root.querySelector('.pm-desc').textContent, '每個連接器的工具可以設為允許、每次詢問或拒絕。連線與中斷連線在「擴充」頁。');
   assert.equal(root.querySelector('.pm-sub').textContent, '連接器');
   assert.deepEqual([...root.querySelectorAll('.pm-connectors .cs-fold-title')].map((node) => node.textContent), ['Linear']);
   assert.equal(root.querySelectorAll('.pm-connectors .cs-group').length, 0, 'folded');

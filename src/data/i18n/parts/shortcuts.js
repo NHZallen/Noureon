@@ -3,7 +3,7 @@ export default {
     'zh-TW': {
         scNav: '鍵盤快捷鍵',
         scTitle: '鍵盤快捷鍵',
-        scHint: '若要變更快捷鍵，請按一下右邊的按鍵組合，再按下新的按鍵組合。Backspace 清除、Esc 取消。',
+        scHint: '按一下組合鍵來修改，Backspace 清除',
         scResetAll: '全部還原預設',
         scReset: '還原預設',
         scPress: '請按下按鍵組合',
@@ -37,7 +37,7 @@ export default {
     en: {
         scNav: 'Keyboard shortcuts',
         scTitle: 'Keyboard shortcuts',
-        scHint: 'To change a shortcut, click its keys on the right, then press the new combination. Backspace clears it, Esc cancels.',
+        scHint: 'Click a combination to change it. Backspace clears it',
         scResetAll: 'Reset all to default',
         scReset: 'Reset to default',
         scPress: 'Press the keys',
@@ -71,7 +71,7 @@ export default {
     fr: {
         scNav: 'Raccourcis clavier',
         scTitle: 'Raccourcis clavier',
-        scHint: 'Pour modifier un raccourci, cliquez sur ses touches à droite, puis appuyez sur la nouvelle combinaison. Retour arrière l’efface, Échap annule.',
+        scHint: 'Cliquez sur une combinaison pour la modifier. Retour arrière l’efface',
         scResetAll: 'Tout rétablir par défaut',
         scReset: 'Rétablir par défaut',
         scPress: 'Appuyez sur les touches',
@@ -105,7 +105,7 @@ export default {
     ru: {
         scNav: 'Сочетания клавиш',
         scTitle: 'Сочетания клавиш',
-        scHint: 'Чтобы изменить сочетание, нажмите на его клавиши справа, затем нажмите новую комбинацию. Backspace стирает её, Esc отменяет.',
+        scHint: 'Нажмите на сочетание, чтобы изменить. Backspace стирает',
         scResetAll: 'Сбросить всё по умолчанию',
         scReset: 'Сбросить по умолчанию',
         scPress: 'Нажмите клавиши',
@@ -139,7 +139,7 @@ export default {
     es: {
         scNav: 'Atajos de teclado',
         scTitle: 'Atajos de teclado',
-        scHint: 'Para cambiar un atajo, haz clic en sus teclas a la derecha y pulsa la nueva combinación. Retroceso la borra, Esc cancela.',
+        scHint: 'Haz clic en una combinación para cambiarla. Retroceso la borra',
         scResetAll: 'Restablecer todo',
         scReset: 'Restablecer',
         scPress: 'Pulsa las teclas',

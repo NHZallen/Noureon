@@ -23,7 +23,7 @@ const decorateComposerMenuItem = (shell, { id, labelKey, descriptionKey, descrip
   const pattern = new RegExp(`(<button id="${id}"[^>]*>[\\s\\S]*?)(<span data-lang-key="${labelKey}">[^<]*<\\/span>)`);
   return shell.replace(pattern, (_, before, label) => {
     const decoratedIcon = before.replace(/<svg\b[\s\S]*?<\/svg>/, renderComposerToolIcon(icon));
-    return `${decoratedIcon}<span class="composer-menu-copy">${label}<span class="composer-menu-description" data-lang-key="${descriptionKey}">${description}</span></span>`;
+    return `${decoratedIcon}<span class="composer-menu-copy">${label}${descriptionKey ? `<span class="composer-menu-description" data-lang-key="${descriptionKey}">${description}</span>` : ''}</span>`;
   });
 };
 
@@ -61,11 +61,11 @@ const composerShell = shellMarkup.replace(
 const railShell = composerShell.replace('<aside id="sidebar"', '<nav id="desktop-rail" class="rail" aria-hidden="true"></nav>\n        <aside id="sidebar"');
 
 const appShell = [
-  { id: 'camera-btn', labelKey: 'camera', descriptionKey: 'cameraDescription', description: '使用裝置拍攝影像', icon: 'camera' },
-  { id: 'upload-image-btn', labelKey: 'image', descriptionKey: 'imageDescription', description: '上傳圖片或影片', icon: 'media' },
-  { id: 'upload-file-btn', labelKey: 'file', descriptionKey: 'fileDescription', description: '上傳文件與其他檔案', icon: 'file' },
-  { id: 'upload-drive-btn', labelKey: 'googleDrive', descriptionKey: 'googleDriveDescription', description: '從 Google 雲端硬碟選檔案', icon: 'drive' },
-  { id: 'web-search-popover-btn', labelKey: 'search', descriptionKey: 'webSearchDescription', description: '搜尋即時網路資訊', icon: 'webSearch' },
+  { id: 'camera-btn', labelKey: 'camera', icon: 'camera' },
+  { id: 'upload-image-btn', labelKey: 'image', icon: 'media' },
+  { id: 'upload-file-btn', labelKey: 'file', icon: 'file' },
+  { id: 'upload-drive-btn', labelKey: 'googleDrive', icon: 'drive' },
+  { id: 'web-search-popover-btn', labelKey: 'search', icon: 'webSearch' },
   { id: 'learning-mode-btn', labelKey: 'learning', descriptionKey: 'learningDescription', description: '以引導方式協助理解', icon: 'learning' }
 ].reduce(decorateComposerMenuItem, railShell);
 

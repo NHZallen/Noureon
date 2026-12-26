@@ -12,7 +12,7 @@
 .skill-draft-text, .skill-draft-code { box-sizing: border-box; max-height: 18rem; overflow: auto; margin: 0.2rem 0 0.6rem; padding: 0.7rem 0.8rem; border: 1px solid var(--border-color); border-radius: 0.7rem; background: var(--hover-bg); font: 0.8rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .skill-draft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; padding: 0.5rem 1rem 0.9rem; }
 .skill-draft-add { padding: 0.5rem 1.1rem; border: 0; border-radius: 9999px; background: var(--button-primary-bg); color: var(--button-primary-text); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
-.skill-draft-hint, .skill-draft-note { color: var(--text-secondary); font-size: 0.8rem; }
+.skill-draft-note { color: var(--text-secondary); font-size: 0.8rem; }
 .skill-draft-card.is-invalid { padding: 0.2rem 1rem 0.6rem; }
 .skill-draft-note { margin: 0 0 0.4rem; }
 

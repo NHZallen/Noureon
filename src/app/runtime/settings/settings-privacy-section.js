@@ -1,5 +1,5 @@
-// The Privacy tab of the settings: where replies are made (the server or this device), what is sent to the server, what always
-// stays on this device for now, and where the data is kept. Its texts are in server-reply-texts.js (five languages).
+// The Privacy tab of the settings: where replies are made (the server or this device), whether what runs on the server may reach the web, and the way to the
+// privacy policy, which says what is sent where. Its texts are in server-reply-texts.js (five languages).
 // The choice is saved as soon as it is made (it is not part of the Save button), like the account controls.
 
 import { serverReplyText } from '../server-reply/server-reply-texts.js';
@@ -9,6 +9,7 @@ import { hasCloudAccount } from '../features/user-ready.js';
 const SECTION_ID = 'privacy-section';
 const NAV_ID = 'privacy-section-nav';
 const languageBound = new WeakSet();
+const CHEVRON = '<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>';
 
 const el = (document, tag, className = '', text = '') => {
   const node = document.createElement(tag);
@@ -50,7 +51,7 @@ export function renderPrivacySection({ document, section, config, language, hasA
   // What runs in the server's sandbox (Python and the command tools) may reach the web, or nothing at all.
   const network = card(t('netTitle'));
   const networkNow = config.sandboxNetwork === 'off' ? 'off' : 'on';
-  for (const [value, label, description] of [['on', t('netOn'), t('netOnDesc')], ['off', t('netOff'), t('netOffDesc')]]) {
+  for (const [value, label] of [['on', t('netOn')], ['off', t('netOff')]]) {
     const row = el(document, 'label', 'pz-row pz-pick');
     row.htmlFor = `sandbox-network-${value}`;
     const input = el(document, 'input');
@@ -61,20 +62,21 @@ export function renderPrivacySection({ document, section, config, language, hasA
     input.checked = networkNow === value;
     input.addEventListener('change', () => { if (input.checked) onNetworkChange(value); });
     const text = el(document, 'span', 'pz-text');
-    text.append(el(document, 'span', 'pz-label', label), el(document, 'span', 'pz-sub text-[var(--text-secondary)]', description));
+    text.append(el(document, 'span', 'pz-label', label));
     row.append(input, text);
     network.appendChild(row);
   }
 
-  const block = (titleKey, keys) => {
-    const info = card(t(titleKey));
-    const list = el(document, 'ul', 'pz-list text-[var(--text-secondary)]');
-    for (const key of keys) list.appendChild(el(document, 'li', '', t(key)));
-    info.appendChild(list);
-  };
-  block('sentTitle', ['sent1', 'sent2', 'sent3', 'sent4', 'sent5', 'sent6', 'sent7', 'sent8']);
-  block('localTitle', ['local2', 'local3']);
-  block('storageTitle', ['storage1', 'storage2']);
+  // What is sent where, and how long it is kept, is told in full in the privacy policy.
+  const more = el(document, 'section', 'pz-card');
+  const link = el(document, 'a', 'pz-nav');
+  link.href = '/privacy';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.innerHTML = CHEVRON;
+  link.prepend(el(document, 'span', '', t('policy')));
+  more.appendChild(link);
+  wrap.appendChild(more);
   section.appendChild(wrap);
 }
 

@@ -160,8 +160,8 @@ export function openProjectsPage({ document, text, actions, chats = {}, openChat
     if (listBody.dataset.sign === sign && listBody.childElementCount) return;
     listBody.dataset.sign = sign;
     listBody.replaceChildren();
-    if (state.listTab === 'shared' && !shared.length) { listBody.appendChild(emptyState(text('pjSharedEmpty'), text('pjSharedEmptyHint'))); return; }
-    if (!own.length && !shared.length) { listBody.appendChild(emptyState(text('pjEmpty'), text('pjEmptyHint'))); return; }
+    if (state.listTab === 'shared' && !shared.length) { listBody.appendChild(emptyState(text('pjSharedEmpty'))); return; }
+    if (!own.length && !shared.length) { listBody.appendChild(emptyState(text('pjEmpty'))); return; }
     if (!shown.length) { listBody.appendChild(make(document, 'p', 'pj-none', text('pjNoMatch'))); return; }
     for (const folder of shown) {
       const row = make(document, 'div', 'pj-row');
@@ -551,7 +551,6 @@ export function openProjectsPage({ document, text, actions, chats = {}, openChat
   const sourcesView = (project) => {
     const box = make(document, 'div', 'pj-sources');
     const list = actions.sourcesOf(project.id);
-    box.appendChild(make(document, 'p', 'pj-note', text('pjSourcesHint')));
     const add = make(document, 'div', 'pj-row pj-source-add');
     add.setAttribute('role', 'button');
     add.tabIndex = 0;

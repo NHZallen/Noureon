@@ -166,7 +166,7 @@ test('the picker offers AI adaptive and every template, in all five languages', 
         const presetText = getDocumentPresetText(id, language);
         assert.ok(presetText.name && presetText.feature && presetText.fit, id + ' ' + language);
       }
-      for (const key of ['design', 'designTabDeck', 'designTabDocument', 'documentDesignAutoHint', 'documentDesignIntro', 'documentSampleHeading', 'deckDesignAuto', 'deckDesignAutoHint', 'deckDesignIntro', 'deckDesignTemplates', 'deckSampleTitle']) {
+      for (const key of ['design', 'designTabDeck', 'designTabDocument', 'documentSampleHeading', 'deckDesignAuto', 'deckDesignTemplates', 'deckSampleTitle']) {
         const value = getFileText(language, key);
         assert.ok(value && value !== key, `${key} ${language}`);
       }

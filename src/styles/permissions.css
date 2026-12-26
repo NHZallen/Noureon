@@ -13,6 +13,9 @@
 .pm-option { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.75rem 0.9rem; border: 1px solid var(--border-color); border-radius: 0.8rem; cursor: pointer; }
 .pm-option:has(input:checked) { border-color: var(--text-primary); }
 .pm-option input { margin-top: 0.2rem; accent-color: var(--text-primary); }
+/* A choice of one word stands in the middle of its row, beside its mark. */
+.pm-option:not(:has(.pm-option-desc)) { align-items: center; }
+#settings-modal .pm-option:not(:has(.pm-option-desc)) input { min-height: 0; margin-top: 0; }
 .pm-option-text { display: flex; flex-direction: column; gap: 0.15rem; }
 .pm-option-label { font-size: 0.92rem; font-weight: 500; }
 .pm-option-desc { font-size: 0.8rem; color: var(--text-secondary); }
@@ -154,7 +157,7 @@ a.pm-lic-name { text-decoration: underline; text-underline-offset: 2px; }
 
 /* The window that takes a pasted skill (ui/skill/skill-paste-modal.js): the window of the credentials, wider, with a box for the text. */
 .skill-paste-dialog { width: min(36rem, 100%); }
-.skill-paste-hint { margin-top: 0.4rem; }
+.cred-modal-title + .skill-paste-text { margin-top: 0.9rem; }
 .skill-paste-text { display: block; width: 100%; box-sizing: border-box; min-height: 12rem; max-height: 50vh; resize: vertical; padding: 0.7rem 0.8rem; border: 1px solid var(--border-color); border-radius: 0.7rem; background: var(--input-field-bg, transparent); color: inherit; font-size: 0.85rem; line-height: 1.5; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; outline: none; }
 .skill-paste-text:focus { border-color: var(--text-primary); }
 .skill-paste-check { min-height: 1.2rem; margin: 0.6rem 0 0.2rem; }

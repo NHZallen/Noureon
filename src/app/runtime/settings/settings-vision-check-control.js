@@ -49,17 +49,13 @@ export function ensureProcessOpenSettingsControl({ document, elements, config })
     track.className = 'toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer';
     control.append(input, track);
     line.append(label, control);
-    const hint = document.createElement('p');
-    hint.className = 'text-xs text-[var(--text-secondary)] mt-1';
-    row.append(line, hint);
+    row.append(line);
   }
   if (typeof row.querySelector !== 'function') return;
   const translate = (language) => {
     const target = document.getElementById('process-open-setting-row');
     const label = target?.querySelector?.('label[for="process-open-toggle-switch"]');
-    const hint = target?.querySelector?.('p');
     if (label) label.textContent = sandboxText(language, 'processOpenSetting');
-    if (hint) hint.textContent = sandboxText(language, 'processOpenHint');
   };
   translate(config.uiLanguage);
   const languageSelect = elements.uiLanguageSelect;

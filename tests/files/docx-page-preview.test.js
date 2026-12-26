@@ -192,7 +192,7 @@ test('Word files open in page view and can switch to their source', async () => 
     assert.equal(dialog.querySelector('.ac-file-preview-canvas').textContent, 'pages for docx');
     assert.equal(dialog.querySelector('.ac-file-preview-page-info').textContent, '3 pages');
     assert.equal(dialog.querySelector('.ac-file-preview-status'), null);
-    assert.match(dialog.querySelector('.ac-file-preview-pages .ac-file-preview-note').textContent, /fonts on this device/);
+    assert.match(dialog.querySelector('.ac-file-preview-pages .ac-file-preview-note').textContent, /differ slightly from Word/);
 
     views[1].click();
     assert.equal(dialog.querySelector('.ac-file-preview-pages').hidden, true);

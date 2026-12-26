@@ -47,8 +47,7 @@ export function openShareConfirm({ document, root, text, preview }) {
     const answer = (value) => { if (!answered) { answered = true; resolve(value); } };
     const lines = [
       ['users', text('psConfirmConversations', { count: Number(preview?.conversations) || 0 })],
-      ['lock', text('psConfirmMemory')],
-      ['check', text('psConfirmTraces')]
+      ['lock', text('psConfirmMemory')]
     ];
     if (Number(preview?.linked) > 0) lines.push(['globe', text('psConfirmLinks', { count: Number(preview.linked) })]);
     const sheet = openSheet({
@@ -277,7 +276,7 @@ export async function openMembersPanel({ document, root, text, client, project, 
           fileBox.type = 'button';
           fileBox.dataset.dropFiles = '';
           fileBox.setAttribute('aria-pressed', String(dropTheirs));
-          fileBox.append(make(document, 'span', 'psh-choice-label', text('psRemoveFiles', { count: theirs.length })), make(document, 'span', 'pj-note', text('psRemoveFilesHint')));
+          fileBox.append(make(document, 'span', 'psh-choice-label', text('psRemoveFiles', { count: theirs.length })));
           fileBox.addEventListener('click', () => { touched = true; dropTheirs = !dropTheirs; fileBox.setAttribute('aria-pressed', String(dropTheirs)); });
           content.appendChild(fileBox);
           boxes.forEach((box) => box.addEventListener('click', syncFiles));

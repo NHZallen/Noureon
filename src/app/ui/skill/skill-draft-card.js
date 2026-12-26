@@ -58,7 +58,7 @@ function goodCard({ element, text, skill, files, t, onAdd }) {
   const add = make('button', 'skill-draft-add', t('skillDraftAdd'));
   add.type = 'button';
   add.addEventListener('click', () => onAdd(text));
-  actions.append(add, make('span', 'skill-draft-hint', t('skillDraftHint')));
+  actions.append(add);
   parts.push(actions);
   element.replaceChildren(...parts);
 }

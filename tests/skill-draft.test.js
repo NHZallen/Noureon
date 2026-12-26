@@ -280,7 +280,7 @@ test('the button of a draft with files opens the window of a skill pack with eve
   assert.ok(modal, 'the window of a pack');
   assert.deepEqual([...modal.querySelectorAll('.skill-bundle-file-path')].map((node) => node.textContent), ['SKILL.md', 'references/format.md', 'scripts/summary.py']);
   assert.equal(modal.querySelectorAll('.skill-bundle-script').length, 1);
-  assert.match(modal.querySelector('.skill-bundle-scripts-warning').textContent, /may run them in the sandbox/);
+  assert.match(modal.querySelector('.skill-bundle-scripts-warning').textContent, /scripts the model may run/);
   assert.equal(t.cloud.stored.size, 0, 'nothing is kept before "Add"');
   modal.querySelector('button[type="submit"]').click();
   await until(() => t.document.querySelector('.skill-bundle') === null && t.log.notices.length > 0);

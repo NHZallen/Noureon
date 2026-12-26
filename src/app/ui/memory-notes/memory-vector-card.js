@@ -24,7 +24,7 @@ export function renderVectorCard({ vectors, el, button, text, ask, showNotificat
     // Both providers make the same vectors from the same model, so the person may change which one is used (when there is a key for each).
     const providers = vectors.providers();
     if (providers.length > 1) {
-      body.append(el('h4', 'pz-sub', text('mnVecProviderTitle')), el('p', 'pz-sub text-[var(--text-secondary)]', text('mnVecProviderDesc')));
+      body.append(el('h4', 'pz-sub', text('mnVecProviderTitle')));
       const choices = el('div', 'mn-rebuild-actions');
       for (const choice of providers) {
         choices.append(button(choice.label, choice.current ? 'btn-primary mn-btn' : 'mn-btn', async () => {

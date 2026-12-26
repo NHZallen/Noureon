@@ -20,7 +20,6 @@
 .ua-modal { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 1rem; background: var(--scrim); }
 .ua-dialog { display: flex; flex-direction: column; gap: 0.8rem; width: 100%; max-width: 28rem; padding: 1.4rem; border-radius: 1rem; background: var(--modal-bg); color: var(--text-primary); }
 .ua-title { margin: 0; font-size: 1.25rem; font-weight: 600; }
-.ua-desc { margin: 0; color: var(--text-secondary); font-size: 0.9rem; }
 .ua-crop { max-height: 50vh; overflow: hidden; border-radius: 0.6rem; background: var(--hover-bg); }
 .ua-crop img { display: block; max-width: 100%; }
 .ua-crop .cropper-view-box, .ua-crop .cropper-face { border-radius: 50%; }

@@ -6,7 +6,7 @@ import { PERMISSION_TEXTS, permissionText } from '../src/app/runtime/cli/permiss
 import { ensureWorkspaceStorageStatus, pickWorkspaceStorageStatus } from '../src/app/runtime/settings/settings-workspace-storage-status.js';
 
 const LANGUAGES = ['zh-TW', 'en', 'fr', 'ru', 'es'];
-const KEYS = ['wsActive', 'wsDegraded', 'wsFailed', 'wsGaveUp', 'wsUnusable', 'wsRollbackFailed'];
+const KEYS = ['wsDegraded', 'wsFailed', 'wsGaveUp', 'wsUnusable', 'wsRollbackFailed'];
 
 test('every sentence of the storage line exists in the five languages, and the count is filled in', () => {
   for (const language of LANGUAGES) {
@@ -25,7 +25,7 @@ test('which sentence is shown for what the loading code recorded', () => {
   assert.equal(pickWorkspaceStorageStatus({ mode: 'legacy', reason: 'not-enabled', problems: [] }), null, 'the old item says nothing');
   assert.equal(pickWorkspaceStorageStatus({ mode: 'legacy', reason: 'disabled', problems: [] }), null);
   assert.equal(pickWorkspaceStorageStatus({ mode: 'legacy', reason: 'rolled-back', problems: [] }), null);
-  assert.deepEqual(pickWorkspaceStorageStatus(v2), { key: 'wsActive' }, 'a working split storage is announced to everyone');
+  assert.equal(pickWorkspaceStorageStatus(v2), null, 'nothing to say while all is well');
   assert.deepEqual(pickWorkspaceStorageStatus({ ...v2, problems: [{ id: 'a' }, { id: 'b' }] }), { key: 'wsDegraded', values: { count: 2 } });
   assert.deepEqual(pickWorkspaceStorageStatus({ ...v2, rollbackFailed: true }), { key: 'wsRollbackFailed' });
   assert.deepEqual(pickWorkspaceStorageStatus({ mode: 'legacy', reason: 'migration-failed' }), { key: 'wsFailed' });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Window } from 'happy-dom';
 
@@ -59,4 +60,21 @@ test('a card drawn again inside the page (a tap in the speech card) keeps the pa
   await wait();
   assert.equal(section.dataset.cpPage, 'open');
   assert.equal(section.querySelectorAll('.pz-card')[2].classList.contains('cp-open'), true);
+});
+
+test('a card without a title (the way to the privacy policy) keeps its row in the list on a phone, and goes while another card is open', () => {
+  const window = new Window({ innerWidth: 390, innerHeight: 844 });
+  const { document } = window;
+  const style = document.createElement('style');
+  style.textContent = readFileSync(new URL('../src/styles/settings-card-pages.css', import.meta.url), 'utf8');
+  document.head.append(style);
+  document.body.innerHTML = '<div id="settings-modal"><h2 id="settings-mobile-title">Privacy</h2><div id="privacy-section" class="settings-section active"><div class="pz"><section class="pz-card"><div class="pz-head"><h3>One</h3></div><p id="inside">text</p></section><section class="pz-card" id="last"><a class="pz-nav" id="policy" href="/privacy"><span>Policy</span></a></section></div></div></div>';
+  const section = document.getElementById('privacy-section');
+  mountCardPages({ document, window, section });
+  const shown = (id) => window.getComputedStyle(document.getElementById(id)).display !== 'none';
+  assert.equal(shown('inside'), false, 'the text of a card with a title is on its own page');
+  assert.equal(shown('policy'), true);
+  section.querySelector('.pz-head').click();
+  assert.equal(shown('inside'), true);
+  assert.equal(shown('last'), false);
 });

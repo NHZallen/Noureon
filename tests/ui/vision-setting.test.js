@@ -60,9 +60,8 @@ test('the setting for showing the steps by default sits under the visual check o
     elements.uiLanguageSelect.value = 'fr';
     elements.uiLanguageSelect.dispatchEvent(new window.Event('change'));
     assert.equal(row.querySelector('label').textContent, sandboxText('fr', 'processOpenSetting'));
-    assert.equal(row.querySelector('p').textContent, sandboxText('fr', 'processOpenHint'));
     for (const language of ['zh-TW', 'en', 'fr', 'ru', 'es']) {
-      assert.ok(sandboxText(language, 'processWorking') && sandboxText(language, 'processOpenSetting') && sandboxText(language, 'processOpenHint'), language);
+      assert.ok(sandboxText(language, 'processWorking') && sandboxText(language, 'processOpenSetting'), language);
     }
   } finally {
     window.happyDOM.abort();

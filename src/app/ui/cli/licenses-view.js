@@ -33,7 +33,7 @@ export function openLicenses({ document = globalThis.document, getLanguage }) {
   head.append(back, make(document, 'h1', 'pm-lic-title', t('licensesTitle')));
   const body = make(document, 'main', 'pm-lic-body');
   const column = make(document, 'div', 'pm-lic-column');
-  column.append(make(document, 'p', 'pm-desc', t('licensesIntro')), make(document, 'p', 'pm-desc', t('licensesNote')));
+  column.append(make(document, 'p', 'pm-desc', t('licensesNote')));
   const section = (title, entries) => {
     column.append(make(document, 'h2', 'pm-lic-section', title));
     const list = make(document, 'ul', 'pm-lic-list');

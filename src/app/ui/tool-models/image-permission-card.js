@@ -11,12 +11,12 @@ const make = (document, tag, className = '', text) => {
   return node;
 };
 
-const KEYS = { ask: ['imageAsk', 'imageAskDesc'], always: ['imageAlways', 'imageAlwaysDesc'] };
+const KEYS = { ask: ['imageAsk'], always: ['imageAlways', 'imageAlwaysDesc'] };
 
 export function imagePermissionCard({ document, t, getConfig, change }) {
   const card = make(document, 'div', 'pm-block pm-card');
   const head = make(document, 'div', 'pm-card-head');
-  head.append(make(document, 'h4', 'pm-sub', t('imageTitle')), make(document, 'p', 'pm-desc', t('imageDesc')));
+  head.append(make(document, 'h4', 'pm-sub', t('imageTitle')));
   card.append(head);
   const group = make(document, 'div', 'pm-options');
   group.setAttribute('role', 'radiogroup');
@@ -30,7 +30,8 @@ export function imagePermissionCard({ document, t, getConfig, change }) {
     input.checked = getImagePermission(getConfig()) === value;
     input.addEventListener('change', () => { if (input.checked) change(() => setImagePermission(getConfig(), value)); });
     const text = make(document, 'span', 'pm-option-text');
-    text.append(make(document, 'span', 'pm-option-label', t(KEYS[value][0])), make(document, 'span', 'pm-option-desc', t(KEYS[value][1])));
+    text.append(make(document, 'span', 'pm-option-label', t(KEYS[value][0])));
+    if (KEYS[value][1]) text.append(make(document, 'span', 'pm-option-desc', t(KEYS[value][1])));
     option.append(input, text);
     group.append(option);
   }

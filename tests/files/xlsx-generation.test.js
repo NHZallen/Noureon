@@ -236,7 +236,6 @@ test('the filter buttons sort and filter the preview, never the file', async () 
     assert.deepEqual(numbers(), ['2', '3', '4', '5'], 'sorted rows are numbered in their new order');
     assert.equal(root.querySelector('.menu'), null, 'choosing a sort closes the menu');
     assert.ok(button(2).classList.contains('active'));
-    assert.equal(root.querySelector('.limit').textContent, 'Preview only');
 
     button(1).click();
     const labels = [...root.querySelectorAll('.menu label')].map((label) => label.textContent);

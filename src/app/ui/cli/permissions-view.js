@@ -108,11 +108,11 @@ export function renderPermissionsView({ document, root, getLanguage, getConfig, 
     const config = getConfig();
     const block = make(document, 'div', 'pm-block pm-card');
     const netHead = make(document, 'div', 'pm-card-head');
-    netHead.append(make(document, 'h4', 'pm-sub', t('netTitle')), make(document, 'p', 'pm-desc', t('netDesc')));
+    netHead.append(make(document, 'h4', 'pm-sub', t('netTitle')));
     block.append(netHead);
     const group = make(document, 'div', 'pm-options');
     group.setAttribute('role', 'radiogroup');
-    for (const [value, label, description] of [['new', t('netNew'), t('netNewDesc')], ['always', t('netAlways'), t('netAlwaysDesc')]]) {
+    for (const [value, label] of [['new', t('netNew')], ['always', t('netAlways')]]) {
       const option = make(document, 'label', 'pm-option');
       const input = make(document, 'input');
       input.type = 'radio';
@@ -121,7 +121,7 @@ export function renderPermissionsView({ document, root, getLanguage, getConfig, 
       input.checked = getNetMode(config) === value;
       input.addEventListener('change', () => { if (input.checked) change(() => setNetMode(getConfig(), value)); });
       const text = make(document, 'span', 'pm-option-text');
-      text.append(make(document, 'span', 'pm-option-label', label), make(document, 'span', 'pm-option-desc', description));
+      text.append(make(document, 'span', 'pm-option-label', label));
       option.append(input, text);
       group.append(option);
     }
@@ -210,7 +210,7 @@ export function renderPermissionsView({ document, root, getLanguage, getConfig, 
 
   // ----- the connectors: what each tool of a connection may do (the part and its style are loaded when this page is first opened)
   const drawConnectors = () => {
-    root.append(backButton(), make(document, 'h4', 'pm-sub', connectorText(getLanguage(), 'connectorRowTitle')), make(document, 'p', 'pm-desc', connectorText(getLanguage(), 'connectorSettingsDesc')));
+    root.append(backButton(), make(document, 'h4', 'pm-sub', connectorText(getLanguage(), 'connectorRowTitle')));
     const box = make(document, 'div', 'pm-connectors');
     root.append(box);
     state.connectorsBox = box;
@@ -279,7 +279,7 @@ export function renderPermissionsView({ document, root, getLanguage, getConfig, 
 
   const drawSites = () => {
     const config = getConfig();
-    root.append(backButton(), make(document, 'h4', 'pm-sub', t('rowSites')), make(document, 'p', 'pm-desc', t('sitesDesc')));
+    root.append(backButton(), make(document, 'h4', 'pm-sub', t('rowSites')));
     const form = make(document, 'form', 'pm-add');
     const input = make(document, 'input', 'pm-input');
     input.type = 'text';

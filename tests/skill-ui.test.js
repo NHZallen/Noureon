@@ -180,12 +180,11 @@ test('opened in place, a skill says its description once: the line of the list f
     await tick(30);
     const card = t.root.querySelector('.cs-skill');
     card.querySelector('.cs-text').click();
-    assert.equal(card.querySelector('.cs-about').textContent, '中文描述', 'the description until the longer explanation has loaded');
+    assert.equal(card.querySelector('.cs-about').textContent, '中文描述');
     await tick(60);
-    assert.equal(t.root.querySelector('.cs-skill'), card, 'the explanation arrives in the open row, which is not drawn again');
+    assert.equal(t.root.querySelector('.cs-skill'), card, 'the requests to try arrive in the open row, which is not drawn again');
     const { OFFICIAL_SKILL_GUIDES } = await import('../src/data/skill-catalog-guides.js');
     const guide = OFFICIAL_SKILL_GUIDES['meeting-notes']['zh-TW'];
-    assert.equal(card.querySelector('.cs-about').textContent, guide.about, 'the longer explanation, once it is loaded');
     assert.equal(card.querySelector('.cs-examples-title').textContent, '用例');
     assert.deepEqual([...card.querySelectorAll('.cs-examples-list li')].map((node) => node.textContent), guide.examples);
     assert.equal(card.querySelector('.cs-skill-text').textContent, 'Official text.');
@@ -251,7 +250,7 @@ test('pasting a skill: the check as it is typed, the warning, and adding it only
   const area = modal.querySelector('.skill-paste-text');
   const add = modal.querySelector('button[type="submit"]');
   assert.equal(add.disabled, true, 'nothing yet');
-  assert.match(modal.querySelector('.skill-paste-warning').textContent, /Only add what you trust/);
+  assert.match(modal.querySelector('.skill-paste-warning').textContent, /Add only what you trust/);
   const type = (value) => { area.value = value; area.dispatchEvent(new t.window.Event('input', { bubbles: true })); };
 
   type('hello');
@@ -408,7 +407,7 @@ test('a skill pack: its files are listed (scripts marked), one can be read, the 
   assert.deepEqual([...modal.querySelectorAll('.skill-bundle-file-path')].map((node) => node.textContent), ['SKILL.md', 'assets/logo.png', 'references/format.md', 'scripts/summary.py']);
   assert.equal(modal.querySelectorAll('.skill-bundle-script').length, 1, 'only the script is marked');
   assert.equal(modal.querySelector('.skill-bundle-view').textContent, 'Run scripts/summary.py, then read references/format.md.', 'SKILL.md is shown first');
-  assert.match(modal.querySelector('.skill-bundle-scripts-warning').textContent, /may run them in the sandbox/);
+  assert.match(modal.querySelector('.skill-bundle-scripts-warning').textContent, /scripts the model may run/);
   const buttons = [...modal.querySelectorAll('.skill-bundle-file-button')];
   buttons[2].click();
   assert.equal(modal.querySelector('.skill-bundle-view').textContent, '# Format\nUse bullets.\n');

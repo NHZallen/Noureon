@@ -234,9 +234,9 @@ export function createSettingsSyncVaultControls({
     elements.status.textContent = !isCloudUser
       ? text('cloudSyncUnavailableForLocal', '本機帳號尚未綁定，雲端同步不可用')
       : !record
-      ? text('cloudSyncPasswordNotSet', '尚未設定同步密碼')
+      ? ''
       : unlocked
-        ? text('cloudSyncUnlocked', '保險庫已解鎖，可進行加密同步')
+        ? ''
         : text('cloudSyncLockedDesc', '輸入同步密碼後，才能在裝置之間同步你的 API 金鑰。');
     // The state beside the title: a green dot when unlocked, amber when locked, grey when there is no password yet (nothing for a local account).
     if (elements.syncState) {

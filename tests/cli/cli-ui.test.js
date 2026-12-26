@@ -176,7 +176,7 @@ test('the store: tools to add, the ones coming, tabs, search, the menu of an add
   assert.deepEqual(config.cliEnabledIds, ['ffmpeg']);
   assert.equal(t.log.saved, 1, 'saved');
   assert.equal(t.log.changed, 1, 'the composer is told');
-  assert.match(t.log.notices.at(-1)[0], /“FFmpeg” added/);
+  assert.match(t.log.notices.at(-1)[0], /Added “FFmpeg”/);
   assert.equal(root.querySelector('.cs-section-title').textContent, 'My CLI tools');
   assert.equal(root.querySelector('.cs-row[data-cli-id="ffmpeg"] .cs-added').textContent, 'Added');
 
@@ -370,7 +370,6 @@ test('the page speaks all five languages', () => {
     const root = t.document.querySelector('.cs');
     assert.equal(root.querySelector('.cs-title span').textContent, title, language);
     assert.deepEqual([...root.querySelectorAll('.cs-nav-item')].map((node) => node.textContent), [skills, cli, connectors], language);
-    assert.ok(root.querySelector('.cs-empty-note').textContent.length > 20, language);
     closeCliStore();
   }
 });
@@ -428,7 +427,7 @@ test('the logo of a project is shown, and the terminal glyph takes its place whe
   closeCliStore();
 });
 
-test('the details of a tool open with a longer explanation in the language of the page, and the chip carries the logo', async () => {
+test('the details of a tool open with its description and what to know first, in the language of the page, and the chip carries the logo', async () => {
   const config = { cliEnabledIds: ['ffmpeg'], cliModelUseIds: [], cliVersions: { ffmpeg: '7.0.2' } };
   const t = await ready({ config, language: 'fr' });
   openCliStore({ kind: 'cli', document: t.document, getConfig: () => config, getLanguage: () => 'fr' });
@@ -436,8 +435,8 @@ test('the details of a tool open with a longer explanation in the language of th
   root.querySelector('.cs-row[data-cli-id="ffmpeg"] .cs-icon-button').click();
   root.querySelectorAll('.cs-menu-item')[0].click();
   const about = root.querySelector('.cs-row[data-cli-id="ffmpeg"] .cs-about');
-  assert.ok(about && about.textContent.length > 120, 'a few sentences');
-  assert.match(about.textContent, /bac à sable/);
+  assert.ok(about && about.textContent.length < 240, 'short');
+  assert.match(about.textContent, /deux minutes/);
   closeCliStore();
 
   t.type('@');

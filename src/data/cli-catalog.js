@@ -144,13 +144,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     }),
     // What the program needs in the sandbox: no globalization data (the image has none), no update checks, no program left running in
     // the background that holds the file (every command writes it).
-    details: Object.freeze({
-      'zh-TW': 'OfficeCLI 讓 AI 直接建立、讀取與修改 Word、Excel、PowerPoint 檔案，不需要安裝 Office。適合製作報告、簡報與報表，或批次修改你上傳的檔案，做完後會自己檢查檔案有沒有問題。它在伺服器的獨立沙盒裡執行，本身用不到網路；做好的檔案會出現在回覆下方，可以直接下載。',
-      en: 'OfficeCLI lets the AI create, read and edit Word, Excel and PowerPoint files without Office installed. It suits reports, presentations and spreadsheets, or changes to files you upload, and it checks the result for problems. It runs in an isolated sandbox on the server and does not need the network itself; the finished files appear under the reply, ready to download.',
-      fr: 'OfficeCLI permet à l’IA de créer, lire et modifier des fichiers Word, Excel et PowerPoint sans Office installé. Il convient aux rapports, présentations et tableurs, ou à la modification de fichiers que vous envoyez, et il vérifie le résultat. Il s’exécute dans un bac à sable isolé sur le serveur et n’a pas besoin du réseau ; les fichiers terminés apparaissent sous la réponse, prêts à être téléchargés.',
-      ru: 'OfficeCLI позволяет ИИ создавать, читать и изменять файлы Word, Excel и PowerPoint без установленного Office. Подходит для отчётов, презентаций и таблиц, а также для правки загруженных вами файлов; результат проверяется на ошибки. Работает в изолированной песочнице на сервере и сам не использует сеть; готовые файлы появляются под ответом и доступны для скачивания.',
-      es: 'OfficeCLI permite que la IA cree, lea y edite archivos de Word, Excel y PowerPoint sin tener Office instalado. Sirve para informes, presentaciones y hojas de cálculo, o para modificar archivos que subas, y comprueba el resultado. Se ejecuta en un entorno aislado del servidor y no necesita red; los archivos terminados aparecen bajo la respuesta, listos para descargar.'
-    }),
     env: Object.freeze({
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1',
       OFFICECLI_SKIP_UPDATE: '1',
@@ -186,12 +179,12 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
         file: 'ffmpeg'
       })
     }),
-    details: Object.freeze({
-      'zh-TW': 'FFmpeg 是處理影片與音訊的標準工具：轉換格式、剪裁片段、合併檔案、壓縮、抽出聲音、擷取畫面、製作 GIF。把影音檔附加到對話後，用 @ 選它並說明想怎麼處理。每一步最長約兩分鐘，所以建議處理短片或降低畫質。它在獨立沙盒裡執行；如果要處理網路上的檔案，連到該網站前會先問你。',
-      en: 'FFmpeg is the standard tool for video and audio: convert formats, trim clips, join files, compress, extract sound, capture frames and make GIFs. Attach a media file to the conversation, choose it with @ and say what you want. A step may run for about two minutes, so work on short clips or a lower quality. It runs in an isolated sandbox; if it has to read a file from the internet, you are asked about that site first.',
-      fr: 'FFmpeg est l’outil de référence pour la vidéo et l’audio : conversion de formats, découpe, assemblage, compression, extraction du son, capture d’images et création de GIF. Joignez un fichier à la conversation, choisissez l’outil avec @ et dites ce que vous voulez. Une étape dure environ deux minutes au plus : préférez de courts extraits ou une qualité réduite. Il s’exécute dans un bac à sable isolé ; s’il doit lire un fichier sur Internet, on vous demande d’abord l’autorisation pour ce site.',
-      ru: 'FFmpeg — стандартный инструмент для видео и аудио: преобразование форматов, обрезка, склейка, сжатие, извлечение звука, снимки кадров и создание GIF. Прикрепите файл к разговору, выберите инструмент через @ и опишите, что нужно сделать. Один шаг длится не более двух минут, поэтому лучше работать с короткими фрагментами или снижать качество. Работает в изолированной песочнице; если нужно прочитать файл из интернета, сначала спросят вашего разрешения для этого сайта.',
-      es: 'FFmpeg es la herramienta estándar para vídeo y audio: convierte formatos, recorta, une archivos, comprime, extrae el sonido, captura fotogramas y crea GIF. Adjunta un archivo a la conversación, elígela con @ y di qué quieres. Un paso puede durar unos dos minutos, así que conviene usar clips cortos o menor calidad. Se ejecuta en un entorno aislado; si tiene que leer un archivo de internet, primero se te pregunta por ese sitio.'
+    note: Object.freeze({
+      'zh-TW': '每一步最長約兩分鐘。',
+      en: 'Each step can take about two minutes at most.',
+      fr: 'Chaque étape dure au plus deux minutes environ.',
+      ru: 'Каждый шаг длится не дольше примерно двух минут.',
+      es: 'Cada paso dura como máximo unos dos minutos.'
     }),
     env: Object.freeze({}),
     usage: FFMPEG_USAGE
@@ -225,12 +218,12 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
         file: 'yt-dlp'
       })
     }),
-    details: Object.freeze({
-      'zh-TW': 'yt-dlp 可以從上千個網站下載影片、音訊與字幕，並能選擇畫質與格式，也能只查詢影片資訊。它需要連上網路：每個要連到的網站第一次都會先問你，你可以同意這一次、永遠同意或拒絕，之後也能在設定的「權限」裡調整。下載好的檔案會出現在回覆下方。請自行負責遵守各網站的使用條款與著作權，只下載你有權使用的內容。',
-      en: 'yt-dlp downloads video, audio and subtitles from thousands of sites, with a choice of quality and format, and can also just look up a video’s details. It needs the network: you are asked about each site the first time (allow once, always allow, or refuse), and you can change that later under Permissions in the settings. The downloaded files appear under the reply. You are responsible for following each site’s terms of use and copyright law: only download what you have the right to use.',
-      fr: 'yt-dlp télécharge vidéos, audio et sous-titres depuis des milliers de sites, avec choix de la qualité et du format, et peut aussi simplement consulter les informations d’une vidéo. Il a besoin du réseau : on vous demande l’autorisation pour chaque site la première fois (autoriser une fois, toujours autoriser ou refuser), et vous pouvez la modifier ensuite dans « Autorisations » des réglages. Les fichiers téléchargés apparaissent sous la réponse. Il vous appartient de respecter les conditions d’utilisation de chaque site et le droit d’auteur : ne téléchargez que ce que vous avez le droit d’utiliser.',
-      ru: 'yt-dlp скачивает видео, аудио и субтитры с тысяч сайтов с выбором качества и формата, а также может просто показать сведения о видео. Ему нужна сеть: о каждом сайте вас спросят при первом обращении (разрешить один раз, всегда разрешать или отказать), а позже это можно изменить в разделе «Разрешения» в настройках. Скачанные файлы появляются под ответом. Вы сами отвечаете за соблюдение условий использования сайтов и авторских прав: скачивайте только то, что вправе использовать.',
-      es: 'yt-dlp descarga vídeo, audio y subtítulos de miles de sitios, con elección de calidad y formato, y también puede solo consultar los datos de un vídeo. Necesita red: se te pregunta por cada sitio la primera vez (permitir una vez, permitir siempre o rechazar) y luego puedes cambiarlo en «Permisos» de los ajustes. Los archivos descargados aparecen bajo la respuesta. Eres responsable de cumplir los términos de uso de cada sitio y los derechos de autor: descarga solo lo que tengas derecho a usar.'
+    note: Object.freeze({
+      'zh-TW': '請遵守各網站的使用條款與著作權。',
+      en: 'Follow the terms and the copyright of each site.',
+      fr: 'Respectez les conditions et le droit d’auteur de chaque site.',
+      ru: 'Соблюдайте условия и авторские права каждого сайта.',
+      es: 'Respeta las condiciones y los derechos de autor de cada sitio.'
     }),
     env: Object.freeze({}),
     usage: YTDLP_USAGE
@@ -256,12 +249,12 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     }),
     pip: Object.freeze({ package: 'twitter-cli', version: '0.8.5', command: 'twitter' }),
     credentials: Object.freeze([Object.freeze({ env: 'TWITTER_AUTH_TOKEN', label: 'auth_token', type: 'token', site: 'x.com' }), Object.freeze({ env: 'TWITTER_CT0', label: 'ct0', type: 'cookie', site: 'x.com' })]),
-    details: Object.freeze({
-      'zh-TW': 'twitter-cli 用你自己的 X（Twitter）帳號讀取時間軸、搜尋、書籤與使用者，也能發文、回覆與按讚。它需要網路（連到 x.com 前會先問你），也需要你的登入憑證 auth_token 與 ct0：第一次用到時會跳出視窗請你輸入（之後可在設定的「權限」→「安全憑證」查看、更換或刪除）。憑證加密保存在伺服器，只在執行時使用，AI 看不到內容。請注意：X 的服務條款不允許自動化存取，帳號可能被限制；資料中心的網路位址也常被擋，所以不保證能用。 另外，X 改版後，搜尋目前常因此失敗（出現 404），要等工具更新才會恢復；讀取時間軸、使用者與貼文通常仍可用。',
-      en: 'twitter-cli reads X (Twitter) timelines, search, bookmarks and users with your own account, and can post, reply and like. It needs the network (you are asked before it reaches x.com) and your login credentials, auth_token and ct0: a window asks for them the first time they are needed (you can then see, replace or delete them under Permissions → Secure credentials in the settings). They are kept encrypted on the server and only used while the tool runs; the AI never sees them. Note that X’s terms do not allow automated access, so the account may be restricted, and data-centre addresses are often blocked: it is not guaranteed to work. Also, since X’s redesign, search often fails right now (HTTP 404) until the tool is updated; reading timelines, users and posts usually still works.',
-      fr: 'twitter-cli lit les fils, la recherche, les signets et les profils de X (Twitter) avec votre propre compte, et peut publier, répondre et aimer. Il a besoin du réseau (on vous demande avant qu’il n’accède à x.com) et de vos identifiants de connexion, auth_token et ct0 : une fenêtre les demande la première fois qu’ils sont nécessaires (vous pourrez ensuite les voir, les remplacer ou les supprimer dans Réglages → Autorisations → Identifiants sécurisés). Ils sont chiffrés sur le serveur et utilisés seulement pendant l’exécution ; l’IA ne les voit jamais. Attention : les conditions de X n’autorisent pas l’accès automatisé, le compte peut être restreint, et les adresses de centres de données sont souvent bloquées : le fonctionnement n’est pas garanti. De plus, depuis la refonte de X, la recherche échoue souvent actuellement (HTTP 404) jusqu’à la mise à jour de l’outil ; la lecture des fils, des profils et des publications fonctionne en général encore.',
-      ru: 'twitter-cli читает ленты, поиск, закладки и профили X (Twitter) с вашим аккаунтом, а также может публиковать, отвечать и ставить отметки. Ему нужна сеть (перед обращением к x.com вас спросят) и данные для входа auth_token и ct0: окно запросит их при первой необходимости (позже их можно посмотреть, заменить или удалить в настройках: «Разрешения» → «Защищённые учётные данные»). Они хранятся на сервере в зашифрованном виде и используются только во время работы; ИИ их не видит. Учтите: условия X не разрешают автоматизированный доступ, аккаунт могут ограничить, а адреса дата-центров часто блокируются — работа не гарантируется. Кроме того, после обновления X поиск сейчас часто не работает (HTTP 404), пока инструмент не обновят; чтение лент, профилей и публикаций обычно по-прежнему работает.',
-      es: 'twitter-cli lee líneas de tiempo, búsquedas, marcadores y usuarios de X (Twitter) con tu propia cuenta, y puede publicar, responder y dar me gusta. Necesita red (se te pregunta antes de que acceda a x.com) y tus credenciales de inicio de sesión, auth_token y ct0: una ventana te las pedirá la primera vez que hagan falta (después podrás verlas, reemplazarlas o eliminarlas en Ajustes → Permisos → Credenciales seguras). Se guardan cifradas en el servidor y solo se usan mientras la herramienta se ejecuta; la IA nunca las ve. Ten en cuenta que los términos de X no permiten el acceso automatizado, así que la cuenta puede ser restringida, y las direcciones de centros de datos suelen bloquearse: no se garantiza que funcione. Además, tras el rediseño de X, la búsqueda falla a menudo por ahora (HTTP 404) hasta que se actualice la herramienta; leer líneas de tiempo, usuarios y publicaciones suele seguir funcionando.'
+    note: Object.freeze({
+      'zh-TW': '需要 x.com 的登入憑證。X 不允許自動化存取，帳號可能被限制；搜尋目前常失敗。',
+      en: 'Needs your sign-in from x.com. X does not allow automated access and may restrict the account; search often fails at the moment.',
+      fr: 'Nécessite votre connexion à x.com. X n’autorise pas l’accès automatisé et peut restreindre le compte ; la recherche échoue souvent en ce moment.',
+      ru: 'Нужны данные входа x.com. X не разрешает автоматический доступ и может ограничить аккаунт; поиск сейчас часто не работает.',
+      es: 'Necesita tu acceso de x.com. X no permite el acceso automatizado y puede restringir la cuenta; la búsqueda falla a menudo por ahora.'
     }),
     env: Object.freeze({}),
     usage: TWITTER_USAGE
@@ -290,12 +283,12 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     pip: Object.freeze({ package: 'rdt-cli', version: '0.4.1', command: 'rdt' }),
     credentials: Object.freeze([Object.freeze({ env: 'REDDIT_SESSION', label: 'reddit_session', type: 'cookie', site: 'reddit.com' })]),
     credentialFiles: Object.freeze([Object.freeze({ path: '.config/rdt-cli/credential.json', format: 'rdt-cookies', from: 'REDDIT_SESSION' })]),
-    details: Object.freeze({
-      'zh-TW': 'rdt-cli 可以瀏覽 Reddit 的版面、貼文與留言、搜尋、查看使用者，也能投票與收藏。它需要網路（連到 reddit.com 前會先問你），也需要你的 Reddit 登入：它原本是從瀏覽器讀取登入，在伺服器上改用你提供的安全憑證，第一次用到時會跳出視窗請你輸入 reddit_session 這個 cookie 的值（瀏覽器開發者工具裡可以找到；之後可在設定的「權限」→「安全憑證」查看、更換或刪除）。憑證加密保存在伺服器，只在執行時使用，AI 看不到內容。請自行負責遵守 Reddit 的使用條款。',
-      en: 'rdt-cli browses Reddit feeds, posts and comments, searches, looks up users, votes and saves. It needs the network (you are asked before it reaches reddit.com) and your Reddit login. It normally reads the login from a browser; on the server it uses a secure credential you provide instead: a window asks for the value of the reddit_session cookie the first time it is needed (found in your browser’s developer tools; you can then see, replace or delete it under Permissions → Secure credentials in the settings). It is kept encrypted on the server and only used while the tool runs; the AI never sees it. You are responsible for following Reddit’s terms of use.',
-      fr: 'rdt-cli parcourt les fils, publications et commentaires de Reddit, recherche, consulte des profils, vote et enregistre. Il a besoin du réseau (on vous demande avant qu’il n’accède à reddit.com) et de votre connexion Reddit. Il lit normalement la connexion depuis un navigateur ; sur le serveur, il utilise à la place un identifiant sécurisé que vous fournissez : une fenêtre demande la valeur du cookie reddit_session la première fois qu’elle est nécessaire (visible dans les outils de développement du navigateur ; vous pourrez ensuite la voir, la remplacer ou la supprimer dans Réglages → Autorisations → Identifiants sécurisés). Il est chiffré sur le serveur et utilisé seulement pendant l’exécution ; l’IA ne le voit jamais. Il vous appartient de respecter les conditions d’utilisation de Reddit.',
-      ru: 'rdt-cli просматривает ленты, посты и комментарии Reddit, ищет, показывает профили, голосует и сохраняет. Ему нужна сеть (перед обращением к reddit.com вас спросят) и ваш вход в Reddit. Обычно он берёт вход из браузера; на сервере вместо этого используются защищённые учётные данные, которые вы укажете: окно запросит значение cookie reddit_session при первой необходимости (его можно найти в инструментах разработчика браузера; позже его можно посмотреть, заменить или удалить в настройках: «Разрешения» → «Защищённые учётные данные»). Они хранятся на сервере в зашифрованном виде и используются только во время работы; ИИ их не видит. Вы сами отвечаете за соблюдение условий использования Reddit.',
-      es: 'rdt-cli explora feeds, publicaciones y comentarios de Reddit, busca, consulta usuarios, vota y guarda. Necesita red (se te pregunta antes de que acceda a reddit.com) y tu inicio de sesión de Reddit. Normalmente lee el inicio de sesión de un navegador; en el servidor usa en su lugar una credencial segura que tú proporcionas: una ventana te pedirá el valor de la cookie reddit_session la primera vez que haga falta (se ve en las herramientas de desarrollo del navegador; después podrás verlo, reemplazarlo o eliminarlo en Ajustes → Permisos → Credenciales seguras). Se guarda cifrada en el servidor y solo se usa mientras la herramienta se ejecuta; la IA nunca la ve. Eres responsable de cumplir los términos de uso de Reddit.'
+    note: Object.freeze({
+      'zh-TW': '需要 reddit.com 的登入憑證。請遵守 Reddit 的使用條款。',
+      en: 'Needs your sign-in from reddit.com. Follow the terms of Reddit.',
+      fr: 'Nécessite votre connexion à reddit.com. Respectez les conditions de Reddit.',
+      ru: 'Нужны данные входа reddit.com. Соблюдайте условия Reddit.',
+      es: 'Necesita tu acceso de reddit.com. Respeta las condiciones de Reddit.'
     }),
     env: Object.freeze({}),
     usage: RDT_USAGE
@@ -322,13 +315,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     }),
     pip: Object.freeze({ package: 'csvkit', version: '2.2.0', command: 'csvstat', commands: Object.freeze(['csvstat', 'csvcut', 'csvgrep', 'csvsort', 'csvjoin', 'csvsql', 'csvjson', 'csvlook', 'csvclean', 'csvformat', 'csvstack', 'csvpy', 'in2csv', 'sql2csv']) }),
     credentials: Object.freeze([]),
-    details: Object.freeze({
-      'zh-TW': 'csvkit 是一組處理 CSV 檔案的工具：統計每個欄位、挑選欄位、篩選與排序列、合併多個檔案、用 SQL 查詢，並在 Excel、JSON 與 CSV 之間轉換。適合整理與分析表格資料。它是 Python 套件，第一次使用時會在沙盒裡用 pip 安裝，需要連到 pypi.org（預設已允許，可在設定的「權限」裡調整）；處理你的資料本身不需要網路。',
-      en: 'csvkit is a set of tools for CSV files: statistics for each column, picking columns, filtering and sorting rows, joining files, running SQL, and converting between Excel, JSON and CSV. It suits cleaning and analysing tables. It is a Python package that is installed with pip in the sandbox the first time, which needs pypi.org (allowed by default; you can change that under Permissions in the settings); working on your data does not need the network.',
-      fr: 'csvkit est un ensemble d’outils pour les fichiers CSV : statistiques par colonne, sélection de colonnes, filtrage et tri des lignes, jointure de fichiers, requêtes SQL et conversion entre Excel, JSON et CSV. Il convient au nettoyage et à l’analyse de tableaux. C’est un paquet Python installé avec pip dans le bac à sable à la première utilisation, ce qui demande pypi.org (autorisé par défaut ; modifiable dans « Autorisations » des réglages) ; le traitement de vos données n’a pas besoin du réseau.',
-      ru: 'csvkit — набор инструментов для CSV: статистика по столбцам, выбор столбцов, фильтрация и сортировка строк, объединение файлов, SQL-запросы и преобразование между Excel, JSON и CSV. Подходит для очистки и анализа таблиц. Это пакет Python, который при первом использовании устанавливается через pip в песочнице; для этого нужен pypi.org (по умолчанию разрешён, изменить можно в разделе «Разрешения» в настройках); для обработки ваших данных сеть не нужна.',
-      es: 'csvkit es un conjunto de herramientas para archivos CSV: estadísticas por columna, selección de columnas, filtrado y orden de filas, unión de archivos, consultas SQL y conversión entre Excel, JSON y CSV. Sirve para limpiar y analizar tablas. Es un paquete de Python que se instala con pip en el entorno aislado la primera vez, lo que necesita pypi.org (permitido por defecto; puedes cambiarlo en «Permisos» de los ajustes); trabajar con tus datos no necesita red.'
-    }),
     env: Object.freeze({}),
     usage: CSVKIT_USAGE
   }),
@@ -359,13 +345,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
         archive: Object.freeze({ format: 'tar.gz', member: 'pandoc-3.12/bin/pandoc', size: 165299760 })
       })
     }),
-    details: Object.freeze({
-      'zh-TW': 'Pandoc 在 Markdown、Word、HTML、LaTeX、EPUB 等上百種文件格式之間互相轉換，例如把 Word 檔轉成 Markdown，或把筆記轉成電子書。它在伺服器的沙盒裡執行，不需要網路，也不需要登入憑證。它也能輸出 PDF：沙盒裡裝了 LaTeX（XeLaTeX）和中文字型，轉 PDF 會比較慢（幾秒到幾十秒）。',
-      en: 'Pandoc converts between Markdown, Word, HTML, LaTeX, EPUB and many other document formats, for example a Word file to Markdown, or notes to an e-book. It runs in the server’s sandbox and needs no network and no credentials. It can also write PDF: the sandbox has LaTeX (XeLaTeX) and Chinese fonts installed, and a PDF takes longer to make (seconds to tens of seconds).',
-      fr: 'Pandoc convertit entre Markdown, Word, HTML, LaTeX, EPUB et de nombreux autres formats de documents, par exemple un fichier Word en Markdown ou des notes en livre numérique. Il s’exécute dans le bac à sable du serveur et n’a besoin ni du réseau ni d’identifiants. Il peut aussi produire du PDF : le bac à sable contient LaTeX (XeLaTeX) et des polices chinoises, et un PDF demande plus de temps (de quelques secondes à quelques dizaines de secondes).',
-      ru: 'Pandoc преобразует документы между Markdown, Word, HTML, LaTeX, EPUB и многими другими форматами, например файл Word в Markdown или заметки в электронную книгу. Он работает в песочнице на сервере, ему не нужны ни сеть, ни учётные данные. Он умеет и PDF: в песочнице установлены LaTeX (XeLaTeX) и китайские шрифты, а создание PDF занимает больше времени (от нескольких секунд до десятков секунд).',
-      es: 'Pandoc convierte entre Markdown, Word, HTML, LaTeX, EPUB y muchos otros formatos de documento, por ejemplo un archivo de Word a Markdown o apuntes a un libro electrónico. Se ejecuta en el entorno aislado del servidor y no necesita red ni credenciales. También puede escribir PDF: el entorno tiene LaTeX (XeLaTeX) y fuentes chinas instaladas, y un PDF tarda más en hacerse (de unos segundos a decenas de segundos).'
-    }),
     env: Object.freeze({}),
     usage: PANDOC_USAGE
   }),
@@ -388,13 +367,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
       ru: 'Обработка звука: преобразование форматов, обрезка, микширование и эффекты.',
       es: 'Procesamiento de audio: convierte formatos, recorta, mezcla y aplica efectos.'
     }),
-    details: Object.freeze({
-      'zh-TW': 'SoX 是音訊處理工具：轉換格式、剪裁、合併、混音、調整音量，並能套用各種效果。它已經放在伺服器的沙盒映像檔裡（Debian 套件），在沙盒內執行，不需要網路，也不需要登入憑證。',
-      en: 'SoX is an audio tool: convert formats, trim, join, mix, adjust volume and apply many effects. It is already part of the server’s sandbox image (the Debian package) and runs inside the sandbox, with no network and no credentials.',
-      fr: 'SoX est un outil audio : conversion de formats, découpe, assemblage, mixage, réglage du volume et nombreux effets. Il fait déjà partie de l’image du bac à sable du serveur (le paquet Debian) et s’exécute dans le bac à sable, sans réseau ni identifiants.',
-      ru: 'SoX — инструмент для звука: преобразование форматов, обрезка, склейка, микширование, регулировка громкости и множество эффектов. Он уже входит в образ песочницы на сервере (пакет Debian) и работает внутри песочницы, без сети и без учётных данных.',
-      es: 'SoX es una herramienta de audio: convierte formatos, recorta, une, mezcla, ajusta el volumen y aplica muchos efectos. Ya forma parte de la imagen del entorno aislado del servidor (el paquete de Debian) y se ejecuta dentro de él, sin red ni credenciales.'
-    }),
     env: Object.freeze({}),
     usage: SOX_USAGE
   })
@@ -403,7 +375,8 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
 export const getCliTool = (id) => OFFICIAL_CLI_CATALOG.find((tool) => tool.id === id) || null;
 
 /** The longer explanation of a tool (what it does, what it needs, what to keep in mind), in a language (else English). */
-export const cliDetails = (tool, language) => String(tool?.details?.[language] || tool?.details?.en || '');
+/** What the open row says: the description, and the one thing to know before using it (`note`), when there is one. */
+export const cliDetails = (tool, language) => [cliDescription(tool, language), tool?.note?.[language] || tool?.note?.en || ''].filter(Boolean).join(language === 'zh-TW' ? '' : ' ');
 
 /** The words of a tool in a language (its own language, else English). */
 export const cliDescription = (tool, language) => String(tool?.description?.[language] || tool?.description?.en || '');
@@ -430,7 +403,7 @@ export function validateCliManifest(tool) {
   // A tool that is only listed may leave its version out until its program is set.
   if (!(tool.status === 'soon' && !tool.version) && !/^\d+(?:\.\d+){0,3}(?:[-+][\w.]+)?$/.test(String(tool.version || ''))) problems.push('version');
   if (!tool.description || !LANGUAGES.every((language) => String(tool.description[language] || '').trim())) problems.push('description in the five languages');
-  if (!tool.details || !LANGUAGES.every((language) => String(tool.details[language] || '').trim())) problems.push('details in the five languages');
+  if (tool.note && !LANGUAGES.every((language) => String(tool.note[language] || '').trim())) problems.push('note in the five languages');
   if (tool.kind === 'binary' && (tool.status === 'ready' || tool.artifacts)) {
     const artifact = tool.artifacts?.[CLI_PLATFORM];
     if (!artifact) problems.push(`artifact for ${CLI_PLATFORM}`);

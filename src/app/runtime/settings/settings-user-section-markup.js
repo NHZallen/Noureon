@@ -182,13 +182,11 @@ export function buildUserSectionMarkup(text) {
         <section class="us-card">
           <div class="us-head">
             <h3 data-lang-key="userSignInMethods">登入方式</h3>
-            <p data-lang-key="accountLinkingDesc">綁定 Email、Google 其中一種即可使用雲端功能，也可以兩種都綁定。</p>
           </div>
           <div class="us-row">
             <span class="us-mark">${ICONS.mail}</span>
             <div class="us-row-text">
               <span class="us-row-title">Email</span>
-              <span class="us-row-desc" data-lang-key="emailLoginProviderDesc">使用 Email 登入。</span>
             </div>
             ${statusMarkup('account-email-status')}
             <button id="account-email-link-toggle" type="button" class="us-btn hidden" aria-expanded="false" aria-controls="account-email-link-form">綁定 Email</button>
@@ -208,7 +206,6 @@ export function buildUserSectionMarkup(text) {
             <span class="us-mark"><img src="/google-g-logo.png" width="18" height="18" alt="" aria-hidden="true"></span>
             <div class="us-row-text">
               <span class="us-row-title">Google</span>
-              <span class="us-row-desc" data-lang-key="googleLoginProviderDesc">使用 Google 帳號登入 Noureon。</span>
             </div>
             ${statusMarkup('account-google-status')}
             <button id="account-google-link-btn" type="button" class="us-btn hidden" data-lang-key="bindGoogle">綁定 Google</button>
@@ -227,7 +224,7 @@ export function buildSecuritySectionMarkup(text) {
       <div class="us">
         <section id="security-mfa-challenge" class="us-card hidden" aria-live="polite">
           <div class="us-panel">
-            <p class="us-desc" data-lang-key="securityMfaChallengeDesc">這個動作需要驗證器。請輸入驗證器 app 顯示的六位數。</p>
+            <p class="us-desc" data-lang-key="securityMfaChallengeDesc">輸入驗證器 app 的六位數</p>
             <div class="us-field">
               <label for="security-mfa-code" data-lang-key="securityMfaCodeLabel">驗證碼</label>
               <div class="us-input"><input id="security-mfa-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="123456"></div>
@@ -245,11 +242,10 @@ export function buildSecuritySectionMarkup(text) {
             <span class="us-mark">${ICONS.key}</span>
             <div class="us-row-text">
               <span class="us-row-title" data-lang-key="loginPasswordRowTitle">登入密碼</span>
-              <span class="us-row-desc" data-lang-key="loginPasswordRowDesc">用來登入你的帳號</span>
             </div>
             <button id="login-password-toggle" type="button" class="us-btn" aria-expanded="false" aria-controls="login-password-panel" data-lang-key="userEditAction">修改</button>
           </div>
-          <div id="login-password-unavailable" class="us-note hidden" data-lang-key="loginPasswordUnavailable">目前沒有 Email 登入密碼。綁定 Email 後即可在這裡更新密碼。</div>
+          <div id="login-password-unavailable" class="us-note hidden" data-lang-key="loginPasswordUnavailable">綁定 Email 後才能設定登入密碼</div>
           <div id="login-password-panel" class="hidden">
             <div class="us-panel">
               ${passwordField({ id: 'login-current-password', label: '目前登入密碼', labelKey: 'currentLoginPassword', autocomplete: 'current-password', minlength: 8 })}
@@ -257,8 +253,7 @@ export function buildSecuritySectionMarkup(text) {
                 ${passwordField({ id: 'login-new-password', label: '新密碼', labelKey: 'newLoginPasswordLabel', autocomplete: 'new-password', minlength: 8, hint: '至少 8 碼', hintKey: 'loginPasswordMinHint' })}
                 ${passwordField({ id: 'login-new-password-confirmation', label: '再次輸入新密碼', labelKey: 'confirmNewLoginPasswordLabel', autocomplete: 'new-password', minlength: 8 })}
               </div>
-${switchRow({ id: 'login-password-signout-all', checked: true, textHtml: '<span data-lang-key="signOutEverywhere">更新後登出所有裝置（包含這一台）</span><small data-lang-key="signOutEverywhereHint">所有裝置都要重新登入。</small>' })}
-              <p class="us-hint" data-lang-key="passwordChangedEmailNotice">密碼更新後，我們會寄一封通知信到你的 Email，信裡附重設連結。</p>
+${switchRow({ id: 'login-password-signout-all', checked: true, textHtml: '<span data-lang-key="signOutEverywhere">更新後登出所有裝置（包含這一台）</span>' })}
             </div>
             <div class="us-foot">
               <button id="login-password-forgot-btn" type="button" class="us-link" data-lang-key="forgotLoginPassword">忘記登入密碼</button>
@@ -280,7 +275,7 @@ ${switchRow({ id: 'login-password-signout-all', checked: true, textHtml: '<span 
               </div>
             </div>
           </div>
-          <div id="sync-vault-cloud-only-panel" class="us-note hidden" data-lang-key="cloudSyncRequiresCloudAccount">綁定 Email 或 Google 帳號後，才能設定同步密碼並使用雲端同步。</div>
+          <div id="sync-vault-cloud-only-panel" class="us-note hidden" data-lang-key="cloudSyncRequiresCloudAccount">綁定 Email 或 Google 後才能使用</div>
           <div id="sync-vault-create-panel" class="hidden">
             <div class="us-panel">
               <div class="us-pair">
@@ -302,7 +297,7 @@ ${switchRow({ id: 'login-password-signout-all', checked: true, textHtml: '<span 
           </div>
           <div id="sync-vault-recovery-panel" class="hidden">
             <div class="us-panel">
-              <p class="us-desc" data-lang-key="cloudSyncRecoveryWarning">用通行金鑰確認是你本人後，可以建立新的同步密碼，既有加密同步資料會保留。</p>
+              <p class="us-desc" data-lang-key="cloudSyncRecoveryWarning">確認後設定新的同步密碼，已同步的金鑰會保留</p>
               <p id="sync-vault-recovery-no-passkey" class="us-desc hidden" data-lang-key="cloudSyncRecoveryNoPasskey">這個帳號沒有設定通行金鑰，所以無法救援，只能重新開始。</p>
               <div id="sync-vault-recovery-fields" class="us-pair">
                 ${passwordField({ id: 'sync-vault-recovery-password', label: '新的同步密碼（至少 10 碼）', labelKey: 'newCloudSyncPassword', autocomplete: 'new-password', minlength: minimum })}
@@ -345,15 +340,15 @@ ${switchRow({ id: 'login-password-signout-all', checked: true, textHtml: '<span 
             <span class="us-mark">${ICONS.key}</span>
             <div class="us-row-text">
               <span class="us-row-title" data-lang-key="securityPasskeyTitle">通行金鑰</span>
-              <span class="us-row-desc" data-lang-key="securityPasskeyDesc">忘記同步密碼時用 Face ID 或指紋救回，平常也能用它解鎖。</span>
+              <span class="us-row-desc" data-lang-key="securityPasskeyDesc">救回忘記的同步密碼，也能解鎖</span>
             </div>
             <button id="security-passkey-open-btn" type="button" class="us-btn hidden" aria-expanded="false" aria-controls="security-passkey-add" data-lang-key="securityPasskeyOpen">新增</button>
           </div>
           <ul id="security-passkey-list" class="us-pk-list hidden"></ul>
           <p id="security-passkey-unsupported" class="us-note hidden" data-lang-key="securityPasskeyUnsupported">這個瀏覽器還不能用通行金鑰救援。請換用 Safari、Chrome 或 Edge 的新版本。</p>
           <p id="security-passkey-in-app" class="us-note hidden" data-lang-key="securityPasskeyInApp">你現在用的是 app 裡的瀏覽器（例如 Google app），它不能用通行金鑰。請用 Safari 或 Chrome 開啟這個網址。</p>
-          <p id="security-passkey-no-vault" class="us-note hidden" data-lang-key="securityPasskeyNoVault">先在上面設定同步密碼，才能新增通行金鑰。</p>
-          <p id="security-passkey-legacy" class="us-note hidden" data-lang-key="securityPasskeyLegacy">Email 救援已經停用。新增一把通行金鑰，忘記同步密碼時才救得回來；沒有的話只能重新開始。</p>
+          <p id="security-passkey-no-vault" class="us-note hidden" data-lang-key="securityPasskeyNoVault">先設定同步密碼</p>
+          <p id="security-passkey-legacy" class="us-note hidden" data-lang-key="securityPasskeyLegacy">Email 救援已停用，請新增通行金鑰</p>
           <div id="security-passkey-add" class="hidden">
             <div class="us-panel">
               ${passwordField({ id: 'security-passkey-password', label: '目前的同步密碼', labelKey: 'securityPasskeyPasswordLabel', autocomplete: 'current-password' })}
@@ -366,17 +361,17 @@ ${switchRow({ id: 'login-password-signout-all', checked: true, textHtml: '<span 
             <span class="us-mark">${ICONS.shield}</span>
             <div class="us-row-text">
               <span class="us-row-title" data-lang-key="securityTotpTitle">驗證器</span>
-              <span class="us-row-desc" data-lang-key="securityTotpDesc">用驗證器 app 的六位數保護重要的變更。</span>
+              <span class="us-row-desc" data-lang-key="securityTotpDesc">重要變更前要輸入六位數</span>
             </div>
             <span id="security-totp-off" class="hidden"><button id="security-totp-start-btn" type="button" class="us-btn" data-lang-key="securityTotpStart">設定</button></span>
             <span id="security-totp-on" class="hidden"><button id="security-totp-remove-btn" type="button" class="us-btn is-danger" data-lang-key="securityTotpRemove">移除</button></span>
           </div>
           <div id="security-totp-setup" class="hidden">
             <div class="us-panel">
-              <p class="us-hint" data-lang-key="securityTotpStep1">1. 在驗證器 app（Google Authenticator、Microsoft Authenticator、1Password 等）掃描這個圖，或改用下面的設定金鑰。</p>
+              <p class="us-hint" data-lang-key="securityTotpStep1">1. 用驗證器 app 掃描，或輸入下面的金鑰</p>
               <div class="us-qr"><img id="security-totp-qr" alt="" width="176" height="176"></div>
               <div class="us-field">
-                <label for="security-totp-secret" data-lang-key="securityTotpSecretLabel">設定金鑰（不能掃描時，在 app 裡選「輸入設定金鑰」）</label>
+                <label for="security-totp-secret" data-lang-key="securityTotpSecretLabel">設定金鑰</label>
                 <div class="us-input">
                   <input id="security-totp-secret" type="text" readonly autocomplete="off" spellcheck="false">
                   <button id="security-totp-copy" type="button" class="us-eye" title="複製" aria-label="複製" data-lang-key-title="securityTotpCopy" data-lang-key-aria="securityTotpCopy">${ICONS.copy}</button>
@@ -398,11 +393,11 @@ ${switchRow({ id: 'login-password-signout-all', checked: true, textHtml: '<span 
             <span class="us-mark">${ICONS.lock}</span>
             <div class="us-row-text">
               <span class="us-row-title" data-lang-key="securityKeyguardTitle">本機金鑰保護</span>
-              <span class="us-row-desc" data-lang-key="securityKeyguardDesc">用通行金鑰鎖住這台裝置上的 API 金鑰。</span>
+              <span class="us-row-desc" data-lang-key="securityKeyguardDesc">鎖住這台裝置上的 API 金鑰</span>
             </div>
           </div>
           <div class="us-panel">
-${switchRow({ id: 'security-keyguard-switch', textHtml: '<span data-lang-key="securityKeyguardSwitch">開啟保護</span><small data-lang-key="securityKeyguardSwitchHint">開啟後，API 金鑰要先解鎖才讀得到。</small>' })}
+${switchRow({ id: 'security-keyguard-switch', textHtml: '<span data-lang-key="securityKeyguardSwitch">開啟保護</span><small data-lang-key="securityKeyguardSwitchHint">開啟後，用到金鑰前要先解鎖</small>' })}
             <div id="security-keyguard-options" class="us-field hidden">
               <label for="security-keyguard-days" data-lang-key="securityKeyguardDaysLabel">多久重新認證一次</label>
               <select id="security-keyguard-days" class="us-select">
@@ -426,7 +421,6 @@ ${switchRow({ id: 'security-keyguard-switch', textHtml: '<span data-lang-key="se
             <span class="us-mark">${ICONS.devices}</span>
             <span class="us-row-text">
               <span class="us-row-title" data-lang-key="securityDevicesTitle">登入的裝置</span>
-              <span class="us-row-desc" data-lang-key="securityDevicesDesc">查看哪些裝置已登入，或把它們登出。</span>
             </span>
             <span class="us-chevron">${ICONS.chevron}</span>
           </button>

@@ -536,7 +536,6 @@ export async function renderXlsxPreview(blob, host, { document = globalThis.docu
     });
     const notes = [];
     if (sheet.rows.length > MAX_ROWS) notes.push(limitText(MAX_ROWS));
-    if (state.sort || state.filters.size) notes.push(text('sheetFilterNote'));
     limit.hidden = notes.length === 0;
     limit.textContent = notes.join(' ');
   }

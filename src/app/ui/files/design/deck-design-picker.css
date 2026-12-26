@@ -51,12 +51,6 @@
     outline: 2px solid var(--text-primary);
     outline-offset: 2px;
 }
-.deck-design-intro {
-    margin: 0 0 0.75rem;
-    color: var(--text-secondary);
-    font-size: 0.76rem;
-    line-height: 1.5;
-}
 .deck-design-auto {
     width: 100%;
     display: flex;
@@ -87,11 +81,6 @@
 .deck-design-auto-name {
     font-size: 0.86rem;
     font-weight: 600;
-}
-.deck-design-auto-hint {
-    color: var(--text-secondary);
-    font-size: 0.74rem;
-    line-height: 1.45;
 }
 .deck-design-check {
     flex: 0 0 auto;

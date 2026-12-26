@@ -72,7 +72,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
     openFiles: new Map(),
     // The text of the official skills whose details were opened (it is a file of its own, loaded then): name -> text.
     officialBodies: new Map(),
-    // What the details of an official skill tell (the longer explanation and the requests to try; also a file of its own): name -> { about, examples }, in the language of the page when it was loaded.
+    // The requests to try of an official skill whose details were opened (also a file of its own): name -> { examples }, in the language of the page when it was loaded.
     officialGuides: new Map(),
     menuFor: null
   };
@@ -338,7 +338,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
     text.setAttribute('aria-expanded', String(state.expanded.has(tool.id)));
     const name = make(document, 'span', 'cs-name');
     name.append(make(document, 'span', 'cs-name-text', tool.name), make(document, 'span', 'cs-badge', t('official')));
-    // Open, the longer explanation below says it: the line of the list is not repeated.
+    // Open, the text below says it in full: the line of the list is not repeated.
     // The line of the list is there while the details are closed; open, the explanation below says it and the line folds away (the style).
     const desc = make(document, 'span', 'cs-desc', cliDescription(tool, getLanguage()));
     text.append(name, desc);
@@ -366,7 +366,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
     main.append(mark, text, action);
     const parts = () => {
       const nodes = [];
-      const about = cliDetails(tool, getLanguage()) || cliDescription(tool, getLanguage());
+      const about = cliDetails(tool, getLanguage());
       if (about) nodes.push(make(document, 'p', 'cs-about', about));
       const facts = make(document, 'dl', 'cs-details');
       const entries = [[t('author'), tool.author], [t('license'), tool.license], [t('version'), tool.version]].filter(([, value]) => value);
@@ -523,11 +523,11 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
     main.append(mark, text, action);
     const parts = () => {
       const nodes = [];
-      // The explanation: an official skill has a longer one (and requests to try) in a file of its own; until it is loaded, and for the skills of the person, the description says it.
+      // The description in full; an official skill has requests to try too, in a file of its own.
       const loaded = skill.source === 'official' ? state.officialGuides.get(skill.name) : null;
       const guide = loaded?.language === getLanguage() ? loaded : null;
       if (skill.source === 'official' && !guide) loadOfficialGuide(skill.name);
-      nodes.push(make(document, 'p', 'cs-about', guide?.about || skillDescription(skill, getLanguage())));
+      nodes.push(make(document, 'p', 'cs-about', skillDescription(skill, getLanguage())));
       if (guide?.examples?.length) {
         const examples = make(document, 'div', 'cs-examples');
         examples.append(make(document, 'h3', 'cs-examples-title', t('skillExamplesTitle')));
@@ -739,7 +739,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
         else {
           // No skill is on offer yet and the person has none: the part is there, its list says so.
           const empty = make(document, 'div', 'cs-empty cs-empty-soon');
-          empty.append(make(document, 'strong', 'cs-empty-title', t('skillsSoon')), make(document, 'p', 'cs-empty-note', t('skillsSoonNote')));
+          empty.append(make(document, 'strong', 'cs-empty-title', t('skillsSoon')));
           parts.push(empty);
         }
       }

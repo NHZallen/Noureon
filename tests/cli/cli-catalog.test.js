@@ -46,7 +46,6 @@ test('Pandoc is taken out of an archive: the archive is pinned as a whole and th
   assert.ok(problems(null).includes('artifact archive format'));
 
   assert.match(pandoc.usage, /--pdf-engine=xelatex -V CJKmainfont="Noto Sans TC"/, 'the model is told how to make a PDF with Chinese text (LaTeX is in the image)');
-  assert.ok(Object.values(pandoc.details).every((text) => !/no LaTeX|沒有 LaTeX|n’a pas LaTeX|нет LaTeX|\bno tiene LaTeX/.test(text)), 'the details no longer say the sandbox has no LaTeX');
 
   const sox = getCliTool('sox');
   assert.equal(sox.kind, 'image');
@@ -89,7 +88,7 @@ test('the words of the CLI tools are in all five languages with the same keys; t
   assert.equal(cliText('zh-TW', 'kindCli'), '命令工具');
   for (const language of ['en', 'fr', 'ru', 'es']) assert.equal(cliText(language, 'kindCli'), 'CLI');
   assert.deepEqual(['en', 'fr', 'ru', 'es'].map((language) => cliText(language, 'entry')), ['Extensions', 'Extensions', 'Расширения', 'Extensiones']);
-  assert.equal(cliText('en', 'added_notice', { name: 'FFmpeg' }), '“FFmpeg” added. Type @ in the message box to use it.');
+  assert.equal(cliText('en', 'added_notice', { name: 'FFmpeg' }), 'Added “FFmpeg”. Type @ to use it');
   assert.equal(cliText('xx', 'back'), 'Back', 'English for a language it does not have');
   for (const tool of OFFICIAL_CLI_CATALOG) assert.ok(cliDescription(tool, 'ru').length > 10);
 });

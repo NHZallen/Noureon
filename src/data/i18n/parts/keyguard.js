@@ -2,11 +2,10 @@
 // (docs/superpowers/specs/2026-11-12-vault-recovery-design.md, §26).
 export default {
     'zh-TW': {
-        apiKeyLimitReminder: '建議到各供應商的後台設定用量上限，並使用權限最小的金鑰：萬一外洩，損失也有限。',
         securityKeyguardTitle: '本機金鑰保護',
-        securityKeyguardDesc: '用通行金鑰鎖住這台裝置上的 API 金鑰。',
+        securityKeyguardDesc: '鎖住這台裝置上的 API 金鑰',
         securityKeyguardSwitch: '開啟保護',
-        securityKeyguardSwitchHint: '開啟後，這台裝置上的 API 金鑰要先用通行金鑰（或同步密碼）解鎖才讀得到。沒解鎖時模型照常顯示，第一次要用到金鑰時會通知你，請你到這一頁解鎖。',
+        securityKeyguardSwitchHint: '開啟後，用到金鑰前要先解鎖',
         securityKeyguardDaysLabel: '多久重新認證一次',
         securityKeyguardDays0: '每次開啟',
         securityKeyguardDays1: '1 天',
@@ -24,16 +23,15 @@ export default {
         securityKeyguardUnsupported: '這個瀏覽器不能用通行金鑰，所以不能開啟這項保護。',
         securityKeyguardOnDone: '本機金鑰保護已開啟。',
         securityKeyguardOffDone: '本機金鑰保護已關閉。',
-        securityKeyguardLockedDone: '已鎖定。要用到金鑰時會通知你到這一頁解鎖。',
+        securityKeyguardLockedDone: '已鎖定',
         securityKeyguardNeedsPasskey: '本機金鑰保護開啟時，不能移除最後一把通行金鑰。請先關閉保護。',
-        keyguardNeedUnlock: '本機 API 金鑰已鎖定。請到「設定 › 安全性與登入」解鎖同步保險庫（同步密碼或通行金鑰），再試一次。'
+        keyguardNeedUnlock: 'API 金鑰已鎖定，請到「設定 › 安全性與登入」解鎖'
     },
     en: {
-        apiKeyLimitReminder: 'Set a spending limit in each provider\'s dashboard and use a key with the fewest permissions, so a leaked key can do limited harm.',
         securityKeyguardTitle: 'Protect the keys on this device',
-        securityKeyguardDesc: 'Lock the API keys kept on this device with a passkey.',
+        securityKeyguardDesc: 'Locks the API keys on this device',
         securityKeyguardSwitch: 'Turn on protection',
-        securityKeyguardSwitchHint: 'When on, the API keys on this device can only be read after you unlock them with a passkey (or the sync password). While locked, the models are still shown; the first time a key is needed you are told to unlock them on this page.',
+        securityKeyguardSwitchHint: 'When on, unlock before a key is used',
         securityKeyguardDaysLabel: 'Ask again after',
         securityKeyguardDays0: 'Every visit',
         securityKeyguardDays1: '1 day',
@@ -51,16 +49,15 @@ export default {
         securityKeyguardUnsupported: 'This browser cannot use passkeys, so this protection cannot be turned on.',
         securityKeyguardOnDone: 'Protection of the keys on this device is on.',
         securityKeyguardOffDone: 'Protection of the keys on this device is off.',
-        securityKeyguardLockedDone: 'Locked. When a key is needed you will be told to unlock them on this page.',
+        securityKeyguardLockedDone: 'Locked',
         securityKeyguardNeedsPasskey: 'While this protection is on, the last passkey cannot be removed. Turn the protection off first.',
-        keyguardNeedUnlock: 'The API keys on this device are locked. Unlock the sync vault in Settings › Security and sign-in (sync password or passkey), then try again.'
+        keyguardNeedUnlock: 'Your API keys are locked. Unlock them in Settings › Security and sign-in'
     },
     fr: {
-        apiKeyLimitReminder: 'Fixez une limite de dépenses dans le tableau de bord de chaque fournisseur et utilisez une clé aux permissions minimales : si elle fuit, les dégâts restent limités.',
         securityKeyguardTitle: 'Protéger les clés de cet appareil',
-        securityKeyguardDesc: 'Verrouillez avec une clé d’accès les clés API gardées sur cet appareil.',
+        securityKeyguardDesc: 'Verrouille les clés API de cet appareil',
         securityKeyguardSwitch: 'Activer la protection',
-        securityKeyguardSwitchHint: 'Activée, les clés API de cet appareil ne se lisent qu’après déverrouillage par une clé d’accès (ou le mot de passe de synchronisation). Verrouillées, les modèles restent affichés ; la première fois qu’une clé est nécessaire, un message vous invite à les déverrouiller sur cette page.',
+        securityKeyguardSwitchHint: 'Activée, déverrouillez avant d’utiliser une clé',
         securityKeyguardDaysLabel: 'Redemander après',
         securityKeyguardDays0: 'Chaque visite',
         securityKeyguardDays1: '1 jour',
@@ -78,16 +75,15 @@ export default {
         securityKeyguardUnsupported: 'Ce navigateur ne gère pas les clés d’accès : la protection ne peut pas être activée.',
         securityKeyguardOnDone: 'La protection des clés de cet appareil est activée.',
         securityKeyguardOffDone: 'La protection des clés de cet appareil est désactivée.',
-        securityKeyguardLockedDone: 'Verrouillé. Quand une clé sera nécessaire, un message vous invitera à les déverrouiller sur cette page.',
+        securityKeyguardLockedDone: 'Verrouillé',
         securityKeyguardNeedsPasskey: 'Tant que cette protection est activée, la dernière clé d’accès ne peut pas être retirée. Désactivez d’abord la protection.',
-        keyguardNeedUnlock: 'Les clés API de cet appareil sont verrouillées. Déverrouillez le coffre de synchronisation dans Réglages › Sécurité et connexion (mot de passe de synchronisation ou clé d’accès), puis réessayez.'
+        keyguardNeedUnlock: 'Vos clés API sont verrouillées. Déverrouillez-les dans Réglages › Sécurité et connexion'
     },
     ru: {
-        apiKeyLimitReminder: 'Задайте лимит расходов в кабинете каждого поставщика и используйте ключ с минимальными правами: при утечке ущерб будет ограничен.',
         securityKeyguardTitle: 'Защита ключей на этом устройстве',
-        securityKeyguardDesc: 'Заблокируйте ключом доступа API-ключи, хранящиеся на этом устройстве.',
+        securityKeyguardDesc: 'Блокирует API-ключи на этом устройстве',
         securityKeyguardSwitch: 'Включить защиту',
-        securityKeyguardSwitchHint: 'Когда защита включена, API-ключи на этом устройстве читаются только после разблокировки ключом доступа (или паролем синхронизации). Пока всё заблокировано, модели по-прежнему видны; при первой необходимости ключа вам сообщат, что разблокировать нужно на этой странице.',
+        securityKeyguardSwitchHint: 'Если включено, ключи нужно разблокировать перед использованием',
         securityKeyguardDaysLabel: 'Спрашивать снова через',
         securityKeyguardDays0: 'При каждом открытии',
         securityKeyguardDays1: '1 день',
@@ -105,16 +101,15 @@ export default {
         securityKeyguardUnsupported: 'Этот браузер не поддерживает ключи доступа, поэтому защиту включить нельзя.',
         securityKeyguardOnDone: 'Защита ключей на этом устройстве включена.',
         securityKeyguardOffDone: 'Защита ключей на этом устройстве выключена.',
-        securityKeyguardLockedDone: 'Заблокировано. Когда понадобится ключ, вам сообщат, что разблокировать нужно на этой странице.',
+        securityKeyguardLockedDone: 'Заблокировано',
         securityKeyguardNeedsPasskey: 'Пока защита включена, последний ключ доступа удалить нельзя. Сначала выключите защиту.',
-        keyguardNeedUnlock: 'API-ключи на этом устройстве заблокированы. Разблокируйте хранилище синхронизации в «Настройки › Безопасность и вход» (паролем синхронизации или ключом доступа) и повторите.'
+        keyguardNeedUnlock: 'API-ключи заблокированы. Разблокируйте их в «Настройки › Безопасность и вход»'
     },
     es: {
-        apiKeyLimitReminder: 'Fija un límite de gasto en el panel de cada proveedor y usa una clave con los permisos mínimos: si se filtra, el daño será limitado.',
         securityKeyguardTitle: 'Proteger las claves de este dispositivo',
-        securityKeyguardDesc: 'Bloquea con una llave de acceso las claves de API guardadas en este dispositivo.',
+        securityKeyguardDesc: 'Bloquea las claves de API de este dispositivo',
         securityKeyguardSwitch: 'Activar la protección',
-        securityKeyguardSwitchHint: 'Activada, las claves de API de este dispositivo solo se leen tras desbloquearlas con una llave de acceso (o la contraseña de sincronización). Bloqueadas, los modelos se siguen mostrando; la primera vez que haga falta una clave se te avisará para que las desbloquees en esta página.',
+        securityKeyguardSwitchHint: 'Activada, desbloquea antes de usar una clave',
         securityKeyguardDaysLabel: 'Volver a pedirlo tras',
         securityKeyguardDays0: 'Cada visita',
         securityKeyguardDays1: '1 día',
@@ -132,8 +127,8 @@ export default {
         securityKeyguardUnsupported: 'Este navegador no admite llaves de acceso, así que no se puede activar la protección.',
         securityKeyguardOnDone: 'La protección de las claves de este dispositivo está activada.',
         securityKeyguardOffDone: 'La protección de las claves de este dispositivo está desactivada.',
-        securityKeyguardLockedDone: 'Bloqueado. Cuando haga falta una clave se te avisará para que las desbloquees en esta página.',
+        securityKeyguardLockedDone: 'Bloqueado',
         securityKeyguardNeedsPasskey: 'Mientras esta protección esté activada no se puede quitar la última llave de acceso. Desactiva antes la protección.',
-        keyguardNeedUnlock: 'Las claves de API de este dispositivo están bloqueadas. Desbloquea la bóveda de sincronización en Ajustes › Seguridad e inicio de sesión (contraseña de sincronización o llave de acceso) y vuelve a intentarlo.'
+        keyguardNeedUnlock: 'Tus claves de API están bloqueadas. Desbloquéalas en Ajustes › Seguridad e inicio de sesión'
     }
 };

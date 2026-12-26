@@ -325,7 +325,6 @@ test('a picture the server is still making is waited for under the picture place
 
 test('every text of the image exists in all five languages', () => {
   for (const language of ['zh-TW', 'en', 'fr', 'ru', 'es']) {
-    assert.ok(serverReplyText(language, 'sent6').length > 20, `${language} sent6`);
     assert.ok(serverReplyText(language, 'imageNotSaved').length > 20, `${language} imageNotSaved`);
   }
 });

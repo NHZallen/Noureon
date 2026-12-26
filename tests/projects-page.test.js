@@ -517,7 +517,7 @@ test('the sheet that makes a project asks where its notes are kept (default or t
     const rows = t.$$('.pj-memory-row');
     assert.deepEqual(rows.map((row) => row.querySelector('.pj-memory-name').textContent), ['Default memory', 'Project only']);
     assert.deepEqual(rows.map((row) => row.getAttribute('aria-checked')), ['true', 'false'], 'the memory of the account is ticked at first');
-    assert.match(t.$('.pj-memory-note').textContent, /Fixed once the project is made/);
+    assert.match(t.$('.pj-memory-note').textContent, /Cannot be changed later/);
     rows[1].click();
     assert.deepEqual(t.$$('.pj-memory-row').map((row) => row.getAttribute('aria-checked')), ['false', 'true']);
     t.byText('.pj-chip', 'Code').click();
@@ -594,7 +594,7 @@ test('on a computer the settings of a project list its sources with an add butto
     assert.equal(t.$$('.pj-backdrop').length, 2);
     assert.match(t.$$('.pj-sheet-title').at(-1).textContent, /Advanced settings/);
     assert.equal(t.$('.pj-textarea').value, 'Be brief.');
-    assert.match(t.$('.pj-memory-shown-block').textContent, /only its own notes|only this project's own notes/);
+    assert.match(t.$('.pj-memory-shown-block').textContent, /only this project's memory/);
     assert.equal(t.$('.pj-readonly').textContent, 'Project only');
   } finally { await t.finish(); }
 });

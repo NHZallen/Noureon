@@ -118,7 +118,6 @@ html.cs-open { overflow: hidden; }
 /* The skills have no list yet: the page says so, in the middle. */
 .cs-empty-soon { display: grid; gap: 0.4rem; justify-items: center; padding: 3rem 1rem; }
 .cs-empty-title { color: var(--text-primary); font-size: 1.05rem; }
-.cs-empty-note { max-width: 24rem; margin: 0; font-size: 0.9rem; line-height: 1.6; }
 
 /* Motion. The page arriving, the list changing and the menus are made in cli-motion.js; the details of a row open and close here, in place: the box under the row
    goes from no height to its content (a grid row from 0fr to 1fr, so the height does not have to be known) while the content fades, and the line of the list folds

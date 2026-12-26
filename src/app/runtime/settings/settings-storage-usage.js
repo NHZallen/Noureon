@@ -71,10 +71,6 @@ export function ensureStorageUsageBlock({ document, elements, config, getSync = 
       warning.textContent = permissionText(language, 'storageFull');
       out.appendChild(warning);
     }
-    const note = document.createElement('p');
-    note.className = 'text-xs text-[var(--text-secondary)] mt-2';
-    note.textContent = permissionText(language, 'storageNote');
-    out.appendChild(note);
   };
 
   draw();

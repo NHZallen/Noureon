@@ -101,16 +101,12 @@ function documentThumbnail(preset, language, context) {
 const KINDS = Object.freeze({
   deck: {
     tab: 'designTabDeck',
-    intro: 'deckDesignIntro',
-    autoHint: 'deckDesignAutoHint',
     presets: DESIGN_PRESET_IDS,
     presetText: getPresetText,
     thumbnail: deckThumbnail
   },
   document: {
     tab: 'designTabDocument',
-    intro: 'documentDesignIntro',
-    autoHint: 'documentDesignAutoHint',
     presets: DOCUMENT_PRESET_IDS,
     presetText: getDocumentPresetText,
     thumbnail: documentThumbnail
@@ -195,7 +191,7 @@ export function renderDeckDesignPicker(container, { document, window, language =
     auto.type = 'button';
     auto.dataset.deckDesign = AUTO;
     const autoCopy = element(document, 'span', 'deck-design-auto-copy');
-    autoCopy.append(element(document, 'span', 'deck-design-auto-name', text('deckDesignAuto')), element(document, 'span', 'deck-design-auto-hint', text(entry.autoHint)));
+    autoCopy.append(element(document, 'span', 'deck-design-auto-name', text('deckDesignAuto')));
     auto.append(autoCopy, element(document, 'span', 'deck-design-check'));
     auto.addEventListener('click', () => onChoose(id, AUTO));
     options.push(auto);
@@ -216,7 +212,6 @@ export function renderDeckDesignPicker(container, { document, window, language =
     }
 
     panel.replaceChildren(
-      element(document, 'p', 'deck-design-intro', text(entry.intro)),
       auto,
       element(document, 'p', 'deck-design-heading', text('deckDesignTemplates')),
       grid

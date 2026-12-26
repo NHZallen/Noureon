@@ -22,7 +22,6 @@ export function renderToolModelsView({ document, root, getLanguage, models, getI
   root.replaceChildren();
   root.classList.add('pm');
 
-  root.append(make(document, 'p', 'pm-desc', t('desc')));
   const card = make(document, 'div', 'pm-block pm-card');
   const head = make(document, 'div', 'pm-card-head');
   head.append(make(document, 'h4', 'pm-sub', t('imageTitle')), make(document, 'p', 'pm-desc', t('imageDesc')));
@@ -32,7 +31,7 @@ export function renderToolModelsView({ document, root, getLanguage, models, getI
   group.setAttribute('role', 'radiogroup');
   group.setAttribute('aria-label', t('imageTitle'));
   const chosen = getImageModel();
-  const options = [{ value: '', label: t('imageNone'), description: t('imageNoneDesc'), checked: !chosen }];
+  const options = [{ value: '', label: t('imageNone'), description: '', checked: !chosen }];
   for (const model of models) {
     const missing = !hasKey(model.provider);
     options.push({
@@ -57,7 +56,8 @@ export function renderToolModelsView({ document, root, getLanguage, models, getI
       if (changed) void save();
     });
     const text = make(document, 'span', 'pm-option-text');
-    text.append(make(document, 'span', 'pm-option-label', option.label), make(document, 'span', 'pm-option-desc', option.description));
+    text.append(make(document, 'span', 'pm-option-label', option.label));
+    if (option.description) text.append(make(document, 'span', 'pm-option-desc', option.description));
     label.append(input, text);
     group.append(label);
   }

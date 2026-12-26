@@ -267,7 +267,7 @@ test('a task that was looked at on the page of a shared one comes as a new one, 
   const t = setup({ kept: { 'noureon:pending-schedule': JSON.stringify({ at: Date.now(), code: 'c'.repeat(24), name: 'Ada', task: { title: 'Shared', emoji: '🎁', prompt: 'Shared words', schedule } }) } });
   await tick(60);
   assert.equal(t.$('.sch-title').value, 'Shared');
-  assert.match(t.$('.sch-note.is-first').textContent, /^Ada shared this task/);
+  assert.match(t.$('.sch-note.is-first').textContent, /^Shared by Ada/);
   assert.equal(t.server.calls.some((call) => call.method === 'POST'), false);
   assert.equal(t.store.has('noureon:pending-schedule'), false, 'once');
   t.$('.sch-save').click();

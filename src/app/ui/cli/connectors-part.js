@@ -124,9 +124,8 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
       if (hasReadonlyLogin(connector)) {
         nodes.push(make('strong', 'cs-dialog-label', t('connectorScopeTitle')));
         nodes.push(segmented([['readonly', t('connectorScopeReadonly')], ['readwrite', t('connectorScopeReadwrite')]], chosen, (value) => { chosen = value; drawBody(); }));
-        nodes.push(make('p', 'cs-dialog-note', t(chosen === 'readonly' ? 'connectorScopeNoteReadonly' : 'connectorScopeNoteReadwrite', { name: connector.name })));
       } else nodes.push(make('p', 'cs-dialog-note', t('connectorScopeFixed')));
-      nodes.push(make('p', 'cs-dialog-note', switching ? t('connectorScopeSwitch', { name: connector.name }) : t('connectorSheetNote', { name: connector.name })));
+      nodes.push(make('p', 'cs-dialog-note', switching ? t('connectorScopeSwitch') : t('connectorSheetNote', { name: connector.name })));
       nodes.push(make('p', 'cs-dialog-note', t('connectorSheetPrivacy')));
       body.replaceChildren(...nodes);
     };
@@ -300,7 +299,6 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
     scope.append(make('h3', 'cs-group-title', t('connectorScopeTitle')));
     if (hasReadonlyLogin(connector)) {
       scope.append(segmented([['readonly', t('connectorScopeReadonly')], ['readwrite', t('connectorScopeReadwrite')]], connection.mode, (value) => openSheet(connector, { mode: value, switching: true })));
-      scope.append(make('p', 'cs-conn-note', t(connection.mode === 'readonly' ? 'connectorScopeNoteReadonly' : 'connectorScopeNoteReadwrite', { name: connector.name })));
     } else scope.append(make('p', 'cs-conn-note', t('connectorScopeFixed')));
     nodes.push(scope);
     if (needsLogin) return nodes;
@@ -395,7 +393,7 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
     const inner = make('div', 'cs-more-inner');
     more.append(inner);
     const fill = () => {
-      const nodes = [make('p', 'cs-about', connectorDetails(connector, getLanguage()) || connectorDescription(connector, getLanguage()))];
+      const nodes = [make('p', 'cs-about', connectorDetails(connector, getLanguage()))];
       const examples = connectorExamples(connector, getLanguage());
       if (examples.length) {
         const box = make('div', 'cs-examples');

@@ -108,9 +108,8 @@ export function startUserAvatar({
     dialog.className = 'ua-modal';
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
-    dialog.innerHTML = '<div class="ua-dialog"><h2 class="ua-title"></h2><p class="ua-desc"></p><div class="ua-crop"><img alt=""></div><div class="ua-actions"><button type="button" class="ua-cancel"></button><button type="button" class="ua-save"></button></div></div>';
+    dialog.innerHTML = '<div class="ua-dialog"><h2 class="ua-title"></h2><div class="ua-crop"><img alt=""></div><div class="ua-actions"><button type="button" class="ua-cancel"></button><button type="button" class="ua-save"></button></div></div>';
     dialog.querySelector('.ua-title').textContent = t('cropTitle');
-    dialog.querySelector('.ua-desc').textContent = t('cropDesc');
     dialog.querySelector('.ua-cancel').textContent = t('cancel');
     dialog.querySelector('.ua-save').textContent = t('save');
     const image = dialog.querySelector('img');

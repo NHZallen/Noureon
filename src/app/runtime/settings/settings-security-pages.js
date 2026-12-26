@@ -7,12 +7,12 @@ import { onSettingsSectionBack } from './settings-section-back.js';
 import { STATUS_TEXT, securityStatus } from './settings-security-dots.js';
 
 const PAGES = [
-  { id: 'login', card: 'security-login-card', title: ['loginPasswordRowTitle', '登入密碼'], desc: ['loginPasswordRowDesc', '用來登入你的帳號'], group: 'signin' },
+  { id: 'login', card: 'security-login-card', title: ['loginPasswordRowTitle', '登入密碼'], group: 'signin' },
   { id: 'sync', card: 'security-sync-card', title: ['cloudSyncTitle', '同步密碼'], desc: ['securitySyncRowDesc', '加密保存在雲端的 API 金鑰'], group: 'signin' },
-  { id: 'passkey', card: 'security-passkey-card', title: ['securityPasskeyTitle', '通行金鑰'], desc: ['securityPasskeyDesc', '用 Face ID 或指紋救回與解鎖'], group: 'protection' },
-  { id: 'totp', card: 'security-totp-card', title: ['securityTotpTitle', '驗證器'], desc: ['securityTotpDesc', '用驗證器 app 的六位數保護重要的變更。'], group: 'protection' },
-  { id: 'keyguard', card: 'security-keyguard-card', title: ['securityKeyguardTitle', '本機金鑰保護'], desc: ['securityKeyguardDesc', '用通行金鑰鎖住這台裝置上的 API 金鑰。'], group: 'protection' },
-  { id: 'devices', card: 'security-devices-card', title: ['securityDevicesTitle', '登入的裝置'], desc: ['securityDevicesDesc', '查看哪些裝置已登入，或把它們登出。'], group: 'sessions' }
+  { id: 'passkey', card: 'security-passkey-card', title: ['securityPasskeyTitle', '通行金鑰'], desc: ['securityPasskeyDesc', '救回忘記的同步密碼，也能解鎖'], group: 'protection' },
+  { id: 'totp', card: 'security-totp-card', title: ['securityTotpTitle', '驗證器'], desc: ['securityTotpDesc', '重要變更前要輸入六位數'], group: 'protection' },
+  { id: 'keyguard', card: 'security-keyguard-card', title: ['securityKeyguardTitle', '本機金鑰保護'], desc: ['securityKeyguardDesc', '鎖住這台裝置上的 API 金鑰'], group: 'protection' },
+  { id: 'devices', card: 'security-devices-card', title: ['securityDevicesTitle', '登入的裝置'], group: 'sessions' }
 ];
 const GROUPS = [
   ['signin', 'securityGroupSignIn', '登入'],
@@ -57,10 +57,13 @@ export function mountSecurityPages({ document, window, text, section }) {
         dot.className = 'us-dot sp-dot';
         dot.setAttribute('role', 'img');
         title.append(dot, text(...page.title));
-        const desc = document.createElement('span');
-        desc.className = 'us-row-desc';
-        desc.textContent = text(...page.desc);
-        body.append(title, desc);
+        body.append(title);
+        if (page.desc) {
+          const desc = document.createElement('span');
+          desc.className = 'us-row-desc';
+          desc.textContent = text(...page.desc);
+          body.append(desc);
+        }
         const chevron = document.createElement('span');
         chevron.className = 'sp-chevron';
         chevron.innerHTML = RIGHT;

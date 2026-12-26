@@ -372,14 +372,12 @@ test('summarize: faithful to the source, honest about what was read, length from
   for (const fact of ['18,400', '62%', '410,000', '150,000', '900', '71%', '9%']) assert.ok(body.split(fact).length >= 3, `${fact} is in the source and in the summary`);
 });
 
-test('every official skill has a guide in each language: an explanation a little longer than its line, and three requests to try', async () => {
+test('every official skill has three requests to try in each language', async () => {
   assert.deepEqual(Object.keys(OFFICIAL_SKILL_GUIDES).sort(), OFFICIAL_SKILL_CATALOG.map((skill) => skill.name).sort(), 'every skill has its guide and none is left over');
   for (const skill of OFFICIAL_SKILL_CATALOG) {
     for (const language of LANGUAGES) {
       const guide = OFFICIAL_SKILL_GUIDES[skill.name][language];
       assert.ok(guide, `${skill.name} ${language}`);
-      assert.ok(guide.about.trim().length > skillDescription(skill, language).length, `${skill.name} ${language}: says more than the line of the list`);
-      assert.ok(guide.about.length <= 700, `${skill.name} ${language}: still short`);
       assert.equal(guide.examples.length, 3, `${skill.name} ${language} examples`);
       for (const example of guide.examples) {
         assert.ok(example.trim() && example.length <= 140, `${skill.name} ${language}: an example is a request, not a text`);
@@ -388,8 +386,8 @@ test('every official skill has a guide in each language: an explanation a little
       assert.equal(new Set(guide.examples).size, 3, `${skill.name} ${language}: three different requests`);
     }
     const loaded = await loadOfficialSkillGuide(skill.name, 'fr');
-    assert.deepEqual(loaded, { about: OFFICIAL_SKILL_GUIDES[skill.name].fr.about, examples: OFFICIAL_SKILL_GUIDES[skill.name].fr.examples });
-    assert.equal((await loadOfficialSkillGuide(skill.name, 'xx')).about, OFFICIAL_SKILL_GUIDES[skill.name].en.about, 'another language falls back to English');
+    assert.deepEqual(loaded, { examples: OFFICIAL_SKILL_GUIDES[skill.name].fr.examples });
+    assert.deepEqual((await loadOfficialSkillGuide(skill.name, 'xx')).examples, OFFICIAL_SKILL_GUIDES[skill.name].en.examples, 'another language falls back to English');
   }
   assert.equal(await loadOfficialSkillGuide('no-such-skill', 'en'), null);
 });

@@ -1,7 +1,6 @@
-// One quiet line at the very bottom of the Data management tab about where the workspace is kept (workspace-store-v2.js). It says so when the
-// split storage is in use (so that a missing line means the old single item is in use), and when something is worth knowing: conversations
-// that could not be read, a migration that failed or was given up, a split storage that could not be used, a rollback that did not happen.
-// Nothing is shown for the old single item.
+// One quiet line at the very bottom of the Data management tab about where the workspace is kept (workspace-store-v2.js), only when something is worth
+// knowing: conversations that could not be read, a migration that failed or was given up, a split storage that could not be used, a rollback
+// that did not happen. Nothing is shown while all is well (which storage is in use is in globalThis.__noureonWorkspaceStorage).
 
 import { permissionText } from '../cli/permission-texts.js';
 
@@ -14,7 +13,7 @@ export function pickWorkspaceStorageStatus(status) {
   if (status.mode === 'v2') {
     if (status.rollbackFailed) return { key: 'wsRollbackFailed' };
     if (status.problems?.length) return { key: 'wsDegraded', values: { count: status.problems.length } };
-    return { key: 'wsActive' };
+    return null;
   }
   if (status.reason === 'migration-failed') return { key: 'wsFailed' };
   if (status.reason === 'migration-gave-up') return { key: 'wsGaveUp' };

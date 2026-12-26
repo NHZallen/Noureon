@@ -92,7 +92,7 @@ test('cancelling asks first; "Keep going" leaves the work alone; "End it" stops 
     card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
     q('.bcard-buttons .bcard-round[aria-label="End the browser"]').click();
     assert.equal(document.body.querySelector('.bcard-dialog-text').textContent, 'End the browser?');
-    assert.match(document.body.querySelector('.bcard-dialog-body').textContent, /closes the browser, and the model goes on/);
+    assert.match(document.body.querySelector('.bcard-dialog-body').textContent, /The model goes on with what it has found/);
     document.body.querySelector('.bcard-dialog-button:not(.is-primary)').click();
     assert.equal(document.body.querySelector('.bcard-dialog'), null);
     assert.equal(cancelled, 0);
@@ -1175,7 +1175,7 @@ test('the browser is in another conversation: the panel says so and that it goes
     const root = w.card.element;
     assert.equal(root.querySelector('.bcard-panel').hidden, false);
     assert.equal(root.querySelector('.bpanel-title').textContent, 'The browser is in use in another conversation');
-    assert.match(root.querySelector('.bpanel-hint').textContent, /As soon as that one is done, it goes on here/);
+    assert.match(root.querySelector('.bpanel-hint').textContent, /Moves here when the other one is done/);
     const [wait, stop] = root.querySelectorAll('.bpanel-button');
     stop.click(); wait.click(); root.querySelector('.bpanel-link').click();
     assert.deepEqual(answers, [['ask-9', { decision: 'stop' }]], 'one answer only');

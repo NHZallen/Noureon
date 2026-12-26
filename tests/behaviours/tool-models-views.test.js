@@ -30,8 +30,8 @@ test('the tab lists none and every picture model, and choosing one changes and s
     const radios = () => [...root.querySelectorAll('input[type="radio"]')];
     assert.equal(radios().length, 3, 'none and two models');
     assert.equal(radios()[0].checked, true, 'none is chosen at first');
-    assert.match(root.textContent, /Needs an API key for Gemini/, 'a model whose provider has no key says so');
-    assert.doesNotMatch(root.textContent, /Needs an API key for OpenRouter/);
+    assert.match(root.textContent, /Needs a Gemini key/, 'a model whose provider has no key says so');
+    assert.doesNotMatch(root.textContent, /Needs a OpenRouter key/);
 
     radios()[1].checked = true;
     fire(dom.window, radios()[1]);
@@ -78,7 +78,7 @@ test('every word of the tab and of the permission card is in the five languages'
   for (const language of languages) {
     assert.deepEqual(Object.keys(TOOL_MODEL_TEXTS[language]), keys, language);
     for (const key of keys) assert.ok(toolModelText(language, key).length > 0 && toolModelText(language, key) !== key, `${language} ${key}`);
-    for (const key of ['imageTitle', 'imageDesc', 'imageAsk', 'imageAskDesc', 'imageAlways', 'imageAlwaysDesc']) {
+    for (const key of ['imageTitle', 'imageAsk', 'imageAlways', 'imageAlwaysDesc']) {
       assert.ok(PERMISSION_TEXTS[language][key], `${language} ${key}`);
     }
   }

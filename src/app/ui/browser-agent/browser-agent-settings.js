@@ -329,7 +329,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     });
     passCopy.addEventListener('click', () => { if (secret) void copy(secret, passCopy); });
     card.append(row(mark(KEY), passBody, passCopy, toggle));
-    page.append(card, el('p', 'ba-note', text('baLoginNote')));
+    page.append(card);
     return page;
   }
 
@@ -360,7 +360,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       try { await saveConfig(); } catch { /* the choice stays on this device until the next save */ }
       if (!next) gone();
     });
-    card.append(row(mark(KEEP), body(text('baKeepLogin'), text('baKeepLoginDesc')), toggle));
+    card.append(row(mark(KEEP), body(text('baKeepLogin')), toggle));
     const period = el('select', 'ba-select');
     period.setAttribute('aria-label', text('baKeepPeriod'));
     for (const [days, key] of KEEP_CHOICES) { const option = el('option', '', text(key)); option.value = String(days); period.append(option); }

@@ -24,7 +24,6 @@
 
 .dd-section { margin-top: 1.75rem; }
 .dd-section-title { font-weight: 500; }
-.dd-note { margin: 0.25rem 0 0; font-size: var(--dd-small); line-height: 1.5; color: var(--text-secondary); }
 
 /* the fields that narrow the time: the page gives them their frame and their height, only the size is ours */
 .dd-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }

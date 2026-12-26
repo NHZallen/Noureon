@@ -267,7 +267,7 @@ test('the card of the search by meaning: needs a key, shows what will be sent be
   assert.ok(keyed.memory.getStore().getSettings().vector.consentAt);
   assert.match(keyed.root().textContent, /1\/1 pieces ready \(Gemini\)/);
   asked.push(keyed.root().textContent);
-  assert.match(keyed.root().textContent, /A local account has no cloud/, 'a local account is told its vectors stay here');
+  assert.match(keyed.root().textContent, /Sign in to a cloud account to sync/, 'a local account is told what syncing needs');
   assert.equal([...keyed.root().querySelectorAll('button')].some((button) => button.textContent === 'Turn on sync'), false, 'and has no switch for the cloud');
 
   await keyed.click('Turn off and delete vectors');
@@ -308,7 +308,7 @@ test('a cloud account can keep the vectors in the cloud as a choice of its own, 
 
 test('the texts of the search by meaning exist in all five languages and say what is sent', async () => {
   for (const language of ['zh-TW', 'en', 'fr', 'ru', 'es']) {
-    for (const key of ['mnVecTitle', 'mnVecDesc', 'mnVecNoKey', 'mnVecOn', 'mnVecConsentTitle', 'mnVecConsent', 'mnVecConsentOk', 'mnVecBuilding', 'mnVecReady', 'mnVecError', 'mnVecRetry', 'mnVecOff', 'mnVecOffDone', 'mnVecSyncTitle', 'mnVecSyncDesc', 'mnVecSyncOn', 'mnVecSyncOff', 'mnVecSyncIs', 'mnVecSyncLocal', 'mnVecSyncOffDone', 'mnVecProviderTitle', 'mnVecProviderDesc']) {
+    for (const key of ['mnVecTitle', 'mnVecDesc', 'mnVecNoKey', 'mnVecOn', 'mnVecConsentTitle', 'mnVecConsent', 'mnVecConsentOk', 'mnVecBuilding', 'mnVecReady', 'mnVecError', 'mnVecRetry', 'mnVecOff', 'mnVecOffDone', 'mnVecSyncTitle', 'mnVecSyncDesc', 'mnVecSyncOn', 'mnVecSyncOff', 'mnVecSyncIs', 'mnVecSyncLocal', 'mnVecSyncOffDone', 'mnVecProviderTitle']) {
       assert.ok(i18n[language]?.[key], `${language} has ${key}`);
     }
     assert.match(i18n[language].mnVecConsent, /\{provider\}/);
@@ -316,13 +316,12 @@ test('the texts of the search by meaning exist in all five languages and say wha
   }
 });
 
-test('the notes page has no import or export of its own: they are in the data settings, and the page says so', async () => {
+test('the notes page has no import or export of its own: they are in the data settings', async () => {
   const { root } = await setup({ notes: [dog] });
   assert.equal(root().querySelector('input[type=file]'), null, 'no file picker here');
   const labels = [...root().querySelectorAll('button')].map((button) => button.textContent);
   assert.equal(labels.includes('Import'), false);
   assert.equal(labels.includes('Export'), false);
-  assert.match(root().textContent, /Export and import are in Settings → Data/);
 });
 
 test('on the manage page a note is quiet text with its category under it, a standing note says it comes with every reply instead of "not used yet", and the actions are in one menu', async () => {

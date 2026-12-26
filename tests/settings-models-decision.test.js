@@ -27,7 +27,6 @@ test('the card of the decision model sits before the card of speech to text, wit
   assert.equal(provider.value, 'gemini');
   assert.deepEqual(options(model), [['gemini-decision-2', 'Gemini Decision 2']]);
   assert.equal(model.value, 'gemini-decision-2');
-  assert.match(section.querySelector('#decision-model-card .pz-row:last-child .pz-sub').textContent, /straight from Google/);
 });
 
 test('choosing a provider offers its models and takes the first one; choosing a model tells the choice', () => {
@@ -43,7 +42,6 @@ test('choosing a provider offers its models and takes the first one; choosing a 
   change(document, model, 'google/gemini-decision-2');
   assert.deepEqual(chosen, ['typesafe/jev-1.16', 'google/gemini-decision-2']);
   assert.equal(provider.value, 'openrouter');
-  assert.match(section.querySelector('#decision-model-card .pz-row:last-child .pz-sub').textContent, /through OpenRouter/);
   change(document, provider, 'gemini');
   assert.deepEqual(chosen, ['typesafe/jev-1.16', 'google/gemini-decision-2', 'gemini-decision-2']);
 });

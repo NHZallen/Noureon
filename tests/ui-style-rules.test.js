@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
+import { i18n } from '../src/data/i18n/index.js';
+
 // The style rules (docs/superpowers/specs/2026-10-31-ui-style-rules.md) for the style files of the pages that follow them: no weight above 500, no colour of its own (only the names of
 // tokens.css), no heading elements (the page forces them to the bold weight). A new page is added to the list.
 const FILES = ['src/app/ui/apps/answer-apps.css', 'src/app/ui/apps/answer-apps-figures.css', 'src/styles/waiting.css', 'src/styles/password-recovery.css', 'src/styles/reply-notice.css', 'src/styles/projects.css', 'src/styles/projects-wide.css', 'src/styles/schedule.css', 'src/styles/schedule-share.css', 'src/styles/projects-composer.css', 'src/styles/rail.css', 'src/styles/shortcuts.css', 'src/styles/browser-agent-settings.css', 'src/styles/project-sharing.css', 'src/styles/browser-card.css', 'src/styles/browser-focus.css', 'src/styles/dashboard.css', 'src/styles/charts-extended.css', 'src/app/ui/plus-sheet/plus-sheet.css', 'src/app/ui/voice/voice-input.css', 'src/app/ui/model-picker/model-picker-phone.css'];
@@ -76,4 +78,10 @@ test('on a wide screen a reply and all that is in it is as wide as the message b
   assert.match(read('desktop-composer-layout.css'), new RegExp(`#input-bar-container > \\.max-w-4xl \\{\\s*max-width: ${column};`));
   assert.match(wide, /\.message-bubble:not\(\.research-bubble\) \{ padding-left: 0; padding-right: 0; \}/);
   for (const file of ['charts.css', 'waiting.css', 'charts-extended.css']) assert.doesNotMatch(read(file), /\.(ac-chart|waiting-chart|acx|acx-table-scroll) \{[^}]*max-width: (?!100%|none)/, file);
+});
+
+test('a line of explanation is one short sentence: the rest is in the help center', () => {
+  const told = Object.entries(i18n['zh-TW']).filter(([key, value]) => typeof value === 'string' && /(Desc|Hint|Note|Intro|Help|Subtitle)$/.test(key));
+  assert.ok(told.length > 20);
+  assert.deepEqual(told.filter(([, value]) => value.length > 32).map(([key, value]) => `${key}: ${value}`), []);
 });

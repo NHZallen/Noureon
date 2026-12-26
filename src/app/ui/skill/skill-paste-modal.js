@@ -27,7 +27,6 @@ export function openSkillPasteModal({ document, language, onSubmit, existing = (
   dialog.setAttribute('aria-labelledby', titleId);
   const title = make('h2', 'cred-modal-title', t('skillPasteTitle'));
   title.id = titleId;
-  const hint = make('p', 'cred-modal-how skill-paste-hint', t('skillPasteHint'));
   const area = make('textarea', 'skill-paste-text');
   area.setAttribute('aria-label', t('skillTextLabel'));
   area.placeholder = t('skillPastePlaceholder');
@@ -44,7 +43,7 @@ export function openSkillPasteModal({ document, language, onSubmit, existing = (
   submit.type = 'submit';
   submit.disabled = true;
   actions.append(cancel, submit);
-  dialog.append(title, hint, area, check, warning, actions);
+  dialog.append(title, area, check, warning, actions);
   overlay.append(dialog);
   document.body.append(overlay);
 

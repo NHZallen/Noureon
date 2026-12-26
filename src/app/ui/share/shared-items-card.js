@@ -47,7 +47,6 @@ export function ensureSharedItemsCard({ document, config, elements, state, clien
     title.appendChild(el(document, 'span', 'cs-count', `${state.active().length}/${SHARE_MAX}`));
     head.appendChild(title);
     const body = el(document, 'div', withCard ? 'pz-block' : '');
-    body.appendChild(el(document, 'p', 'cs-card-desc', text('csCardDesc')));
     const list = el(document, 'div', 'cs-list');
     if (!state.isLoaded()) {
       list.appendChild(el(document, 'p', 'cs-card-desc', failed ? text('csCardFailed') : text('csCardLoading')));

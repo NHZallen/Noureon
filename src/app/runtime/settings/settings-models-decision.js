@@ -25,38 +25,35 @@ export function addDecisionCard({ document, host, language, decisionModel, onCha
   card.appendChild(el(document, 'p', 'pz-note text-[var(--text-secondary)]', t('decideDesc')));
   let current = decisionModelOf(normalizeDecisionModel(decisionModel));
 
-  const row = (id, label, sub) => {
+  const row = (id, label) => {
     const node = el(document, 'div', 'pz-row');
     const text = el(document, 'span', 'pz-text');
     text.appendChild(el(document, 'span', 'pz-label', label));
-    const note = el(document, 'span', 'pz-sub text-[var(--text-secondary)]', sub);
-    text.appendChild(note);
     const select = el(document, 'select', 'pz-select');
     select.id = id;
     node.append(text, select);
     card.appendChild(node);
-    return { select, note };
+    return select;
   };
-  const provider = row('decision-provider', t('decideProvider'), t('decideProviderDesc'));
-  const model = row('decision-model', t('decideModel'), '');
+  const provider = row('decision-provider', t('decideProvider'));
+  const model = row('decision-model', t('decideModel'));
 
-  for (const [id, entry] of Object.entries(DECISION_PROVIDERS)) provider.select.appendChild(el(document, 'option', '', entry.name)).value = id;
+  for (const [id, entry] of Object.entries(DECISION_PROVIDERS)) provider.appendChild(el(document, 'option', '', entry.name)).value = id;
   const showModels = () => {
-    model.select.replaceChildren();
-    for (const entry of DECISION_MODELS.filter((item) => item.provider === current.provider)) model.select.appendChild(el(document, 'option', '', entry.name)).value = entry.id;
-    provider.select.value = current.provider;
-    model.select.value = current.id;
-    model.note.textContent = t(current.textKey);
+    model.replaceChildren();
+    for (const entry of DECISION_MODELS.filter((item) => item.provider === current.provider)) model.appendChild(el(document, 'option', '', entry.name)).value = entry.id;
+    provider.value = current.provider;
+    model.value = current.id;
   };
   showModels();
-  provider.select.addEventListener('change', () => {
+  provider.addEventListener('change', () => {
     // A new provider starts with its first model (the models are listed in the order they are offered).
-    current = DECISION_MODELS.find((entry) => entry.provider === provider.select.value) || current;
+    current = DECISION_MODELS.find((entry) => entry.provider === provider.value) || current;
     showModels();
     onChange(current.id);
   });
-  model.select.addEventListener('change', () => {
-    current = decisionModelOf(model.select.value);
+  model.addEventListener('change', () => {
+    current = decisionModelOf(model.value);
     showModels();
     onChange(current.id);
   });

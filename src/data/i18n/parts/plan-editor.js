@@ -11,7 +11,7 @@ export default {
         stepTitlePlaceholder: '步驟標題',
         stepActionPlaceholder: '步驟具體行動',
         insertStepHere: '在此插入新步驟',
-        planValidationError: '所有步驟的標題和內容都不能為空！',
+        planValidationError: '標題和內容不能是空的',
         maxStepsWarning: '最多只能有 10 個步驟。',
     },
     en: {
@@ -25,7 +25,7 @@ export default {
         stepTitlePlaceholder: 'Step title',
         stepActionPlaceholder: 'Specific action for this step',
         insertStepHere: 'Insert new step here',
-        planValidationError: 'All step titles and actions cannot be empty!',
+        planValidationError: 'Titles and steps cannot be empty',
         maxStepsWarning: 'A maximum of 10 steps is allowed.',
     },
     fr: {
@@ -39,7 +39,7 @@ export default {
         stepTitlePlaceholder: 'Titre de l\'étape',
         stepActionPlaceholder: 'Action spécifique pour cette étape',
         insertStepHere: 'Insérer une nouvelle étape ici',
-        planValidationError: 'Les titres et actions de toutes les étapes ne peuvent pas être vides !',
+        planValidationError: 'Les titres et les étapes ne peuvent pas être vides',
         maxStepsWarning: 'Un maximum de 10 étapes est autorisé.',
     },
     ru: {
@@ -53,7 +53,7 @@ export default {
         stepTitlePlaceholder: 'Название шага',
         stepActionPlaceholder: 'Конкретные действия для этого шага',
         insertStepHere: 'Вставьте сюда новый шаг',
-        planValidationError: 'Все названия шагов и действий не могут быть пустыми!',
+        planValidationError: 'Заголовки и шаги не могут быть пустыми',
         maxStepsWarning: 'Допускается максимум 10 ступенек.',
     },
     es: {
@@ -67,7 +67,7 @@ export default {
         stepTitlePlaceholder: 'Título del paso',
         stepActionPlaceholder: 'Acción específica para este paso.',
         insertStepHere: 'Insertar nuevo paso aquí',
-        planValidationError: '¡Todos los títulos y acciones de los pasos no pueden estar vacíos!',
+        planValidationError: 'Los títulos y los pasos no pueden estar vacíos',
         maxStepsWarning: 'Se permite un máximo de 10 pasos.',
     }
 };

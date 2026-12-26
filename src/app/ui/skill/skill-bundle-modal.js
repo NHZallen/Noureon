@@ -33,7 +33,6 @@ export function openSkillBundleModal({ document, language, read, onSubmit, exist
   dialog.setAttribute('aria-labelledby', titleId);
   const title = make('h2', 'cred-modal-title', t('skillBundleTitle'));
   title.id = titleId;
-  const hint = make('p', 'cred-modal-how skill-paste-hint', t('skillBundleHint'));
 
   const summary = make('dl', 'skill-paste-found');
   summary.append(
@@ -87,7 +86,7 @@ export function openSkillBundleModal({ document, language, read, onSubmit, exist
   const submit = make('button', 'cred-modal-button is-primary btn-primary', t(replacing ? 'skillPasteReplace' : 'skillPasteAdd'));
   submit.type = 'submit';
   actions.append(cancel, submit);
-  dialog.append(title, hint, summary, heading, list, view, note, ...(scriptsWarning ? [scriptsWarning] : []), warning, check, actions);
+  dialog.append(title, summary, heading, list, view, note, ...(scriptsWarning ? [scriptsWarning] : []), warning, check, actions);
   overlay.append(dialog);
   document.body.append(overlay);
 

@@ -219,9 +219,8 @@ body > .picker-dialog { z-index: 1301; }
 .pj-dropdown-check { flex: none; color: var(--text-primary); }
 .pj-folder { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1.2rem; }
 .pj-folder-box { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 1rem; border: 1px solid var(--border-color); border-radius: 1rem; text-align: center; }
-.pj-folder-hint { color: var(--text-secondary); font-size: var(--pj-small); }
 .pj-folder-result { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; width: 100%; text-align: left; }
-.pj-folder-result[hidden], .pj-folder-hint[hidden], .pj-folder-add[hidden] { display: none; }
+.pj-folder-result[hidden], .pj-folder-add[hidden] { display: none; }
 .pj-folder-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pj-sources-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-top: 1.2rem; }
 .pj-sources-list { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.5rem; max-height: 14rem; overflow-y: auto; }

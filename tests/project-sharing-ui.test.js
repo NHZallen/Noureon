@@ -198,7 +198,7 @@ test('the invitation shows the project, the role and what it can do, and joining
   assert.equal(root.querySelectorAll('.psh-line.is-yes').length, 4);
   root.querySelector('[data-join-go]').click();
   assert.equal(await second, 'cancelled');
-  assert.match(notes.at(-1), /ask the owner of the project to make a new link for you/);
+  assert.match(notes.at(-1), /Ask its owner for a new link/);
   assert.equal(joinFailureKey('invite_full'), 'psJoinFull');
   assert.equal(joinFailureKey('whatever'), 'psJoinInvalid');
 });
