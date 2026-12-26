@@ -1,24 +1,46 @@
 // A trial, on an iPhone or an iPad only and only where it was asked for (?kb=fixed, ?kb=off; viewport-lock.js): the bar at the top of the chat does not move at all when the box is typed in.
 // The slide of the phone cannot do that: it lays the page out as it will be at the end and moves that one picture, so whatever is held at the top is drawn in the middle of the screen on the
-// way (Allen's recording of 10:51, 2026-12-26). So the phone is not let slide (the field stands unseen far above the page until the keyboard is up, and there is nowhere to slide to), and the
-// page moves the chat and the box up by itself. (Away for one picture only was not enough: Chrome on an iPhone decides later, and slid as before; recording of 11:08.) The phone tells how high its keyboard is only when it is up: they go by what it was the last time, and are put right when it is told.
-// What is seen of the phone's answers is written small at the top, to be read from a recording.
+// way. So the phone is not let slide, and the page moves the chat and the box up by itself. What Allen's recordings of 2026-12-26 showed:
+//   11:08  A field that cannot be seen and stands far above the page gives the phone nothing to slide to, but it has to stay there until the keyboard is up: the phone decides late.
+//   11:45  Then nothing slides (0 instead of 316). But the press has to be the phone's own: focused by the page as the finger left, the keyboard came only at times, and the page stood still for
+//          more than a second. So a press is left alone, and the field is only made unseen as the finger lands and sent away as it gets the focus.
+//   11:45  The phone shows nothing of the page from the press until its keyboard sets off: a movement that began at once was over by then. It sets off with the first picture that is shown.
+//   11:45  The keyboard goes like a spring (measured picture by picture, SPRING); the curve used elsewhere is much faster at its start.
+// What the phone answers is written small at the top, to be read from a recording.
 
-import { KEYBOARD_CURVE, KEYBOARD_MS, createKeyboardMotion } from './keyboard-motion.js';
+import { createKeyboardMotion } from './keyboard-motion.js';
 
 const STORE = 'noureon_kb_height';
 /** The share of the page a keyboard is taken to cover before it was ever measured (316 of 655 on Allen's iPhone). */
 const GUESS = 0.48;
 /** Less than this is no keyboard. */
 const LEAST = 100;
-/** So long at most the field stands away, where the phone never tells of its keyboard. */
-const HOLD_MS = 700;
-/** A finger that went further than this did not press. */
-const TAP = 10;
-/** So much room under the last words is the chat's own; more than that is room the keyboard may take before anything has to move. */
-const FOOT = 24;
+/** How fast the spring is that the keyboard of an iPhone moves on (a second), how long it takes to come to rest, and at how many places it is taken. */
+const SPRING = 24;
+const WAY_MS = 400;
+const STEPS = 16;
+/** Another keyboard, a row of words over it: a short way. */
+const NEXT_MS = 160;
+/** When the movement sets off by itself, should the phone show no second picture: later than the keyboard ever did. */
+const LATEST_MS = 500;
+/** So far into its way it is then: the picture that says so was shown that much before. */
+const LEAD_MS = 30;
+/** No keyboard was told of by then: there is none, and everything goes back. */
+const NONE_MS = 1100;
 /** The bar Chrome on an iPhone puts over the foot of the page when the page is not told of it. */
 const CHROME_BAR = 48;
+/** So much room under the last words is the chat's own; more than that is room the keyboard may take before anything has to move. */
+const FOOT = 24;
+/** A finger that went further than this did not press. */
+const TAP = 10;
+
+/** How much of the way is done after `ms`. */
+export const springAt = (ms) => 1 - (1 + (SPRING * ms) / 1000) * Math.exp((-SPRING * ms) / 1000);
+/** The way as places in even steps: a phone plays those by itself, and a curve given as a list of points it does not. */
+export const wayBetween = (from, to) => Array.from({ length: STEPS + 1 }, (_, step) => {
+  const done = step === STEPS ? 1 : springAt((step * WAY_MS) / STEPS);
+  return { translate: `0px ${-(from + (to - from) * done)}px`, easing: 'linear' };
+});
 
 export function installKeyboardLift(win, doc) {
   const viewport = win.visualViewport;
@@ -28,11 +50,16 @@ export function installKeyboardLift(win, doc) {
   const nativeFocus = prototype.focus;
   const byId = (id) => doc.getElementById(id);
   const isBox = (element) => element?.id === 'message-input';
+  const still = () => Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
   let lifted = 0;
-  let start = null;
-  let since = 0;
+  let told = false;
+  let ways = [];
   let away = null;
-  let after = 0;
+  let standIn = null;
+  let press = null;
+  let since = 0;
+  let none = 0;
+  let rest = 0;
 
   root.setAttribute('data-kb-lift', '');
 
@@ -41,15 +68,15 @@ export function installKeyboardLift(win, doc) {
   doc.body.appendChild(readout);
   const lines = [];
   const note = (name) => {
-    lines.push(`${Math.round(win.performance.now() - since)}ms ${name} seen ${Math.round(viewport.height)} page ${win.innerHeight} over ${Math.round(viewport.offsetTop)} slid ${Math.round(win.scrollY)}`);
-    readout.textContent = lines.slice(-6).join('\n');
+    lines.push(`${Math.round(win.performance.now() - since)} ${name} seen ${Math.round(viewport.height)} over ${Math.round(viewport.offsetTop)} slid ${Math.round(win.scrollY)}`);
+    readout.textContent = lines.slice(-8).join('\n');
   };
 
   const full = () => Number.parseFloat(root.style.getPropertyValue('--vv-page-bottom')) || win.innerHeight;
   const covered = () => {
     const seen = viewport.height;
     const bar = /CriOS/.test(win.navigator.userAgent) && win.innerHeight - seen >= 20 ? CHROME_BAR : 0;
-    return full() - (seen - bar);
+    return Math.round(full() - (seen - bar));
   };
   const stored = () => {
     try { return Number(win.localStorage.getItem(`${STORE}_${win.innerWidth}`)) || 0; } catch { return 0; }
@@ -58,33 +85,69 @@ export function installKeyboardLift(win, doc) {
     try { win.localStorage.setItem(`${STORE}_${win.innerWidth}`, String(px)); } catch { /* the guess is used next time */ }
   };
 
-  const move = (element, px) => {
-    if (element) Object.assign(element.style, { transition: `translate ${KEYBOARD_MS}ms ${KEYBOARD_CURVE}`, translate: `0px ${-px}px` });
-  };
   // As much as is needed to keep what is read over the box: a chat that does not reach that far stays where it is.
   const shiftOfChat = (px) => {
     const chat = byId('chat-container');
     const last = byId('message-list')?.lastElementChild;
-    if (!chat || !last) return 0;
+    if (!px || !chat || !last) return 0;
     const spare = chat.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom - FOOT;
     return Math.max(0, Math.round(px - Math.max(0, spare)));
   };
-  const lift = (px) => {
+  const placeOf = (element) => -Number.parseFloat(win.getComputedStyle(element).translate?.split(' ')[1]) || 0;
+
+  /** `waits`: the phone shows nothing now (its keyboard is about to come or to go): the movement sets off with the first picture it shows. */
+  const lift = (px, waits) => {
     if (Math.abs(px - lifted) < 2) return;
-    const shift = px ? shiftOfChat(px) : 0;
+    const shift = shiftOfChat(px);
+    const near = Boolean(px && lifted);
     lifted = px;
-    move(byId('input-bar-container'), px);
-    move(byId('scroll-to-bottom-btn'), px);
-    move(byId('chat-container'), shift);
+    const parts = [['input-bar-container', px], ['scroll-to-bottom-btn', px], ['chat-container', shift]].map(([id, to]) => [byId(id), to]).filter(([element]) => element);
+    const from = parts.map(([element]) => placeOf(element));
+    for (const way of ways) way.cancel();
+    ways = [];
+    parts.forEach(([element, to], index) => {
+      element.style.translate = to ? `0px ${-to}px` : '';
+      if (from[index] === to || still() || typeof element.animate !== 'function') return;
+      ways.push(element.animate(wayBetween(from[index], to), { duration: near ? NEXT_MS : WAY_MS, delay: waits ? LATEST_MS : 0, fill: 'backwards' }));
+    });
     // (The top of the chat went under the bar with it: room to scroll it into view.)
     if (shift) motion.makeRoom(shift);
     else motion.takeRoom();
+    if (!waits) return;
+    const mine = ways;
+    win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+      note('shown');
+      if (mine !== ways) return;
+      for (const way of mine) if (Number(way.currentTime) < LATEST_MS + LEAD_MS) way.currentTime = LATEST_MS + LEAD_MS;
+    }));
   };
 
+  // What was written stays in sight meanwhile: a copy stands in for it. (The words that ask are not in the field.)
+  const hide = (box) => {
+    if (away) return;
+    away = box;
+    if (box.textContent) {
+      standIn = box.cloneNode(true);
+      for (const name of ['tabindex', 'role', 'aria-label']) standIn.removeAttribute(name);
+      standIn.setAttribute('contenteditable', 'false');
+      standIn.setAttribute('aria-hidden', 'true');
+      Object.assign(standIn.style, { position: 'absolute', left: `${box.offsetLeft}px`, top: `${box.offsetTop}px`, width: `${box.offsetWidth}px`, height: `${box.offsetHeight}px`, margin: '0', pointerEvents: 'none' });
+      box.after(standIn);
+      standIn.scrollTop = box.scrollTop;
+    }
+    box.style.opacity = '0';
+  };
   const comeBack = () => {
     if (!away) return;
     Object.assign(away.style, { transform: '', opacity: '' });
+    standIn?.remove();
     away = null;
+    standIn = null;
+  };
+  /** The keyboard is up and the box stands over it: the field can be seen again, and there is nothing to slide for. */
+  const comeBackOverKeyboard = () => {
+    const mine = ways;
+    Promise.all(mine.map((way) => way.finished)).then(() => { if (mine === ways && told) comeBack(); }, () => {});
   };
 
   prototype.focus = function focus(options) {
@@ -92,78 +155,102 @@ export function installKeyboardLift(win, doc) {
       nativeFocus.call(this, options);
       return;
     }
-    // The phone decides how far to slide by where the field stands, at some time before its keyboard is up: far above the page, it has nowhere to go.
-    away = this;
-    Object.assign(this.style, { transform: 'translateY(-2000px)', opacity: '0' });
+    hide(this);
+    this.style.transform = 'translateY(-2000px)';
     nativeFocus.call(this, { ...options, preventScroll: true });
-    win.setTimeout(comeBack, HOLD_MS);
+    if (doc.activeElement !== this) comeBack();
   };
 
   const onTouchStart = (event) => {
     const box = event.target?.closest?.('#message-input');
     const touch = event.touches?.[0];
-    start = box && touch && doc.activeElement !== box ? { box, x: touch.clientX, y: touch.clientY } : null;
+    press = null;
+    if (!box || !touch || event.touches.length !== 1 || doc.activeElement === box || box.getAttribute('aria-disabled') === 'true') return;
+    press = { box, x: touch.clientX, y: touch.clientY };
+    hide(box);
   };
-  // A press on the box is taken over: the focus the phone would give by itself would slide the page.
-  const onTouchEnd = (event) => {
-    const was = start;
-    start = null;
-    const touch = event.changedTouches?.[0];
-    if (!was || !touch || !event.cancelable || Math.hypot(touch.clientX - was.x, touch.clientY - was.y) > TAP) return;
-    if (was.box.getAttribute('aria-disabled') === 'true' || was.box.disabled) return;
-    event.preventDefault();
-    const range = doc.caretRangeFromPoint?.(touch.clientX, touch.clientY);
-    was.box.focus();
-    const selection = doc.getSelection?.();
-    if (range && selection && was.box.contains(range.startContainer)) {
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
+  const noPress = () => {
+    const was = press;
+    press = null;
+    if (was && doc.activeElement !== was.box) comeBack();
   };
+  const onTouchMove = (event) => {
+    const touch = event.touches?.[0];
+    if (press && touch && Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > TAP) noPress();
+  };
+  // (The focus comes a little after the finger has left.)
+  const onTouchEnd = () => { if (press) win.setTimeout(noPress, 500); };
   const onFocusIn = (event) => {
     if (!isBox(event.target)) return;
     since = win.performance.now();
+    told = false;
     note('focus');
+    hide(event.target);
+    event.target.style.transform = 'translateY(-2000px)';
     // (The box opens to two rows, which takes a row from the chat: a chat at its end stays there.)
     motion.followEnd();
-    lift(stored() || Math.round(full() * GUESS));
-    // (What the phone says when all has come to rest.)
-    win.clearTimeout(after);
-    after = win.setTimeout(() => note('rest'), 1200);
+    lift(stored() || Math.round(full() * GUESS), true);
+    win.clearTimeout(none);
+    none = win.setTimeout(() => {
+      if (told) return;
+      note('none');
+      comeBack();
+      lift(0);
+    }, NONE_MS);
+    win.clearTimeout(rest);
+    rest = win.setTimeout(() => note('rest'), NONE_MS + 300);
   };
   const onFocusOut = (event) => {
     if (!isBox(event.target)) return;
     note('left');
+    win.clearTimeout(none);
+    comeBack();
+    lift(0, told);
+    told = false;
+  };
+  const onResize = () => {
+    note('told');
+    const px = covered();
+    if (px > LEAST) {
+      if (!isBox(doc.activeElement)) return;
+      told = true;
+      store(px);
+      // (Told on the way: it is put right at its end.)
+      const mine = ways;
+      if (ways.some((way) => way.playState === 'running')) Promise.all(mine.map((way) => way.finished)).then(() => { if (mine === ways && told) lift(covered()); comeBackOverKeyboard(); }, () => {});
+      else {
+        lift(px);
+        comeBackOverKeyboard();
+      }
+      return;
+    }
+    // Hidden by the button of Chrome: the field is still the one typed in, and is left a moment later (viewport-lock.js).
+    if (!told) return;
+    told = false;
     comeBack();
     lift(0);
   };
-  const onResize = () => {
-    note('resize');
-    const px = Math.round(covered());
-    if (!isBox(doc.activeElement) || px <= LEAST) return;
-    store(px);
-    lift(px);
-    comeBack();
-  };
   const onScroll = () => note('scroll');
+  const onWindow = (event) => note(`window ${event.type}`);
 
-  doc.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
-  doc.addEventListener('touchend', onTouchEnd, { capture: true, passive: false });
-  doc.addEventListener('focusin', onFocusIn);
-  doc.addEventListener('focusout', onFocusOut);
+  const TOUCHES = [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', noPress]];
+  for (const [name, listener] of TOUCHES) doc.addEventListener(name, listener, { capture: true, passive: true });
+  doc.addEventListener('focusin', onFocusIn, true);
+  doc.addEventListener('focusout', onFocusOut, true);
   viewport.addEventListener('resize', onResize);
   viewport.addEventListener('scroll', onScroll);
+  for (const name of ['focus', 'blur']) win.addEventListener(name, onWindow);
 
   return () => {
     prototype.focus = nativeFocus;
-    comeBack();
-    win.clearTimeout(after);
-    doc.removeEventListener('touchstart', onTouchStart, { capture: true });
-    doc.removeEventListener('touchend', onTouchEnd, { capture: true });
-    doc.removeEventListener('focusin', onFocusIn);
-    doc.removeEventListener('focusout', onFocusOut);
+    for (const timer of [none, rest]) win.clearTimeout(timer);
+    for (const [name, listener] of TOUCHES) doc.removeEventListener(name, listener, { capture: true });
+    doc.removeEventListener('focusin', onFocusIn, true);
+    doc.removeEventListener('focusout', onFocusOut, true);
     viewport.removeEventListener('resize', onResize);
     viewport.removeEventListener('scroll', onScroll);
+    for (const name of ['focus', 'blur']) win.removeEventListener(name, onWindow);
+    comeBack();
     lift(0);
     readout.remove();
     root.removeAttribute('data-kb-lift');

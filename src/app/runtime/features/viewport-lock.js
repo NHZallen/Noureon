@@ -235,6 +235,8 @@ export function installViewportLock(win = window, doc = document) {
       // page before it became one line again (Allen's recording of 22:47).
       if (motion.inComposer(box)) win.setTimeout(() => { if (goneAt && typedIn() === box && !heightLost()) box.blur?.(); }, GONE_MS);
     }
+    // (The page is told of more than it has for a moment as the keyboard goes, 735 for 655: the box would be laid out under the bar of Chrome.)
+    if (box && lifted(box)) return;
     // Nothing is typed in and yet a keyboard's height is missing: the phone still tells of the one that has just gone.
     if (slides && lost && !box) {
       staleSince ||= Date.now();

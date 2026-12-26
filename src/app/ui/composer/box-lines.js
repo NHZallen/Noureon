@@ -133,7 +133,7 @@ export function installBoxLines({ window: win, document: doc, wrapper }) {
     }
     // The button that goes to the end of the chat stands on the box.
     const down = doc.getElementById('scroll-to-bottom-btn');
-    if (down?.classList.contains('visible')) run(down, [{ translate: `0 ${grown}px` }, { translate: '0 0' }]);
+    if (down?.classList.contains('visible')) run(down, [{ translate: `0 ${grown}px` }, { translate: '0 0' }], { composite: 'add' });
     // Files are seen when the box has grown for them.
     if (after.files > before.files && opens) run(wrapper.querySelector('.input-media-preview'), [{ opacity: 0 }, { opacity: 1 }], { delay: 70, duration: 200, easing: 'ease-out' });
 
