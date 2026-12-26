@@ -1,5 +1,5 @@
-// What "@" offers in the message box, in the order of the reference app (Allen's recording, 2026-12-26): the add-on functions that are not on yet, the connectors the person has logged in to, and the CLI
-// tools they added. An add-on is turned on as from the "+" menu; a connector or a tool stands in the text as a chip and the next message uses it (cli-mode.js). In a temporary chat there are only the
+// What "@" offers in the message box, in the order of the reference app (Allen's recording, 2026-12-26): the add-on functions (those that are on carry a tick), the connectors the person has logged in to,
+// and the CLI tools they added. An add-on is turned on as from the "+" menu; a connector or a tool stands in the text as a chip and the next message uses it (cli-mode.js). In a temporary chat there are only the
 // add-ons. Loaded once the box is typed in.
 
 import { getConnector } from '../../../data/connector-catalog.js';
@@ -24,11 +24,13 @@ export function createCliMentions({ document, messageInput, isLocked, getConfig,
   let readAt = -Infinity;
   let reading = false;
 
-  const addOn = ({ button, icon, label }) => ({
-    key: `add-on:${icon}`, icon: renderComposerToolIcon(icon, 'cli-menu-glyph'), name: label, kind: t('kindAddOn'), words: `${label} ${icon}`,
+  const addOn = ({ button, icon, label, on }) => ({
+    key: `add-on:${icon}`, icon: renderComposerToolIcon(icon, 'cli-menu-glyph'), name: label, kind: t('kindAddOn'), words: `${label} ${icon}`, on,
     // (The council opens the list of the models, which comes over the box: the keyboard goes first.)
     leaves: icon === 'modelCouncil',
     choose: () => {
+      // (One that is on stays on, its button would turn it off. The council's button opens the list of its members.)
+      if (on && icon !== 'modelCouncil') return;
       if (icon === 'modelCouncil' && isTouched(win)) dropKeyboard(win);
       button.click();
     }
@@ -37,7 +39,7 @@ export function createCliMentions({ document, messageInput, isLocked, getConfig,
 
   const find = (query) => {
     const all = [
-      ...addOnsOf(document).filter(({ on }) => !on).map(addOn),
+      ...addOnsOf(document).map(addOn),
       ...(isLocked() ? [] : [
         ...connectors.map((connector) => thing('connector', connector, connectorIconMarkup(connector.icon, ICON))),
         ...enabledCliTools(getConfig()).map((tool) => thing('cli', tool, toolIconMarkup(tool, ICON)))

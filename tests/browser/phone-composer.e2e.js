@@ -229,10 +229,22 @@ test('"@" offers the add-ons: one stands in the line of the text and the box sta
   const chosen = await phoneBox();
   assert.deepEqual([chosen.typed, chosen.tags.length, chosen.model], [true, 1, true]);
   assert.equal(await list.count(), 0);
-  // What is on is not offered again. (With learning on there is no council.)
+  // What is on is still listed, with a tick, and choosing it leaves it on. (With learning on there is no council.)
   await page.keyboard.type('@');
   await list.waitFor();
-  assert.equal(await list.locator('.cli-menu-item').filter({ hasText: '學習' }).count(), 0);
+  const learning = list.locator('.cli-menu-item').filter({ hasText: '學習' });
+  assert.equal(await learning.locator('.cli-menu-on').count(), 1);
+  await learning.tap();
+  await page.waitForTimeout(500);
+  assert.equal((await phoneBox()).tags.length, 1, 'still on');
+  // The keyboard is put away and the box typed in again: the list of the "@" that is there comes back.
+  await page.keyboard.type('@');
+  await list.waitFor();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(500);
+  assert.equal(await list.count(), 0);
+  await page.tap('#message-input');
+  await list.waitFor();
   for (let press = 0; press < 3; press += 1) await page.keyboard.press('Backspace');
   await page.waitForTimeout(300);
   assert.deepEqual((await phoneBox()).tags, []);
@@ -374,4 +386,43 @@ test('the side panels and the settings come as the finger touches their button, 
   assert.equal(await press('#history-sidebar-overlay', { x: 60, y: 400 }), '');
   assert.equal(await page.evaluate(() => document.querySelector('#settings-modal').dataset.ready), undefined);
   assert.deepEqual(problems, []);
+});
+
+test('the left menu is seen on its whole way out, by a press beside it and by a pull, past its own width so that its shadow goes too', { timeout: 60_000 }, async () => {
+  const touch = await page.context().newCDPSession(page);
+  const send = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 400 }] });
+  const open = async () => {
+    await page.tap('#menu-toggle-btn');
+    await page.waitForTimeout(700);
+  };
+  /** The right edge of the menu, at every picture it is seen in, while `act` is done. */
+  const follow = async (act) => {
+    await page.evaluate(() => {
+      window.edges = new Promise((done) => {
+        const menu = document.querySelector('#sidebar');
+        const seen = [];
+        const end = performance.now() + 900;
+        const look = () => {
+          if (getComputedStyle(menu).visibility !== 'hidden') seen.push(Math.round(menu.getBoundingClientRect().right));
+          if (performance.now() < end) requestAnimationFrame(look);
+          else done(seen);
+        };
+        look();
+      });
+    });
+    await act();
+    return page.evaluate(() => window.edges);
+  };
+  const byPress = () => page.touchscreen.tap(375, 400);
+  const byPull = async () => {
+    await send('touchStart', 200);
+    for (let x = 175; x >= 50; x -= 25) await send('touchMove', x);
+    await send('touchEnd');
+  };
+  for (const [how, act] of [['a press', byPress], ['a pull', byPull]]) {
+    await open();
+    const edges = await follow(act);
+    assert.ok(edges.at(-1) <= -20, `${how}: it is gone with its shadow before it is put away: ${edges.join(' ')}`);
+    assert.ok(edges.filter((edge) => edge > 5 && edge < 140).length >= 2, `${how}: and seen on the way: ${edges.join(' ')}`);
+  }
 });

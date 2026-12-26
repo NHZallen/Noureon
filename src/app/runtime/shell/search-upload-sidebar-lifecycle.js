@@ -357,12 +357,14 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
             sidebar.style.transform = 'translateX(0)';
             sidebarOverlay.classList.add('visible');
         } else {
-            // A tap on the veil or on a chat shows the way out itself (a swipe has its own: the panel leaves from where the finger let go).
-            if (wasOpen && !swiped) {
-                playExit(sidebar, [{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }]);
+            sidebar.style.transform = 'translateX(-100%)';
+            // The way out is played here, after a swipe from where the finger let go (left to the panel's own transition, it was not seen: the panel is hidden at once). Past its own width, so that its
+            // shadow, which reaches 19 px beyond it (--shadow-side), goes with it: it stayed at the edge until the end of the way and then went in one step (Allen's recording, 2026-12-26).
+            if (wasOpen) {
+                const from = (swiped && window.getComputedStyle?.(sidebar)?.transform) || 'translateX(0)';
+                playExit(sidebar, [{ transform: from === 'none' ? 'translateX(0)' : from }, { transform: 'translateX(calc(-100% - 1.5rem))' }]);
                 playExit(sidebarOverlay, [{ opacity: 1 }, { opacity: 0 }]);
             }
-            sidebar.style.transform = 'translateX(-100%)';
             sidebarOverlay.classList.remove('visible');
         }
     }

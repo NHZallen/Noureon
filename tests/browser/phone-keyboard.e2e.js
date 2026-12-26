@@ -143,6 +143,18 @@ test('what opens from the box with the keyboard up has the screen for itself: th
   const menu = await page.locator('.cli-menu:not([hidden])').first().boundingBox();
   const box = await page.locator('.input-wrapper').boundingBox();
   assert.ok(menu.y >= 0 && menu.y + menu.height <= box.y + 1, `the menu stands over the box: ${JSON.stringify([menu, box])}`);
+  // Over the bar at the top too, also while the box is moved for the keyboard: its container is a layer of its own then (Allen's recording, 2026-12-26).
+  const onTop = await page.evaluate(() => {
+    // (The notice that this page has no key lies at the top, over everything.)
+    for (const notice of document.querySelectorAll('.notification')) notice.remove();
+    const move = document.querySelector('#input-bar-container').animate([{ translate: '0px 0px' }, { translate: '0px 1px' }], { duration: 5000 });
+    const at = document.querySelector('.cli-menu').getBoundingClientRect();
+    const head = document.querySelector('#chat-workspace > header').getBoundingClientRect();
+    const hit = document.elementFromPoint(at.left + at.width / 2, at.top + 6);
+    move.cancel();
+    return [at.top + 6 < head.bottom, Boolean(hit?.closest('.cli-menu'))];
+  });
+  assert.deepEqual(onTop, [true, true], 'the two overlap, and the list is the one seen');
   await page.keyboard.press('Backspace');
 
   await page.locator('#model-picker-btn').tap();

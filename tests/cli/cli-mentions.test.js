@@ -61,14 +61,43 @@ test('"@" lists the add-ons first, then the connectors the person is logged in t
   assert.equal(t.log.refreshed, 1, 'not again for each letter');
 });
 
-test('an add-on that is on or cannot be used is not listed; choosing one presses its button and takes the "@" away', async () => {
-  const t = page({ tools: [], hidden: ['browser-agent-menu-btn'], on: ['learning-mode-btn'] });
+test('an add-on that cannot be used is not listed; one that is on carries a tick and choosing it leaves it on', async () => {
+  const t = page({ tools: [], hidden: ['browser-agent-menu-btn'], on: ['learning-mode-btn', 'model-council-menu-btn'] });
   t.type('hello @');
-  assert.deepEqual(t.rows(), ['搜尋|附加功能', '模型理事會|附加功能', '深度研究|附加功能']);
+  assert.deepEqual(t.rows(), ['搜尋|附加功能', '模型理事會✓|附加功能', '深度研究|附加功能', '學習✓|附加功能']);
   t.enter();
-  assert.deepEqual(t.log.pressed, ['web-search-popover-btn']);
+  assert.deepEqual(t.log.pressed, ['web-search-popover-btn'], 'one that is off is pressed');
   assert.equal(t.editor.textContent, 'hello ');
   assert.equal(t.document.getElementById('cli-mention-menu').hidden, true);
+  t.type('@學');
+  t.enter();
+  assert.deepEqual(t.log.pressed, ['web-search-popover-btn'], 'one that is on is not: it would be turned off');
+  assert.equal(t.editor.textContent, '', 'the "@" goes all the same');
+  t.type('@理事');
+  t.enter();
+  assert.deepEqual(t.log.pressed, ['web-search-popover-btn', 'model-council-menu-btn'], 'the council opens its list of members');
+});
+
+test('the list comes back when the box is typed in again with the sign still before the caret, or the caret goes back after it', async () => {
+  const t = page({ tools: ['ffmpeg'] });
+  const list = () => t.document.getElementById('cli-mention-menu');
+  // (happy-dom keeps the focus itself: the two events are what the list hears.)
+  const send = (name) => t.editor.dispatchEvent(new t.window.Event(name));
+  t.type('see @');
+  send('blur');
+  send('focus');
+  await tick();
+  assert.equal(list().hidden, false, 'a blur that is taken back at once closes nothing');
+  send('blur');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(list().hidden, true);
+  send('focus');
+  await tick();
+  assert.equal(list().hidden, false, 'typed in again');
+  t.mentions.close();
+  t.editor.focus();
+  t.document.dispatchEvent(new t.window.Event('selectionchange'));
+  assert.equal(list().hidden, false, 'the caret is told after the focus');
 });
 
 test('connectors that arrive while the list is open are put in, and the row that was marked stays marked', async () => {

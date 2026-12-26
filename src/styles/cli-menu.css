@@ -1,5 +1,6 @@
 /* The list that "@" and "/" open over the message box (ui/composer/mention-list.js) and the entry of the Extensions page in the left menu: always loaded (the page's own styles load with it).
-   The list is the shape of the reference app's (Allen's recording, 2026-12-26): a line that says what can be searched, then rows of a picture, a name and, at the right, the kind; its end fades. */
+   The list is the shape of the reference app's (Allen's recording, 2026-12-26): a line that says what can be searched, then rows of a picture, a name and, at the right, the kind (a tick on what is
+   on already); its end fades. */
 
 .cli-menu-host { position: relative; }
 .cli-menu {
@@ -16,10 +17,11 @@
     background: var(--modal-bg);
     color: var(--text-primary);
     box-shadow: var(--shadow-lg);
-    transition: opacity 120ms var(--ease-out), display 120ms allow-discrete;
 }
-.cli-menu[hidden] { display: none; opacity: 0; pointer-events: none; }
-@starting-style { .cli-menu { opacity: 0; } }
+/* It comes and goes at once, as what is typed does. */
+.cli-menu[hidden] { display: none; }
+/* Over the bar at the top (z-index 11). While the box is moved for the keyboard (keyboard-lift.js) its container is a layer of its own, and the list went under the bar for that long. */
+#input-bar-container:has(.cli-menu:not([hidden])) { position: relative; z-index: 12; }
 .cli-menu-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.35rem 0.5rem 0.5rem; }
 /* (A strip that stays at the edge inside the scroller, not a mask on it: edge-fades.css says why. At the end of the list it lies over the empty foot.) */
 .cli-menu-list::after {
@@ -40,11 +42,11 @@
 .cli-menu-icon { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; }
 .cli-menu-glyph { width: 1.375rem; height: 1.375rem; }
 .cli-menu-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 500; }
+.cli-menu-on { margin-inline-start: 0.5rem; color: var(--state-success); }
 .cli-menu-kind { flex: none; color: var(--text-secondary); font-size: 0.8125rem; }
 .cli-menu-empty { padding: 0.9rem 0.75rem 0.6rem; color: var(--text-secondary); }
 .cli-menu-store { position: relative; z-index: 2; display: flex; align-items: center; gap: 0.6rem; margin: 0.2rem 0.25rem 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--border-color); border-radius: 9999px; background: var(--modal-bg); color: inherit; font: inherit; cursor: pointer; }
 @media (hover: hover) { .cli-menu-store:hover { background: var(--hover-bg); } }
-@media (prefers-reduced-motion: reduce) { .cli-menu { transition: none; } }
 
 /* The row of the left menu. */
 .cli-sidebar-entry { gap: 0.7rem; margin: 0.1rem 0 0.4rem; padding: 0.55rem 0.75rem; }
