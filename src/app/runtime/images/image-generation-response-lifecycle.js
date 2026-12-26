@@ -3,6 +3,7 @@ import { normalizeImageGenerationConfig, resolveSupportedAspectRatio, resolveSup
 import { imageThumbsPlaceholder, imageWaitMarkup, loadImageWait } from '../../ui/image-wait/image-wait-markup.js';
 import { settleImageFormatConfig, supportedFormatsOf } from './image-formats.js';
 import { COLLAGE_INSTRUCTION, GIF_INSTRUCTION, SEVERAL_INSTRUCTION, SHAPE_INSTRUCTION, SVG_INSTRUCTION, limitsOf, readSpokenRequest, spokenProblemText } from './image-spoken-request.js';
+import { askAfterSync } from '../server-reply/server-reply.js';
 
 const resolveImageAspectRatio = (requestedRatio) => ({
   '1:1': '1 / 1', '16:9': '16 / 9', '9:16': '9 / 16', '4:3': '4 / 3', '3:4': '3 / 4',
@@ -304,7 +305,7 @@ export function createImageGenerationResponseLifecycle({
       const source = (conversation.messages || []).flatMap(message => message.parts || []).map(part => part.generatedImage).find(picture => picture?.id === frameEdits[0].source);
       const gifDataUrl = source ? await getStoredImageDataUrl(source) : '';
       // The server does it when it can (the page may be closed meanwhile): it is given the frames, which GIF they came from (its file in the cloud, or the GIF itself) and the words.
-      if (source && gifDataUrl && serverReply && assistantMessageId && serverReply.planImage({ conversation }).ok) {
+      if (source && gifDataUrl && serverReply && assistantMessageId && (await askAfterSync(serverReply, () => serverReply.planImage({ conversation }), signal)).ok) {
         const started = await serverReply.startImage({
           conversation, modelInfo, prompt: editedPrompt, config: { aspectRatio: source.aspectRatio || normalizedConfig.aspectRatio, n: 1 },
           references: frameEdits.map(edit => edit.dataUrl), gifEdit: { source: source.cloudAsset || gifDataUrl, edits: frameEdits.map(({ index, count }) => ({ index, count })), ...(frameEdits[0].all || frameEdits[0].sheet ? { all: true } : {}), ...(frameEdits[0].sheet ? { sheet: true } : {}), ...(frameEdits[0].speed ? { speed: frameEdits[0].speed } : {}) }, assistantMessageId, sequence, uiLanguage
@@ -319,7 +320,7 @@ export function createImageGenerationResponseLifecycle({
     }
     // The server makes the picture when it can (the setting, the account and the kind of chat allow it, and it takes it): the page then only
     // follows it, and a page that is closed meanwhile finds it done. Otherwise it is made here, as always.
-    if (serverReply && assistantMessageId && serverReply.planImage({ conversation }).ok) {
+    if (serverReply && assistantMessageId && (await askAfterSync(serverReply, () => serverReply.planImage({ conversation }), signal)).ok) {
       const started = await serverReply.startImage({
         conversation,
         modelInfo,

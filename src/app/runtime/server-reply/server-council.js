@@ -16,6 +16,7 @@ import { netPolicyForRun } from '../cli/net-state.js';
 import { decisionsFor, verdictOf } from '../decisions/decision-store.js';
 import { modelSupportsToolCalling, modelSupportsVision } from '../shell/model-registry.js';
 import { resolveReplyMode } from '../sandbox/file-mode.js';
+import { askAfterSync } from './server-reply.js';
 import { mayNeedFileGuidance } from '../../ui/files/file-intent.js';
 
 /**
@@ -164,6 +165,7 @@ export async function startCouncilRun({ getApiKeyForProvider, describeRequest, s
 
 export function createServerCouncil({
   plan,
+  untilSynced,
   start,
   notify,
   getCouncilSelectedModels,
@@ -182,7 +184,7 @@ export function createServerCouncil({
     const [parts, signal, onProgress, onFinalChunk, { synthesize = null, followSynthesis = null } = {}] = args;
     let run = resumeRun;
     let madeHere = false;
-    if (!run && assistantMessageId && plan({ conversation }).ok) {
+    if (!run && assistantMessageId && (await askAfterSync({ untilSynced }, () => plan({ conversation }), signal)).ok && !signal?.aborted) {
       const { council, participants, synthesizer } = getCouncilSelectedModels(conversation);
       const attachments = (parts || []).some((part) => part?.inlineData);
       const started = await start({

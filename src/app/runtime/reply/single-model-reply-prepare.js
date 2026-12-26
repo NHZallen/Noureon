@@ -17,6 +17,7 @@ import { getNotesMemory, getPageHistory, getPageVectors } from '../memory-store/
 import { resetTrace } from '../memory-store/memory-trace.js';
 import { SEARCH_PROVIDERS } from '../kernel/search-provider.js';
 import { normalizeVisualReplies } from '../../../shared/apps/visual-replies.js';
+import { askAfterSync } from '../server-reply/server-reply.js';
 
 export const textOfParts = (parts = []) => parts.map((part) => part?.text || '').join('\n');
 
@@ -97,10 +98,11 @@ export async function prepareReply({ getConfig, getApiKeyForProvider = () => '',
   const hasAddresses = readsAddresses && extractLinkedUrls(textOfParts(userParts)).urls.length > 0;
   const hasAttachments = userParts.some((part) => part.inlineData);
   // Whether the server makes this reply, and so (for a model that cannot search) the search too.
+  // (Signed in with the sync still on its way: it is waited for, so that the server makes this reply too.)
   const plan = !resumeRun && !synthesis && serverReply && assistantMessageId
-    ? serverReply.plan({ conversation, advanced: needsPython, webSearchEnabled, researchByModel, provider: modelInfo?.provider, documentsToPrepare: hasAttachments || hasAddresses, transcribes,
+    ? await askAfterSync(serverReply, () => serverReply.plan({ conversation, advanced: needsPython, webSearchEnabled, researchByModel, provider: modelInfo?.provider, documentsToPrepare: hasAttachments || hasAddresses, transcribes,
       // A Word or PowerPoint file for a model that reads it better as a PDF: only the server makes the PDF, so it prepares the files then.
-      officeViaPdf: userParts.some((part) => part?.inlineData && opencodeModelReadsOfficeViaPdf(modelInfo, part.inlineData.mimeType)) })
+      officeViaPdf: userParts.some((part) => part?.inlineData && opencodeModelReadsOfficeViaPdf(modelInfo, part.inlineData.mimeType)) }))
     : null;
   const serverSearches = Boolean(plan?.ok && plan.webSearch === 'packet');
   const serverPrepares = Boolean(plan?.ok && plan.documents);

@@ -62,11 +62,11 @@ const browserFirst = (conversation) => conversation?.__astraPendingResponse?.bro
 
 function planServerReplyKind({ config = {}, conversation = null, advanced = false, webSearchEnabled = false, researchByModel = false, provider = '', hasAccount = true } = {}) {
   if (config.replyRunLocation === 'local') return { ok: false, reason: LOCAL_REASONS.setting };
+  // (A temporary chat is never in the cloud, so the server has nowhere to write the reply. Said before the account: nothing waits for the sync on its account.)
+  if (conversation?.isTemporary || conversation?.retentionMode === 'ephemeral') return { ok: false, reason: LOCAL_REASONS.notSynced };
   if (!hasAccount) return { ok: false, reason: LOCAL_REASONS.noAccount };
   // A task for the browser: Gemini's own search cannot stand beside a tool, so the reply goes without it (the browser does the looking).
   if (browserFirst(conversation) && provider === 'gemini' && !researchByModel) webSearchEnabled = false;
-  // A temporary chat is never in the cloud, so the server has nowhere to write the reply.
-  if (conversation?.isTemporary || conversation?.retentionMode === 'ephemeral') return { ok: false, reason: LOCAL_REASONS.notSynced };
   // A reply with Python: the server runs it in its sandbox, with the model's own web search next to it (or Gemini's briefing). A search
   // made as a packet in front of the request cannot go with Python (those models do not call tools, so there is no Python for them).
   if (advanced) {
@@ -88,13 +88,19 @@ function planServerReplyKind({ config = {}, conversation = null, advanced = fals
  */
 export function planServerImage({ config = {}, conversation = null, hasAccount = true } = {}) {
   if (config.replyRunLocation === 'local') return { ok: false, reason: LOCAL_REASONS.setting };
-  if (!hasAccount) return { ok: false, reason: LOCAL_REASONS.noAccount };
   if (conversation?.isTemporary || conversation?.retentionMode === 'ephemeral') return { ok: false, reason: LOCAL_REASONS.notSynced };
+  if (!hasAccount) return { ok: false, reason: LOCAL_REASONS.noAccount };
   return { ok: true };
 }
 
 /** Whether a council can be held by the server: the same rules as for an image (the setting, a cloud account, a chat that is kept in the cloud). */
 export const planServerCouncil = planServerImage;
+
+/** `ask` gives one of the answers above. When all that stands in the way is the sync still starting, it is waited for (server-reply-runtime.js) and `ask` asked again. */
+export async function askAfterSync(serverReply, ask, signal = null) {
+  const answer = ask();
+  return answer?.reason === LOCAL_REASONS.noAccount && await serverReply.untilSynced?.(signal) ? ask() : answer;
+}
 
 const textOf = (parts) => (Array.isArray(parts) ? parts.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('') : '');
 

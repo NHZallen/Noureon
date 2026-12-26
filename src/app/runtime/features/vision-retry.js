@@ -7,6 +7,7 @@ import { eligibleVisionFiles } from '../../../shared/files/vision/vision-eligibi
 import { freeDecks } from '../../../shared/files/vision/free-decks.js';
 import { resolveReplyMode } from '../sandbox/file-mode.js';
 import { chatsUnderVisionCheck } from './vision-check-lock.js';
+import { askAfterSync } from '../server-reply/server-reply.js';
 
 const DECK_BLOCK = /(?:`{3,}|~{3,})\s*file\s+[^\n]*\.pptx/i;
 const holdsDeck = (message) => message?.role === 'model' && !message.metadata?.visionCheck
@@ -41,7 +42,7 @@ export async function retryVisionCheck({ button, conversation, getConfig, schedu
   button.disabled = true;
   const done = () => button.closest('.vision-retry-row')?.remove();
   const host = button.closest('.message-stack');
-  if (serverReply.planVision({ conversation }).ok) {
+  if ((await askAfterSync(serverReply, () => serverReply.planVision({ conversation }))).ok) {
     const advanced = resolveReplyMode({ conversation, config: getConfig(), modelInfo: model, supportsToolCalling }).advanced;
     const started = await serverReply.startVision({
       conversation, source, fileIds, modelInfo: model, uiLanguage: language, config: getConfig(),

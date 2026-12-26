@@ -9,6 +9,7 @@ import { createServerReply, localizeServerError, planServerCouncil, planServerIm
 import { serverReplyText } from './server-reply-texts.js';
 import { SERVICES, getService } from '../services.js';
 import { recordReplyDecision } from '../diagnostics/reply-decision-log.js';
+import { hasCloudAccount } from '../features/user-ready.js';
 
 export function createBrowserServerReply({
   getApiKeyForProvider,
@@ -34,9 +35,23 @@ export function createBrowserServerReply({
   // Loaded when first needed: the page's main code does not carry the account library for a reply made here.
   getClient = async () => (await import('../../auth/supabase-client.js')).getSupabaseClient(),
   fetchImpl = (...args) => globalThis.fetch(...args),
+  // How long what is sent is kept waiting for a sync that is still starting.
+  syncWaitMs = 15_000,
   warn = (...args) => console.warn(...args)
 } = {}) {
   const hasAccount = () => getSync()?.getStatus?.()?.enabled === true;
+
+  // Signed in, with the sync that carries a chat to the server still on its way (the first seconds of a page): what is sent then waits for it rather than being made here, where it stops
+  // when the page is closed (Allen, 2026-12-26). No waiting without a network or for a sync that could not start: it is made here, as before.
+  const untilSynced = async (signal = null) => {
+    const step = Math.min(200, syncWaitMs);
+    for (let waited = 0; waited < syncWaitMs && !hasAccount(); waited += step) {
+      const status = getSync()?.getStatus?.();
+      if (!hasCloudAccount() || signal?.aborted || status?.reason || ['retry', 'migration-required', 'stopped'].includes(status?.state) || globalThis.navigator?.onLine === false) break;
+      await new Promise((resolve) => { setTimeout(resolve, step); });
+    }
+    return hasAccount();
+  };
 
   const getAccessToken = async () => {
     const client = await getClient();
@@ -168,6 +183,7 @@ export function createBrowserServerReply({
   const council = (args) => {
     councilHold ||= import('./server-council.js').then((module) => module.createServerCouncil({
       plan: (context) => planServerCouncil({ config: getConfig(), ...context, hasAccount: hasAccount() }),
+      untilSynced,
       start: (startArgs) => serverReply.startCouncil(startArgs),
       notify,
       getCouncilSelectedModels,
@@ -180,6 +196,7 @@ export function createBrowserServerReply({
 
   return {
     hasAccount,
+    untilSynced,
     // The state of the conversation sync as it is (for the diagnostics: a sync that could not start leaves every reply on this device).
     syncStatus: () => getSync()?.getStatus?.() || null,
     council,

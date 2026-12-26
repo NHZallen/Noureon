@@ -3,8 +3,9 @@ import test, { after } from 'node:test';
 
 import { createImageGenerationResponseLifecycle } from '../src/app/runtime/images/image-generation-response-lifecycle.js';
 import { createServerReplyReattach } from '../src/app/runtime/server-reply/reattach.js';
-import { createServerReply, LOCAL_REASONS, localizeServerError, planServerImage, ServerReplyError } from '../src/app/runtime/server-reply/server-reply.js';
+import { askAfterSync, createServerReply, LOCAL_REASONS, localizeServerError, planServerImage, ServerReplyError } from '../src/app/runtime/server-reply/server-reply.js';
 import { createBrowserServerReply } from '../src/app/runtime/server-reply/server-reply-runtime.js';
+import { announceUser } from '../src/app/runtime/features/user-ready.js';
 import { serverReplyText } from '../src/app/runtime/server-reply/server-reply-texts.js';
 
 const KEY = 'sk-or-key-value-for-images';
@@ -428,4 +429,33 @@ test('on opening the chat, when no reply is under way the failure is put in the 
     messageList: () => ({ children: [] }), setSubmitBusy() {}, addMessageToUI: () => { throw new Error('nothing to show'); }, completeReply: async () => {}, document: null, window: null, scheduleTimeout: () => null
   });
   assert.equal(await quiet.reattachServerReply(), false, 'a look that failed says nothing');
+});
+
+test('signed in with the sync still starting: it is waited for, and what stands in the way for good is not', async () => {
+  let status;
+  const make = (over = {}) => createBrowserServerReply({ getConfig: () => ({}), getApiKeyForProvider: () => '', getModelApiId: () => '', getDefaultGenConfig: () => ({}), describeRequest: async () => ({}), getSync: () => ({ getStatus: () => status }), getClient: async () => null, document: null, ...over });
+  const ask = (wiring) => askAfterSync(wiring, () => wiring.planImage({ conversation: CONVERSATION }));
+  announceUser(null, { supabaseUserId: 'u1' });
+  try {
+    status = { state: 'idle', enabled: false };
+    setTimeout(() => { status = { state: 'ready', enabled: true }; }, 30);
+    assert.equal((await ask(make({ syncWaitMs: 2000 }))).ok, true, 'the server takes it once the sync is up');
+    for (const stuck of [{ state: 'retry', enabled: false }, { state: 'disabled', enabled: false, reason: 'no-session' }, { state: 'migration-required', enabled: false }]) {
+      status = stuck;
+      const begun = Date.now();
+      assert.equal((await ask(make({ syncWaitMs: 5000 }))).reason, LOCAL_REASONS.noAccount);
+      assert.ok(Date.now() - begun < 1000, `not waited for: ${stuck.state}`);
+    }
+    status = { state: 'idle', enabled: false };
+    assert.equal((await ask(make({ syncWaitMs: 40 }))).reason, LOCAL_REASONS.noAccount, 'given up after a while');
+    const stopped = new AbortController();
+    stopped.abort();
+    assert.equal(await make({ syncWaitMs: 5000 }).untilSynced(stopped.signal), false, 'Stop ends it');
+  } finally {
+    announceUser(null, null);
+  }
+  status = { state: 'idle', enabled: false };
+  const begun = Date.now();
+  assert.equal((await ask(make({ syncWaitMs: 5000 }))).reason, LOCAL_REASONS.noAccount);
+  assert.ok(Date.now() - begun < 1000, 'someone who is not signed in waits for nothing');
 });
