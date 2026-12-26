@@ -3,7 +3,9 @@
 
 import { MEMORY_UPDATED_EVENT, MESSAGE_DRAWN_EVENT } from '../../ui/memory-notes/memory-events.js';
 import { createMenuNeighbour } from '../../ui/pages/page-and-menu.js';
-import { scheduleRouteFromPath } from '../../ui/schedule/schedule-path.js';
+import { PENDING_TASK_KEY, scheduleRouteFromPath } from '../../ui/schedule/schedule-path.js';
+import { whenCalm } from '../../ui/motion/calm.js';
+import { nextRun } from '../../../shared/schedule/recurrence.js';
 import { USER_READY_EVENT, getAnnouncedUser, hasCloudAccount } from '../features/user-ready.js';
 import { SERVICES, getService } from '../services.js';
 import { MODELS } from '../shell/model-registry.js';
@@ -11,6 +13,8 @@ import { createScheduleClient } from './schedule-client.js';
 
 const ENTRY_ID = 'open-schedules-btn';
 const KEYS_FIRST_MS = 20_000;
+const WARM_MS = 3000;
+const PENDING_MAX_MS = 60 * 60 * 1000;
 const CHAT_TRIES = 6;
 
 /** Whether a message has something of the scheduled tasks to show. */
@@ -22,11 +26,22 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   const kept = storage === undefined ? (() => { try { return win.localStorage; } catch { return null; } })() : storage;
   const menu = createMenuNeighbour({ document, name: 'schedules' });
   // The screens and their styles are a separate part, loaded the first time.
-  const loadParts = load || (async () => {
+  const importParts = load || (async () => {
     const styles = [import('../../../styles/projects.css'), import('../../../styles/projects-wide.css'), import('../../../styles/project-motion.css'), import('../../../styles/projects-composer.css'), import('../../../styles/schedule.css')];
     const [page, editor, share, texts, parts] = await Promise.all([import('../../ui/schedule/schedule-page.js'), import('../../ui/schedule/schedule-editor.js'), import('../../ui/schedule/schedule-share.js'), import('../../ui/schedule/schedule-texts.js'), import('../../ui/schedule/schedule-ideas.js'), ...styles.map((style) => style.catch((error) => console.warn('A style of the scheduled tasks did not load.', error)))]);
     return { ...page, ...editor, ...share, ...texts, ...parts };
   });
+  // (Loaded once; a load that failed is tried again by the next one who asks.)
+  let parts = null;
+  const loadParts = () => (parts ||= importParts().catch((error) => { parts = null; throw error; }));
+  // Before anybody presses anything: the screens, and the tasks as they are, so that what is pressed is there at once (it waited for both: Allen's recordings of 21:00, 2026-12-26).
+  let warmed = false;
+  const warm = () => {
+    if (warmed || !hasCloudAccount()) return;
+    warmed = true;
+    void loadParts().catch(() => {});
+    if (!client.known) void client.list();
+  };
   let page = null;
   const refreshPage = () => { if (page?.element?.isConnected) page.show(); };
   const say = async (key, tone = 'success') => { const { scheduleText } = await loadParts(); showNotification(scheduleText(language(), key), tone); };
@@ -47,45 +62,90 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     menu.shut();
   };
 
-  // ----- what the "⋯" of a task does
-  const done = (result, words) => { refreshPage(); return result.ok ? (words ? say(words) : null) : say(result.reason, 'error'); };
+  // ----- what the "⋯" of a task does: it shows at once, and is taken back when the server does not agree
+  const working = new Set();
+  const ahead = async (id, change, run, words) => {
+    if (working.has(id)) return { ok: false, reason: '' };
+    working.add(id);
+    const settle = client.show(id, change);
+    refreshPage();
+    if (words) void say(words);
+    const result = await run();
+    settle(result.ok);
+    working.delete(id);
+    refreshPage();
+    if (!result.ok) await say(result.reason, 'error');
+    return result;
+  };
   const act = async (name, task, { onGone = () => {} } = {}) => {
     if (name === 'chat') { onGone(); await openChat(task.conversationId); return; }
-    if (name === 'share') { const { openScheduleShare } = await loadParts(); openScheduleShare({ document, language: language(), task, makeCode: () => client.share(task), notify: showNotification }); return; }
+    if (name === 'share') { const { openScheduleShare } = await loadParts(); openScheduleShare({ document, language: language(), task, name: getAnnouncedUser()?.displayName || '', makeCode: () => client.share(task), notify: showNotification }); return; }
     if (name === 'remove') {
       const { askRemove } = await loadParts();
       if (!await askRemove({ document, language: language() })) return;
-      const result = await client.remove(task);
-      if (result.ok) onGone();
-      await done(result, 'removed');
+      onGone();
+      await ahead(task.id, null, () => client.remove(task), 'removed');
       return;
     }
-    if (name === 'run') { const result = await client.runNow(task); if (result.ok) onGone(); await done(result, 'started'); return; }
-    const result = await (name === 'pause' ? client.pause(task) : client.resume(task));
-    if (result.ok) onGone();
-    await done(result, name === 'pause' ? 'pausedNow' : 'resumedNow');
+    onGone();
+    if (name === 'run') await ahead(task.id, { running: true }, () => client.runNow(task), 'started');
+    else if (name === 'pause') await ahead(task.id, { status: 'paused', nextRunAt: null, lastStatus: null }, () => client.pause(task), 'pausedNow');
+    else {
+      const next = nextRun(task.schedule, task.timeZone, Date.now());
+      await ahead(task.id, { status: 'active', lastStatus: null, nextRunAt: next === null ? null : new Date(next).toISOString() }, () => client.resume(task), 'resumedNow');
+    }
   };
 
-  // ----- the editor: a task as it is, or a new one (which may begin with a draft)
-  const edit = async (task, draft = null, note = '') => {
-    const { openScheduleEditor, taskMenuItems } = await loadParts();
-    return openScheduleEditor({
-      document, root: document.body, language: language(), task, draft, note,
-      notify: showNotification,
-      menuItems: (shown, panel) => taskMenuItems(shown, language(), (name) => act(name, shown, { onGone: panel.close })),
-      openChat: (shown) => { void openChat(shown.conversationId); },
-      save: async (input) => {
-        const result = task ? await client.update(task, input) : await client.create(input, { active: activeModel()?.id || '' });
-        if (result.ok) { refreshPage(); if (!task) rememberKeys(); void say(task ? 'saved' : 'created'); }
-        return result;
-      }
-    });
+  // ----- the editor: a task as it is, or a new one (which may begin with a draft). There is one at a time, however often it is asked for.
+  let editor = null;
+  let opening = false;
+  const edit = async (task, draft = null, note = '', changes = null, sharedFrom = '') => {
+    if (editor || opening) return null;
+    opening = true;
+    try {
+      const { openScheduleEditor, taskMenuItems } = await loadParts();
+      editor = openScheduleEditor({
+        document, root: document.body, language: language(), task, draft, note, changes,
+        notify: showNotification,
+        menuItems: (shown, panel) => taskMenuItems(shown, language(), (name) => act(name, shown, { onGone: panel.close })),
+        openChat: (shown) => { void openChat(shown.conversationId); },
+        save: (input, shown) => { void (task ? change(shown, input) : make(input, note, sharedFrom)); },
+        onClose: () => { editor = null; }
+      });
+      return editor;
+    } finally { opening = false; }
   };
-  /** The task of a mark in a chat, as it is now. */
-  const openTask = async (id) => {
-    const [result] = await Promise.all([client.get(id), loadParts()]);
-    if (!result.ok) { await say(result.reason, result.reason === 'gone' ? 'info' : 'error'); return; }
-    await edit(result.task);
+  // (What was written comes back in the editor when it could not be kept.)
+  const change = async (task, input) => {
+    if (!Object.keys(input).length) return;
+    const next = input.schedule ? nextRun(input.schedule, input.timeZone, Date.now()) : null;
+    const result = await ahead(task.id, { ...input, ...(input.schedule && task.status !== 'paused' ? { status: 'active', nextRunAt: next === null ? null : new Date(next).toISOString() } : {}) }, () => client.update(task, input), 'saved');
+    if (!result.ok && result.reason) await edit(task, null, '', input);
+  };
+  const make = async (input, note, sharedFrom) => {
+    const next = nextRun(input.schedule, input.timeZone, Date.now());
+    const drop = client.add({ id: `new-${Date.now()}`, title: input.title || input.prompt.replace(/\s+/g, ' ').slice(0, 40), emoji: input.emoji, prompt: input.prompt, status: 'active', schedule: input.schedule, timeZone: input.timeZone, nextRunAt: next === null ? null : new Date(next).toISOString(), creating: true });
+    refreshPage();
+    const result = await client.create({ ...input, ...(sharedFrom ? { sharedFrom } : {}) }, { active: activeModel()?.id || '' });
+    drop();
+    refreshPage();
+    if (result.ok) { void rememberKeys(); await say('created'); if (page) void page.refresh(); return; }
+    await say(result.reason, 'error');
+    // (One they have already cannot be made whatever is written.)
+    if (result.reason !== 'owned') await edit(null, input, note, null, sharedFrom);
+  };
+  /** The task of a mark in a chat: at once, with what is known of it (`hint`: its name and icon in the message), and as the server has it a moment later. */
+  const openTask = async (id, hint = {}) => {
+    if (editor || opening) return;
+    const known = (client.known || []).find((entry) => entry.id === id);
+    const opened = await edit(known || { id, title: hint.title || '', emoji: hint.emoji || '', loading: true });
+    if (!opened) return;
+    const result = await client.get(id);
+    if (editor !== opened) return;
+    if (result.ok) { opened.update(result.task); return; }
+    if (known && result.reason !== 'gone') return;
+    opened.close();
+    await say(result.reason, result.reason === 'gone' ? 'info' : 'error');
   };
 
   // ----- the page
@@ -98,10 +158,8 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     }
     return ideas(language(), parts.localTimeZone());
   };
-  let opening = null;
   const open = async () => {
-    opening ||= loadParts().finally(() => { opening = null; });
-    const { openSchedulePage } = await opening;
+    const { openSchedulePage } = await loadParts();
     menu.opens();
     page = openSchedulePage({ document, language: language(), client, act, edit, ideas: suggestions, hasAccount: hasCloudAccount, backOut: () => menu.bring(), onClose: () => { page = null; } });
     menu.watch(page);
@@ -109,14 +167,17 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   };
 
   // ----- the entry of the left menu (it is in the page from its first paint: templates/fragments/00-shell.fragment.js)
-  document.getElementById(ENTRY_ID)?.addEventListener('click', () => { menu.shut(); void open(); });
+  const entry = document.getElementById(ENTRY_ID);
+  entry?.addEventListener('pointerdown', warm);
+  entry?.addEventListener('click', () => { menu.shut(); void open(); });
 
   // ----- the marks in a chat: their part is loaded with the first message that has one
   let marks = null;
   const mark = async (element, message) => {
     if (!isMarked(message)) return;
+    warm();
     marks ||= Promise.all([import('../../ui/schedule/schedule-marks.js'), import('../../../styles/schedule.css').catch(() => {})]).then(([module]) => module);
-    try { (await marks).markMessage({ document, element, message, language: language(), openTask: (id) => { void openTask(id); } }); } catch (error) { marks = null; console.warn('The marks of a scheduled task could not be drawn.', error); }
+    try { (await marks).markMessage({ document, element, message, language: language(), openTask: (id, hint) => { void openTask(id, hint); } }); } catch (error) { marks = null; console.warn('The marks of a scheduled task could not be drawn.', error); }
   };
   const markOpenChat = () => {
     const chat = dataStore.getConversations().find((entry) => entry.id === getCurrentConversationId());
@@ -169,19 +230,33 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     }).observe(settings, { attributes: true, attributeFilter: ['class'] });
   }
 
-  // ----- the address: the page, or a task someone shared
-  const route = scheduleRouteFromPath(win.location?.pathname);
-  if (route) {
-    const start = async () => {
-      await open();
-      if (!route.shared) return;
-      const result = await client.shared(route.shared);
-      const { scheduleText } = await loadParts();
-      if (result.ok) await edit(null, result.task, scheduleText(language(), 'sharedNote'));
-      else await say(result.reason === 'gone' ? 'sharedGone' : result.reason, 'error');
-    };
-    if (getAnnouncedUser()) void start();
-    else document.addEventListener(USER_READY_EVENT, () => { void start(); }, { once: true });
-  }
+  // ----- the address of the page, and a task that was looked at on the page of a shared one (share-page/schedule-share-page.js): it waits in the storage until the app is up with a signed-in account
+  const takePending = () => {
+    let pending = null;
+    try {
+      pending = JSON.parse(kept?.getItem(PENDING_TASK_KEY) || 'null');
+      if (pending) kept.removeItem(PENDING_TASK_KEY);
+    } catch { /* not ours */ }
+    return pending && Date.now() - Number(pending.at) < PENDING_MAX_MS ? pending : null;
+  };
+  let started = false;
+  const start = async () => {
+    if (started || !getAnnouncedUser()) return;
+    started = true;
+    win.setTimeout(() => whenCalm(warm), WARM_MS)?.unref?.();
+    const pending = takePending();
+    if (pending && !hasCloudAccount()) { await say('needAccount', 'error'); return; }
+    if (pending?.taskId) { await openTask(pending.taskId, pending.task); return; }
+    if (pending?.task) {
+      // (Someone who signed in only now may have added it before.)
+      const [{ scheduleText }, taken] = await Promise.all([loadParts(), pending.code ? client.owned(pending.code) : '', open()]);
+      if (taken) await say('owned', 'info');
+      else await edit(null, pending.task, pending.name ? scheduleText(language(), 'sharedNoteBy', { name: pending.name }) : scheduleText(language(), 'sharedNote'), null, pending.code || '');
+      return;
+    }
+    if (scheduleRouteFromPath(win.location?.pathname)?.list) await open();
+  };
+  if (getAnnouncedUser()) void start();
+  else document.addEventListener(USER_READY_EVENT, () => { void start(); });
   return { open, edit, openTask, openChat, act, checkKeys, client };
 }

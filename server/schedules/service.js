@@ -17,7 +17,7 @@ const RETRY_SECONDS = 60;
 export const MAX_FAILURES = 5;
 
 export class ScheduleError extends Error {
-  /** `code`: 'not_found', 'bad_task' (a title, a text or a time that cannot be), 'bad_template' (no reply could be made from it), 'past' (its only time is over), 'too_many', 'no_key', 'busy'. */
+  /** `code`: 'not_found', 'bad_task' (a title, a text or a time that cannot be), 'bad_template' (no reply could be made from it), 'past' (its only time is over), 'too_many', 'no_key', 'busy', 'owned' (the shared task is theirs already). */
   constructor(code, message) {
     super(message);
     this.name = 'ScheduleError';
@@ -197,20 +197,37 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     }
   }
 
+  const sharedRow = async (code) => (/^[A-Za-z0-9_-]{16,40}$/.test(String(code || '')) ? store.shared(code) : null);
+  const owned = () => new ScheduleError('owned', 'This task is theirs already.');
+  async function ownedOf(userId, row) {
+    if (row.user_id === userId) return { owned: true, mine: true, taskId: row.task_id };
+    const taskId = await store.owned(userId, row.origin_id);
+    return taskId ? { owned: true, taskId } : {};
+  }
+
   return {
     /** The run manager (made after this, since it is given this). */
     attach(manager) { runs = manager; },
     list: async (userId) => (await store.list(userId)).map((row) => publicTask(row, { running: running.has(row.id) })),
     get: shown,
 
-    /** A new task. `given`: { clientVersion, model, request, tools, secrets, search } (template.js). Resolves the task as the page is given it. */
+    /** A new task. `given`: { clientVersion, model, request, tools, secrets, search } (template.js); `input.sharedFrom`: the code of the link it was added from. Resolves the task as the page is given it. */
     async create(userId, input, given) {
       const words = wordsOf(input);
       const schedule = timesOf(input.schedule, input.timeZone);
       const next = comingRun(schedule, input.timeZone);
       if ((await store.list(userId)).length >= MAX_TASKS) throw new ScheduleError('too_many', `At most ${MAX_TASKS} tasks.`);
+      // (A link that was ended while it was being read: the task is made all the same, as any other.)
+      const originId = (input.sharedFrom && await sharedRow(input.sharedFrom))?.origin_id || null;
+      if (originId && await store.owned(userId, originId)) throw owned();
       const id = randomUUID();
-      await store.insert({ id, user_id: userId, ...words, conversation_id: input.conversationId || null, schedule, time_zone: input.timeZone, next_run_at: iso(next), ...templateColumns(userId, id, given) });
+      try {
+        await store.insert({ id, user_id: userId, ...words, conversation_id: input.conversationId || null, schedule, time_zone: input.timeZone, next_run_at: iso(next), ...(originId ? { origin_id: originId } : {}), ...templateColumns(userId, id, given) });
+      } catch (error) {
+        // (Pressed twice, or on two devices at once: the database takes the first.)
+        if (originId && error?.code === '23505') throw owned();
+        throw error;
+      }
       return shown(userId, id);
     },
 
@@ -265,16 +282,19 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
 
     /** A copy of the task as it is now that others can open: resolves its code. */
     async share(userId, id) {
-      const row = await found(userId, id);
+      const [row, name] = await Promise.all([found(userId, id), store.nameOf(userId)]);
       const code = randomBytes(18).toString('base64url');
-      await store.share({ code, user_id: userId, task_id: id, title: row.title, emoji: row.emoji || '', prompt: row.prompt, schedule: row.schedule });
+      await store.share({ code, user_id: userId, task_id: id, origin_id: row.origin_id || id, owner_name: name, title: row.title, emoji: row.emoji || '', prompt: row.prompt, schedule: row.schedule });
       return { code };
     },
-    async shared(code) {
-      const row = /^[A-Za-z0-9_-]{16,40}$/.test(String(code || '')) ? await store.shared(code) : null;
+    /** A shared copy, for anyone who has its link, with the account name of the one who shared it (`name`). `userId`: who asks, when they are signed in: whoever has the task already (`owned`, with its id) cannot add it; `mine`: they are the one who shared it. */
+    async shared(code, userId = null) {
+      const row = await sharedRow(code);
       if (!row) throw new ScheduleError('not_found', 'There is no such task.');
-      return { title: row.title, emoji: row.emoji || '', prompt: row.prompt, schedule: row.schedule };
+      return { task: { title: row.title, emoji: row.emoji || '', prompt: row.prompt, schedule: row.schedule }, name: row.owner_name || '', ...(userId ? await ownedOf(userId, row) : {}) };
     },
+    /** The link stops working; only for the one who shared it. */
+    async unshare(userId, code) { await store.unshare(userId, code); },
 
     /** The run manager says that a run of a task is over (`status`: 'done', 'quiet' or 'failed'). Never throws. */
     async runEnded({ userId, taskId, status, code = '' }) {

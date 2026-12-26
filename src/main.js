@@ -25,6 +25,7 @@ import { ensureLanguage, setStartupLanguage } from './app/i18n/language-packs.js
 import { detectSystemLanguage, readLastUiLanguage, readLoginLanguage } from './app/runtime/features/login-language.js';
 import { isPasswordRecoveryRoute } from './app/auth/password-recovery-route.js';
 import { handShareToApp, isAdminRoute, isShareRoute } from './app/share-page/share-route.js';
+import { sharedTaskCodeOf } from './app/ui/schedule/schedule-path.js';
 import { isChatLinkRoute, isJoinRoute, rememberChatLink, rememberJoinCode } from './app/runtime/project-sharing/join-route.js';
 import { rememberInviteCode } from './app/runtime/browser-agent/browser-invite-link.js';
 import { loadArchiveVendor } from './app/vendors/archive-vendor.js';
@@ -78,6 +79,15 @@ async function bootstrap() {
     await import('./app/share-page/share-page-styles.js');
     const { initializeSharePage } = await import('./app/share-page/share-page.js');
     await initializeSharePage({ window, document });
+    return;
+  }
+
+  // A scheduled task someone shared (noureon.com/schedules/<code>): a page of its own for everyone, so that it is there at once. The app would have to read the whole workspace first, which on an iPhone with
+  // the app open in another tab may not answer at all (Allen's recording of 21:01, 2026-12-26).
+  if (sharedTaskCodeOf(window.location.pathname)) {
+    await import('./styles/schedule-share.css');
+    const { initializeScheduleSharePage } = await import('./app/share-page/schedule-share-page.js');
+    await initializeScheduleSharePage({ window, document });
     return;
   }
 

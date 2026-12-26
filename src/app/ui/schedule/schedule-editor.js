@@ -5,6 +5,7 @@ import { dateIn, nextRun, normalizeSchedule, timeIn } from '../../../shared/sche
 import { repeatLabel, weekdayName } from '../../../shared/schedule/schedule-words.js';
 import { ICONS, make, openMenu } from '../projects/project-parts.js';
 import { MARKS, askQuestion, openPanel } from './schedule-parts.js';
+import { openEmojiPicker } from './schedule-emoji.js';
 import { scheduleText } from './schedule-texts.js';
 
 export const localTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
@@ -18,11 +19,6 @@ export function firstSchedule(now = Date.now(), timeZone = localTimeZone()) {
 
 /** Whether a schedule is one of the plain choices of the menu, or one the person made in "Custom". */
 export const isCustom = (schedule) => (schedule.every || 1) > 1 || (schedule.freq === 'weekly' && schedule.days?.length > 1);
-
-const lastEmoji = (value) => {
-  const parts = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(String(value || ''))].map((part) => part.segment).filter((part) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(part));
-  return parts.at(-1) || '';
-};
 
 /** A row of a group: words at the left, what is given at the right. */
 function rowOf(document, label, right, { button = false } = {}) {
@@ -115,26 +111,25 @@ function openCustom({ document, root, language, schedule, timeZone, onDone }) {
   return panel;
 }
 
+const DEFAULT_EMOJI = '🗓️';
+
 /**
- * Opens the editor. `task`: the one to change, or null for a new one, which may begin with `draft` ({ emoji, title, prompt, schedule }). `save(input)` keeps it and resolves { ok, task?, reason? };
- * `menuItems(task)` are the items of the "⋯"; `openChat(task)` goes to its chat; `notify(message, tone)` tells the person. Returns { close }.
+ * Opens the editor. `task`: the one to change ({ loading: true } with what is known of it, its id, name and icon, when the rest is still on its way: `update` brings it), or null for a new one, which may
+ * begin with `draft` ({ emoji, title, prompt, schedule }). `changes`: what the person had written already (a save that did not work comes back with it). `save(input)` is told what to keep and the editor
+ * goes at once: whoever saves says how it ended. `menuItems(task)` are the items of the "⋯"; `openChat(task)` goes to its chat; `notify(message, tone)` tells the person.
+ * Returns { close, update(task) }.
  */
-export function openScheduleEditor({ document, root, language, task = null, draft = null, note = '', save, menuItems = () => [], openChat = () => {}, notify = () => {}, onClose = () => {}, now = Date.now }) {
+export function openScheduleEditor({ document, root, language, task = null, draft = null, changes = null, note = '', save, menuItems = () => [], openChat = () => {}, notify = () => {}, onClose = () => {}, now = Date.now }) {
   const t = (key, values) => scheduleText(language, key, values);
   const timeZone = localTimeZone();
-  // (A task of another time zone, made on a journey, keeps it until its times are changed.)
-  let zone = task?.timeZone || timeZone;
-  const given = task || draft || {};
-  const start = {
-    emoji: given.emoji || '', title: given.title || '', prompt: given.prompt || '',
-    schedule: (given.schedule && normalizeSchedule(given.schedule, { timeZone: zone, now: now() })) || firstSchedule(now(), timeZone)
-  };
-  const state = structuredClone(start);
-  let saving = false;
-  const dirty = () => JSON.stringify(state) !== JSON.stringify(start);
+  let shown = task;
+  let zone = timeZone;
+  let start = null;
+  let state = null;
+  const dirty = () => Boolean(state) && JSON.stringify(state) !== JSON.stringify(start);
   const panel = openPanel({
     document, root, title: t(task ? 'editTitle' : 'newTitle'), closeLabel: t('close'), className: 'sch-editor', onClose,
-    onLeave: async () => saving ? false : !dirty() || (!task && !state.prompt.trim()) || askQuestion({ document, root: document.body, title: t('discardTitle'), body: t('discardBody'), yes: t('discard'), no: t('keep') })
+    onLeave: async () => !dirty() || (!task && !state.prompt.trim()) || askQuestion({ document, root: document.body, title: t('discardTitle'), body: t('discardBody'), yes: t('discard'), no: t('keep') })
   });
 
   // ----- the head: "⋯" for a task as it is, the button that keeps it once something changed (in the head, where the keyboard of a phone does not cover it)
@@ -143,107 +138,140 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   more.setAttribute('aria-label', t('more'));
   more.setAttribute('aria-haspopup', 'menu');
   more.innerHTML = ICONS.dots(20);
-  more.addEventListener('click', () => openMenu({ document, root: panel.sheet, anchor: more, items: menuItems(task, panel) }));
+  let menu = null;
+  more.addEventListener('click', () => { if (menu) { menu.close(); return; } menu = openMenu({ document, root: panel.sheet, anchor: more, items: menuItems(shown, panel), onClose: () => { menu = null; } }); });
   const keepButton = make(document, 'button', 'sch-save', t(task ? 'save' : 'create'));
   keepButton.type = 'button';
   const chatButton = make(document, 'button', 'sch-chat', t('openChat'));
   chatButton.type = 'button';
-  chatButton.addEventListener('click', () => { panel.close(); openChat(task); });
+  chatButton.addEventListener('click', () => { panel.close(); openChat(shown); });
   const refresh = () => {
+    if (!state) { panel.setRight(); chatButton.hidden = true; return; }
     const changed = !task || dirty();
     panel.setRight(changed ? keepButton : more);
-    keepButton.disabled = saving || !state.prompt.trim();
-    chatButton.hidden = !task?.conversationId || changed;
+    keepButton.disabled = !state.prompt.trim();
+    chatButton.hidden = !shown?.conversationId || changed;
   };
   const changed = (values) => { Object.assign(state, values); refresh(); };
 
-  keepButton.addEventListener('click', async () => {
-    if (saving) return;
+  keepButton.addEventListener('click', () => {
     if (!state.prompt.trim()) { notify(t('needPrompt'), 'warning'); return; }
-    if (state.schedule.freq === 'once' && nextRun(state.schedule, zone, now()) === null && (!task || JSON.stringify(state.schedule) !== JSON.stringify(start.schedule))) { notify(t('past'), 'warning'); return; }
-    saving = true;
-    refresh();
     const timed = !task || JSON.stringify(state.schedule) !== JSON.stringify(start.schedule);
+    if (timed && state.schedule.freq === 'once' && nextRun(state.schedule, zone, now()) === null) { notify(t('past'), 'warning'); return; }
     const input = Object.fromEntries(['title', 'emoji', 'prompt'].filter((name) => !task || state[name] !== start[name]).map((name) => [name, state[name]]));
-    const result = await save({ ...input, ...(timed ? { schedule: state.schedule, timeZone: zone } : {}) });
-    saving = false;
-    if (result.ok) { panel.close(); return; }
-    refresh();
-    notify(t(result.reason || 'failed'), 'error');
+    panel.close();
+    save({ ...input, ...(timed ? { schedule: state.schedule, timeZone: zone } : {}) }, shown);
   });
 
   // ----- the icon and the name
-  const nameRow = make(document, 'div', 'sch-name');
-  const emoji = make(document, 'input', 'sch-emoji');
-  emoji.type = 'text';
-  emoji.value = state.emoji || '🗓️';
-  emoji.setAttribute('aria-label', t('emoji'));
-  emoji.addEventListener('focus', () => emoji.select());
-  emoji.addEventListener('input', () => { const next = lastEmoji(emoji.value); if (next) { emoji.value = next; changed({ emoji: next }); emoji.blur(); } });
-  emoji.addEventListener('blur', () => { emoji.value = state.emoji || '🗓️'; });
-  const title = make(document, 'input', 'sch-title');
-  title.type = 'text';
-  title.maxLength = 80;
-  title.placeholder = t('name');
-  title.setAttribute('aria-label', t('name'));
-  title.value = state.title;
-  title.enterKeyHint = 'done';
-  title.addEventListener('input', () => changed({ title: title.value }));
-  title.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); title.blur(); } });
-  nameRow.append(emoji, title);
+  const nameOf = (values) => {
+    const row = make(document, 'div', 'sch-name');
+    const emoji = make(document, 'button', 'sch-emoji', values.emoji || DEFAULT_EMOJI);
+    emoji.type = 'button';
+    emoji.setAttribute('aria-label', t('emoji'));
+    emoji.setAttribute('aria-haspopup', 'dialog');
+    emoji.disabled = !state;
+    let picker = null;
+    emoji.addEventListener('click', () => {
+      if (picker) { picker.close(); return; }
+      picker = openEmojiPicker({ document, anchor: emoji, current: state.emoji || DEFAULT_EMOJI, label: t('emoji'), onPick: (next) => { emoji.textContent = next; changed({ emoji: next }); }, onClose: () => { picker = null; } });
+    });
+    const title = make(document, 'input', 'sch-title');
+    title.type = 'text';
+    title.maxLength = 80;
+    title.placeholder = t('name');
+    title.setAttribute('aria-label', t('name'));
+    title.value = values.title || '';
+    title.disabled = !state;
+    title.enterKeyHint = 'done';
+    title.addEventListener('input', () => changed({ title: title.value }));
+    title.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); title.blur(); } });
+    row.append(emoji, title);
+    return row;
+  };
 
   // ----- what to do: as tall as its words, so the page scrolls and not the box
-  const box = make(document, 'div', 'sch-prompt');
-  const prompt = make(document, 'textarea', 'sch-prompt-input');
-  prompt.maxLength = 20000;
-  prompt.placeholder = t('prompt');
-  prompt.setAttribute('aria-label', t('prompt'));
-  prompt.value = state.prompt;
-  // (The words again behind the field give the box its height: nothing is measured while one types.)
-  const mirror = make(document, 'div', 'sch-prompt-mirror', `${state.prompt}\n`);
-  mirror.setAttribute('aria-hidden', 'true');
-  prompt.addEventListener('input', () => { mirror.textContent = `${prompt.value}\n`; changed({ prompt: prompt.value }); });
-  box.append(mirror, prompt);
+  const promptOf = () => {
+    const box = make(document, 'div', 'sch-prompt');
+    const prompt = make(document, 'textarea', 'sch-prompt-input');
+    prompt.maxLength = 20000;
+    prompt.placeholder = t('prompt');
+    prompt.setAttribute('aria-label', t('prompt'));
+    prompt.value = state.prompt;
+    // (The words again behind the field give the box its height: nothing is measured while one types.)
+    const mirror = make(document, 'div', 'sch-prompt-mirror', `${state.prompt}\n`);
+    mirror.setAttribute('aria-hidden', 'true');
+    prompt.addEventListener('input', () => { mirror.textContent = `${prompt.value}\n`; changed({ prompt: prompt.value }); });
+    box.append(mirror, prompt);
+    return box;
+  };
 
   // ----- how often, and when
-  const repeat = make(document, 'div', 'sch-group');
-  const when = make(document, 'div', 'sch-group');
-  const setSchedule = (values) => {
-    const next = normalizeSchedule({ ...state.schedule, ...values }, { timeZone, now: now() });
-    if (!next) return;
-    zone = timeZone;
-    changed({ schedule: next });
-    drawTimes();
-  };
-  const custom = () => openCustom({ document, root, language, schedule: state.schedule, timeZone, onDone: (next) => setSchedule({ ...next, date: dateIn(now(), timeZone) }) });
-  function drawTimes() {
-    const { schedule } = state;
-    const value = make(document, 'span', 'sch-value', t(isCustom(schedule) ? 'custom' : NAMES[schedule.freq]));
-    value.insertAdjacentHTML('beforeend', MARKS.updown);
-    const first = rowOf(document, t('repeat'), value, { button: true });
-    first.setAttribute('aria-haspopup', 'menu');
-    first.addEventListener('click', () => openMenu({
-      document, root: panel.sheet, anchor: value,
-      items: [...REPEATS.map((freq) => ({ label: t(NAMES[freq]), icon: !isCustom(schedule) && schedule.freq === freq ? 'check' : '', action: () => setSchedule({ freq, every: 1, days: undefined, monthDay: undefined, date: dateIn(now() + (freq === 'once' ? 3_600_000 : 0), timeZone) }) })), { label: t('custom'), icon: isCustom(schedule) ? 'check' : '', action: custom }]
-    }));
-    repeat.replaceChildren(first);
-    if (schedule.freq !== 'once') {
-      const arrow = make(document, 'span', 'sch-value');
-      arrow.innerHTML = MARKS.right;
-      const second = rowOf(document, repeatLabel(schedule, language), arrow, { button: true });
-      second.classList.add('is-quiet');
-      second.addEventListener('click', custom);
-      repeat.append(second);
+  const timesOf = () => {
+    const repeat = make(document, 'div', 'sch-group');
+    const when = make(document, 'div', 'sch-group');
+    const setSchedule = (values) => {
+      const next = normalizeSchedule({ ...state.schedule, ...values }, { timeZone, now: now() });
+      if (!next) return;
+      zone = timeZone;
+      changed({ schedule: next });
+      draw();
+    };
+    const custom = () => openCustom({ document, root, language, schedule: state.schedule, timeZone, onDone: (next) => setSchedule({ ...next, date: dateIn(now(), timeZone) }) });
+    function draw() {
+      const { schedule } = state;
+      const value = make(document, 'span', 'sch-value', t(isCustom(schedule) ? 'custom' : NAMES[schedule.freq]));
+      value.insertAdjacentHTML('beforeend', MARKS.updown);
+      const first = rowOf(document, t('repeat'), value, { button: true });
+      first.setAttribute('aria-haspopup', 'menu');
+      first.addEventListener('click', () => openMenu({
+        document, root: panel.sheet, anchor: value,
+        items: [...REPEATS.map((freq) => ({ label: t(NAMES[freq]), icon: !isCustom(schedule) && schedule.freq === freq ? 'check' : '', action: () => setSchedule({ freq, every: 1, days: undefined, monthDay: undefined, date: dateIn(now() + (freq === 'once' ? 3_600_000 : 0), timeZone) }) })), { label: t('custom'), icon: isCustom(schedule) ? 'check' : '', action: custom }]
+      }));
+      repeat.replaceChildren(first);
+      if (schedule.freq !== 'once') {
+        const arrow = make(document, 'span', 'sch-value');
+        arrow.innerHTML = MARKS.right;
+        const second = rowOf(document, repeatLabel(schedule, language), arrow, { button: true });
+        second.classList.add('is-quiet');
+        second.addEventListener('click', custom);
+        repeat.append(second);
+      }
+      when.replaceChildren(
+        ...(schedule.freq === 'once' ? [rowOf(document, t('date'), timeField(document, 'date', schedule.date, t('date'), (date) => setSchedule({ date })))] : []),
+        rowOf(document, t('time'), timeField(document, 'time', schedule.time, t('time'), (time) => setSchedule({ time })))
+      );
     }
-    when.replaceChildren(
-      ...(schedule.freq === 'once' ? [rowOf(document, t('date'), timeField(document, 'date', schedule.date, t('date'), (date) => setSchedule({ date })))] : []),
-      rowOf(document, t('time'), timeField(document, 'time', schedule.time, t('time'), (time) => setSchedule({ time })))
-    );
-  }
-  drawTimes();
-  if (note) panel.body.append(make(document, 'p', 'sch-note is-first', note));
-  panel.body.append(nameRow, box, repeat, when);
+    draw();
+    return [repeat, when];
+  };
+
+  const valuesOf = (given) => ({
+    emoji: given.emoji || '', title: given.title || '', prompt: given.prompt || '',
+    schedule: (given.schedule && normalizeSchedule(given.schedule, { timeZone: zone, now: now() })) || firstSchedule(now(), timeZone)
+  });
+  const fill = (given, written = null) => {
+    // (A task of another time zone, made on a journey, keeps it until its times are changed.)
+    zone = written?.timeZone || shown?.timeZone || timeZone;
+    start = valuesOf(given);
+    state = valuesOf({ ...given, ...written });
+    panel.body.replaceChildren(...(note ? [make(document, 'p', 'sch-note is-first', note)] : []), nameOf(state), promptOf(), ...timesOf());
+    refresh();
+  };
   panel.sheet.append(chatButton);
-  refresh();
-  return panel;
+  if (task?.loading) {
+    panel.body.append(nameOf(task), make(document, 'div', 'sch-place is-tall'), make(document, 'div', 'sch-place'));
+    refresh();
+  } else fill(task || draft || {}, changes);
+
+  return {
+    close: panel.close,
+    /** The task as the server has it now: shown unless the person has begun to change it. */
+    update(next) {
+      if (!next || dirty()) return;
+      const same = state && JSON.stringify([shown.title, shown.emoji, shown.prompt, shown.schedule, shown.timeZone]) === JSON.stringify([next.title, next.emoji, next.prompt, next.schedule, next.timeZone]);
+      shown = next;
+      if (same) refresh(); else fill(next);
+    }
+  };
 }

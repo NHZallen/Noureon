@@ -76,6 +76,7 @@ function fakeDatabase({ chats = [CHAT] } = {}) {
         due.forEach((row) => { row.claimed_until = new Date(db.now() + args.p_lease_seconds * 1000).toISOString(); });
         return structuredClone(due);
       }
+      if (name === 'project_person_name') return args.p_user_id === USER ? '  Ada\n Lovelace ' : 'Bob';
       if (name === 'server_schedule_conversation') return { exists: living.has(args.p_conversation_id), messages: living.has(args.p_conversation_id) ? messages.filter((row) => row.conversation_id === args.p_conversation_id).map((row) => ({ role: row.role, parts: row.parts })) : [] };
       if (name === 'server_create_schedule_conversation') { living.set(args.p_conversation_id, { id: args.p_conversation_id, title: args.p_title, model: args.p_model, provider: args.p_provider }); return null; }
       if (name === 'server_upsert_workspace_message') { messages.push(structuredClone(args.p_row)); return null; }
@@ -323,13 +324,41 @@ test('nobody reaches the task of somebody else, and what a page is given holds n
   assert.doesNotMatch(JSON.stringify(task), /Be brief|secret|envelope/);
 });
 
-test('a shared copy holds the words and the times as they were, and nothing of the person', async () => {
+test('a shared copy holds the words and the times as they were, and of the person only the account name', async () => {
   const world = setup();
   const { id } = await world.schedules.create(USER, daily(), given());
   const { code } = await world.schedules.share(USER, id);
   await world.schedules.update(USER, id, { title: 'Changed later' });
-  assert.deepEqual(await world.schedules.shared(code), { title: '天氣', emoji: '🌤️', prompt: 'Look up the weather and sum it up.', schedule: { freq: 'daily', every: 1, time: '08:00', date: '2026-12-26' } });
+  assert.deepEqual(await world.schedules.shared(code), { name: 'Ada Lovelace', task: { title: '天氣', emoji: '🌤️', prompt: 'Look up the weather and sum it up.', schedule: { freq: 'daily', every: 1, time: '08:00', date: '2026-12-26' } } });
+  assert.deepEqual(await world.schedules.shared(code, OTHER), { name: 'Ada Lovelace', task: { title: '天氣', emoji: '🌤️', prompt: 'Look up the weather and sum it up.', schedule: { freq: 'daily', every: 1, time: '08:00', date: '2026-12-26' } } }, 'somebody else is not told which task or which account it is');
+  const own = await world.schedules.shared(code, USER);
+  assert.deepEqual([own.owned, own.mine, own.taskId], [true, true, id]);
+  await world.schedules.unshare(OTHER, code);
+  assert.ok(await world.schedules.shared(code), 'only the one who shared it ends it');
   await assert.rejects(world.schedules.shared('nope'), { code: 'not_found' });
+});
+
+test('a shared task cannot be added twice, nor by the one who has it, also when it went round through somebody else', async () => {
+  const world = setup();
+  const { id } = await world.schedules.create(USER, daily(), given());
+  const { code } = await world.schedules.share(USER, id);
+  await assert.rejects(world.schedules.create(USER, { ...daily(), sharedFrom: code }, given()), { code: 'owned' });
+
+  const added = await world.schedules.create(OTHER, { ...daily(), title: 'Theirs', sharedFrom: code }, given());
+  assert.deepEqual(await world.schedules.shared(code, OTHER).then(({ owned, mine, taskId }) => [owned, mine, taskId]), [true, undefined, added.id]);
+  await assert.rejects(world.schedules.create(OTHER, { ...daily(), sharedFrom: code }, given()), { code: 'owned' });
+  // A second link of the same task is the same task; and so is the copy when it comes back.
+  const { code: second } = await world.schedules.share(USER, id);
+  assert.equal((await world.schedules.shared(second, OTHER)).taskId, added.id);
+  const { code: back } = await world.schedules.share(OTHER, added.id);
+  assert.deepEqual([(await world.schedules.shared(code)).name, (await world.schedules.shared(back)).name], ['Ada Lovelace', 'Bob'], 'the name of the account that shared this link');
+  assert.deepEqual(await world.schedules.shared(back, USER).then(({ owned, mine, taskId }) => [owned, mine, taskId]), [true, undefined, id]);
+
+  // Deleted, it can be added again; a link that was ended meanwhile does not stop somebody who has read it.
+  await world.schedules.remove(OTHER, added.id);
+  assert.equal((await world.schedules.shared(code, OTHER)).owned, undefined);
+  await world.schedules.create(OTHER, { ...daily(), sharedFrom: code }, given());
+  await world.schedules.create(OTHER, { ...daily(), sharedFrom: 'x'.repeat(24) }, given());
 });
 
 test('the model changes, pauses and deletes a task it finds in the list; a time that is past is told', async () => {
@@ -410,7 +439,18 @@ test('over the network: signed in only, the answers hold no key, and what cannot
     assert.deepEqual((await ask('POST', `${path}/run`)).data.error.reason, 'no_key');
     assert.equal((await ask('POST', `${path}/resume`, { request: given() })).data.task.status, 'active');
     const { data: { code } } = await ask('POST', `${path}/share`);
-    assert.equal((await ask('GET', `/v1/shared-schedules/${code}`)).data.task.title, 'New name');
+    assert.equal((await ask('GET', `/v1/shared-schedules/${code}`)).data.mine, true);
+    assert.equal((await ask('POST', '/v1/schedules', { ...daily(), sharedFrom: code, request: given() })).data.error.reason, 'owned');
+    // (Anyone with the link reads it, also without a sign-in or with one that is over; ending it needs the one who shared it.)
+    for (const headers of [{}, { authorization: 'Bearer nonsense' }]) {
+      const visitor = await fetch(`http://127.0.0.1:${app.address().port}/v1/shared-schedules/${code}`, { headers });
+      assert.equal(visitor.status, 200);
+      const seen = await visitor.json();
+      assert.deepEqual([seen.task.title, seen.mine, seen.taskId], ['New name', undefined, undefined]);
+    }
+    assert.equal((await fetch(`http://127.0.0.1:${app.address().port}/v1/shared-schedules/${code}`, { method: 'DELETE' })).status, 401);
+    assert.equal((await ask('DELETE', `/v1/shared-schedules/${code}`)).status, 200);
+    assert.equal((await ask('GET', `/v1/shared-schedules/${code}`)).status, 404);
     assert.deepEqual([(await ask('POST', '/v1/schedules', { ...daily(), schedule: { freq: 'once', date: '2020-01-01', time: '08:00' }, request: given() })).data.error.reason, (await ask('POST', '/v1/schedules', { ...daily(), prompt: '', request: given() })).data.error.reason, (await ask('POST', '/v1/schedules', daily())).data.error.reason], ['past', 'bad_task', 'bad_template']);
     assert.equal((await ask('DELETE', path)).status, 200);
     assert.equal((await ask('GET', path)).status, 404);

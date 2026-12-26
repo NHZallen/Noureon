@@ -122,7 +122,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const startedAt = now();
   const browserLive = createBrowserLiveRoutes({ browser, log, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }) });
   const browserAccount = createBrowserAccountRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
-  const scheduleRoutes = createScheduleRoutes({ schedules, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }) });
+  const scheduleRoutes = createScheduleRoutes({ schedules, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }), visitors: createRateLimiter({ limit: 60, windowMs: 60_000, now }), addressOf: clientAddress });
   const browserLogins = createBrowserLoginRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
 
   const relay = createRelay({ fetchImpl, allowedOrigins: config.allowedOrigins, now });

@@ -8,11 +8,12 @@ import { openPanel } from './schedule-parts.js';
 import { sharedTaskUrl } from './schedule-path.js';
 import { scheduleText } from './schedule-texts.js';
 
-export function openScheduleShare({ document, language, task, makeCode, notify }) {
+/** `name`: the account name of the person, which whoever has the link sees (the server puts it there itself): they are told before they share. */
+export function openScheduleShare({ document, language, task, name = '', makeCode, notify }) {
   const t = (key, values) => scheduleText(language, key, values);
   const win = document.defaultView;
   const body = make(document, 'div', 'sch-share-body');
-  const words = make(document, 'p', 'sch-share-note', t('shareBody'));
+  const words = make(document, 'p', 'sch-share-note', [t('shareBody'), name && t('shareName', { name })].filter(Boolean).join('\n'));
   const card = make(document, 'div', 'sch-share-card');
   card.append(make(document, 'div', 'sch-share-when', `${repeatLabel(task.schedule, language)} · ${timeLabel(task.schedule.time, language)}`), make(document, 'div', 'sch-share-name', `${task.emoji ? `${task.emoji} ` : ''}${task.title}`), make(document, 'div', 'sch-share-prompt', task.prompt));
   const button = make(document, 'button', 'pj-button pj-primary', t('shareLink'));

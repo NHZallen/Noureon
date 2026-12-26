@@ -88,11 +88,21 @@ test('the chat the server opens can be written in by the server and read by its 
 
 test('a copy that was shared goes with its task, and with the person', async () => {
   const task = await addTask(ada, { status: 'paused' });
-  const share = (code) => database.service.query("insert into public.scheduled_task_shares (code, user_id, task_id, title, prompt, schedule) values ($1, $2, $3, 'T', 'x', '{}'::jsonb)", [code, ada, task]);
+  const share = (code) => database.service.query("insert into public.scheduled_task_shares (code, user_id, task_id, origin_id, title, prompt, schedule) values ($1, $2, $3, $3, 'T', 'x', '{}'::jsonb)", [code, ada, task]);
   const count = async () => Number((await database.service.query('select count(*)::int as n from public.scheduled_task_shares'))[0].n);
   await share('a'.repeat(24));
   await share('b'.repeat(24));
   assert.equal(await count(), 2);
   await database.service.query('delete from public.scheduled_tasks where id = $1', [task]);
   assert.equal(await count(), 0);
+});
+
+test('nobody has the same shared task twice, whatever happens at once; after it is deleted it can be added again', async () => {
+  const origin = id();
+  const add = (userId) => database.service.query("insert into public.scheduled_tasks (user_id, title, prompt, schedule, time_zone, template, origin_id) values ($1, 'T', 'x', '{}'::jsonb, 'UTC', '{}'::jsonb, $2) returning id", [userId, origin]);
+  const [{ id: first }] = await add(ada);
+  await assert.rejects(add(ada), /scheduled_tasks_origin_idx/);
+  await add(bob);
+  await database.service.query('delete from public.scheduled_tasks where id = $1', [first]);
+  await add(ada);
 });

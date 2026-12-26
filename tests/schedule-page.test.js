@@ -7,6 +7,7 @@ import { createScheduleClient } from '../src/app/runtime/schedule/schedule-clien
 import { createScheduleSuggestions, readSuggestions, recentTopics, suggestionPrompt } from '../src/app/runtime/schedule/schedule-suggestions.js';
 import { announceUser } from '../src/app/runtime/features/user-ready.js';
 import { generalIdeas, SCHEDULE_IDEAS } from '../src/app/ui/schedule/schedule-ideas.js';
+import { TASK_EMOJI } from '../src/app/ui/schedule/schedule-emoji.js';
 import { firstSchedule, isCustom, localTimeZone, openScheduleEditor } from '../src/app/ui/schedule/schedule-editor.js';
 import { markMessage, runTime } from '../src/app/ui/schedule/schedule-marks.js';
 import * as pageParts from '../src/app/ui/schedule/schedule-page.js';
@@ -35,9 +36,9 @@ function fakeServer(tasks) {
       state.tasks = [task, ...state.tasks];
       return { ok: true, status: 201, data: { task } };
     }
+    if (path.startsWith('/v1/shared-schedules/')) return { ok: true, status: 200, data: { task: {}, ...(path.endsWith('d'.repeat(24)) ? { owned: true, taskId: ID(1) } : {}) } };
     const [, , , id, verb] = path.split('/');
     const task = state.tasks.find((entry) => entry.id === id);
-    if (path.startsWith('/v1/shared-schedules/')) return path.endsWith('aaaaaaaaaaaaaaaaaaaaaaaa') ? { ok: true, status: 200, data: { task: { title: 'Shared', emoji: '🎁', prompt: 'Shared words', schedule: { freq: 'weekly', days: [1], time: '10:00' } } } } : { ok: false, status: 404, data: { error: { reason: 'not_found' } } };
     if (!task) return { ok: false, status: 404, data: { error: { reason: 'not_found' } } };
     if (method === 'DELETE') { state.tasks = state.tasks.filter((entry) => entry !== task); return { ok: true, status: 200, data: { ok: true } }; }
     if (verb === 'share') return { ok: true, status: 201, data: { code: 'c'.repeat(24) } };
@@ -50,7 +51,7 @@ function fakeServer(tasks) {
 const collected = [];
 const collect = async (args) => { collected.push(args); return { ok: true, request: { clientVersion: '1', model: { provider: 'gemini', id: args.wanted || 'm1' }, request: {}, tools: { webSearch: 'research', advanced: false }, secrets: { providerKey: 'k' } } }; };
 
-function setup({ tasks = [taskOf(1), taskOf(2, { title: 'News', status: 'paused', nextRunAt: null }), taskOf(3, { title: 'Pills', status: 'done', nextRunAt: null, schedule: { freq: 'once', time: '19:00', date: '2026-12-25' }, lastRunAt: '2026-12-25T11:00:00Z' })], url = 'https://noureon.test/', wide = false, language = 'en', signedIn = true, conversations = [] } = {}) {
+function setup({ tasks = [taskOf(1), taskOf(2, { title: 'News', status: 'paused', nextRunAt: null }), taskOf(3, { title: 'Pills', status: 'done', nextRunAt: null, schedule: { freq: 'once', time: '19:00', date: '2026-12-25' }, lastRunAt: '2026-12-25T11:00:00Z' })], url = 'https://noureon.test/', wide = false, language = 'en', signedIn = true, conversations = [], slow = 0, kept = {} } = {}) {
   pageParts.closeSchedulePage();
   const window = new Window({ url });
   const { document } = window;
@@ -60,11 +61,11 @@ function setup({ tasks = [taskOf(1), taskOf(2, { title: 'News', status: 'paused'
   const server = fakeServer(tasks);
   const told = [];
   const opened = [];
-  const store = new Map();
+  const store = new Map(Object.entries(kept));
   const started = startSchedules({
     document, configAccess: { getUiLanguage: () => language }, dataStore: { getConversations: () => conversations }, showNotification: (message, tone) => told.push([message, tone]), loadChat: async (id) => { opened.push(id); },
-    client: createScheduleClient({ request: server.request, collect }),
-    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
+    client: createScheduleClient({ request: async (...args) => { if (slow) await tick(slow); return server.fail ? { ok: false, status: 500 } : server.request(...args); }, collect }),
+    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) },
     load: async () => ({ ...pageParts, openScheduleEditor, openScheduleShare, scheduleText, localTimeZone, generalIdeas })
   });
   const $ = (selector) => document.querySelector(selector);
@@ -72,7 +73,7 @@ function setup({ tasks = [taskOf(1), taskOf(2, { title: 'News', status: 'paused'
   const titles = () => $$('.sch-card[data-task-id] .sch-card-title').map((node) => node.textContent);
   const pick = (label) => { const item = $$('.pj-menu-item').find((node) => node.textContent === label); assert.ok(item, `no "${label}" in the menu`); item.click(); };
   const type = (selector, value) => { const field = $(selector); field.value = value; field.dispatchEvent(new window.Event('input', { bubbles: true })); };
-  return { window, document, server, told, opened, started, $, $$, titles, pick, type };
+  return { window, document, server, told, opened, started, store, $, $$, titles, pick, type };
 }
 
 test('the words are there in the five languages, and so are the general suggestions', () => {
@@ -248,7 +249,7 @@ test('what goes wrong has a reason the page has words for', async () => {
   assert.equal(await reason({ ok: false, status: 500 }), 'failed');
   const noKey = createScheduleClient({ request: async () => assert.fail('nothing is sent'), collect: async () => ({ ok: false, reason: 'no-key' }) });
   assert.equal((await noKey.create({ prompt: 'x' })).reason, 'noKey');
-  for (const key of ['offline', 'needAccount', 'gone', 'busy', 'failed', 'noKey', 'past']) assert.ok(SCHEDULE_TEXT_KEYS.includes(key), key);
+  for (const key of ['offline', 'needAccount', 'gone', 'busy', 'failed', 'noKey', 'past', 'owned']) assert.ok(SCHEDULE_TEXT_KEYS.includes(key), key);
 });
 
 test('without a cloud account the page says what is needed and asks nothing', async () => {
@@ -259,16 +260,123 @@ test('without a cloud account the page says what is needed and asks nothing', as
   assert.equal(t.server.calls.length, 0);
 });
 
-test('a shared task is shown as a new one, to be looked at first', async () => {
-  const t = setup({ url: `https://noureon.test/schedules/${'a'.repeat(24)}` });
+test('a task that was looked at on the page of a shared one comes as a new one, to be read before it is made; the own one opens as it is', async () => {
+  const schedule = { freq: 'weekly', days: [1], time: '10:00' };
+  const t = setup({ kept: { 'noureon:pending-schedule': JSON.stringify({ at: Date.now(), code: 'c'.repeat(24), name: 'Ada', task: { title: 'Shared', emoji: '🎁', prompt: 'Shared words', schedule } }) } });
   await tick(60);
   assert.equal(t.$('.sch-title').value, 'Shared');
-  assert.match(t.$('.sch-note.is-first').textContent, /Someone shared this task/);
+  assert.match(t.$('.sch-note.is-first').textContent, /^Ada shared this task/);
   assert.equal(t.server.calls.some((call) => call.method === 'POST'), false);
+  assert.equal(t.store.has('noureon:pending-schedule'), false, 'once');
   t.$('.sch-save').click();
   await tick(30);
   const made = t.server.calls.find((call) => call.method === 'POST');
-  assert.deepEqual([made.body.title, made.body.prompt, made.body.schedule.freq], ['Shared', 'Shared words', 'weekly']);
+  assert.deepEqual([made.body.title, made.body.prompt, made.body.schedule.freq, made.body.sharedFrom], ['Shared', 'Shared words', 'weekly', 'c'.repeat(24)]);
+
+  const own = setup({ kept: { 'noureon:pending-schedule': JSON.stringify({ at: Date.now(), task: { title: 'Task 1', emoji: '🌤️' }, taskId: ID(1) }) } });
+  await tick(60);
+  assert.equal(own.$('.sch-prompt-input').value, 'Do 1');
+  assert.equal(own.$('.sch'), null, 'over the chat, without the page');
+  const twice = setup({ kept: { 'noureon:pending-schedule': JSON.stringify({ at: Date.now(), code: 'd'.repeat(24), task: { title: 'Shared', prompt: 'x', schedule } }) } });
+  await tick(60);
+  assert.equal(twice.$('.sch-editor'), null, 'they have it already');
+  assert.equal(twice.told.at(-1)[0], 'You already have this task, so it cannot be added again');
+  const late = setup({ kept: { 'noureon:pending-schedule': JSON.stringify({ at: Date.now() - 2 * 3600_000, taskId: ID(1), task: {} }) } });
+  await tick(40);
+  assert.equal(late.$('.sch-editor'), null, 'an old one is forgotten');
+});
+
+test('a task pressed in a chat is there at once, once, whatever the number of presses and however slow the server is', async () => {
+  const t = setup({ slow: 60 });
+  await tick(5);
+  // Nothing is known of it yet but what the message says: its name and icon are shown, the rest comes.
+  void t.started.openTask(ID(1), { title: 'Task 1', emoji: '🌤️' });
+  void t.started.openTask(ID(1), { title: 'Task 1', emoji: '🌤️' });
+  await tick(10);
+  void t.started.openTask(ID(1), { title: 'Task 1', emoji: '🌤️' });
+  assert.equal(t.$$('.sch-editor').length, 1);
+  assert.deepEqual([t.$('.sch-title').value, t.$('.sch-prompt-input')], ['Task 1', null]);
+  assert.equal(t.$$('.sch-place').length, 2);
+  await tick(120);
+  assert.equal(t.$('.sch-prompt-input').value, 'Do 1');
+  assert.equal(t.$$('.sch-editor').length, 1);
+  t.$('.sch-head .pj-round').click();
+  await tick(5);
+  assert.equal(t.$$('.sch-editor:not([data-ghost])').length, 0);
+  // Known now: everything is there with the press, and what the person writes is not taken away by the answer.
+  await t.started.client.list();
+  void t.started.openTask(ID(1));
+  await tick(5);
+  assert.equal(t.$('.sch-prompt-input').value, 'Do 1');
+  t.type('.sch-title', 'Mine');
+  await tick(100);
+  assert.equal(t.$('.sch-title').value, 'Mine');
+});
+
+test('a task that is not there any more closes again and says so', async () => {
+  const t = setup();
+  await t.started.openTask(ID(8), { title: 'Gone' });
+  await tick();
+  assert.equal(t.$('.sch-editor:not([data-ghost])'), null);
+  assert.equal(t.told.at(-1)[0], 'This task was deleted');
+});
+
+test('what is done shows before the server has answered, and is taken back when it does not agree', async () => {
+  const t = setup({ slow: 40 });
+  await t.started.open();
+  await tick(70);
+  void t.started.act('pause', t.server.state.tasks[0]);
+  await tick(5);
+  assert.deepEqual(t.titles(), [], 'gone from the active ones at once');
+  await tick(70);
+  assert.equal(t.server.state.tasks[0].status, 'paused');
+
+  t.server.fail = true;
+  void t.started.act('resume', t.server.state.tasks[0]);
+  await tick(5);
+  assert.deepEqual(t.titles(), ['Task 1']);
+  await tick(80);
+  assert.deepEqual(t.titles(), [], 'as it was');
+  assert.equal(t.told.at(-1)[0], 'That did not work. Please try again');
+});
+
+test('a new task is in the list while it is made; what was written comes back when it could not be', async () => {
+  const t = setup({ slow: 40 });
+  await t.started.open();
+  await tick(70);
+  await t.started.edit(null, { title: 'Bread', prompt: 'Bake', schedule: { freq: 'daily', time: '06:00' } });
+  t.server.fail = true;
+  t.$('.sch-save').click();
+  await tick(5);
+  assert.equal(t.$('.sch-editor:not([data-ghost])'), null, 'the editor is gone at once');
+  assert.deepEqual([t.titles()[0], t.$('.sch-card-line').textContent], ['Bread', 'Creating']);
+  assert.equal(t.$('.sch-card .pj-more')?.closest('.sch-card').dataset.taskId, ID(1), 'nothing can be done with it yet');
+  await tick(90);
+  assert.deepEqual(t.titles(), ['Task 1']);
+  assert.deepEqual([t.$('.sch-title').value, t.$('.sch-prompt-input').value], ['Bread', 'Bake']);
+  t.server.fail = false;
+  t.$('.sch-save').click();
+  await tick(120);
+  assert.equal(t.$('.sch-editor:not([data-ghost])'), null);
+  assert.equal(t.told.at(-1)[0], 'Task created');
+});
+
+test('the icon is chosen from a list: in a box at the button on a computer', async () => {
+  const t = setup({ wide: true });
+  const saved = [];
+  openScheduleEditor({ document: t.document, root: t.document.body, language: 'en', task: taskOf(1), save: (input) => saved.push(input) });
+  t.$('.sch-emoji').click();
+  assert.equal(t.$$('.sch-emoji-box').length, 1);
+  assert.equal(t.$('.sch-emoji-choice.is-on').textContent, '🌤️');
+  t.$('.sch-emoji').click();
+  assert.equal(t.$$('.sch-emoji-box:not([data-ghost])').length, 0, 'a second press shuts it');
+  t.$('.sch-emoji').click();
+  t.$$('.sch-emoji-choice').find((node) => node.textContent === '📚').click();
+  assert.equal(t.$('.sch-emoji').textContent, '📚');
+  assert.equal(t.$$('.sch-emoji-box:not([data-ghost])').length, 0);
+  t.$('.sch-save').click();
+  assert.deepEqual(saved, [{ emoji: '📚' }]);
+  assert.equal(new Set(TASK_EMOJI).size, TASK_EMOJI.length, 'each once');
 });
 
 test('the page goes when the chat of a task is opened from it, and a chat that is not there yet is said to come later', async () => {
@@ -317,7 +425,7 @@ test('the suggestions come from the last chats, once a day, and are the general 
   const make = () => createScheduleSuggestions({
     getConversations: () => chats, models: [{ id: 'm', provider: 'p' }], userId: () => 'u', logger: {},
     parts: () => ({ getApiKeyForProvider: () => 'k', streamApiCall: async (parts, onChunk) => { asked += 1; onChunk(answer); } }),
-    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
+    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) },
     general: () => ['general']
   });
   const ideas = await make()('en', 'Asia/Taipei');
@@ -327,4 +435,12 @@ test('the suggestions come from the last chats, once a day, and are the general 
   answer = 'I cannot.';
   assert.deepEqual(await make()('fr', 'Asia/Taipei'), ['general']);
   assert.deepEqual(readSuggestions('nothing', { timeZone: 'UTC' }), []);
+});
+
+test('whoever shares a task is told first which name goes with it', async () => {
+  const { document } = new Window({ url: 'https://noureon.test/' });
+  const task = { title: 'Weather', emoji: '', prompt: 'x', schedule: { freq: 'daily', every: 1, time: '08:00' } };
+  const open = (name) => { document.body.replaceChildren(); openScheduleShare({ document, language: 'en', task, name, makeCode: async () => ({ ok: true, code: 'c'.repeat(24) }), notify: () => {} }); return document.querySelector('.sch-share-note').textContent; };
+  assert.match(open('Ada'), /sees your account name, “Ada”\.$/);
+  assert.doesNotMatch(open(''), /account name/);
 });

@@ -64,7 +64,7 @@ export function openPanel({ document, root, title, closeLabel, className = '', o
   };
   const leave = async () => { if (!closed && await onLeave()) close(); };
   const onKey = (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || backdrop !== [...document.querySelectorAll('.pj-backdrop:not([data-ghost])')].at(-1) || document.querySelector('.pj-menu')) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || backdrop !== [...document.querySelectorAll('.pj-backdrop:not([data-ghost])')].at(-1) || document.querySelector('.pj-menu:not([data-ghost]), .bs-root')) return;
     event.stopPropagation();
     event.preventDefault();
     void leave();

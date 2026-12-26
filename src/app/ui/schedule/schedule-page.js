@@ -19,6 +19,7 @@ export const closeSchedulePage = () => current?.close();
 /** What stands under the name of a task. */
 export function taskLine(task, language, now = Date.now()) {
   const t = (key, values) => scheduleText(language, key, values);
+  if (task.creating) return t('creating');
   if (task.running) return t('running');
   const repeat = repeatLabel(task.schedule, language);
   // (The time zone of the person: a task of another one says when it runs here.)
@@ -87,6 +88,8 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
       menu = openMenu({ document, root, anchor: point ? null : more, point, items: taskMenuItems(task, language, act), onClose: () => { more.removeAttribute('aria-expanded'); menu = null; } });
     };
     more.addEventListener('click', (event) => { event.stopPropagation(); open(); });
+    // (One that is still being made has nothing to open yet.)
+    if (task.creating) { card.append(taskMark(document, task.emoji), words); return card; }
     card.addEventListener('contextmenu', (event) => { event.preventDefault(); open({ x: event.clientX, y: event.clientY }); });
     card.addEventListener('click', () => edit(task));
     card.addEventListener('keydown', (event) => { if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); edit(task); } });

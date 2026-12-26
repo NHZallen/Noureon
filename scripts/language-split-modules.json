@@ -179,6 +179,10 @@
     {
       "path": "src/app/ui/schedule/schedule-ideas.js",
       "table": "SCHEDULE_IDEAS"
+    },
+    {
+      "path": "src/app/share-page/schedule-share-texts.js",
+      "table": "SCHEDULE_SHARE_TEXTS"
     }
   ]
 }

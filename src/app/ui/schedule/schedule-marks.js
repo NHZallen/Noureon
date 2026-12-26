@@ -16,7 +16,7 @@ export function runTime(iso, language, timeZone = localTimeZone()) {
   return scheduleText(language, 'runAt', { day, time: new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit', timeZone }).format(at) });
 }
 
-/** Draws (again) the marks of one message. `openTask(id)` shows the task. */
+/** Draws (again) the marks of one message. `openTask(id, { title, emoji })` shows the task. */
 export function markMessage({ document, element, message, language, openTask }) {
   const stack = element?.querySelector?.('.message-stack');
   if (!stack) return;
@@ -28,7 +28,7 @@ export function markMessage({ document, element, message, language, openTask }) 
     link.type = 'button';
     link.append(make(document, 'span', 'sch-run-name', run.title || scheduleText(language, 'title')));
     link.insertAdjacentHTML('beforeend', MARKS.right);
-    link.addEventListener('click', () => openTask(run.id));
+    link.addEventListener('click', () => openTask(run.id, { title: run.title }));
     head.append(make(document, 'div', 'sch-run-time', runTime(run.at, language)), link);
     stack.prepend(head);
   }
@@ -41,7 +41,7 @@ export function markMessage({ document, element, message, language, openTask }) 
   for (const entry of updates) {
     const gone = entry.action === 'delete';
     const card = make(document, gone ? 'div' : 'button', 'sch-update');
-    if (!gone) { card.type = 'button'; card.addEventListener('click', () => openTask(entry.id)); }
+    if (!gone) { card.type = 'button'; card.addEventListener('click', () => openTask(entry.id, { title: entry.title, emoji: entry.emoji })); }
     const words = make(document, 'span', 'sch-card-text');
     words.append(make(document, 'span', 'sch-card-title', entry.title || ''), make(document, 'span', 'sch-card-line', scheduleText(language, WORDS[entry.action])));
     card.append(taskMark(document, entry.emoji), words);

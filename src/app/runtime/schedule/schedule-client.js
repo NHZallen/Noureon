@@ -1,13 +1,15 @@
 // The page's side of the scheduled tasks (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): every question goes to the server, which keeps the tasks. Every function resolves
-// { ok: true, … } or { ok: false, reason } and never throws. Reasons: 'needAccount', 'noKey', 'past', 'busy', 'gone', 'offline', 'failed' (they are the names of the words the person is told).
+// { ok: true, … } or { ok: false, reason } and never throws. Reasons: 'needAccount', 'noKey', 'past', 'busy', 'gone', 'owned', 'offline', 'failed' (they are the names of the words the person is told).
 
 import { serverRequest } from '../cli/cli-server-bridge.js';
 
-const REASONS = { past: 'past', busy: 'busy', not_found: 'gone', no_key: 'noKey', bad_task: 'failed', bad_template: 'failed', too_many: 'failed' };
+const REASONS = { owned: 'owned', past: 'past', busy: 'busy', not_found: 'gone', no_key: 'noKey', bad_task: 'failed', bad_template: 'failed', too_many: 'failed' };
 
 export function createScheduleClient({ request = serverRequest, collect = async (args) => (await import('./schedule-request.js')).collectTaskRequest(args) } = {}) {
   // The tasks as they were last seen, so that the page has something to show at once when it is opened again.
   let known = null;
+  // While something is shown ahead of the server's answer (`show`, `add`), a list that was asked for before does not take its place.
+  let ahead = 0;
   const failure = (result) => {
     if (result?.status === 401) return { ok: false, reason: 'needAccount' };
     if (!result || result.status === 0) return { ok: false, reason: 'offline' };
@@ -46,10 +48,33 @@ export function createScheduleClient({ request = serverRequest, collect = async 
 
   return {
     get known() { return known; },
+    /**
+     * Shows a change of a task before the server has answered (`change`: the fields that are other; null: the task is gone). Returns what ends that: `settle(true)` when the server agreed, `settle(false)`
+     * when it did not (the task is as it was).
+     */
+    show(id, change) {
+      const at = (known || []).findIndex((entry) => entry.id === id);
+      const before = known?.[at];
+      if (before) known = change ? known.map((entry) => (entry === before ? { ...entry, ...change } : entry)) : known.filter((entry) => entry !== before);
+      ahead += 1;
+      return (agreed) => {
+        ahead -= 1;
+        if (agreed || !before) return;
+        const others = known.filter((entry) => entry.id !== id);
+        others.splice(Math.min(at, others.length), 0, before);
+        known = others;
+      };
+    },
+    /** Shows a task that is being made. Returns what takes it away again (the real one, or none, comes in its place). */
+    add(task) {
+      known = [task, ...(known || [])];
+      ahead += 1;
+      return () => { ahead -= 1; known = known.filter((entry) => entry.id !== task.id); };
+    },
     async list() {
       const result = await ask('GET', '/v1/schedules');
       if (!result?.ok || !Array.isArray(result.data?.tasks)) return failure(result);
-      known = result.data.tasks;
+      if (!ahead || !known) known = result.data.tasks;
       return { ok: true, tasks: known };
     },
     async get(id) { return taskOf(await ask('GET', `/v1/schedules/${id}`)); },
@@ -84,10 +109,8 @@ export function createScheduleClient({ request = serverRequest, collect = async 
       const result = await ask('POST', `/v1/schedules/${task.id}/share`);
       return result?.ok && result.data?.code ? { ok: true, code: result.data.code } : failure(result);
     },
-    async shared(code) {
-      const result = await ask('GET', `/v1/shared-schedules/${code}`);
-      return result?.ok && result.data?.task ? { ok: true, task: result.data.task } : failure(result);
-    },
+    /** Which task of the person is the shared one of this link, or came from it: its id, or ''. */
+    async owned(code) { return (await ask('GET', `/v1/shared-schedules/${code}`))?.data?.taskId || ''; },
     /** The keys of the person changed: the tasks that are active get the new ones. Resolves how many did. */
     async renewKeys() {
       const listed = await this.list();

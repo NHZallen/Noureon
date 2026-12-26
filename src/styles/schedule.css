@@ -34,10 +34,21 @@
 /* ----- the editor */
 .sch-name { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 1rem 0.25rem 0.35rem; border-radius: 9999px; background: var(--hover-bg); }
 /* (16 px at least: an iPhone enlarges the page for a field with smaller letters.) */
-:where(.pj-backdrop) .sch-emoji, :where(.pj-backdrop) .sch-title, :where(.pj-backdrop) .sch-prompt-input, .sch-prompt-mirror, :where(.pj-backdrop) .sch-every, :where(.pj-backdrop) .sch-when { font-size: 1rem; }
-.sch-emoji { flex: none; width: 2.6rem; height: 2.6rem; padding: 0; border: 0; outline: 0; border-radius: 9999px; background: transparent; text-align: center; caret-color: transparent; cursor: pointer; }
-:where(.pj-backdrop) .sch-emoji { font-size: 1.25rem; }
-.sch-emoji:focus { background: var(--chat-bg); }
+:where(.pj-backdrop) .sch-title, :where(.pj-backdrop) .sch-prompt-input, .sch-prompt-mirror, :where(.pj-backdrop) .sch-every, :where(.pj-backdrop) .sch-when { font-size: 1rem; }
+.sch-emoji { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; padding: 0; border: 0; border-radius: 9999px; background: transparent; }
+:where(.pj-backdrop) .sch-emoji { font-size: 1.25rem; line-height: 1; }
+@media (hover: hover) { .sch-emoji:hover:not(:disabled) { background: var(--active-bg); } }
+.sch-emoji:active:not(:disabled) { background: var(--active-bg); }
+.sch-emoji-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.15rem; }
+.sch-emoji-sheet .sch-emoji-grid { padding: 0 0.9rem calc(1rem + var(--safe-bottom, 0px)); }
+.sch-emoji-choice { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 0; border-radius: 0.8rem; background: transparent; font-size: 1.5rem; line-height: 1; }
+.sch-emoji-choice.is-on { background: var(--active-bg); }
+@media (hover: hover) { .sch-emoji-choice:hover { background: var(--hover-bg); } }
+.pj-menu.sch-emoji-box { z-index: 1230; display: block; width: 21rem; max-height: 19rem; padding: 0.5rem; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; }
+.sch-emoji-box .sch-emoji-choice { font-size: 1.3rem; }
+/* what is still on its way (a task opened from a chat before the page knows it) */
+.sch-place { height: 6.5rem; border-radius: 1.4rem; background: var(--hover-bg); opacity: 0.6; }
+.sch-place.is-tall { height: 8.5rem; }
 .sch-title { flex: 1; min-width: 0; height: 2.6rem; padding: 0; border: 0; outline: 0; background: transparent; }
 .sch-prompt { display: grid; border-radius: 1.4rem; background: var(--hover-bg); }
 .sch-prompt-input, .sch-prompt-mirror { grid-area: 1 / 1; min-width: 0; min-height: 8.5rem; box-sizing: border-box; padding: 0.95rem 1.1rem; border: 0; font-family: inherit; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -82,7 +93,7 @@
 .pj-sheet.sch-share .sch-share-body { padding: 0; }
 .sch-share-title { flex: none; padding: 0.9rem 1.25rem 0.5rem; text-align: center; font-size: 1.0625rem; font-weight: 500; touch-action: none; }
 .sch-share-body { display: grid; gap: 1rem; align-content: start; padding: 0 1.25rem calc(1.25rem + var(--safe-bottom, 0px)); }
-.sch-share-note { margin: 0; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; text-align: center; white-space: pre-line; }
+.sch-share-note { margin: 0; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; text-align: center; white-space: pre-line; overflow-wrap: anywhere; }
 .sch-share-card { display: grid; gap: 0.35rem; padding: 1.1rem; border: 1px solid var(--border-color); border-radius: 1.25rem; }
 .sch-share-when { color: var(--text-secondary); font-size: 0.8125rem; }
 .sch-share-name { font-size: 1.0625rem; font-weight: 500; overflow-wrap: anywhere; }

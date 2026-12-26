@@ -26,11 +26,14 @@ create table if not exists public.scheduled_tasks (
   last_status text check (last_status in ('done', 'quiet', 'failed')),
   last_error text check (char_length(last_error) <= 200),
   failures integer not null default 0,
+  -- For one that was added from a link: the task that was shared first (not a reference: that one may go). Nobody has the same one twice.
+  origin_id uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 create index if not exists scheduled_tasks_user_idx on public.scheduled_tasks (user_id, created_at desc);
+create unique index if not exists scheduled_tasks_origin_idx on public.scheduled_tasks (user_id, origin_id) where origin_id is not null;
 create index if not exists scheduled_tasks_due_idx on public.scheduled_tasks (next_run_at) where status = 'active';
 
 alter table public.scheduled_tasks enable row level security;
@@ -44,6 +47,10 @@ create table if not exists public.scheduled_task_shares (
   user_id uuid not null references auth.users (id) on delete cascade,
   -- The task it was made from: the copy goes when the task is deleted.
   task_id uuid not null references public.scheduled_tasks (id) on delete cascade,
+  -- The task that was shared first, when this one had come from a link itself (else the same as task_id).
+  origin_id uuid not null,
+  -- The account name of the one who shared it, as it was then: the server asks the account for it, the page cannot choose it.
+  owner_name text not null default '' check (char_length(owner_name) <= 80),
   title text not null check (char_length(title) between 1 and 200),
   emoji text not null default '' check (char_length(emoji) <= 16),
   prompt text not null check (char_length(prompt) between 1 and 20000),
