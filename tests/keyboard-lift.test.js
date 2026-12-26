@@ -105,6 +105,31 @@ test('no keyboard comes (one of its own is attached): the box goes back, and the
   t.dispose();
 });
 
+test('asked for with no finger on the screen (after a file): the box waits for the keyboard to be told of, and none coming is not remembered', async () => {
+  const t = phone();
+  const ask = () => {
+    t.box.dataset.unpressed = '';
+    t.box.focus();
+    delete t.box.dataset.unpressed;
+  };
+  ask();
+  assert.deepEqual([t.up(), t.box.style.opacity], ['', '0'], 'not moved for a keyboard that may not come');
+  await wait(1200);
+  assert.deepEqual([t.up(), t.box.style.opacity], ['', '']);
+  t.box.blur();
+  t.box.focus();
+  assert.equal(t.up(), '-336px', 'the next press is lifted for as before');
+  t.tell(400);
+  t.tell(700);
+  t.box.blur();
+  // One that does come is followed.
+  ask();
+  assert.equal(t.up(), '');
+  t.tell(400);
+  assert.equal(t.up(), '-300px');
+  t.dispose();
+});
+
 test('with the keyboard up for another field, and in another page the box was lent to, the slide of the phone does it all', () => {
   const t = phone();
   t.document.getElementById('field').focus();

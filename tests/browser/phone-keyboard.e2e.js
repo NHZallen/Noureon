@@ -55,8 +55,9 @@ before(async () => {
       setTimeout(() => { kb.seen = high - kb.to; window.visualViewport.dispatchEvent(new Event('resize')); }, 70);
     }, in_);
     for (const [target, name] of [[window.visualViewport, 'height'], [window, 'innerHeight']]) Object.defineProperty(target, name, { configurable: true, get: () => kb.seen });
-    const typed = (element) => element?.isContentEditable || element?.matches?.('input');
-    document.addEventListener('focusin', (event) => { if (typed(event.target) && !kb.to) kb.go(keyboard, 140); });
+    const typed = (element) => element?.isContentEditable || element?.matches?.('input:not([inputmode="none"])');
+    // (`refuses`: a phone that raises no keyboard for a focus given by the page.)
+    document.addEventListener('focusin', (event) => { if (typed(event.target) && !kb.to && !kb.refuses) kb.go(keyboard, 140); });
     document.addEventListener('focusout', (event) => { if (typed(event.target) && kb.to && !typed(event.relatedTarget)) kb.go(0, 40); });
   }, [HIGH, KEYBOARD]);
   await fill(30);
@@ -155,6 +156,12 @@ test('what opens from the box with the keyboard up has the screen for itself: th
     return [at.top + 6 < head.bottom, Boolean(hit?.closest('.cli-menu'))];
   });
   assert.deepEqual(onTop, [true, true], 'the two overlap, and the list is the one seen');
+  // The keyboard is put away and the box typed in again: the list is back, and all of it on the screen (Allen's picture of 2026-12-26).
+  await watch(hideByButton);
+  await watch(press);
+  const again = await page.locator('.cli-menu:not([hidden])').first().boundingBox();
+  const under = await page.locator('.input-wrapper').boundingBox();
+  assert.ok(again && again.y >= 0 && again.y + again.height <= under.y + 1, `back, and over the box: ${JSON.stringify([again, under])}`);
   await page.keyboard.press('Backspace');
 
   await page.locator('#model-picker-btn').tap();
@@ -196,5 +203,41 @@ test('what opens from the box with the keyboard up has the screen for itself: th
   const end = await page.evaluate(() => ({ box: document.querySelector('.input-wrapper').getBoundingClientRect().bottom, keyboard: window.kb.top() }));
   assert.ok(Math.abs(end.keyboard - end.box - 8) < 2, `typed in again, over the keyboard: ${JSON.stringify(end)}`);
   await watch(hideByButton);
+  assert.deepEqual(problems, []);
+});
+
+test('a file that is chosen leaves the box where it is until a keyboard comes: it does not go up for nothing', { timeout: 60_000 }, async () => {
+  const pick = async () => {
+    await page.tap('#add-file-btn');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.ps-tile').nth(2).tap()]);
+    await page.waitForTimeout(600);
+    return chooser;
+  };
+  const clear = async () => {
+    await page.locator('.input-media-preview button').first().tap();
+    await page.evaluate(() => document.activeElement.blur());
+    await page.waitForTimeout(700);
+  };
+  const file = { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('words') };
+  await page.evaluate(() => { document.activeElement.blur(); for (const notice of document.querySelectorAll('.notification')) notice.remove(); });
+  await page.waitForTimeout(600);
+
+  let chooser = await pick();
+  await page.evaluate(() => { window.kb.refuses = true; });
+  const refused = await watch(() => chooser.setFiles(file), 2500);
+  assert.ok(refused.every((one) => HIGH - one.box < 12), `it stays at the foot: ${[...new Set(refused.map((one) => Math.round(one.box)))].join(' ')}`);
+  assert.equal(await page.locator('.input-media-preview > *').count(), 1);
+  assert.equal(await page.evaluate(() => document.activeElement.id), '', 'and is not left typed in with no keyboard');
+  assert.notEqual(await page.evaluate(() => localStorage.getItem('noureon_kb_height_390')), '0');
+  await page.evaluate(() => { window.kb.refuses = false; });
+  await clear();
+
+  chooser = await pick();
+  const came = await watch(() => chooser.setFiles(file), 2000);
+  assert.ok(Math.abs(came.at(-1).keyboard - came.at(-1).box - 8) < 2, `one that comes is stood on: ${JSON.stringify(came.at(-1))}`);
+  assert.deepEqual([...new Set(came.map((one) => one.bar))], [0]);
+  assert.equal(await field(), 'true||');
+  await watch(hideByButton);
+  await clear();
   assert.deepEqual(problems, []);
 });

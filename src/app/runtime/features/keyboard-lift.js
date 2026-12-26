@@ -17,6 +17,7 @@
 import { createKeyboardMotion, isChatBox } from './keyboard-motion.js';
 
 const MARK = 'data-kb-lift';
+const BOX_MOVED = 'noureon:box-moved';
 const STORE = 'noureon_kb_height';
 /** The share of the page a keyboard is taken to cover before it was ever measured (316 of 655 on Allen's iPhone). */
 const GUESS = 0.48;
@@ -131,6 +132,8 @@ export function installKeyboardLift(win, doc) {
     // (The top of the chat went under the bar with it: room to scroll it into view.)
     if (shift) motion.makeRoom(shift);
     else motion.takeRoom();
+    // Where the box stands has changed (it is laid there at once): what is sized by the room over it looks again (ui/composer/mention-list.js).
+    if (win.CustomEvent) doc.dispatchEvent(new win.CustomEvent(BOX_MOVED));
   };
   /** Everything as it was, at once: the box was moved to another page. */
   const reset = () => {
@@ -223,15 +226,18 @@ export function installKeyboardLift(win, doc) {
     box.style.transform = AWAY;
     // (The box opens to two rows, which takes a row from the chat: a chat at its end stays there.)
     motion.followEnd();
-    const px = expected();
+    // Asked for by the page with no finger on the screen (after a file, ui/plus-sheet/type-after-files.js): an iPhone may raise no keyboard then. The box stays where it is until one is told of (it went
+    // up and came down again: Allen's recording, 2026-12-26), and none coming says nothing of this device.
+    const pressed = box.dataset.unpressed === undefined;
+    const px = pressed ? expected() : 0;
     if (px) lift(px, START_MS);
     win.clearTimeout(none);
     none = win.setTimeout(() => {
       if (told) return;
-      store(0);
+      if (pressed) store(0);
       comeBack();
       lift(0);
-    }, NONE_MS[px ? 0 : 1]);
+    }, NONE_MS[px || !pressed ? 0 : 1]);
   };
   const onFocusOut = (event) => {
     if (event.target?.id !== 'message-input') return;

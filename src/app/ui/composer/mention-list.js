@@ -109,13 +109,17 @@ export function createMentionList({ document, messageInput, id, sign, mark, head
   const fit = () => {
     const wrapper = messageInput.closest('.input-wrapper');
     if (!menu || menu.hidden || !wrapper?.getBoundingClientRect) return;
-    // (From the top of what is seen, however the phone tells it: ui/motion/phone-slide.js.)
-    const room = wrapper.getBoundingClientRect().top - seenTop(win) - 16;
+    // From the top of what is seen, however the phone tells it (ui/motion/phone-slide.js), to where the box comes to rest: an iPhone lays it over the keyboard at once and moves it there by `translate`
+    // (keyboard-lift.js). Sized by where it was seen on the way, the list stood out of the screen once the box was up (Allen's picture, 2026-12-26).
+    const moving = wrapper.closest?.('#input-bar-container');
+    const onItsWay = moving ? Number.parseFloat(win.getComputedStyle(moving).translate?.split(' ')[1]) || 0 : 0;
+    const room = wrapper.getBoundingClientRect().top - onItsWay - seenTop(win) - 16;
     const most = win.matchMedia?.('(max-width: 768px)')?.matches ? TALL_ON_PHONE : TALL;
     menu.style.maxHeight = room > 0 ? `${Math.max(LEAST, Math.min(room, most))}px` : '';
   };
   win.visualViewport?.addEventListener?.('resize', fit);
   win.visualViewport?.addEventListener?.('scroll', fit);
+  document.addEventListener('noureon:box-moved', fit);
 
   const show = (mention) => {
     const found = find(mention.query);

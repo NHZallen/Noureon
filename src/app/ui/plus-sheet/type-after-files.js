@@ -43,10 +43,18 @@ export function typeAfterPicking(document, inputs) {
     holder.remove();
   };
   const before = cards();
+  // Typed in by the page, with no finger on the screen: keyboard-lift.js moves the box of an iPhone only once a keyboard is told of.
+  const ask = () => {
+    const editor = document.getElementById('message-input');
+    if (!editor) return;
+    editor.dataset.unpressed = '';
+    typeInComposer(document);
+    delete editor.dataset.unpressed;
+  };
   const look = () => {
     if (cards() <= before) return;
     // (From one field to the other: the first goes only after that.)
-    typeInComposer(document);
+    ask();
     end();
     // (Unless the person has gone on meanwhile: left the box, or pressed it.)
     const editor = document.getElementById('message-input');
@@ -54,6 +62,8 @@ export function typeAfterPicking(document, inputs) {
     for (const name of ['blur', 'pointerdown']) editor.addEventListener(name, () => win.clearTimeout(late), { once: true });
   };
   function chosen() {
+    // (At once, as the phone hands the files over: the one moment it may still take this for the person's own doing and raise its keyboard. What was chosen is in the box a moment later.)
+    ask();
     watch = new win.MutationObserver(look);
     watch.observe(wrapper, { childList: true, subtree: true });
     timer = win.setTimeout(end, READING_MS);
