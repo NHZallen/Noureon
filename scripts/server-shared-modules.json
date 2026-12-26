@@ -513,6 +513,10 @@
       "note": "Reviewed 2026-10-08: plain data, no browser globals (the choices of the colour theme and how a saved one is read)."
     },
     {
+      "path": "src/data/connector-icons.js",
+      "note": "Reviewed 2026-12-26: no browser globals (the addresses of the connectors' pictures, taken out of connector-catalog.js so that a chip in a message needs only these)."
+    },
+    {
       "path": "src/data/connector-catalog.js",
       "note": "Reviewed 2026-10-10: no browser globals (the list of connectors and the kinds of their tools; written to be shared by the page and the server)."
     },

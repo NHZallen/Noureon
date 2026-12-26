@@ -153,14 +153,29 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     });
   };
 
+  // How much of the page was seen when the slider came over a box that is typed in; null: it stands over no keyboard.
+  let overKeyboard = null;
   // The slider goes back into its button, and then what comes after it.
-  const lower = (container, then) => lowerSlider(container, document.defaultView, () => {
-    setPanelOpen(container, 'depth', false);
-    then?.();
-  });
+  const lower = (container, then) => {
+    overKeyboard = null;
+    lowerSlider(container, document.defaultView, () => {
+      setPanelOpen(container, 'depth', false);
+      then?.();
+    });
+  };
+  // The keyboard is taken away under the slider (by the button of Chrome, "Done" of Safari, the back button of Android): the slider goes with it, and what is left is the box as one line (Allen,
+  // 2026-12-26). An iPhone tells it in this order: the window is left, the height comes back, the box is left (keyboard-lift.js); the first of them counts.
+  const followKeyboard = (container) => {
+    const win = document.defaultView;
+    const goes = () => { if (overKeyboard !== null) lower(container); };
+    win.addEventListener('blur', goes);
+    win.visualViewport?.addEventListener?.('resize', () => { if (win.visualViewport.height > overKeyboard + 100) goes(); });
+    box(container)?.addEventListener('focusout', (event) => { if (event.target.id === 'message-input' && !container.contains(event.relatedTarget)) goes(); });
+  };
 
   const bind = (container) => {
     installBoxLines({ window: document.defaultView, document, wrapper: box(container) });
+    followKeyboard(container);
     // (Loaded before it is asked for, once the page has settled: the first press on it waited for the network.)
     document.defaultView.setTimeout(() => whenCalm(() => loadSheet().catch(() => {}), { quietMs: 900, typing: true }), 1500);
     // Presses that are a phone's own, taken before the picker's handler sees them.
@@ -175,11 +190,13 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
       if (target.matches('.mp-quick-title')) {
         // (The box stays as it is while the keyboard goes: the list comes over it.)
         holdRows(container);
+        overKeyboard = null;
         dropKeyboard(document.defaultView);
         lower(container, () => setPanelOpen(container, 'model', true));
       } else if (target.matches('#model-picker-btn') && !depth.classList.contains('visible')) {
         setPanelOpen(container, 'depth', true);
         raiseSlider(container, document.defaultView);
+        overKeyboard = document.activeElement?.id === 'message-input' ? document.defaultView.visualViewport?.height ?? 0 : null;
         // (So that the list is there when it is asked for.)
         loadSheet().catch(() => {});
       } else lower(container);

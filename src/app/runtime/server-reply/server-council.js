@@ -10,6 +10,7 @@ import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
 import { getAvailableSkills, resolveInvokedSkills } from '../skill/skill-bridge.js';
 import { invokedSkillsInstruction, skillNamesOfParts } from '../../../data/skill-prompt.js';
 import { cliIdsForReply } from '../cli/cli-state.js';
+import { chosenConnectorsInstruction } from '../connector/connector-chosen.js';
 import { hasLookable } from '../messages/lookable-videos.js';
 import { netPolicyForRun } from '../cli/net-state.js';
 import { decisionsFor, verdictOf } from '../decisions/decision-store.js';
@@ -96,8 +97,8 @@ export async function startCouncilRun({ getApiKeyForProvider, describeRequest, s
   try {
     // What the app adds to every call (language, Noura, learning mode, memory, guidance), as the council's calls would get it here. The members
     // and the deliberation are told the same; the synthesis is the one that may write files, and it reports the memory the answer drew on.
-    // The skills asked for with "/" in this message are in every one of them.
-    const skillText = invokedSkillsInstruction(await resolveInvokedSkills(skillNamesOfParts(userParts)));
+    // The skills asked for with "/" and the connectors chosen with "@" in this message are in every one of them.
+    const skillText = [invokedSkillsInstruction(await resolveInvokedSkills(skillNamesOfParts(userParts))), await chosenConnectorsInstruction(userParts)].filter(Boolean).join('\n\n');
     const describe = async (extra) => (await describeRequest(userParts, { conversation, modelInfo: synthesizer, ...(skillText ? { additionalSystemInstruction: skillText } : {}), ...extra })).systemInstructionText || '';
     const memberBase = await describe({ requestPurpose: NOURAS_REQUEST_PURPOSE.COUNCIL_PARTICIPANT });
     // The files of the project the chat is in: the members are told their names and look into them with their own tools on the server (read-only; the synthesis is not given them).

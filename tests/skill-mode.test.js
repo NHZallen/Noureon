@@ -43,7 +43,7 @@ function page({ language = 'en', config = {}, rows = [], opened = [] } = {}) {
     return event;
   };
   const menu = () => document.getElementById('skill-slash-menu');
-  const names = () => [...(menu()?.querySelectorAll('[data-skill-name]') || [])].map((node) => node.dataset.skillName);
+  const names = () => [...(menu()?.querySelectorAll('[data-mention]') || [])].map((node) => node.dataset.mention);
   return { window, document, editor, mode, settings, log, type, key, menu, names, skillStore, opened };
 }
 const own = (name, description = 'd', body = `Text of ${name}.`) => ({ name, description, body });
@@ -93,7 +93,7 @@ test('the keys: arrows move, Escape closes, Tab chooses; the mouse moves the cho
   const t = page({ rows: [own('aa1'), own('bb2'), own('cc3')], config: { skillEnabledIds: ['aa1', 'bb2', 'cc3'] } });
   await t.skillStore.list();
   t.type('/');
-  const active = () => t.menu().querySelector('.is-active')?.dataset.skillName;
+  const active = () => t.menu().querySelector('.is-active')?.dataset.mention;
   assert.equal(active(), 'aa1');
   t.key('ArrowDown');
   t.key('ArrowDown');
@@ -108,9 +108,9 @@ test('the keys: arrows move, Escape closes, Tab chooses; the mouse moves the cho
   t.key('Tab');
   assert.deepEqual(getSkillSelection().map((entry) => entry.name), ['aa1']);
   t.type('/');
-  t.menu().querySelectorAll('[data-skill-name]')[1].dispatchEvent(new t.window.MouseEvent('mousemove', { bubbles: true }));
+  t.menu().querySelectorAll('[data-mention]')[1].dispatchEvent(new t.window.MouseEvent('mousemove', { bubbles: true }));
   assert.equal(active(), 'bb2');
-  t.menu().querySelectorAll('[data-skill-name]')[1].click();
+  t.menu().querySelectorAll('[data-mention]')[1].click();
   assert.deepEqual(getSkillSelection().map((entry) => entry.name), ['aa1', 'bb2']);
 });
 
@@ -133,7 +133,7 @@ test('with no skill the list says so and offers the page of skills; with no matc
   await t.skillStore.list();
   t.type('/');
   assert.match(t.menu().querySelector('.cli-menu-empty').textContent, /還沒有加入技能/);
-  t.menu().querySelector('[data-skill-store]').click();
+  t.menu().querySelector('[data-mention-link]').click();
   assert.deepEqual(t.opened, ['skills']);
   assert.equal(t.menu().hidden, true);
 
@@ -141,7 +141,7 @@ test('with no skill the list says so and offers the page of skills; with no matc
   await u.skillStore.list();
   u.type('/zzz');
   assert.equal(u.menu().querySelector('.cli-menu-empty').textContent, 'No skill matches.');
-  assert.equal(u.menu().querySelector('[data-skill-store]'), null);
+  assert.equal(u.menu().querySelector('[data-mention-link]'), null);
 });
 
 test('the pasted skills are read from the cloud when the list opens, and an official skill is among them with its title', async () => {

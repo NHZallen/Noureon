@@ -41,6 +41,7 @@ export function createResearchMode({
   setAbortController,
   updateSubmitButtonState,
   refresh,
+  refreshMenu = () => {},
   closeAllPopovers,
   logger = console
 }) {
@@ -60,7 +61,7 @@ export function createResearchMode({
     }
   });
   const cli = typeof messageInput?.addEventListener === 'function' && typeof document?.addEventListener === 'function'
-    ? createCliMode({ document, messageInput, isLocked: () => getActiveConversation()?.retentionMode === 'ephemeral', getConfig, saveConfig, getUiLanguage, refresh: () => refresh(), showNotification, getAccountReady: hasCloudAccount, getAccountKnown: isAccountKnown, skillStore, logger })
+    ? createCliMode({ document, messageInput, refreshMenu, isLocked: () => getActiveConversation()?.retentionMode === 'ephemeral', getConfig, saveConfig, getUiLanguage, refresh: () => refresh(), showNotification, getAccountReady: hasCloudAccount, getAccountKnown: isAccountKnown, skillStore, logger })
     : null;
   // The skills share it too: "/" in the box, and the chip of a skill (a temporary chat has them as well, those that are only words: not those with a script).
   const skills = typeof messageInput?.addEventListener === 'function' && typeof document?.addEventListener === 'function'

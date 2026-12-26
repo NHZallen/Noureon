@@ -163,18 +163,35 @@ const phoneBox = () => page.evaluate(() => ({
   model: Boolean(document.querySelector('#model-picker-btn').offsetWidth)
 }));
 
-test('the slider stays whole when the keyboard is sent away under it, and the box is one line after it', { timeout: 60_000 }, async () => {
-  await page.tap('#message-input');
-  await page.waitForTimeout(400);
-  await page.tap('#model-picker-btn');
-  await page.waitForTimeout(500);
+test('the slider goes when the keyboard is sent away under it, and what is left is the box as one line', { timeout: 60_000 }, async () => {
+  const raise = async () => {
+    await page.tap('#message-input');
+    await page.waitForTimeout(400);
+    await page.tap('#model-picker-btn');
+    await page.waitForTimeout(500);
+    const slider = await page.locator('.mp-slider-wrap').boundingBox();
+    assert.ok(slider.width > 300 && slider.x > 0, JSON.stringify(slider));
+  };
+  const gone = async (how) => {
+    await page.waitForTimeout(900);
+    assert.equal(await page.locator('.mp-depth-panel.visible').count(), 0, how);
+    assert.deepEqual(await phoneBox(), { height: 53, typed: false, tags: [], model: false }, how);
+  };
+  await raise();
   await page.evaluate(() => document.activeElement.blur());
-  await page.waitForTimeout(500);
-  const slider = await page.locator('.mp-slider-wrap').boundingBox();
-  assert.ok(slider.width > 300 && slider.x > 0, JSON.stringify(slider));
+  await gone('the box is left');
+  // The button of Chrome: the window is told first, and the box is left a moment later (viewport-lock.js).
+  await raise();
+  await page.evaluate(() => { window.dispatchEvent(new Event('blur')); setTimeout(() => document.activeElement.blur(), 90); });
+  assert.equal(await page.locator('.mp-depth-panel.is-leaving').count(), 1, 'it sets off at once');
+  await gone('the window is left');
+  // A press beside it only closes the slider: the box is still typed in.
+  await raise();
   await page.touchscreen.tap(200, 200);
-  await page.waitForTimeout(800);
-  assert.deepEqual(await phoneBox(), { height: 53, typed: false, tags: [], model: false });
+  await page.waitForTimeout(600);
+  assert.deepEqual(await phoneBox(), { height: 95, typed: true, tags: [], model: true });
+  await page.evaluate(() => document.activeElement.blur());
+  await gone('closed before');
 });
 
 test('a tool chosen from the "+" stands in the line of the text with the box open and typed in, and goes with the delete key', { timeout: 60_000 }, async () => {
@@ -198,6 +215,45 @@ test('a tool chosen from the "+" stands in the line of the text with the box ope
   await page.evaluate(() => document.activeElement.blur());
   await page.waitForTimeout(500);
   assert.equal((await phoneBox()).height, 53);
+});
+
+test('"@" offers the add-ons: one stands in the line of the text and the box stays typed in, the council opens its list', { timeout: 60_000 }, async () => {
+  await page.tap('#message-input');
+  await page.waitForTimeout(400);
+  await page.keyboard.type('@');
+  const list = page.locator('#cli-mention-menu:not([hidden])');
+  await list.waitFor();
+  assert.deepEqual((await list.locator('.cli-menu-kind').allTextContents()).slice(0, 4), Array(4).fill('附加功能'));
+  await list.locator('.cli-menu-item').filter({ hasText: '學習' }).tap();
+  await page.waitForTimeout(500);
+  const chosen = await phoneBox();
+  assert.deepEqual([chosen.typed, chosen.tags.length, chosen.model], [true, 1, true]);
+  assert.equal(await list.count(), 0);
+  // What is on is not offered again. (With learning on there is no council.)
+  await page.keyboard.type('@');
+  await list.waitFor();
+  assert.equal(await list.locator('.cli-menu-item').filter({ hasText: '學習' }).count(), 0);
+  for (let press = 0; press < 3; press += 1) await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  assert.deepEqual((await phoneBox()).tags, []);
+
+  await page.keyboard.type('@');
+  await list.locator('.cli-menu-item').filter({ hasText: '理事會' }).tap();
+  await page.waitForFunction(() => { const card = document.querySelector('.mp-sheet'); return card && getComputedStyle(card).visibility === 'visible' && card.getBoundingClientRect().top < window.innerHeight - 100; });
+  assert.notEqual(await page.evaluate(() => document.activeElement.id), 'message-input', 'the keyboard went first');
+  await page.waitForTimeout(600);
+  // A press beside the list: what comes next is to write, with the council in the line (as from the "+", below), and the "@" is gone.
+  await page.touchscreen.tap(195, 330);
+  await page.waitForTimeout(500);
+  const council = await phoneBox();
+  assert.deepEqual([council.typed, council.tags.length], [true, 1]);
+  assert.ok(!(await page.evaluate(() => document.querySelector('#message-input').textContent)).includes('@'));
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(500);
+  assert.deepEqual(await phoneBox(), { height: 53, typed: false, tags: [], model: false });
 });
 
 test('files come first, then the keyboard: nothing is typed in while the phone shows its chooser', { timeout: 60_000 }, async () => {

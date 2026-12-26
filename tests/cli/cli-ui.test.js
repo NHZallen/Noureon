@@ -52,6 +52,13 @@ function setup({ config = { cliEnabledIds: [], cliModelUseIds: [], cliVersions: 
   return { window, document, editor, mode, config, log, type, key, language };
 }
 
+/** The page with the "@" list loaded (it is once the box is typed in). */
+const ready = async (options) => {
+  const t = setup(options);
+  await t.mode.loadMentions();
+  return t;
+};
+
 test('the left menu has the entry, named in the person\'s language, that closes the phone\'s drawer and opens the store', () => {
   const zh = setup({ language: 'zh-TW' });
   const entry = zh.document.getElementById('open-cli-store-btn');
@@ -64,9 +71,9 @@ test('the left menu has the entry, named in the person\'s language, that closes 
   assert.equal(zh.document.querySelectorAll('#open-cli-store-btn').length, 1, 'once');
 });
 
-test('in a temporary chat "@" opens nothing, shows no chips, and a tool chosen before is let go', () => {
+test('in a temporary chat "@" opens nothing, shows no chips, and a tool chosen before is let go', async () => {
   let temporary = false;
-  const t = setup({ config: { cliEnabledIds: ['ffmpeg'], cliModelUseIds: [], cliVersions: {} }, locked: () => temporary });
+  const t = await ready({ config: { cliEnabledIds: ['ffmpeg'], cliModelUseIds: [], cliVersions: {} }, locked: () => temporary });
   t.type('@');
   assert.equal(t.document.getElementById('cli-mention-menu').hidden, false);
   t.key('Enter');
@@ -84,12 +91,12 @@ test('in a temporary chat "@" opens nothing, shows no chips, and a tool chosen b
   assert.equal(t.document.getElementById('cli-mention-menu').hidden, false, 'back in a normal chat it works again');
 });
 
-test('"@" opens the list of the tools that were added, narrows as it is typed, and Enter puts a chip in and takes the "@" away', () => {
-  const t = setup({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} } });
+test('"@" opens the list of the tools that were added, narrows as it is typed, and Enter puts a chip in and takes the "@" away', async () => {
+  const t = await ready({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} } });
   t.type('make a video @');
   const menu = t.document.getElementById('cli-mention-menu');
   assert.equal(menu.hidden, false);
-  assert.match(menu.querySelector('.cli-menu-header').textContent, /Type to search CLI tools/);
+  assert.match(menu.querySelector('.cli-menu-header').textContent, /Type to search features, connectors and CLI tools/);
   assert.deepEqual([...menu.querySelectorAll('.cli-menu-name')].map((node) => node.textContent), ['OfficeCLI', 'FFmpeg']);
   assert.equal(menu.querySelectorAll('.cli-menu-kind')[0].textContent, 'CLI');
   t.type('make a video @mp');
@@ -110,8 +117,8 @@ test('"@" opens the list of the tools that were added, narrows as it is typed, a
   assert.deepEqual(getCliSelection(), [], 'let go once the message is sent');
 });
 
-test('the keys of the list: arrows move, Escape closes, Tab chooses; a "@" inside a word is not a mention', () => {
-  const t = setup({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} } });
+test('the keys of the list: arrows move, Escape closes, Tab chooses; a "@" inside a word is not a mention', async () => {
+  const t = await ready({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} } });
   t.type('@');
   const menu = t.document.getElementById('cli-mention-menu');
   assert.equal(menu.querySelector('.is-active .cli-menu-name').textContent, 'OfficeCLI');
@@ -131,17 +138,17 @@ test('the keys of the list: arrows move, Escape closes, Tab chooses; a "@" insid
   t.mode.clear();
 });
 
-test('with no tool added the list says so and offers the store; one that was removed is not kept chosen', () => {
-  const t = setup();
+test('with no tool added the list says so and offers the store; one that was removed is not kept chosen', async () => {
+  const t = await ready();
   t.type('@');
   const menu = t.document.getElementById('cli-mention-menu');
   assert.match(menu.textContent, /No CLI tools added yet/);
-  assert.ok(menu.querySelector('[data-cli-store]'), 'a way to the store');
-  const noMatch = setup({ config: { cliEnabledIds: ['officecli'], cliModelUseIds: [], cliVersions: {} } });
+  assert.ok(menu.querySelector('[data-mention-link]'), 'a way to the store');
+  const noMatch = await ready({ config: { cliEnabledIds: ['officecli'], cliModelUseIds: [], cliVersions: {} } });
   noMatch.type('@zzz');
-  assert.match(noMatch.document.getElementById('cli-mention-menu').textContent, /No CLI tools match/);
+  assert.match(noMatch.document.getElementById('cli-mention-menu').textContent, /Nothing matches/);
 
-  const kept = setup({ config: { cliEnabledIds: ['ffmpeg'], cliModelUseIds: [], cliVersions: {} } });
+  const kept = await ready({ config: { cliEnabledIds: ['ffmpeg'], cliModelUseIds: [], cliVersions: {} } });
   kept.type('@');
   kept.key('Enter');
   assert.equal(getCliSelection().length, 1);
@@ -299,13 +306,13 @@ for (const [address, expected] of [['/skill', 'skills'], ['/skill/', 'skills'], 
 }
 
 test('the entry opens the first part (skills); the link of the "@" list opens the CLI tools', async () => {
-  const t = setup({ config: { cliEnabledIds: [], cliModelUseIds: [], cliVersions: {} } });
+  const t = await ready({ config: { cliEnabledIds: [], cliModelUseIds: [], cliVersions: {} } });
   t.document.getElementById('open-cli-store-btn').click();
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(t.document.querySelector('.cs-nav-item[aria-selected="true"]').dataset.kind, 'skills');
   closeCliStore();
   t.type('@');
-  t.document.querySelector('[data-cli-store]').click();
+  t.document.querySelector('[data-mention-link]').click();
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.equal(t.document.querySelector('.cs-nav-item[aria-selected="true"]').dataset.kind, 'cli');
   closeCliStore();
@@ -421,9 +428,9 @@ test('the logo of a project is shown, and the terminal glyph takes its place whe
   closeCliStore();
 });
 
-test('the details of a tool open with a longer explanation in the language of the page, and the chip carries the logo', () => {
+test('the details of a tool open with a longer explanation in the language of the page, and the chip carries the logo', async () => {
   const config = { cliEnabledIds: ['ffmpeg'], cliModelUseIds: [], cliVersions: { ffmpeg: '7.0.2' } };
-  const t = setup({ config, language: 'fr' });
+  const t = await ready({ config, language: 'fr' });
   openCliStore({ kind: 'cli', document: t.document, getConfig: () => config, getLanguage: () => 'fr' });
   const root = t.document.querySelector('.cs');
   root.querySelector('.cs-row[data-cli-id="ffmpeg"] .cs-icon-button').click();
@@ -434,7 +441,7 @@ test('the details of a tool open with a longer explanation in the language of th
   closeCliStore();
 
   t.type('@');
-  t.document.querySelector('[data-cli-id="ffmpeg"]').click();
+  t.document.querySelector('[data-mention="cli:ffmpeg"]').click();
   const chip = t.document.querySelector('#cli-indicator-ffmpeg, [id*="cli-indicator-ffmpeg"]');
   assert.ok(getCliSelection().some((entry) => entry.id === 'ffmpeg'));
   void chip;
@@ -498,10 +505,10 @@ test('opening the details does not make the logos load again (the same pictures 
   closeCliStore();
 });
 
-test('the list is no taller than the room seen above the box (the keyboard and the browser bars take some), and follows the seen area as it changes', () => {
+test('the list is no taller than the room seen above the box (the keyboard and the browser bars take some), and follows the seen area as it changes', async () => {
   const listeners = {};
   const viewport = { offsetTop: 100, pageTop: 100, addEventListener: (name, fn) => { listeners[name] = fn; } };
-  const t = setup({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} }, visualViewport: viewport });
+  const t = await ready({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} }, visualViewport: viewport });
   const wrapper = t.document.querySelector('.input-wrapper');
   let top = 300;
   wrapper.getBoundingClientRect = () => ({ top });
@@ -518,10 +525,10 @@ test('the list is no taller than the room seen above the box (the keyboard and t
   assert.equal(menu.style.maxHeight, '96px', 'and not squeezed to nothing');
 });
 
-test('a page the phone has scrolled with the keyboard up still limits the list (offsetTop moves with the scroll, the box measures do not)', () => {
+test('a page the phone has scrolled with the keyboard up still limits the list (offsetTop moves with the scroll, the box measures do not)', async () => {
   const listeners = {};
   const viewport = { offsetTop: 0, addEventListener: (name, fn) => { listeners[name] = fn; } };
-  const t = setup({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} }, visualViewport: viewport });
+  const t = await ready({ config: { cliEnabledIds: ['officecli', 'ffmpeg'], cliModelUseIds: [], cliVersions: {} }, visualViewport: viewport });
   const wrapper = t.document.querySelector('.input-wrapper');
   wrapper.getBoundingClientRect = () => ({ top: 206 });
   t.type('@');
@@ -537,8 +544,8 @@ test('a page the phone has scrolled with the keyboard up still limits the list (
   assert.equal(t.document.getElementById('cli-mention-menu').style.maxHeight, '190px');
 });
 
-test('moving the choice in the list scrolls the list only, never the page', () => {
-  const t = setup({ config: { cliEnabledIds: ['officecli', 'ffmpeg', 'pandoc'], cliModelUseIds: [], cliVersions: {} } });
+test('moving the choice in the list scrolls the list only, never the page', async () => {
+  const t = await ready({ config: { cliEnabledIds: ['officecli', 'ffmpeg', 'pandoc'], cliModelUseIds: [], cliVersions: {} } });
   let pageScrolls = 0;
   t.window.HTMLElement.prototype.scrollIntoView = () => { pageScrolls += 1; };
   t.type('@');

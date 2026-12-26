@@ -6,7 +6,8 @@ import { extractLinkedUrls } from './linked-pages.js';
 import { resolveReplyMode } from '../sandbox/file-mode.js';
 import { opencodeModelReadsOfficeViaPdf } from '../shell/opencode-models.js';
 import { browserSupportsSandbox } from '../sandbox/sandbox-protocol.js';
-import { cliIdsForReply } from '../cli/cli-state.js';
+import { cliIdsForReply, connectorIdsOfParts } from '../cli/cli-state.js';
+import { chosenConnectorsInstruction } from '../connector/connector-chosen.js';
 import { getAvailableSkills, lookupSkill, readSkillFile, resolveInvokedSkills } from '../skill/skill-bridge.js';
 import { invokedSkillsInstruction, skillNamesOfParts } from '../../../data/skill-prompt.js';
 import { decisionsFor, verdictOf } from '../decisions/decision-store.js';
@@ -47,8 +48,8 @@ export async function prepareReply({ getConfig, getApiKeyForProvider = () => '',
   // packet is for the others).
   const researchByModel = Boolean(webSearchEnabled && webResearch?.canUse(modelInfo));
   // A web address in the message is read for the models that cannot open one (provider-request-support.js decides which). Not when the person
-  // chose a CLI tool with "@" and the model searches and opens pages by itself: the address is the tool's, and the model reads it if it needs to.
-  const addressIsForTool = Boolean(synthesis) || (researchByModel && Boolean(supportsToolCalling?.(modelInfo)) && cliIdsForReply(getConfig(), userParts).chosen.length > 0);
+  // chose a CLI tool or a connector with "@" and the model searches and opens pages by itself: the address is the tool's, and the model reads it if it needs to.
+  const addressIsForTool = Boolean(synthesis) || (researchByModel && Boolean(supportsToolCalling?.(modelInfo)) && (cliIdsForReply(getConfig(), userParts).chosen.length > 0 || connectorIdsOfParts(userParts).length > 0));
   const canCallTools = Boolean(supportsToolCalling?.(modelInfo));
   // The tools the model may use by itself are only given when the message is judged to need one; the ones chosen with "@" always are.
   const ownToolsAllowed = verdictOf(decisionsFor(textOfParts(userParts)), 'tool') !== false;
@@ -63,7 +64,8 @@ export async function prepareReply({ getConfig, getApiKeyForProvider = () => '',
   // The files of a skill asked for are told about only when the model has a tool to read them.
   const invokedSkills = await resolveInvokedSkills(skillNamesOfParts(userParts));
   const filesNote = canCallTools && !ownSearchReply && invokedSkills.some((skill) => skill.files?.length) ? (await import('../../../data/skill-files-note.js')).skillFilesNote : null;
-  const skillInstruction = invokedSkillsInstruction(invokedSkills, { filesNote });
+  // (And which connectors were chosen with "@".)
+  const skillInstruction = [invokedSkillsInstruction(invokedSkills, { filesNote }), await chosenConnectorsInstruction(userParts)].filter(Boolean).join('\n\n');
   const skillOptions = skillInstruction ? { additionalSystemInstruction: skillInstruction } : {};
   // The skills the model may load by itself (the ones it is told about, and not those it was just given whole): only for a model that calls tools.
   const availableSkills = canCallTools ? await getAvailableSkills(skillNamesOfParts(userParts)) : [];

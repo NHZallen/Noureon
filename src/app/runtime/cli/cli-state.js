@@ -42,18 +42,23 @@ export function setCliModelUse(config, id, allowed) {
 
 export const CLI_INDICATOR_PREFIX = 'cli-indicator-';
 export const cliIndicatorId = (id) => `${CLI_INDICATOR_PREFIX}${id}`;
+export const CONNECTOR_INDICATOR_PREFIX = 'connector-indicator-';
+export const connectorIndicatorId = (id) => `${CONNECTOR_INDICATOR_PREFIX}${id}`;
 
-/** The tools chosen with "@" in a message: the chips in the text of its parts (displaySegments of the composer). */
-export function cliIdsOfParts(parts) {
+const idsOfChips = (parts, prefix) => {
   const found = [];
   for (const part of Array.isArray(parts) ? parts : []) {
     for (const segment of Array.isArray(part?.displaySegments) ? part.displaySegments : []) {
       const indicator = String(segment?.indicatorId || '');
-      if (segment?.type === 'mode' && indicator.startsWith(CLI_INDICATOR_PREFIX)) found.push(indicator.slice(CLI_INDICATOR_PREFIX.length));
+      if (segment?.type === 'mode' && indicator.startsWith(prefix)) found.push(indicator.slice(prefix.length));
     }
   }
-  return [...new Set(found)].filter((id) => isCliReady(getCliTool(id)));
-}
+  return [...new Set(found)];
+};
+/** The tools chosen with "@" in a message: the chips in the text of its parts (displaySegments of the composer). */
+export const cliIdsOfParts = (parts) => idsOfChips(parts, CLI_INDICATOR_PREFIX).filter((id) => isCliReady(getCliTool(id)));
+/** The connectors chosen with "@" in a message, in the same way. */
+export const connectorIdsOfParts = (parts) => idsOfChips(parts, CONNECTOR_INDICATOR_PREFIX);
 
 /**
  * The tools a reply is given: `chosen` (the ones picked with "@" in this message that are still added) and `ids` (those and the ones the person

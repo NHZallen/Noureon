@@ -151,6 +151,14 @@ test('what opens from the box with the keyboard up has the screen for itself: th
   const veil = await page.evaluate(() => { const at = document.querySelector('.mp-scrim').getBoundingClientRect(); return [at.left, at.top, at.width].map(Math.round); });
   assert.deepEqual(veil, [0, 0, 390], 'a press anywhere beside the slider closes it');
 
+  // The keyboard is taken away by the button of Chrome: the slider goes with it (Allen, 2026-12-26). (That the box is one line then is looked at in phone-composer.e2e.js: here it may not be asked anything.)
+  await watch(hideByButton);
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.mp-depth-panel.visible').length, document.activeElement.id]), [0, '']);
+  await watch(press);
+  await page.locator('#model-picker-btn').tap();
+  await page.waitForSelector('.mp-depth-panel.visible');
+  await page.waitForTimeout(500);
+
   await page.locator('.mp-quick-title').tap();
   await page.waitForFunction(() => { const card = document.querySelector('.bs-card')?.getBoundingClientRect(); return card && card.top < innerHeight - 100; });
   await page.waitForTimeout(700);

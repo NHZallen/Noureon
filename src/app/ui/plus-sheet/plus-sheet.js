@@ -16,20 +16,11 @@ import { normalizeDeckDesign, normalizeDocumentChoice, DECK_DESIGN_AUTO } from '
 import { plusSheetText } from './plus-sheet-texts.js';
 import { buildDesignPage } from './plus-sheet-design.js';
 import { buildAdvancedPage, buildRatioPage, buildResolutionPage, labelOfControl } from './plus-sheet-images.js';
+import { addOnsOf, isOffered as shown, labelOf } from './add-ons.js';
 import { element, icon } from './plus-sheet-dom.js';
 import { typeAfterPicking } from './type-after-files.js';
 
-const TOOLS = Object.freeze([
-  ['web-search-popover-btn', 'webSearch'],
-  ['model-council-menu-btn', 'modelCouncil'],
-  ['research-mode-menu-btn', 'deepResearch'],
-  ['browser-agent-menu-btn', 'browserAgent'],
-  ['learning-mode-btn', 'learning']
-]);
 const PAGE_SIZES = Object.freeze({ home: 'medium', design: 'large', ratio: 'medium', resolution: 'medium', advanced: 'large' });
-
-const shown = (button) => Boolean(button) && button.style.display !== 'none';
-const labelOf = (button) => button?.querySelector('.composer-menu-label, .composer-menu-copy > span:first-child')?.textContent?.trim() || button?.textContent?.trim() || '';
 
 /**
  * Opens the sheet. `ctx`: { document, window, getActiveConversation, getConfig, saveAppData, refresh, closeAllPopovers,
@@ -142,12 +133,9 @@ export function openPlusSheet(ctx) {
       if (shown(resolution)) list.append(row(icon('resolution'), labelOfControl(resolution) || 'Resolution', { onClick: () => go('resolution'), chevron: true, summary: value('image-resolution-select') }));
       list.append(row(icon('sliders'), labelOfControl(advanced) || 'Advanced', { onClick: () => go('advanced'), chevron: true }));
     } else {
-      for (const [id, iconName] of TOOLS) {
-        const button = document.getElementById(id);
-        if (!shown(button)) continue;
-        const on = button.classList.contains('is-active');
+      for (const { button, icon: iconName, label, on } of addOnsOf(document)) {
         // (The council opens the list of models, where its members are chosen: the keyboard comes after that, council-controls-phone.js.)
-        list.append(row(renderComposerToolIcon(iconName, 'ps-icon'), labelOf(button), { on, onClick: () => press(button, { keepFocus: true, writes: on || iconName === 'modelCouncil' ? '' : 'now' }) }));
+        list.append(row(renderComposerToolIcon(iconName, 'ps-icon'), label, { on, onClick: () => press(button, { keepFocus: true, writes: on || iconName === 'modelCouncil' ? '' : 'now' }) }));
       }
       const design = document.getElementById('deck-design-control');
       if (design && design.style.display !== 'none') {

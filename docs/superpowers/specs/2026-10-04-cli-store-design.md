@@ -273,3 +273,14 @@
 - 入口：左側欄「擴充」開技能層；`@` 清單裡「前往命令工具商城」、設定「權限」裡的連結開命令工具層（`openStore(kind)`）。
 - 程式：`src/app/ui/cli/cli-store.js`（`openCliStore({ kind })`，`state.views` 每層一份 tab／query；`current.setKind`）、`cli-store.css`（`.cs-split`、`.cs-nav`、`.cs-switch`）、`cli-texts.js`（新增 `kindSkills`、`kindCli`、`switchLabel`、`skills*` 五種語言；`entry`、`storeTitle` 改成「擴充」）。
 - 沒有改版本號、沒有寫更新日誌（owner 沒要求）。
+
+## 17. 「@」清單：附加功能、連接器、命令工具（2026-12-26，Allen 的錄影：ChatGPT 的 iPhone 版）
+
+打 `@` 以前只列命令工具。現在照參考的樣子，一張清單、三段順序：**還沒打開的附加功能**（搜尋、理事會、深度研究、瀏覽器、學習）→ **已登入的連接器** → **已加入的命令工具**，右邊的小字說是哪一種；繼續打字就一起篩選。
+
+- **附加功能**讀「＋」選單的按鈕（`ui/plus-sheet/add-ons.js`，手機的「＋」抽屜也讀它）：不能用的不列，已經開著的也不列（它的標籤已經在輸入欄裡）；選了就是按下那顆按鈕。理事會會打開成員清單，鍵盤先收。
+- **連接器**向伺服器問（`GET /v1/connectors`，狀態是 `connected` 的），點進輸入欄後先問好，一分鐘內不重問，開過擴充頁之後重問。選了是一個標籤 `connector-indicator-<id>`，和命令工具一樣跟著訊息走。
+- **怎麼讓模型用它**：伺服器本來就把所有已登入的連接器交給模型，所以傳給伺服器的格式沒有改；選了哪個，只在這一則的系統指示裡加一段話（`runtime/connector/connector-chosen.js`）：先用它，再考慮搜尋。理事會的成員和整合者也會收到。
+- 不能用的時候會說原因：模型不能呼叫工具、模型開著供應商自己的搜尋（Gemini，兩者不能同時用）、這則不是在伺服器上回答。選了連接器時，用供應商自己搜尋的模型不會被自動打開搜尋。
+- 臨時對話只有附加功能（那裡沒有命令工具和連接器）。
+- **程式**：清單是一個共用元件 `ui/composer/mention-list.js`，`@`（`runtime/cli/cli-mentions.js`）和 `/`（`runtime/skill/skill-mode.js`）都用它，樣子才會一直一樣；點進輸入欄後才載入，不在開站的程式裡。連接器的圖示從目錄拆到 `data/connector-icons.js`，訊息裡畫標籤只需要它。

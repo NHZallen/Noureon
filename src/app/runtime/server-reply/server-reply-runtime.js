@@ -156,6 +156,8 @@ export function createBrowserServerReply({
   const notify = (kind, language) => {
     // A CLI tool (命令工具) that was chosen but could not be used: it needs a model that calls tools and the server.
     if (kind === 'cli-local' || kind === 'cli-tool-model') showNotification(cliText(language, kind === 'cli-local' ? 'notOnServer' : 'needToolModel'), 'warning');
+    // The same for a connector (connector/connector-chosen.js: the kind is the name of its words).
+    else if (kind.startsWith('connector')) showNotification(cliText(language, kind), 'warning');
     else if (kind === 'model-searches') showNotification(sandboxText(language, 'sandboxModelSearchNotice'), 'info');
     else if (kind === 'sandbox') showNotification(serverReplyText(language, 'fallbackSandbox'), 'warning');
     else showNotification(serverReplyText(language, kind === 'busy' ? 'fallbackBusy' : 'fallbackUnreachable'), 'info');

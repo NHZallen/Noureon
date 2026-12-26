@@ -5,6 +5,7 @@
 import { NOURAS_REQUEST_PURPOSE } from '../nouras/nouras-policy.js';
 import { getRuntimeText } from '../i18n/runtime-texts.js';
 import { cliIdsForReply } from '../cli/cli-state.js';
+import { connectorProblem } from '../connector/connector-chosen.js';
 import { registerSandboxFileParts } from '../../../shared/sandbox/sandbox-files.js';
 import { recordEvent, recordFiles, recordHistory, recordUsed } from '../memory-store/memory-trace.js';
 
@@ -21,6 +22,10 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
   // A tool was chosen but cannot be used for this reply: the person is told (the reply is made without it).
   if (!canCallTools && cliIdsForReply(getConfig(), userParts).chosen.length) serverReply.notify('cli-tool-model', uiLanguage);
   else if (!plan.ok && cli.chosen.length) serverReply.notify('cli-local', uiLanguage);
+  else {
+    const problem = connectorProblem(userParts, { canCallTools, ownSearchReply, onServer: plan.ok });
+    if (problem) serverReply.notify(problem, uiLanguage);
+  }
   if (!plan.ok) return { serverRun: null, madeHere: false };
   // A video the model looks at with the tool is read by the server from the copy kept in the person's cloud: the copy is made first (a reply the server cannot read it for is made here).
   for (const part of request.chatVideoParts || []) {

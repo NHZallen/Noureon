@@ -59,8 +59,8 @@ test('"/" in the box loads it, and the list shows for what is already typed', as
   await tick(150);
   assert.equal(t.mode.loaded, true);
   assert.ok(t.menu() && !t.menu().hidden, 'the list is open');
-  assert.deepEqual([...t.menu().querySelectorAll('[data-skill-name]')].map((node) => node.dataset.skillName), ['meeting-notes', 'write-up']);
-  t.menu().querySelector('[data-skill-name="write-up"]').click();
+  assert.deepEqual([...t.menu().querySelectorAll('[data-mention]')].map((node) => node.dataset.mention), ['meeting-notes', 'write-up']);
+  t.menu().querySelector('[data-mention="write-up"]').click();
   await tick(30);
   assert.deepEqual(getSkillSelection().map((chip) => chip.name), ['write-up'], 'once loaded it is the one the bridge holds');
   assert.equal(t.mode.indicators instanceof Function, true);

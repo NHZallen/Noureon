@@ -1,5 +1,7 @@
 // The icons of the extensions (Lucide, ISC licence): the terminal of the CLI tools (the store's entry, the "@" menu, the chip of a tool), the plug of the connectors and the wrench of the skills.
 
+import { getCliTool } from '../../../data/cli-catalog.js';
+import { CONNECTOR_ICONS } from '../../../data/connector-icons.js';
 import { OFFICIAL_SKILL_ICONS, SKILL_ICON_PATHS } from '../../../data/skill-icons.js';
 
 export const terminalIcon = (size = 20, className = '') => `<svg class="${className}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d='M12 19h8' /><path d='m4 17 6-6-6-6' /></svg>`;
@@ -39,12 +41,23 @@ export const toolIconMarkup = (tool, size = 20, className = '') => (tool?.icon
   ? `<img class="cli-tool-img ${className}" src="${escapeAttribute(tool.icon)}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false">`
   : terminalIcon(size, className));
 
+/** The logo of a connector (`icon`: its address), in the same way; its glyph is the plug. */
+export const connectorIconMarkup = (icon, size = 20, className = '') => (icon ? toolIconMarkup({ icon }, size, `is-connector ${className}`) : plugIcon(size, className));
+
+/** The picture of what was chosen with "@", by the name of its chip (runtime/cli/cli-state.js). */
+export const chipIconMarkup = (indicatorId, size, className) => {
+  const [, kind, id] = /^(cli|connector)-indicator-(.+)$/.exec(indicatorId) || [];
+  if (!kind) return '';
+  return kind === 'cli' ? toolIconMarkup(getCliTool(id), size, className) : connectorIconMarkup(CONNECTOR_ICONS[id], size, className);
+};
+
 /** Puts the glyph where a logo failed to load (pictures do not bubble "error", so it is caught on the way down). It keeps the size and classes. */
 export function watchToolIcons(container, size = 20) {
   container.addEventListener('error', (event) => {
     const image = event.target;
     if (!image?.classList?.contains('cli-tool-img') || !image.parentNode) return;
     const classes = [...image.classList].filter((name) => name !== 'cli-tool-img').join(' ');
-    image.outerHTML = terminalIcon(Number(image.getAttribute('width')) || size, classes);
+    const glyph = image.classList.contains('is-connector') ? plugIcon : terminalIcon;
+    image.outerHTML = glyph(Number(image.getAttribute('width')) || size, classes);
   }, true);
 }

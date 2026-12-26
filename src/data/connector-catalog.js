@@ -3,6 +3,8 @@
 // descriptions, the choice of a read-only login) and the server reads (where the service is, what to ask for when logging in, which of its tools
 // only read). Both sides read this one file, so it may not use the browser (the server reaches it: scripts/server-shared-modules.json).
 
+import { CONNECTOR_ICONS } from './connector-icons.js';
+
 const LANGUAGES = Object.freeze(['zh-TW', 'en', 'fr', 'ru', 'es']);
 const ID = /^[a-z][a-z0-9-]{1,31}$/;
 
@@ -22,7 +24,7 @@ export const CONNECTORS = Object.freeze([
     // docs/superpowers/specs/2026-10-25-google-connector-design.md). The address is only the family of the service; where to log in is `oauth`.
     native: 'google',
     endpoint: 'https://www.googleapis.com/',
-    icon: 'https://github.com/google.png?size=96',
+    icon: CONNECTOR_ICONS.google,
     // Google has no registration of its own: Noureon is an OAuth client that the owner made in the Google Cloud console (its id and secret are in the server's environment,
     // CONNECTOR_GOOGLE_CLIENT_ID and _SECRET). `authParams`: without access_type=offline Google gives no refresh token, and without prompt=consent it gives one only the first time.
     oauth: Object.freeze({
@@ -86,7 +88,7 @@ export const CONNECTORS = Object.freeze([
     category: 'notes',
     endpoint: 'https://mcp.notion.com/mcp',
     // The logo: the picture of the project's owner on GitHub (the CLI tools have theirs the same way); the page shows the first letter while it is not there.
-    icon: 'https://github.com/makenotion.png?size=96',
+    icon: CONNECTOR_ICONS.notion,
     // How a client is made known to the service when the service takes both a registration and a metadata document: Notion shows on its consent screen the
     // name and the picture that a registration gave (and only the address of the redirect for a client known by a document), so it is registered first.
     registration: 'dcr',
@@ -121,7 +123,7 @@ export const CONNECTORS = Object.freeze([
     name: 'Linear',
     category: 'notes',
     endpoint: 'https://mcp.linear.app/mcp',
-    icon: 'https://github.com/linear.png?size=96',
+    icon: CONNECTOR_ICONS.linear,
     scopes: Object.freeze({ readonly: Object.freeze(['read']), readwrite: Object.freeze(['read', 'write']) }),
     description: Object.freeze({
       'zh-TW': '查詢議題、專案與週期；建立與更新議題、留言。',
@@ -153,7 +155,7 @@ export const CONNECTORS = Object.freeze([
     name: 'Context7',
     category: 'dev',
     endpoint: 'https://mcp.context7.com/mcp/oauth',
-    icon: 'https://github.com/context7.png?size=96',
+    icon: CONNECTOR_ICONS.context7,
     // Context7 only looks up documentation: it has nothing that changes anything and does not touch the person's data. Its login (like Upstash's) announces these standard scopes; the refresh token is the reason to ask.
     scopes: Object.freeze({ readwrite: Object.freeze(['openid', 'profile', 'email', 'offline_access']) }),
     description: Object.freeze({
@@ -185,7 +187,7 @@ export const CONNECTORS = Object.freeze([
     name: 'Upstash',
     category: 'dev',
     endpoint: 'https://mcp.upstash.com/mcp',
-    icon: 'https://github.com/upstash.png?size=96',
+    icon: CONNECTOR_ICONS.upstash,
     // Upstash has its own read-only switch on its login page (the person turns it on there if they want the connection to be unable to write); we do not ask for it, so the choice is not made for them.
     scopes: Object.freeze({ readwrite: Object.freeze(['openid', 'profile', 'email', 'offline_access']) }),
     description: Object.freeze({
@@ -217,7 +219,7 @@ export const CONNECTORS = Object.freeze([
     name: 'Vercel',
     category: 'dev',
     endpoint: 'https://mcp.vercel.com',
-    icon: 'https://github.com/vercel.png?size=96',
+    icon: CONNECTOR_ICONS.vercel,
     // Vercel's MCP login takes a client that is the address of a metadata document (CIMD; the probe of 2026-11-14 shows it), so the "under review" mark is gone.
     // Vercel announces scopes with no difference between reading and writing, so the login is one: what a reply may do is the person's setting for each tool (some of its tools deploy or buy domains; the person decides, as for every tool).
     scopes: Object.freeze({ readwrite: Object.freeze(['openid', 'email', 'profile', 'offline_access']) }),
@@ -250,7 +252,7 @@ export const CONNECTORS = Object.freeze([
     name: 'GitHub',
     category: 'dev',
     endpoint: 'https://api.githubcopilot.com/mcp/',
-    icon: 'https://github.com/github.png?size=96',
+    icon: CONNECTOR_ICONS.github,
     // GitHub has no registration of its own: Noureon is an OAuth App that the owner made in GitHub (its id and secret are in the server's environment, CONNECTOR_GITHUB_CLIENT_ID and _SECRET).
     // GitHub documents the secret in the body of the request, not in the header; it has no revocation address and its login is one for reading and writing (repo).
     clientAuth: 'post',
@@ -284,7 +286,7 @@ export const CONNECTORS = Object.freeze([
     name: 'Supabase',
     category: 'dev',
     endpoint: 'https://mcp.supabase.com/mcp',
-    icon: 'https://github.com/supabase.png?size=96',
+    icon: CONNECTOR_ICONS.supabase,
     // Supabase takes a registration (it shows the name and the picture of the client on its consent screen) and has no scope that tells reading from writing; the whole organisation is connected (no project_ref in the address), and what a reply may do is the person's setting for each tool.
     registration: 'dcr',
     scopes: Object.freeze({ readwrite: Object.freeze([]) }),
@@ -317,7 +319,7 @@ export const CONNECTORS = Object.freeze([
     name: 'Hugging Face',
     category: 'dev',
     endpoint: 'https://huggingface.co/mcp',
-    icon: 'https://github.com/huggingface.png?size=96',
+    icon: CONNECTOR_ICONS.huggingface,
     registration: 'dcr',
     scopes: Object.freeze({ readwrite: Object.freeze([]) }),
     description: Object.freeze({
@@ -349,7 +351,7 @@ export const CONNECTORS = Object.freeze([
     name: 'Miro',
     category: 'design',
     endpoint: 'https://mcp.miro.com/',
-    icon: 'https://github.com/miroapp.png?size=96',
+    icon: CONNECTOR_ICONS.miro,
     registration: 'dcr',
     scopes: Object.freeze({ readwrite: Object.freeze([]) }),
     description: Object.freeze({
@@ -383,7 +385,7 @@ export const CONNECTORS = Object.freeze([
     category: 'design',
     // The address for a client made in Canva's developer portal (a client approved by the waitlist uses https://mcp.canva.com/mcp instead): the login of this one is Canva Connect's, with the scopes set in the portal.
     endpoint: 'https://api.canva.com/connect/v1/mcp',
-    icon: 'https://github.com/canva.png?size=96',
+    icon: CONNECTOR_ICONS.canva,
     registration: 'dcr',
     // Canva only lets the redirect addresses it has approved log in (a registration of ours was accepted, and then its login answered "Invalid redirect URI"). Noureon is an app that the owner made in Canva's developer portal with Canva MCP on:
     // its Client ID and Secret are in the server's environment (CONNECTOR_CANVA_CLIENT_ID and _SECRET), and the redirect addresses are those the owner entered in the portal.
@@ -422,7 +424,7 @@ export const CONNECTORS = Object.freeze([
     category: 'office',
     endpoint: 'https://agent.pally.com/mcp',
     // Pally has no organisation at GitHub: its picture is the favicon of its own site, loaded by the page (the first letter of the name takes its place if it cannot be loaded).
-    icon: 'https://pally.com/favicon.ico',
+    icon: CONNECTOR_ICONS.pally,
     // Pally's login is OAuth 2.1 with dynamic client registration and PKCE (agent.pally.com/.well-known/oauth-authorization-server); it announces no scopes to ask for.
     scopes: Object.freeze({ readwrite: Object.freeze([]) }),
     description: Object.freeze({
@@ -454,7 +456,7 @@ export const CONNECTORS = Object.freeze([
     name: 'ether.fi',
     category: 'finance',
     endpoint: 'https://mcp.ether.fi/mcp',
-    icon: 'https://github.com/etherfi-protocol.png?size=96',
+    icon: CONNECTOR_ICONS.etherfi,
     // Registered first (a client of its own), not by the address of our metadata document: with the document, its login page answered {"error":"invalid_client"} (no registration was ever made on either database).
     registration: 'dcr',
     // The login is the service's own (OAuth); no scopes are known to ask for, so none are asked for.

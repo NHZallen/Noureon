@@ -6,7 +6,7 @@ import { searchHeldBack } from './no-web-search-request.js';
 import { extractLinkedUrls } from '../reply/linked-pages.js';
 import { clearCliSelection, getCliSelection } from '../cli/cli-bridge.js';
 import { clearSkillSelection, getSkillSelection } from '../skill/skill-bridge.js';
-import { cliIdsOfParts, withCliSegments } from '../cli/cli-state.js';
+import { cliIdsOfParts, connectorIdsOfParts, withCliSegments } from '../cli/cli-state.js';
 import { BROWSER_ON_THRESHOLD, rememberDecisions, verdictOf } from '../decisions/decision-store.js';
 import { sendAnchor } from './send-anchor.js';
 import { videoRefusal } from '../messages/video-gate.js';
@@ -220,7 +220,8 @@ export function createSubmitInputPreparationLifecycle({
     // What needs current facts is the Decisions model's judgement when there is one, the word lists when there is not.
     const needsCurrentFacts = verdictOf(decisions, 'search') ?? shouldAutoEnableWebSearch(userMessage);
     const hasAddress = extractLinkedUrls(userMessage).urls.length > 0;
-    const addressIsForTool = hasAddress && cliIdsOfParts(userParts).length > 0 && canModelDecideWebSearch(conversation);
+    const connectorChosen = connectorIdsOfParts(userParts).length > 0;
+    const addressIsForTool = hasAddress && (connectorChosen || cliIdsOfParts(userParts).length > 0) && canModelDecideWebSearch(conversation);
     // An address the page does not have to be read from (an example, code being discussed) does not turn the search on: the Decisions model's judgement,
     // when there is one; without one, an address always does, as before.
     // A person who says not to search the web is not given a search, and a message for the browser agent (it opens the addresses and does the looking) turns no search on either.
@@ -228,8 +229,10 @@ export function createSubmitInputPreparationLifecycle({
     // (The request of the reply says so to the server: server-reply.js.)
     pendingResponse.browserFirst = held.browserDoesIt;
     const addressNeedsReading = hasAddress && !addressIsForTool && !held.browserDoesIt && (verdictOf(decisions, 'url') ?? true);
+    // (A model that searches by its provider's own search cannot use a connector beside it: one that was chosen comes first.)
     const autoWebSearchEnabled = !stopped && !conversation.isWebSearchEnabled
       && canAutoEnableWebSearch(conversation)
+      && (!connectorChosen || canModelDecideWebSearch(conversation))
       && (addressNeedsReading
         || (getAutoWebSearchEnabled() && needsCurrentFacts && !held.refused && !held.browserDoesIt));
     if (autoWebSearchEnabled) {
