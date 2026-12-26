@@ -7,18 +7,14 @@ import { isTimeZone, nextRun, normalizeSchedule } from '../../src/shared/schedul
 import { ERROR_CODES } from '../protocol.js';
 import { MAX_TASKS, createScheduleStore } from './store.js';
 import { makeTemplate, runSpecOf } from './template.js';
-import { mailForRun } from './mail.js';
 
 const TICK_MS = 15_000;
 const LEASE_SECONDS = 120;
 const CLAIM_LIMIT = 20;
 // A run that could not start because the person has too many going is tried again after this.
 const RETRY_SECONDS = 60;
-// A task that failed this many times in a row stops asking for the model: it is paused, and the person is told.
+// A task that failed this many times in a row stops asking for the model: it is paused (the page says why).
 export const MAX_FAILURES = 5;
-// Mails a day for each person: a task that runs every hour stays under it, several do not (the results are in the chats all the same).
-const MAILS_PER_DAY = 30;
-const DAY = 86_400_000;
 
 export class ScheduleError extends Error {
   /** `code`: 'not_found', 'bad_task' (a title, a text or a time that cannot be), 'bad_template' (no reply could be made from it), 'past' (its only time is over), 'too_many', 'no_key', 'busy'. */
@@ -46,7 +42,6 @@ export function publicTask(row, { running = false } = {}) {
     status: row.status,
     schedule: row.schedule,
     timeZone: row.time_zone,
-    notify: row.notify !== false,
     conversationId: row.conversation_id || null,
     nextRunAt: row.next_run_at || null,
     lastRunAt: row.last_run_at || null,
@@ -60,13 +55,12 @@ export function publicTask(row, { running = false } = {}) {
   };
 }
 
-export function createSchedules({ db, vault, mailer = null, appUrl = 'https://noureon.com', log = noop, now = Date.now, setRepeating = setInterval, clearRepeating = clearInterval, store = createScheduleStore({ db, vault }) }) {
+export function createSchedules({ db, vault, log = noop, now = Date.now, setRepeating = setInterval, clearRepeating = clearInterval, store = createScheduleStore({ db, vault }) }) {
   let runs = null;
   let timer = null;
   let ticking = false;
   // The runs of tasks this process is making (task id -> run id): the list says "running".
   const running = new Map();
-  const mails = new Map();
 
   const iso = (instant) => (instant === null ? null : new Date(instant).toISOString());
   const found = async (userId, id, { whole = false } = {}) => {
@@ -90,7 +84,6 @@ export function createSchedules({ db, vault, mailer = null, appUrl = 'https://no
       values.title = title;
     }
     if (!partial || input.emoji !== undefined) values.emoji = oneEmoji(input.emoji);
-    if (input.notify !== undefined) values.notify = input.notify === true;
     return values;
   }
   function timesOf(schedule, timeZone) {
@@ -177,8 +170,8 @@ export function createSchedules({ db, vault, mailer = null, appUrl = 'https://no
     }
   }
 
-  /** What is written down when a run is over, and the mail. */
-  async function settle({ userId, taskId, status, code = '', conversationId = null }) {
+  /** What is written down when a run is over. */
+  async function settle({ userId, taskId, status, code = '' }) {
     const row = await store.get(userId, taskId);
     if (!row) return;
     const failures = status === 'failed' ? (row.failures || 0) + 1 : 0;
@@ -187,22 +180,6 @@ export function createSchedules({ db, vault, mailer = null, appUrl = 'https://no
       last_run_at: new Date(now()).toISOString(), last_status: status, last_error: status === 'failed' ? String(code || 'unknown').slice(0, 200) : null, failures,
       ...(givenUp ? { status: 'paused', next_run_at: null, key_envelope: null, key_version: null } : {})
     });
-    if (row.notify === false || status === 'quiet') return;
-    await sendMail({ row: { ...row, conversation_id: conversationId || row.conversation_id }, status, givenUp });
-  }
-
-  async function sendMail({ row, status, givenUp }) {
-    if (!mailer?.configured) return;
-    const sent = (mails.get(row.user_id) || []).filter((at) => now() - at < DAY);
-    if (sent.length >= MAILS_PER_DAY) return;
-    mails.set(row.user_id, [...sent, now()]);
-    if (mails.size > 5000) mails.delete(mails.keys().next().value);
-    try {
-      const to = await store.email(row.user_id);
-      if (to) await mailer.send({ to, ...mailForRun({ task: row, status, givenUp, appUrl }) });
-    } catch (error) {
-      log('schedule_mail_failed', { taskId: row.id, code: error?.code || '', status: error?.status || 0 });
-    }
   }
 
   async function tick() {
@@ -233,7 +210,7 @@ export function createSchedules({ db, vault, mailer = null, appUrl = 'https://no
       const next = comingRun(schedule, input.timeZone);
       if ((await store.list(userId)).length >= MAX_TASKS) throw new ScheduleError('too_many', `At most ${MAX_TASKS} tasks.`);
       const id = randomUUID();
-      await store.insert({ id, user_id: userId, ...words, notify: input.notify !== false, conversation_id: input.conversationId || null, schedule, time_zone: input.timeZone, next_run_at: iso(next), ...templateColumns(userId, id, given) });
+      await store.insert({ id, user_id: userId, ...words, conversation_id: input.conversationId || null, schedule, time_zone: input.timeZone, next_run_at: iso(next), ...templateColumns(userId, id, given) });
       return shown(userId, id);
     },
 
@@ -300,10 +277,10 @@ export function createSchedules({ db, vault, mailer = null, appUrl = 'https://no
     },
 
     /** The run manager says that a run of a task is over (`status`: 'done', 'quiet' or 'failed'). Never throws. */
-    async runEnded({ userId, taskId, status, code = '', conversationId = null }) {
+    async runEnded({ userId, taskId, status, code = '' }) {
       running.delete(taskId);
       try {
-        await settle({ userId, taskId, status, code, conversationId });
+        await settle({ userId, taskId, status, code });
       } catch (error) {
         log('schedule_settle_failed', { taskId, message: String(error?.message || '').slice(0, 160) });
       }

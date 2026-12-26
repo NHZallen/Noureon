@@ -26,8 +26,7 @@ export const SCHEDULE_TOOL = Object.freeze({
       time: { type: 'string', maxLength: 5, description: 'HH:MM, 24 hours, in the time zone of the user.' },
       in_minutes: { type: 'integer', minimum: 1, maximum: 525600, description: 'For once, in place of date and time: how many minutes from now.' },
       needs_web: { type: 'boolean', description: 'The task has to search the web (weather, news, prices).' },
-      needs_files: { type: 'boolean', description: 'The task makes files (a document, a sheet, a presentation) or calculates over data.' },
-      notify: { type: 'boolean', description: 'Send a mail when it is done (true when not said).' }
+      needs_files: { type: 'boolean', description: 'The task makes files (a document, a sheet, a presentation) or calculates over data.' }
     },
     required: ['action']
   })
@@ -46,7 +45,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
   const today = dateIn(now(), timeZone);
   const describe = (task) => {
     const when = task.status === 'active' && task.nextRunAt ? `next: ${whenLabel(Date.parse(task.nextRunAt), { timeZone: task.timeZone, language: 'en', now: now() })}` : task.status;
-    return `- id ${task.id}: "${task.title}"; ${repeatLabel(task.schedule, 'en')}, ${task.schedule.time} (${task.timeZone}); ${when}${task.notify ? '' : '; no mail'}\n  what it does: ${task.prompt.replace(/\s+/g, ' ').slice(0, 1500)}`;
+    return `- id ${task.id}: "${task.title}"; ${repeatLabel(task.schedule, 'en')}, ${task.schedule.time} (${task.timeZone}); ${when}\n  what it does: ${task.prompt.replace(/\s+/g, ' ').slice(0, 1500)}`;
   };
   const note = (task, action) => {
     const entry = { id: task.id, title: task.title, emoji: task.emoji, action };
@@ -97,7 +96,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
       return tasks.length ? `The scheduled tasks of the user:\n${tasks.slice(0, 40).map(describe).join('\n')}` : 'The user has no scheduled tasks.';
     }
     if (action === 'create') {
-      const task = await service.create(userId, { title: args.title, emoji: args.emoji, prompt: args.prompt, notify: args.notify, schedule: scheduleOf(args), timeZone, conversationId }, request(args));
+      const task = await service.create(userId, { title: args.title, emoji: args.emoji, prompt: args.prompt, schedule: scheduleOf(args), timeZone, conversationId }, request(args));
       note(task, 'create');
       return `The task was made:\n${describe(task)}\nTell the user briefly what it will do and when it runs first. A card that opens the task stands under your answer by itself: do not write a link.`;
     }
@@ -125,7 +124,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
     }
     if (action === 'update') {
       const before = await service.get(userId, id);
-      const words = Object.fromEntries(['title', 'emoji', 'prompt', 'notify'].filter((name) => args[name] !== undefined).map((name) => [name, args[name]]));
+      const words = Object.fromEntries(['title', 'emoji', 'prompt'].filter((name) => args[name] !== undefined).map((name) => [name, args[name]]));
       const task = await service.update(userId, id, { ...words, ...(timed(args) ? { schedule: scheduleOf(args, before.schedule), timeZone } : {}) }, request(args, before));
       note(task, 'update');
       return `The task was changed:\n${describe(task)}\nTell the user briefly what is different. A card that opens the task stands under your answer by itself: do not write a link.`;

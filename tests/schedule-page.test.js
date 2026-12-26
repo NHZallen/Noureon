@@ -20,7 +20,7 @@ import { SCHEDULE_TEXTS, SCHEDULE_TEXT_KEYS, scheduleText } from '../src/app/ui/
 const LANGUAGES = ['zh-TW', 'en', 'fr', 'ru', 'es'];
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 const ID = (n) => `00000000-0000-4000-8000-00000000000${n}`;
-const taskOf = (n, rest = {}) => ({ id: ID(n), title: `Task ${n}`, emoji: '🌤️', prompt: `Do ${n}`, status: 'active', schedule: { freq: 'daily', every: 1, time: '08:00', date: '2026-12-26' }, timeZone: localTimeZone(), notify: true, conversationId: `22222222-2222-4222-8222-22222222222${n}`, nextRunAt: new Date(Date.now() + 86_400_000).toISOString(), lastRunAt: null, lastStatus: null, running: false, model: { provider: 'gemini', id: 'm1', name: 'M' }, updatedAt: '2026-12-25T10:00:00Z', ...rest });
+const taskOf = (n, rest = {}) => ({ id: ID(n), title: `Task ${n}`, emoji: '🌤️', prompt: `Do ${n}`, status: 'active', schedule: { freq: 'daily', every: 1, time: '08:00', date: '2026-12-26' }, timeZone: localTimeZone(), conversationId: `22222222-2222-4222-8222-22222222222${n}`, nextRunAt: new Date(Date.now() + 86_400_000).toISOString(), lastRunAt: null, lastStatus: null, running: false, model: { provider: 'gemini', id: 'm1', name: 'M' }, updatedAt: '2026-12-25T10:00:00Z', ...rest });
 
 /** A server of tasks: { request, calls, tasks }. */
 function fakeServer(tasks) {
@@ -84,11 +84,10 @@ test('the words are there in the five languages, and so are the general suggesti
   }
 });
 
-test('the addresses: the page, the chat of a task and a shared task', () => {
+test('the addresses: the page and a shared task', () => {
   assert.deepEqual(scheduleRouteFromPath('/schedules/'), { list: true });
-  assert.deepEqual(scheduleRouteFromPath(`/schedules/chat/${ID(1)}`), { chat: ID(1) });
   assert.deepEqual(scheduleRouteFromPath(`/schedules/${'a'.repeat(24)}`), { shared: 'a'.repeat(24) });
-  for (const path of ['/', '/schedules/x', '/schedules/chat/x', '/projects']) assert.equal(scheduleRouteFromPath(path), null, path);
+  for (const path of ['/', '/schedules/x', `/schedules/chat/${ID(1)}`, '/projects']) assert.equal(scheduleRouteFromPath(path), null, path);
   assert.equal(sharedTaskUrl('abc', 'https://noureon.com/'), 'https://noureon.com/schedules/abc');
 });
 
@@ -115,17 +114,13 @@ test('the page has the three tabs, a search, and suggestions only below the acti
   assert.deepEqual(t.titles(), ['Task 1']);
 });
 
-test('the menu of a task pauses it, runs it, deletes it after a question, and turns its notifications off', async () => {
+test('the menu of a task runs it, pauses it, and deletes it after a question', async () => {
   const t = setup();
   await t.started.open();
   await tick(30);
   const more = () => t.$('.sch-card .pj-more').click();
   more();
-  assert.deepEqual(t.$$('.pj-menu-item').map((node) => node.textContent), ['Run now', 'Open chat', 'Share', 'Pause', 'Turn off notifications', 'Delete']);
-  t.pick('Turn off notifications');
-  await tick();
-  assert.deepEqual(t.server.calls.at(-1).body, { notify: false });
-  more();
+  assert.deepEqual(t.$$('.pj-menu-item').map((node) => node.textContent), ['Run now', 'Open chat', 'Share', 'Pause', 'Delete']);
   t.pick('Run now');
   await tick();
   assert.equal(t.$('.sch-card-line').textContent, 'Running');
@@ -210,7 +205,6 @@ test('a task that runs once is given a day, and a time that is past is not taken
   t.$('.sch-save').click();
   await tick();
   assert.equal(saved[0].schedule.date, '2099-01-01');
-  assert.equal(saved[0].notify, true);
 });
 
 test('"Custom" keeps one day at least, and is told apart from the plain choices', async () => {
@@ -277,17 +271,17 @@ test('a shared task is shown as a new one, to be looked at first', async () => {
   assert.deepEqual([made.body.title, made.body.prompt, made.body.schedule.freq], ['Shared', 'Shared words', 'weekly']);
 });
 
-test('the link of the mail opens the chat of the task, and the page goes when a chat is opened from it', async () => {
+test('the page goes when the chat of a task is opened from it, and a chat that is not there yet is said to come later', async () => {
   const chat = taskOf(1).conversationId;
-  const t = setup({ url: `https://noureon.test/schedules/chat/${chat}`, conversations: [{ id: chat, title: 'x', messages: [] }] });
-  await tick(30);
-  assert.deepEqual(t.opened, [chat]);
-  assert.equal(t.window.location.pathname, '/');
+  const t = setup({ conversations: [{ id: chat, title: 'x', messages: [] }] });
   await t.started.open();
   await tick(20);
   await t.started.act('chat', taskOf(1));
   assert.equal(t.$('.sch'), null);
-  assert.deepEqual(t.opened, [chat, chat]);
+  assert.deepEqual(t.opened, [chat]);
+  assert.equal(t.window.location.pathname, '/');
+  await t.started.act('chat', taskOf(1, { conversationId: null }));
+  assert.equal(t.told.at(-1)[0], 'The chat is there after the first run');
 });
 
 test('a run has its time and the name of its task above it, and a reply that changed tasks a card for each', () => {

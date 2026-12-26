@@ -610,7 +610,7 @@ export function createRunManager({
       if (beat) clearRepeating(beat);
       if (limit) clearTimer(limit);
       active.delete(runId);
-      if (task && controller.signal.reason !== RESTART) void schedules?.runEnded({ userId, taskId: task.id, ...taskEnd, conversationId: spec.conversationId });
+      if (task && controller.signal.reason !== RESTART) void schedules?.runEnded({ userId, taskId: task.id, ...taskEnd });
       if (naming && controller.signal.reason !== RESTART) void naming.flush();
       if (!ended && controller.signal.reason !== RESTART && !controller.signal.aborted) log('run_left_open', { runId });
       if (visionNext && controller.signal.reason !== RESTART) void run(visionNext);

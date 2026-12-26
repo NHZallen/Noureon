@@ -1,4 +1,4 @@
-// The page where a scheduled task is written or changed (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): its icon and name, what to do, whether to say when it is done, how often and when; and the
+// The page where a scheduled task is written or changed (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): its icon and name, what to do, how often and when; and the
 // page of "Custom" (every how many hours, days, weeks or months, on which days). As in the recording Allen gave. The times are the ones of `shared/schedule/recurrence.js`, which the server counts with too.
 
 import { dateIn, nextRun, normalizeSchedule, timeIn } from '../../../shared/schedule/recurrence.js';
@@ -25,11 +25,10 @@ const lastEmoji = (value) => {
 };
 
 /** A row of a group: words at the left, what is given at the right. */
-function rowOf(document, label, right, { button = false, hint = '' } = {}) {
+function rowOf(document, label, right, { button = false } = {}) {
   const row = make(document, button ? 'button' : 'div', 'sch-row');
   if (button) row.type = 'button';
   const words = make(document, 'span', 'sch-row-label', label);
-  if (hint) words.append(make(document, 'span', 'sch-row-hint', hint));
   row.append(words, right);
   return row;
 }
@@ -127,7 +126,7 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   let zone = task?.timeZone || timeZone;
   const given = task || draft || {};
   const start = {
-    emoji: given.emoji || '', title: given.title || '', prompt: given.prompt || '', notify: task ? task.notify : true,
+    emoji: given.emoji || '', title: given.title || '', prompt: given.prompt || '',
     schedule: (given.schedule && normalizeSchedule(given.schedule, { timeZone: zone, now: now() })) || firstSchedule(now(), timeZone)
   };
   const state = structuredClone(start);
@@ -165,7 +164,7 @@ export function openScheduleEditor({ document, root, language, task = null, draf
     saving = true;
     refresh();
     const timed = !task || JSON.stringify(state.schedule) !== JSON.stringify(start.schedule);
-    const input = Object.fromEntries(['title', 'emoji', 'prompt', 'notify'].filter((name) => !task || state[name] !== start[name]).map((name) => [name, state[name]]));
+    const input = Object.fromEntries(['title', 'emoji', 'prompt'].filter((name) => !task || state[name] !== start[name]).map((name) => [name, state[name]]));
     const result = await save({ ...input, ...(timed ? { schedule: state.schedule, timeZone: zone } : {}) });
     saving = false;
     if (result.ok) { panel.close(); return; }
@@ -206,17 +205,6 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   prompt.addEventListener('input', () => { mirror.textContent = `${prompt.value}\n`; changed({ prompt: prompt.value }); });
   box.append(mirror, prompt);
 
-  // ----- the mail when it is done
-  const toggle = make(document, 'button', 'sch-switch');
-  toggle.type = 'button';
-  toggle.setAttribute('role', 'switch');
-  toggle.setAttribute('aria-label', t('notify'));
-  toggle.setAttribute('aria-checked', String(state.notify));
-  toggle.append(make(document, 'span', 'sch-switch-dot'));
-  toggle.addEventListener('click', () => { changed({ notify: !state.notify }); toggle.setAttribute('aria-checked', String(state.notify)); });
-  const mail = make(document, 'div', 'sch-group');
-  mail.append(rowOf(document, t('notify'), toggle, { hint: t('notifyBy') }));
-
   // ----- how often, and when
   const repeat = make(document, 'div', 'sch-group');
   const when = make(document, 'div', 'sch-group');
@@ -254,7 +242,7 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   }
   drawTimes();
   if (note) panel.body.append(make(document, 'p', 'sch-note is-first', note));
-  panel.body.append(nameRow, box, mail, repeat, when);
+  panel.body.append(nameRow, box, repeat, when);
   panel.sheet.append(chatButton);
   refresh();
   return panel;

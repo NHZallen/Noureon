@@ -11,7 +11,6 @@ import { LIMITS, PROTOCOL_VERSION } from '../../server/protocol.js';
 import { createRunManager } from '../../server/runs.js';
 import { createRunStore } from '../../server/run-store.js';
 import { validateRunSpec } from '../../server/run-spec.js';
-import { mailForRun } from '../../server/schedules/mail.js';
 import { createSchedules, oneEmoji } from '../../server/schedules/service.js';
 import { isQuietAnswer, makeTemplate, runMessage } from '../../server/schedules/template.js';
 
@@ -79,7 +78,6 @@ function fakeDatabase({ chats = [CHAT] } = {}) {
       }
       if (name === 'server_schedule_conversation') return { exists: living.has(args.p_conversation_id), messages: living.has(args.p_conversation_id) ? messages.filter((row) => row.conversation_id === args.p_conversation_id).map((row) => ({ role: row.role, parts: row.parts })) : [] };
       if (name === 'server_create_schedule_conversation') { living.set(args.p_conversation_id, { id: args.p_conversation_id, title: args.p_title, model: args.p_model, provider: args.p_provider }); return null; }
-      if (name === 'server_schedule_owner_email') return 'person@example.test';
       if (name === 'server_upsert_workspace_message') { messages.push(structuredClone(args.p_row)); return null; }
       return null;
     }
@@ -92,11 +90,10 @@ function setup({ provider = () => says('It will be sunny.'), chats, connectors =
   const db = fakeDatabase({ chats });
   db.now = () => time;
   const vault = createKeyVault([{ version: 1, key: randomBytes(32).toString('base64') }]);
-  const mails = [];
   const logs = [];
   const requests = [];
   const log = (event, data) => logs.push({ event, ...data });
-  const schedules = createSchedules({ db, vault, log, now: () => time, appUrl: 'https://noureon.example', mailer: { configured: true, send: async (mail) => { mails.push(mail); } } });
+  const schedules = createSchedules({ db, vault, log, now: () => time });
   const runs = createRunManager({
     store: createRunStore({ db, limits: LIMITS }), db, vault, schedules, connectors, limits: LIMITS, log, now: () => time,
     fetchImpl: async (url, options) => { const body = JSON.parse(options.body); requests.push(body); return provider(body, requests.length); }
@@ -104,7 +101,7 @@ function setup({ provider = () => says('It will be sunny.'), chats, connectors =
   schedules.attach(runs);
   const settled = async () => { for (let turn = 0; turn < 400 && runs.activeCount; turn += 1) await new Promise((resolve) => setTimeout(resolve, 5)); await new Promise((resolve) => setTimeout(resolve, 20)); };
   return {
-    db, vault, mails, logs, requests, schedules, runs, settled,
+    db, vault, logs, requests, schedules, runs, settled,
     at: (text) => { time = Date.parse(text); },
     row: (index = 0) => db.tables.scheduled_tasks[index],
     /** The clock looks, and what it started is over. */
@@ -180,12 +177,6 @@ test('when the time comes it runs by itself: once, into the chat, with the mark 
   assert.equal(world.row().last_status, 'done');
   assert.ok(world.row().key_envelope, 'it goes on: the keys stay');
   assert.equal(world.db.tables.server_runs[0].model.kind, 'schedule');
-  // The mail names the task and links to the chat; what it found is not in it.
-  assert.equal(world.mails.length, 1);
-  assert.equal(world.mails[0].to, 'person@example.test');
-  assert.match(world.mails[0].subject, /天氣/);
-  assert.match(world.mails[0].text, new RegExp(`https://noureon\\.example/schedules/chat/${CHAT}`));
-  assert.doesNotMatch(JSON.stringify(world.mails[0]), /sunny/);
 });
 
 test('a chat that was deleted: the next run opens a new one with the name of the task, and stays in that one', async () => {
@@ -221,19 +212,18 @@ test('a single time: done after it ran, and its keys are gone', async () => {
   await assert.rejects(world.schedules.create(USER, daily({ schedule: { freq: 'once', date: '2026-12-26', time: '08:00' } }), given()), { code: 'past' });
 });
 
-test('nothing to tell: no message and no mail', async () => {
+test('nothing to tell: no message', async () => {
   const world = setup({ provider: () => says('[[NO_UPDATE]]') });
   await world.schedules.create(USER, daily(), given());
   world.at('2026-12-27T00:00:05Z');
   await world.tick();
   assert.equal(world.db.messages.length, 0);
-  assert.equal(world.mails.length, 0);
   assert.equal(world.row().last_status, 'quiet');
   assert.equal(isQuietAnswer('Nothing new. [[NO_UPDATE]]'), true);
   assert.equal(isQuietAnswer('Three new mails.'), false);
 });
 
-test('a run that fails says so in the chat and by mail; after five in a row the task is paused and its keys are gone', async () => {
+test('a run that fails says so in the chat; after five in a row the task is paused and its keys are gone', async () => {
   const world = setup({ provider: () => new Response(JSON.stringify({ error: { message: `bad key ${KEY}` } }), { status: 401 }) });
   await world.schedules.create(USER, daily(), given());
   for (let day = 27; day <= 31; day += 1) {
@@ -246,8 +236,7 @@ test('a run that fails says so in the chat and by mail; after five in a row the 
   assert.equal(world.row().status, 'paused');
   assert.equal(world.row().key_envelope, null);
   assert.equal(world.row().last_status, 'failed');
-  assert.match(world.mails.at(-1).subject, /已暫停/);
-  assert.doesNotMatch(JSON.stringify([world.db.messages, world.logs, world.mails]), /sk-provider-secret/);
+  assert.doesNotMatch(JSON.stringify([world.db.messages, world.logs]), /sk-provider-secret/);
 });
 
 test('too many replies going at that moment: it waits a minute and is not lost', async () => {
@@ -330,7 +319,7 @@ test('nobody reaches the task of somebody else, and what a page is given holds n
   await world.schedules.remove(OTHER, id);
   assert.deepEqual(await world.schedules.list(OTHER), []);
   const [task] = await world.schedules.list(USER);
-  assert.deepEqual(Object.keys(task).sort(), ['conversationId', 'createdAt', 'emoji', 'id', 'lastError', 'lastRunAt', 'lastStatus', 'model', 'nextRunAt', 'notify', 'prompt', 'running', 'schedule', 'search', 'status', 'timeZone', 'title', 'updatedAt']);
+  assert.deepEqual(Object.keys(task).sort(), ['conversationId', 'createdAt', 'emoji', 'id', 'lastError', 'lastRunAt', 'lastStatus', 'model', 'nextRunAt', 'prompt', 'running', 'schedule', 'search', 'status', 'timeZone', 'title', 'updatedAt']);
   assert.doesNotMatch(JSON.stringify(task), /Be brief|secret|envelope/);
 });
 
@@ -402,19 +391,6 @@ test('one emoji, whatever is written', () => {
   assert.equal(oneEmoji('🇹🇼'), '🇹🇼');
   assert.equal(oneEmoji('weather'), '');
   assert.equal(oneEmoji(''), '');
-});
-
-test('the mail in five languages', () => {
-  const subjects = new Set();
-  for (const language of ['zh-TW', 'en', 'fr', 'ru', 'es']) {
-    for (const [status, givenUp] of [['done', false], ['failed', false], ['failed', true]]) {
-      const mail = mailForRun({ task: { title: '<b>A & $& B</b>', language, conversation_id: CHAT }, status, givenUp, appUrl: 'https://noureon.example' });
-      assert.match(mail.subject, /<b>A & \$& B<\/b>/);
-      assert.doesNotMatch(mail.html, /<b>A/, 'the name is text');
-      subjects.add(mail.subject);
-    }
-  }
-  assert.equal(subjects.size, 15);
 });
 
 test('over the network: signed in only, the answers hold no key, and what cannot be done says why', async () => {

@@ -1,9 +1,9 @@
 // The routes of the scheduled tasks (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md). Only the person who owns a task reaches it. `request` is the request of a reply as the page would send it
 // ({ clientVersion, model, request, tools, secrets, search }): the server keeps it (the keys sealed) so that the task can run when the page is closed. No answer ever holds a key or the request.
 //   GET    /v1/schedules               -> { tasks }
-//   POST   /v1/schedules               { title, emoji, prompt, schedule, timeZone, notify, conversationId?, request } -> 201 { task }
+//   POST   /v1/schedules               { title, emoji, prompt, schedule, timeZone, conversationId?, request } -> 201 { task }
 //   GET    /v1/schedules/:id           -> { task }
-//   PUT    /v1/schedules/:id           { any of title, emoji, prompt, schedule, timeZone, notify, request } -> { task }
+//   PUT    /v1/schedules/:id           { any of title, emoji, prompt, schedule, timeZone, request } -> { task }
 //   DELETE /v1/schedules/:id           -> { ok }
 //   POST   /v1/schedules/:id/pause     -> { task }
 //   POST   /v1/schedules/:id/resume    { request } -> { task }
@@ -22,7 +22,7 @@ const CODES = { not_found: ERROR_CODES.notFound, bad_task: ERROR_CODES.badReques
 const UUID = new RegExp(`^${ID}$`, 'i');
 
 export function createScheduleRoutes({ schedules, limiter = null }) {
-  const wordsOf = (body) => Object.fromEntries(['title', 'emoji', 'prompt', 'schedule', 'timeZone', 'notify'].filter((name) => body?.[name] !== undefined).map((name) => [name, body[name]]));
+  const wordsOf = (body) => Object.fromEntries(['title', 'emoji', 'prompt', 'schedule', 'timeZone'].filter((name) => body?.[name] !== undefined).map((name) => [name, body[name]]));
   const requestOf = (body) => (body?.request && typeof body.request === 'object' ? body.request : null);
   const routes = [
     { method: 'GET', re: /^\/v1\/schedules$/, run: async ({ user }) => [200, { tasks: await schedules.list(user.id) }] },

@@ -58,7 +58,7 @@ export function createScheduleClient({ request = serverRequest, collect = async 
       const made = await requestFor({ prompt: input.prompt, active });
       return made.ok ? taskOf(await ask('POST', '/v1/schedules', { ...input, request: made.request })) : made;
     },
-    /** `changes`: any of title, emoji, prompt, schedule, timeZone, notify. */
+    /** `changes`: any of title, emoji, prompt, schedule, timeZone. */
     async update(task, changes) {
       const reworded = changes.prompt !== undefined && changes.prompt !== task.prompt;
       // (A finished task that is given a new time runs again: it has no keys any more. New words may need the web where the old ones did not.)

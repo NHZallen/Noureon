@@ -36,7 +36,7 @@ test('nobody but the server reads the tasks, the shared copies or calls the func
     assert.match((await A.error(`select count(*) from public.${table}`))?.message || 'it worked', /permission denied/, table);
     assert.match((await database.anon.error(`select count(*) from public.${table}`))?.message || 'it worked', /permission denied/, table);
   }
-  for (const call of ['server_claim_scheduled_tasks(1, 60)', `server_schedule_conversation('${ada}', '${id()}', 5)`, `server_create_schedule_conversation('${ada}', '${id()}', 'x', 'm', 'p')`, `server_schedule_owner_email('${bob}')`]) {
+  for (const call of ['server_claim_scheduled_tasks(1, 60)', `server_schedule_conversation('${ada}', '${id()}', 5)`, `server_create_schedule_conversation('${ada}', '${id()}', 'x', 'm', 'p')`]) {
     assert.match((await A.error(`select * from public.${call}`))?.message || 'it worked', /permission denied/, call);
   }
 });
@@ -84,10 +84,6 @@ test('the chat the server opens can be written in by the server and read by its 
   const messages = await A.query('select sequence::int as sequence, parts from public.workspace_messages where conversation_id = $1', [chat]);
   assert.deepEqual(messages, [{ sequence: 0, parts: [{ text: 'Sunny' }] }]);
   assert.equal((await B.query('select id from public.workspace_conversations where id = $1', [chat])).length, 0);
-});
-
-test('the address of an account is given to the server only', async () => {
-  assert.equal((await database.service.query('select public.server_schedule_owner_email($1) as email', [bob]))[0].email, 'bob@example.test');
 });
 
 test('a copy that was shared goes with its task, and with the person', async () => {

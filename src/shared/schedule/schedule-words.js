@@ -1,4 +1,4 @@
-// How the times of a scheduled task are said in the language of the person: "every day", "tomorrow, 8:00". For the page (the list, the editor, the card in a chat) and the server (the mail). The names of the
+// How the times of a scheduled task are said in the language of the person: "every day", "tomorrow, 8:00". For the page (the list, the editor, the card in a chat) and the server (what the tool tells the model). The names of the
 // days and the way a time is written come from Intl. No browser globals.
 
 import { dateIn } from './recurrence.js';

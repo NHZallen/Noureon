@@ -30,7 +30,7 @@ export function taskLine(task, language, now = Date.now()) {
 }
 
 /**
- * The items of the "⋯" of a task, the same on its card and in its editor. `act(name, task)` does one of: run, chat, share, pause, resume, notify, remove.
+ * The items of the "⋯" of a task, the same on its card and in its editor. `act(name, task)` does one of: run, chat, share, pause, resume, remove.
  */
 export function taskMenuItems(task, language, act) {
   const item = (key, mark, name, rest = {}) => ({ label: scheduleText(language, key), ...mark, action: () => act(name, task), ...rest });
@@ -39,7 +39,6 @@ export function taskMenuItems(task, language, act) {
     item('openChat', { icon: 'chat' }, 'chat'),
     item('share', { mark: MARKS.share }, 'share'),
     ...(task.status === 'active' ? [item('pause', { mark: MARKS.pause }, 'pause')] : task.status === 'paused' ? [item('resume', { mark: MARKS.play }, 'resume')] : []),
-    item(task.notify ? 'notifyOff' : 'notifyOn', { mark: task.notify ? MARKS.bellOff : MARKS.bell }, 'notify'),
     item('remove', { icon: 'trash' }, 'remove', { danger: true })
   ];
 }
@@ -112,7 +111,7 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
     const query = state.query.trim().toLowerCase();
     const inTab = (state.tasks || []).filter((task) => task.status === state.tab);
     const shown = query ? inTab.filter((task) => `${task.title} ${task.prompt}`.toLowerCase().includes(query)) : inTab;
-    const sign = JSON.stringify([state.tab, query, state.failure, state.tasks === null, shown.map((task) => [task.id, task.title, task.emoji, task.notify, taskLine(task, language)])]);
+    const sign = JSON.stringify([state.tab, query, state.failure, state.tasks === null, shown.map((task) => [task.id, task.title, task.emoji, taskLine(task, language)])]);
     if (sign !== state.sign) {
       state.sign = sign;
       // (The menu of a card that is drawn again would hang on nothing.)

@@ -9,8 +9,6 @@ const svg = (inner, size = 18) => `<svg xmlns="http://www.w3.org/2000/svg" width
 export const MARKS = Object.freeze({
   play: svg('<circle cx="12" cy="12" r="9"></circle><path d="M10 8.5v7l5.5-3.5z"></path>'),
   pause: svg('<circle cx="12" cy="12" r="9"></circle><path d="M10 9v6"></path><path d="M14 9v6"></path>'),
-  bell: svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path>'),
-  bellOff: svg('<path d="M18 8a6 6 0 0 0-9.3-5"></path><path d="M6 8c0 7-3 9-3 9h14"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path><path d="M3 3l18 18"></path>'),
   share: svg('<path d="M12 15V3"></path><path d="M8 7l4-4 4 4"></path><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path>'),
   clock: svg('<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>', 20),
   updown: svg('<path d="M8 9l4-4 4 4"></path><path d="M16 15l-4 4-4-4"></path>', 16),

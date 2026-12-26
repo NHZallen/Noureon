@@ -15,7 +15,6 @@ create table if not exists public.scheduled_tasks (
   status text not null default 'active' check (status in ('active', 'paused', 'done')),
   schedule jsonb not null check (jsonb_typeof(schedule) = 'object'),
   time_zone text not null check (char_length(time_zone) between 1 and 80),
-  notify boolean not null default true,
   template jsonb not null check (jsonb_typeof(template) = 'object'),
   key_envelope text check (char_length(key_envelope) <= 20000),
   key_version integer check (key_version between 1 and 32000),
@@ -148,16 +147,3 @@ end;
 $$;
 revoke all on function public.server_create_schedule_conversation(uuid, uuid, text, text, text) from public, anon, authenticated;
 grant execute on function public.server_create_schedule_conversation(uuid, uuid, text, text, text) to service_role;
-
--- The address of the account a task belongs to, for the mail that says it ran (the address is never taken from a request).
-create or replace function public.server_schedule_owner_email(p_user_id uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select users.email::text from auth.users users where users.id = p_user_id;
-$$;
-revoke all on function public.server_schedule_owner_email(uuid) from public, anon, authenticated;
-grant execute on function public.server_schedule_owner_email(uuid) to service_role;

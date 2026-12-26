@@ -61,7 +61,6 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
       return;
     }
     if (name === 'run') { const result = await client.runNow(task); if (result.ok) onGone(); await done(result, 'started'); return; }
-    if (name === 'notify') { await done(await client.update(task, { notify: !task.notify }), 'saved'); return; }
     const result = await (name === 'pause' ? client.pause(task) : client.resume(task));
     if (result.ok) onGone();
     await done(result, name === 'pause' ? 'pausedNow' : 'resumedNow');
@@ -170,11 +169,10 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     }).observe(settings, { attributes: true, attributeFilter: ['class'] });
   }
 
-  // ----- the address: the page, the chat of a task (from the mail that says it ran) or a task someone shared
+  // ----- the address: the page, or a task someone shared
   const route = scheduleRouteFromPath(win.location?.pathname);
   if (route) {
     const start = async () => {
-      if (route.chat) { try { win.history.replaceState(win.history.state, '', '/'); } catch { /* the address stays */ } await openChat(route.chat); return; }
       await open();
       if (!route.shared) return;
       const result = await client.shared(route.shared);

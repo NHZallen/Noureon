@@ -245,10 +245,6 @@
       "destination": "/index.html"
     },
     {
-      "source": "/schedules/chat/:id",
-      "destination": "/index.html"
-    },
-    {
       "source": "/s/:code",
       "destination": "/index.html"
     },

@@ -5,7 +5,7 @@ export const MAX_TASKS = 200;
 const TABLE = 'scheduled_tasks';
 const SHARES = 'scheduled_task_shares';
 // (Without the template and the envelope: what a list needs.)
-const LISTED = 'id,user_id,conversation_id,title,emoji,prompt,status,schedule,time_zone,notify,next_run_at,last_run_at,last_status,last_error,failures,run_id,created_at,updated_at,model:template->model,language:template->request->>language,web:template->tools->>webSearch,advanced:template->tools->>advanced';
+const LISTED = 'id,user_id,conversation_id,title,emoji,prompt,status,schedule,time_zone,next_run_at,last_run_at,last_status,last_error,failures,run_id,created_at,updated_at,model:template->model,language:template->request->>language,web:template->tools->>webSearch,advanced:template->tools->>advanced';
 
 export function createScheduleStore({ db, vault }) {
   const aad = (userId, id) => ({ userId, messageId: `schedule:${id}` });
@@ -30,7 +30,6 @@ export function createScheduleStore({ db, vault }) {
     claim: (limit, leaseSeconds) => db.rpc('server_claim_scheduled_tasks', { p_limit: limit, p_lease_seconds: leaseSeconds }),
     chat: (userId, conversationId) => db.rpc('server_schedule_conversation', { p_user_id: userId, p_conversation_id: conversationId, p_max_messages: 12 }),
     openChat: ({ userId, id, title, model }) => db.rpc('server_create_schedule_conversation', { p_user_id: userId, p_conversation_id: id, p_title: title, p_model: String(model?.info?.id || model?.id || ''), p_provider: String(model?.provider || '') }),
-    email: (userId) => db.rpc('server_schedule_owner_email', { p_user_id: userId }),
     share: (row) => db.insert(SHARES, row, { returning: 'code' }),
     shared: async (code) => first(await db.select(SHARES, { filters: { code: `eq.${code}` }, select: 'title,emoji,prompt,schedule', limit: 1 }))
   };
