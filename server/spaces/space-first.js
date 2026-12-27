@@ -21,7 +21,10 @@ Make it in this reply. The guide is below; you have it already.
 - What no call gives cannot be had: make the space with the nearest thing that works, and say in one plain sentence what is missing.
 - Should the message on a second reading ask for no space, just answer it.`;
 
-/** `making`: the message asks for a space; `isSpaceTool(name)`; `isNeeded(name)`: a tool this message plainly needs first (the browser, when a website has to be worked for what the space shows). */
+/**
+ * `isNeeded`: a tool this message plainly needs first (the browser, when a website has to be worked for what the space shows).
+ * @param {{ making?: boolean, isSpaceTool: (name: string) => boolean, isNeeded?: (name: string) => boolean }} options
+ */
 export function createSpaceFirst({ making = false, isSpaceTool, isNeeded = () => false }) {
   let waiting = Boolean(making);
   let lookups = 0;

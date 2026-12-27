@@ -70,7 +70,7 @@ function shortJson(value) {
  * `changes`: a list that is told each space that was made or changed ({ id, name, icon, action }), for the cards under the reply; `emit(event)` tells the pages that are watching; `watching()` whether there is
  * one; `inChat`: what service.forChat gave. Returns the loader, with `answer(checkId, report)` for what the page says of a check.
  */
-export function createSpaceLoader({ service, userId, conversationId, options, language, capture, messages = {}, changes, emit = (_event) => {}, watching = () => false, inChat = [], files = null, signal = null, now = Date.now, checkMs = CHECK_MS, isNeeded = (_name) => false }) {
+export function createSpaceLoader({ service, userId, conversationId, options, language, capture, messages = {}, changes, emit = (_event) => {}, watching = () => false, inChat = [], files = null, signal = null, now = Date.now, checkMs = CHECK_MS, isNeeded = undefined }) {
   const { timeZone } = options;
   const first = createSpaceFirst({ making: options.make === true, isSpaceTool: (name) => NAMES.has(name), isNeeded });
   let calls = 0;
