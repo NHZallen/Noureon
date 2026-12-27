@@ -130,12 +130,19 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   let writing = '';
   // What the model is at while it thinks: a page takes it minutes, and "Thinking" alone looks as if nothing went on.
   const aim = (key) => emit({ type: 'aim', label: key ? sandboxText(language, key) : '' });
+  // And where the making of it is, for the row in the menu and the page that shows it growing: 'thinking', 'writing', 'checking' (the space is there from then on).
+  const stage = (name, more = {}) => emit({ type: 'space', event: 'stage', stage: name, ...more });
   /** The arguments of a call as they come. */
   function progress({ name, arguments: raw }) {
     if (!['space_create', 'space_edit'].includes(name) || typeof raw !== 'string') return;
     // (Writing a page takes a while: the step says so from its first word on.)
     const label = labelOf(name, { name: wholeString(raw, 'name'), what: wholeString(raw, 'what') });
-    if (writing !== label) { writing = label; emit({ type: 'writing', label, kind: 'skill' }); }
+    if (writing !== label) {
+      writing = label;
+      emit({ type: 'writing', label, kind: 'skill' });
+      // (A change says which space it is of: its row in the menu shows it.)
+      stage('writing', { id: name === 'space_edit' ? wholeString(raw, 'id') || here[0] || '' : '', name: wholeString(raw, 'name').slice(0, 60), icon: wholeString(raw, 'icon').slice(0, 16) });
+    }
     const at = now();
     if (at - draftAt < DRAFT_MS) return;
     draftAt = at;
@@ -240,7 +247,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   const request = () => { const { model, request: asked, tools } = capture(); return { model, request: asked, tools }; };
 
   async function act(name, args) {
-    if (name === 'space_guide') { const isNew = !guided; guided = true; first.begin(); if (isNew) aim('spaceThinking'); return isNew ? spaceGuide() : 'You have the guide already: it is above.'; }
+    if (name === 'space_guide') { const isNew = !guided; guided = true; first.begin(); if (isNew) { aim('spaceThinking'); stage('thinking'); } return isNew ? spaceGuide() : 'You have the guide already: it is above.'; }
     if (name === 'space_try') {
       tries += 1;
       const { model, request: asked } = capture();
@@ -257,6 +264,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
       note(row, 'create');
       first.made();
       aim('spaceChecking');
+      stage('checking', { id: row.id, name: row.name, icon: row.icon || '' });
       return report(row, [`The space "${row.name}" was made (id ${row.id}).`, pictures].filter(Boolean).join('\n'));
     }
     const id = await idOf(args);
@@ -277,6 +285,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
       note(row, 'update');
       first.made();
       aim('spaceChecking');
+      stage('checking', { id: row.id, name: row.name, icon: row.icon || '' });
       return report(row, ['The space was changed.', pictures].filter(Boolean).join('\n'));
     }
     if (name === 'space_undo') {
@@ -305,7 +314,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
     stepEvent: (call) => (KEYS[call?.name] ? { type: 'memory', key: KEYS[call.name], label: labelOf(call.name, call.args) } : null),
     outcome: () => { const done = step; step = null; return done; },
     /** The reply begins: a message that asks for a space says from its first word on what it is at. */
-    begin() { if (options.make === true) aim('spaceThinking'); },
+    begin() { if (options.make === true) { aim('spaceThinking'); stage('thinking'); } },
     progress,
     answer,
     async run(call) {

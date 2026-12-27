@@ -40,7 +40,8 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     const element = make(document, 'div', 'sp-card');
     // (Not the words of the answer: it is not copied with them.)
     element.setAttribute('contenteditable', 'false');
-    const shot = make(document, 'button', 'sp-shot');
+    // (With a light going over it until there is something to see.)
+    const shot = make(document, 'button', 'sp-shot sp-glint');
     shot.type = 'button';
     const foot = make(document, 'div', 'sp-foot');
     const words = make(document, 'div', 'sp-words');
@@ -66,7 +67,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       if (node.parentNode !== shot) shot.append(node);
       size();
       win.requestAnimationFrame(() => node.classList.add('is-shown'));
-      win.setTimeout(() => before?.dispose(), FADE_MS + 40);
+      win.setTimeout(() => { before?.dispose(); if (layer?.node === node) shot.classList.remove('sp-glint'); }, FADE_MS + 40);
     };
     const image = (url) => { const node = make(document, 'img'); node.alt = ''; node.decoding = 'async'; node.src = url; return node; };
     const label = (space) => {
@@ -95,7 +96,13 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       /** The page as it is being written. */
       grow(html, told) {
         if (told.name || told.icon) label(told);
-        if (!draft) { draft = createDraftFrame({ document, edges: EDGES }); show(draft.element, draft.dispose); draft.element.classList.add('is-page'); }
+        if (!draft) {
+          const mine = createDraftFrame({ document, edges: EDGES, onContent: () => show(mine.element, mine.dispose) });
+          mine.element.classList.add('sp-layer', 'is-page');
+          shot.append(mine.element);
+          size();
+          draft = mine;
+        }
         draft.grow(html);
       },
       /** Runs the space in the card: resolves { errors, picture, opened } once it has settled, and shows the picture of it. `report({ errors, picture })` is called as soon as both are there. */
@@ -109,7 +116,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
         host.append(frame.element);
         size();
         await whenSettled(frame, { view: win, mostMs: report ? 6000 : 9000 });
-        if (host === shot) { show(frame.element, frame.dispose); draft = null; }
+        if (host === shot) { if (draft && layer?.node !== draft.element) draft.dispose(); show(frame.element, frame.dispose); draft = null; }
         if (report) report({ errors, picture: await frame.picture({ waitMs: 4500 }) });
         const top = await frame.picture({ scale: 2, height: SHOWN, waitMs: 6000 });
         if (top) {
@@ -121,7 +128,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       take() {
         if (card.taking || !element.isConnected) return;
         card.taking = true;
-        busy = busy.then(async () => { const space = spaceOf(card.id); if (space && element.isConnected && !posterOf(space)) await card.run(space); else if (space) card.taking = false; card.paint(); }).catch((error) => console.warn('The picture of a space could not be taken.', error)).finally(() => { card.taking = false; });
+        busy = busy.then(async () => { const space = spaceOf(card.id); if (space && element.isConnected && !posterOf(space)) await card.run(space); else if (space) card.taking = false; card.paint(); }).catch((error) => console.warn('The picture of a space could not be taken.', error)).finally(() => { card.taking = false; if (!layer) shot.classList.remove('sp-glint'); });
       },
       dispose() { cards.delete(card); resizing?.disconnect(); seen?.unobserve(element); layer?.dispose(); draft?.dispose(); element.remove(); }
     };
@@ -163,6 +170,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     },
     /** What a reply that is being made says of a space it makes (space-events.js). */
     live(detail) {
+      if (detail.event !== 'draft' && detail.event !== 'check') return;
       const box = boxOf(detail.element);
       let entry = live.get(detail.runId);
       if (!entry) {

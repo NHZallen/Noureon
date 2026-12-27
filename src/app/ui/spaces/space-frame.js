@@ -125,8 +125,11 @@ export function shownSoFar(html) {
   return out + (open >= 0 && !rest.includes('>', open) ? rest.slice(0, open) : rest);
 }
 
-/** The page of a space as it grows: `grow(html)` with all that is written so far. Nothing of it runs. Returns { element, grow, dispose }. */
-export function createDraftFrame({ document, edges = { top: 0, bottom: 0 } }) {
+// (The first thing that is seen in a page: an element or words in its body.)
+const SEEN = /<body[^>]*>(?:\s|<!--[\s\S]*?-->)*(?:<(?!\/|style|!)[a-z]|[^\s<])/i;
+
+/** The page of a space as it grows: `grow(html)` with all that is written so far. Nothing of it runs. `onContent()`: there is something to see in it. Returns { element, grow, dispose }. */
+export function createDraftFrame({ document, edges = { top: 0, bottom: 0 }, onContent = () => {} }) {
   const view = document.defaultView || globalThis;
   const element = document.createElement('iframe');
   element.className = 'sp-frame';
@@ -138,6 +141,7 @@ export function createDraftFrame({ document, edges = { top: 0, bottom: 0 } }) {
   let ready = false;
   let wanted = '';
   let sent = 0;
+  let seen = false;
   const send = () => {
     if (!ready || wanted.length <= sent) return;
     const first = !sent;
@@ -146,6 +150,7 @@ export function createDraftFrame({ document, edges = { top: 0, bottom: 0 } }) {
     // (The room under the buttons of the app, as the finished page has it.)
     if (first) add = add.replace(/<head[^>]*>|$/i, (tag) => `${tag}<style>:root{--space-top:${edges.top}px;--space-bottom:${edges.bottom}px}</style>`);
     element.contentWindow?.postMessage({ type: TYPE, add }, '*');
+    if (!seen && SEEN.test(wanted)) { seen = true; onContent(); }
   };
   const hear = (event) => { if (event.source === element.contentWindow && event.data?.type === `${TYPE}-frame` && !ready) { ready = true; send(); } };
   view.addEventListener('message', hear);

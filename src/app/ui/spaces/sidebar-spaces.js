@@ -3,6 +3,8 @@
 
 import { drawPins, registerPins } from '../pins/pins.js';
 import { make } from '../projects/project-parts.js';
+import { spacesBeingMade } from './space-events.js';
+import { spacesAtWork } from './space-progress.js';
 import { spaceButton, spaceIcon, SPACE_MARKS } from './space-parts.js';
 import { spaceText } from './space-texts.js';
 
@@ -13,13 +15,15 @@ export function createSidebarSpaces({ document, language, spaces, hasAccount = (
   const win = document.defaultView;
   const t = (key, values) => spaceText(language(), key, values);
   const isPhone = () => win.innerWidth < 768;
+  // The spaces a reply is at: those there already have their name lit, the others a row of their own until they are there.
+  let atWork = { working: new Map(), pending: [] };
 
   const rowOf = (space) => {
     const row = make(document, 'div', `sidebar-item sp-side-row w-full text-left p-2.5 rounded-lg flex items-center justify-between cursor-pointer${spaces.current?.id === space.id ? ' active' : ''}`);
     row.dataset.spaceId = space.id;
     row.setAttribute('role', 'button');
     row.tabIndex = 0;
-    const name = make(document, 'span', 'sp-side-name truncate text-sm', space.name);
+    const name = make(document, 'span', `sp-side-name truncate text-sm${atWork.working.has(space.id) ? ' is-working' : ''}`, space.name);
     const more = spaceButton(document, 'updown', t('more'), (event) => { event.stopPropagation(); void spaces.showMenu(space, 'side', { anchor: more }); }, 'sp-side-more');
     more.setAttribute('aria-haspopup', 'menu');
     row.append(spaceIcon(document, space.icon, 'sp-side-icon'), name, more);
@@ -41,15 +45,24 @@ export function createSidebarSpaces({ document, language, spaces, hasAccount = (
     row.addEventListener('keydown', (event) => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void spaces.open(space.id); } });
     return row;
   };
+  const pendingRow = (entry) => {
+    const row = make(document, 'button', `sidebar-item sp-side-row w-full text-left p-2.5 rounded-lg flex items-center cursor-pointer${spaces.page()?.view?.runId === entry.runId ? ' active' : ''}`);
+    row.type = 'button';
+    row.append(spaceIcon(document, entry.icon, 'sp-side-icon'), make(document, 'span', 'sp-side-name truncate text-sm is-working', entry.name || t('newSpace')));
+    row.addEventListener('click', () => { void spaces.openMaking(entry.runId); });
+    return row;
+  };
   registerPins('space', { items: () => (spaces.client.known || []).filter((space) => space.pinned), row: rowOf });
 
   document.getElementById('spaces-create-btn')?.addEventListener('click', () => { void spaces.create(); });
   function render() {
+    // (Without a cloud account there are none: the row that makes one says what is needed.)
+    const known = hasAccount() ? spaces.client.known || [] : [];
+    atWork = spacesAtWork(hasAccount() ? spacesBeingMade() : [], known);
     drawPins(document);
     const list = document.getElementById('spaces-list');
     if (!list) return;
-    // (Without a cloud account there are none: the row that makes one says what is needed.)
-    list.replaceChildren(...(hasAccount() ? spaces.client.known || [] : []).filter((space) => !space.pinned).map(rowOf));
+    list.replaceChildren(...atWork.pending.map(pendingRow), ...known.filter((space) => !space.pinned).map(rowOf));
     const create = document.getElementById('spaces-create-btn');
     const icon = create?.querySelector('.sp-side-icon');
     if (icon && !icon.firstChild) icon.innerHTML = SPACE_MARKS.add;

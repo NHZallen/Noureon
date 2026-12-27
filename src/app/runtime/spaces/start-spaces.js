@@ -3,7 +3,7 @@
 
 import { MEMORY_UPDATED_EVENT, MESSAGE_DRAWN_EVENT } from '../../ui/memory-notes/memory-events.js';
 import { createMenuNeighbour } from '../../ui/pages/page-and-menu.js';
-import { PENDING_SPACE_KEY, SPACE_EVENT, setOpenSpace } from '../../ui/spaces/space-events.js';
+import { PENDING_SPACE_KEY, SPACE_EVENT, setOpenSpace, spacesBeingMade } from '../../ui/spaces/space-events.js';
 import { spaceText } from '../../ui/spaces/space-texts.js';
 import { whenCalm } from '../../ui/motion/calm.js';
 import { USER_READY_EVENT, getAnnouncedUser, hasCloudAccount } from '../features/user-ready.js';
@@ -113,8 +113,37 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
     if (!from) menuOfPage.shut();
     await stage();
     page.open(space, { from });
+    syncPage();
     // (Beside it stands its own chat: that is where it is changed.)
     if (page.isBeside && chatOf(space) && getCurrentConversationId() !== space.conversationId) await loadChat(space.conversationId);
+  };
+
+  // ----- a space that a reply is making or changing now (space-events.js): its row in the menu, and the page that shows it
+  const entryFor = (view) => view && spacesBeingMade().find((one) => (view.runId ? one.runId === view.runId : one.spaceId === view.id));
+  const syncPage = () => page?.progress(entryFor(page.view) || null);
+  const openMaking = async (runId) => {
+    const entry = spacesBeingMade().find((one) => one.runId === runId);
+    if (!entry) return;
+    menuOfPage.opens();
+    menuOfPage.shut();
+    await stage();
+    page.openMaking(entry);
+    if (page.isBeside && entry.conversationId && getCurrentConversationId() !== entry.conversationId) await loadChat(entry.conversationId);
+  };
+  const followMaking = async (detail) => {
+    if (detail.event === 'over') {
+      if (page?.view?.runId === detail.runId) { if (detail.was.checkedAt && detail.was.spaceId) await open(detail.was.spaceId); else page.notMade(); }
+      syncPage();
+      told();
+      return;
+    }
+    // (It is there from now on: the list has it, and the page that was watching it grow shows the space itself.)
+    if (detail.event === 'stage' && detail.stage === 'checking') {
+      await fresh();
+      if (page?.view?.runId === detail.runId) await open(detail.id);
+    }
+    syncPage();
+    if (detail.changed) told();
   };
 
   // ----- what can be done with one
@@ -171,6 +200,9 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
   document.addEventListener(MESSAGE_DRAWN_EVENT, (event) => { void mark(event.detail?.element, event.detail?.message).catch((error) => console.warn('The card of a space could not be drawn.', error)); });
   document.addEventListener(SPACE_EVENT, (event) => {
     const detail = event.detail || {};
+    if (detail.event === 'over' && !detail.was) return;
+    void followMaking(detail).catch((error) => console.warn('The space being made could not be followed.', error));
+    if (detail.event !== 'draft' && detail.event !== 'check') return;
     void stage().then(() => cards.live(detail)).catch((error) => { console.warn('A space that is being made could not be shown.', error); if (detail.event === 'check') void spaces.report(detail.runId, detail.id, { errors: [], picture: null }); });
     if (detail.event === 'check') void page?.reload(detail.space.id);
   });
@@ -235,7 +267,7 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
   document.addEventListener(USER_READY_EVENT, () => { void start(); });
 
   let sidebar = null;
-  const api = { client: spaces, open, act, create, showMenu, refresh: fresh, onChange: (listener) => { listeners.add(listener); return () => listeners.delete(listener); }, get current() { return page?.current || null; }, page: () => page };
+  const api = { client: spaces, open, openMaking, act, create, showMenu, refresh: fresh, onChange: (listener) => { listeners.add(listener); return () => listeners.delete(listener); }, get current() { return page?.current || null; }, page: () => page };
   // The section of the left menu (its first paint is in the page: templates/fragments/).
   void import('../../ui/spaces/sidebar-spaces.js').then(({ createSidebarSpaces }) => { sidebar = createSidebarSpaces({ document, language, spaces: api, hasAccount: hasCloudAccount }); document.addEventListener(USER_READY_EVENT, () => sidebar.render()); }).catch((error) => console.warn('The spaces of the left menu could not be shown.', error));
   onReady(api);

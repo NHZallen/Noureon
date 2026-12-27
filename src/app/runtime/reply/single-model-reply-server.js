@@ -176,5 +176,8 @@ export async function followServerReply({ serverReply, now, setRunStartedAt, get
       return runHere(onChunk);
     }
     throw serverReply.localizeError(error, uiLanguage);
+  } finally {
+    // (A space that was being made is over with the reply, however it ended.)
+    announceSpaceEvent(targetElement, { event: 'over', runId: serverRun.runId, conversationId });
   }
 }

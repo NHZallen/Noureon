@@ -11,4 +11,6 @@
    list is not slid out of sight above the search. */
 @media (pointer: coarse) {
   .pj, .pj-backdrop { top: var(--vv-top, 0px); bottom: auto; height: calc(var(--vv-bottom, 100%) - var(--vv-top, 0px)); }
+  /* The keyboard and the bar over it are partly glass: what lies under them shows. A space and the dim behind a dialog go on there, or the dark ground of the app is seen under a light space. */
+  .sp::after, .pj-backdrop.is-dialog::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: inherit; pointer-events: none; }
 }

@@ -43,18 +43,6 @@ body {
 }
 
 
-#history-sidebar .history-sidebar-item.active::before {
-    content: ''; 
-    position: absolute; 
-    left: 6px; 
-    top: 50%; 
-    transform: translateY(-50%); 
-    width: 4px; 
-    height: 60%; 
-    background-color: var(--button-primary-bg);
-    border-radius: 9999px; 
-    animation: indicator-pop-in 0.3s var(--ease-out) forwards;
-}
     #history-sidebar-overlay {
     background-color: color-mix(in srgb, var(--chat-bg) 38%, transparent) !important;
     transition: opacity 0.3s var(--ease-drawer);
@@ -112,34 +100,13 @@ body {
     100% { background-color: transparent; }
 }
     .sidebar-item {
-    position: relative; /* 這是為了讓指示條可以相對於它定位，非常重要！ */
+    position: relative;
     border-radius: 0.5rem;
     transition: background-color 150ms ease, color 150ms ease;
-    padding-left: 1.25rem; /* 稍微增加左邊距，為指示條留出空間 */
+    padding-left: 0.5rem; /* its first thing stands under the title of its section */
 }
-.sidebar-item.active::before {
-    content: ''; /* 偽元素必須要有 content 屬性 */
-    position: absolute; /* 絕對定位，相對於 .sidebar-item */
-    left: 6px; /* 離左邊邊緣的距離 */
-    top: 50%; /* 定位在垂直置中的位置 */
-    transform: translateY(-50%); /* 透過 transform 精準置中 */
-    width: 4px; /* 指示條的寬度 */
-    height: 60%; /* 指示條的高度，佔父元素的 60% */
-    background-color: var(--button-primary-bg);
-    
-    border-radius: 9999px; /* 讓指示條兩端變圓滑 */
-    animation: indicator-pop-in 0.3s var(--ease-out) forwards;
-}
-@keyframes indicator-pop-in {
-    from {
-        opacity: 0;
-        transform: translateY(-50%) scale(0.5);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(-50%) scale(1);
-    }
-}
+/* The row that is open: the whole row has a soft ground. */
+.sidebar-item.active { background-color: var(--active-bg); }
 
 
     .sidebar-section {

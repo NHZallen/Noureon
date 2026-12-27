@@ -46,6 +46,8 @@
     --border-color: #e5e7eb;
     --hover-bg: #f3f4f6;
     --active-bg: #e5e7eb;
+    /* the light that passes over a place whose picture is on its way */
+    --wait-light: rgba(255, 255, 255, 0.9);
     --shadow-color: rgba(0, 0, 0, 0.1);
 
     --sidebar-edge: rgba(255, 255, 255, 0.6);
@@ -209,6 +211,7 @@
     --border-color: rgba(255, 255, 255, 0.12);
     --hover-bg: rgba(255, 255, 255, 0.07);
     --active-bg: rgba(255, 255, 255, 0.12);
+    --wait-light: rgba(255, 255, 255, 0.075);
     --shadow-color: rgba(0, 0, 0, 0.5);
 
     --sidebar-edge: var(--border-color);
