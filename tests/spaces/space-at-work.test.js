@@ -34,7 +34,9 @@ test('a card of a space that is being changed shows the bar; when the reply is o
     cards.refresh();
     await settle();
     assert.equal(element.querySelector('.sp-shot iframe'), null, 'the page as it was is not seen');
-    assert.ok(element.querySelector('.sp-shot.glint .sp-progress'), 'its place, with the light on it, and the bar');
+    assert.ok(element.querySelector('.sp-shot .sp-progress'), 'its place, with the bar');
+    // (The light is a layer of its own: the app gives no button a picture as its ground, so on the button itself it was not drawn.)
+    assert.equal(element.querySelector('.sp-shot > .glint:not([hidden])')?.tagName, 'SPAN', 'and the light going over it');
 
     announceSpaceEvent(element, { event: 'over', runId: 'r1' });
     cards.refresh();

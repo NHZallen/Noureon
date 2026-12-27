@@ -38,9 +38,12 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     const element = make(document, 'div', 'sp-card');
     // (Not the words of the answer: it is not copied with them.)
     element.setAttribute('contenteditable', 'false');
-    // (With a light going over it until there is something to see.)
-    const shot = make(document, 'button', 'sp-shot glint');
+    const shot = make(document, 'button', 'sp-shot');
     shot.type = 'button';
+    // (With a light going over it until there is something to see. It is a layer of its own: no button of the app has a picture as its ground (settings.css), so the light on the button itself is not drawn.)
+    const light = make(document, 'span', 'sp-light glint');
+    light.setAttribute('aria-hidden', 'true');
+    shot.append(light);
     const foot = make(document, 'div', 'sp-foot');
     const words = make(document, 'div', 'sp-words');
     const name = make(document, 'div', 'sp-name');
@@ -81,7 +84,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       running = null;
       layer?.dispose();
       layer = null;
-      shot.classList.add('glint');
+      light.hidden = false;
     };
     /** Stopped: it begins again, under the light, when it is seen. */
     const stop = () => {
@@ -91,7 +94,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       running = null;
       layer?.dispose();
       layer = null;
-      shot.classList.add('glint');
+      light.hidden = false;
     };
     /** In sight: it runs (from the start if it does not, or if the space is another one now). Out of sight: it rests, and after a while stops. */
     const rouse = () => {
@@ -106,7 +109,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       if (!space || starting || (running && !again && running.version === space.updatedAt)) return;
       const fresh = again || Boolean(running);
       again = false;
-      void card.run(space, { fresh }).catch((error) => { console.warn('A space could not be shown in its card.', error); shot.classList.remove('glint'); });
+      void card.run(space, { fresh }).catch((error) => { console.warn('A space could not be shown in its card.', error); light.hidden = true; });
     };
     /** What its background program wrote comes into the page that is seen. */
     const follow = () => {
@@ -125,7 +128,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       if (node.parentNode !== shot) shot.append(node);
       size();
       win.requestAnimationFrame(() => node.classList.add('is-shown'));
-      win.setTimeout(() => { before?.dispose(); if (layer?.node === node) { shot.classList.remove('glint'); unbar(); } }, FADE_MS + 40);
+      win.setTimeout(() => { before?.dispose(); if (layer?.node === node) { light.hidden = true; unbar(); } }, FADE_MS + 40);
     };
     const label = (space) => {
       name.textContent = space?.name || '';
@@ -175,7 +178,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
         const old = () => mine !== turn;
         try {
           const found = await client.open(space.id, { fresh });
-          if (!found.ok) { report?.({ errors: [], picture: null }); shot.classList.remove('glint'); return false; }
+          if (!found.ok) { report?.({ errors: [], picture: null }); light.hidden = true; return false; }
           const errors = [];
           const frame = createSpaceFrame({ document, opened: found.opened, serve: (asked, args) => serve(found.opened.space, asked, args), preview: true, check: Boolean(report), edges: EDGES, onError: (error) => { if (errors.length < 12) errors.push(error); } });
           frame.element.classList.add('is-page', 'sp-layer');

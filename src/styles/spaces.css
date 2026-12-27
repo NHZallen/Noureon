@@ -9,6 +9,9 @@
 .sp-card[hidden] { display: none; }
 .sp-shot { position: relative; display: block; width: 100%; aspect-ratio: 13 / 10; padding: 0; overflow: hidden; border: 0; border-bottom: 1px solid var(--border-color); background: var(--hover-bg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sp-shot:disabled { cursor: default; }
+/* The light of the wait over the place of the picture, on the grey of the place itself. */
+.sp-shot > .sp-light.glint { position: absolute; inset: 0; background-color: transparent; }
+.sp-light[hidden] { display: none; }
 .sp-layer { position: absolute; left: 0; top: 0; border: 0; opacity: 0; pointer-events: none; transition: opacity 0.22s ease-out; }
 .sp-layer.is-shown { opacity: 1; }
 .sp-layer.is-page { width: 390px; height: 844px; transform: scale(var(--sp-scale, 1)); transform-origin: 0 0; }
