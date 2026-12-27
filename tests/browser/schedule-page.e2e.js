@@ -69,7 +69,22 @@ test('on a computer: the arrow stands where it does in the projects, and the dia
     assert.ok(foot.right - make.right < 24 && make.left > foot.left + 400, 'the buttons stand at the right end of the foot');
     assert.notEqual(await style('.sch-foot .sch-save', 'backgroundColor'), 'rgba(0, 0, 0, 0)');
     assert.equal(Math.round((await box('.sch-editor')).top), Math.round(sheet.top), 'it grows downwards only');
-    await page.keyboard.press('Escape');
+    // It goes out once: what is left of it only fades, it does not go, come back half seen and fade (Allen's recording of 14:26, 2026-12-27).
+    const seen = await page.evaluate(() => new Promise((done) => {
+      const steps = [];
+      const start = performance.now();
+      document.querySelector('.sch-editor .sch-head > .pj-round').click();
+      const look = () => {
+        const copy = document.querySelector('.pj-backdrop[data-ghost]');
+        if (!copy && (steps.length || performance.now() - start > 3000)) { done(steps); return; }
+        if (!copy) { requestAnimationFrame(look); return; }
+        steps.push([Number(getComputedStyle(copy).opacity), Number(getComputedStyle(copy.querySelector('.pj-sheet')).opacity)]);
+        requestAnimationFrame(look);
+      };
+      look();
+    }));
+    assert.ok(seen.length > 1 && seen[0][0] > 0.4 && seen[0][1] > 0.4, `the first picture is the dialog as it was: ${JSON.stringify(seen)}`);
+    for (const part of [0, 1]) assert.ok(seen.every((step, at) => !at || step[part] <= seen[at - 1][part] + 0.001), JSON.stringify(seen));
     await page.waitForFunction(() => !document.querySelector('.sch-editor:not([data-ghost] *)'));
     const arrow = await box('.sch .pj-head > .pj-round');
     assert.equal(await style('.sch .sch-cards', 'display'), 'grid');
