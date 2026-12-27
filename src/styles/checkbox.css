@@ -1,5 +1,6 @@
 /* The one checkbox of the whole program (Allen, 2026-12-27): an empty square is "no", a filled square with a tick is "yes", everywhere the same. Every <input type="checkbox"> looks like this by itself; no screen
-   draws a box of its own (tests/ui-style-rules.test.js), so none can show a tick for something that is off. The one of several (<input type="radio">) is the round one beside it. A switch is another control. */
+   draws a box of its own (tests/ui-style-rules.test.js), so none can show a tick for something that is off. The one of several (<input type="radio">) is the round one beside it. A switch is another control.
+   important-audit: required: regression override / legacy compatibility - the rules for every input of a dialog and of the settings give it the height, the ground and the border of a field. */
 :where(input[type="checkbox"]:not(.toggle-checkbox, .mp-switch), input[type="radio"]) { margin: 0; }
 input[type="checkbox"]:not(.toggle-checkbox, .mp-switch),
 input[type="radio"] {

@@ -245,5 +245,7 @@ export function startProjects({
   void loadSchedules().then(({ startSchedules }) => startSchedules({ document, configAccess, dataStore, showNotification, loadChat, getCurrentConversationId })).catch((error) => console.warn('The scheduled tasks did not start.', error));
   // The spaces too, and the place where what is pinned stands (ui/pins/), for the same reason.
   void loadSpaces().then(({ startSpaces }) => startSpaces({ document, configAccess, dataStore, showNotification, loadChat, startNewChat, getCurrentConversationId, getMessageInput })).catch((error) => console.warn('The spaces did not start.', error));
+  // And, on a phone, the pull at the end of a chat that opens a new one (ui/pull-new/).
+  if (win.matchMedia?.('(pointer: coarse)').matches) void import('../../ui/pull-new/pull-new-chat.js').then(({ installPullNewChat }) => installPullNewChat({ document, configAccess, dataStore, startNewChat, getCurrentConversationId })).catch((error) => console.warn('Pulling for a new chat did not start.', error));
   return { open, actions, ensureEntry, sidebarProjects };
 }

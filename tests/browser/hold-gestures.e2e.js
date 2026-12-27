@@ -7,7 +7,7 @@ import { launchBrowser } from '../helpers/browser/launch.js';
 import { serveDist } from '../helpers/browser/serve-dist.js';
 
 // The two holds of a phone in the built site, with real touches (and Chromium's fake microphone): the line of the message box held records, and letting go on the left puts the words in the box,
-// on the right sends them; the send button held offers how much to think. A short press stays what it was. `npm run test:browser`.
+// on the right sends them; the send button held offers how much to think. And the pull at the end of a chat that opens a new one. A short press stays what it was. `npm run test:browser`.
 
 const dist = new URL('../../dist/', import.meta.url).pathname;
 let site;
@@ -165,6 +165,28 @@ test('on a phone the box is held to speak and the send button is held to choose 
     assert.equal(replies.length > before, true);
     assert.equal(replies.at(-1).reasoning.effort, 'max');
     assert.equal(await page.evaluate(() => document.querySelector('.mp-depth-trigger-value').textContent), '極致');
+
+    // The chat pulled on at its end: a ring, full a disc. A finger that goes back leaves the chat as it is; let go when it is full, a new chat is open and is typed in.
+    await page.waitForFunction(() => !document.querySelector('.ledger-row.is-running') && document.querySelectorAll('#message-list .model-message').length === 2);
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { document.activeElement?.blur(); const chat = document.getElementById('chat-container'); chat.scrollTop = chat.scrollHeight; });
+    await page.waitForTimeout(400);
+    const pullTo = async (from, till) => { for (let y = from; from > till ? y >= till : y <= till; y += from > till ? -12 : 12) { await touch('touchMove', 200, y); await page.waitForTimeout(12); } };
+    const ring = () => page.evaluate(() => { const node = document.querySelector('.pn'); return [Number(node.style.opacity) > 0.9, node.classList.contains('is-full'), node.innerText]; });
+    await touch('touchStart', 200, 620);
+    await pullTo(608, 540);
+    assert.deepEqual(await ring(), [true, false, '新對話']);
+    await pullTo(528, 420);
+    assert.deepEqual(await ring(), [true, true, '新對話']);
+    await pullTo(432, 640);
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('#message-list .model-message').count(), 2);
+    await page.evaluate(() => { const chat = document.getElementById('chat-container'); chat.scrollTop = chat.scrollHeight; });
+    await touch('touchStart', 200, 620);
+    await pullTo(608, 420);
+    await touch('touchEnd');
+    await page.waitForFunction(() => !document.querySelector('#message-list .model-message') && document.activeElement?.id === 'message-input');
     assert.deepEqual(problems, []);
   } finally {
     await context.close();

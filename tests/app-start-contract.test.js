@@ -92,6 +92,7 @@ test('main css is an ordered split manifest with every imported file under the s
     'chat-edge-fade.css',
     'busy-feedback.css',
     'typography.css',
+    'checkbox.css',
     'dark-bridge.css'
   ];
 

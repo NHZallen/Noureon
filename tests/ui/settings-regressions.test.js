@@ -236,12 +236,11 @@ test('provider-adjacent and desktop-adjacent risky selectors remain classified a
   assertSelectorHits('#settings-modal.visible', ['src/styles/settings.css', 'src/styles/settings-mobile.css', 'src/styles/settings-motion.css']);
   assertSelectorHits('.modal input', ['src/styles/settings.css', 'src/styles/personalization.css']);
   assertSelectorHits('.modal select', ['src/styles/settings.css', 'src/styles/personalization.css']);
-  assertSelectorHits('#settings-modal input[type="radio"]', ['src/styles/settings.css']);
-  assertSelectorHits('#settings-modal input[type="checkbox"]', ['src/styles/settings.css']);
   assertSelectorHits('.model-row-action', ['src/styles/settings.css']);
   assertSelectorHits('#settings-modal #delete-all-data-btn', ['src/styles/settings-danger.css']);
 
-  assert.match(settingsCss, /#settings-modal\s+input\[type="radio"\],\s*#settings-modal\s+input\[type="checkbox"\]\s*\{/);
+  // (The checkboxes and the round choices are those of the whole program: styles/checkbox.css.)
+  assert.doesNotMatch(settingsCss, /input\[type="(?:radio|checkbox)"\]/);
   assert.match(settingsCss, /\.store-category-btn,[\s\S]*?\.model-row-action\s*\{/);
   assert.doesNotMatch(settingsCss, /#delete-all-data-btn/);
   assert.doesNotMatch(settingsCss, /#settings-modal\s+#settings-nav/);

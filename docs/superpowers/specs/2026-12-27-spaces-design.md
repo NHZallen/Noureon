@@ -148,3 +148,22 @@ Allen 說「創一個空間讓我可以看一下我剩餘的雲端儲存空間�
 2. **不能先看**：模型不知道呼叫會給什麼，只能猜。新工具 `space_try`：跑幾行程式，在真的資料上，看結果（什麼都不會存）。
 3. **沒有人叫它動手**：判斷模型多一題 `space`（`decision-client.js`；沒有金鑰時用詞表 `wantsSpace`）。是的話，回答一開始就帶完整說明，互動面板不給，其他工具最多查 3 次，再查就回「現在就做」（`space-first.js`，跟瀏覽器代理的 `browser-first.js` 同一套）。模型自己先拿說明的也一樣。
 4. **OpenCode 的金鑰名字錯了**：金鑰存在 `opencode-go`，空間用 `opencode` 去拿，永遠是空的，§1 的第一個驗收例子做不出來。名字集中在 `src/shared/spaces/usage-keys.js`。之前的測試沒抓到，是因為拿不到時補了假的數字。
+
+## 13. 相機、麥克風、定位（2026-12-27，Allen：「相機、麥克風、定位也都要」）
+
+- 隔離框還是全關（`/space-frame.html` 的 `Permissions-Policy` 沒變）。由 App 開（`src/app/ui/spaces/space-devices.js`），再把畫面（ImageBitmap）、聲音（一小段一小段的 PCM）、位置用訊息交給那一個框；框裡（`space-devices-bridge.js`）把它們變回真的 `MediaStream`，所以空間照一般網頁的寫法寫就好：`getUserMedia`、`enumerateDevices`、`navigator.geolocation`、`permissions.query`、`MediaRecorder`、`<video>`、讀條碼的程式庫。App 的標頭只多開了自己的 `geolocation`。
+- 為什麼不直接讓框開：框沒有來源（origin），Safari 不可靠，而且要把整個網站的權限開給 `*`。
+- 誰能用：自己的空間不多問（瀏覽器會問）；別人分享來的要在 `uses` 裡寫、而且你按過「允許」（`space.added`、`space.granted`）。預覽和背景程式不能用。
+- 離開空間就放掉（相機燈會熄），再打開會接著用；空間關掉就結束。
+- `space.transcribe(blob)`：錄音轉文字，用你在語音轉文字選的方式，第一次會問（和語音輸入同一個問題）。
+- `space.fetch` 和 `fetch` 在頁面裡也能用 POST 等方法了。
+- 沒測過：真的 iPhone。測試用的是假相機和假麥克風。
+
+## 14. Allen 試用後改的（2026-12-27 晚上）
+
+- **不要亂開瀏覽器**：要做空間的訊息先判斷空間；瀏覽器只有在明說要用、或判斷模型很確定（0.85）要操作某個網站時才開。不鎖死。
+- **做的時候說在做什麼**：想的時候是「正在構思空間」，寫的時候是「製作空間：名稱」，做好後看畫面是「正在檢查空間」（事件 `aim`、`writing`）。重新整理後秒數接著算。
+- **步驟看得到內容**：每一步寫明做了什麼（`what`），點開有寫的程式、改了哪裡（diff）、查到的資料、出的錯。存在回覆的紀錄裡（`shared/run-record/sandbox-run-block.js`），分享對話時不會帶出去；專案裡的對話不存查到的資料（成員看得到那個對話）。
+- **改過的空間要開新的**：留著的框記得自己是哪一版（`updatedAt`），不一樣就重開。
+- **改名時後面的空間不動**：空間頁也載入 `projects-composer.css`，高度用鍵盤來之前的。
+- 分享視窗的名稱不會被壓扁；提示詞加上「不要重新整理按鈕」「不要網格背景」。

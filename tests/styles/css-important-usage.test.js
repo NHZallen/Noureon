@@ -14,6 +14,11 @@ const allowedCategories = new Set([
 ]);
 
 const documentedImportantUsage = {
+  // (The rules of a page for every input give it a height, a ground and a border of a field.)
+  'src/styles/checkbox.css': {
+    max: 11,
+    category: 'required: regression override / legacy compatibility'
+  },
   'src/styles/base.css': {
     max: 2,
     category: 'required: regression override / legacy compatibility'
