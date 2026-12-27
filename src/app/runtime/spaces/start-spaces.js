@@ -3,7 +3,7 @@
 
 import { MEMORY_UPDATED_EVENT, MESSAGE_DRAWN_EVENT } from '../../ui/memory-notes/memory-events.js';
 import { createMenuNeighbour } from '../../ui/pages/page-and-menu.js';
-import { PENDING_SPACE_KEY, SPACE_EVENT, setOpenSpace, spacesBeingMade } from '../../ui/spaces/space-events.js';
+import { PENDING_SPACE_KEY, SPACE_EVENT, setOpenSpace, spacesBeingMade, takeServerMaking } from '../../ui/spaces/space-events.js';
 import { spaceText } from '../../ui/spaces/space-texts.js';
 import { whenCalm } from '../../ui/motion/calm.js';
 import { USER_READY_EVENT, getAnnouncedUser, hasCloudAccount } from '../features/user-ready.js';
@@ -13,6 +13,7 @@ import { createSpaceClient } from './space-client.js';
 const WARM_MS = 2500;
 const KEYS_MS = 20_000;
 const LIST_MS = 5 * 60_000;
+const MAKING_MS = 3000;
 const PENDING_MAX_MS = 60 * 60 * 1000;
 const PERSONAL = ['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'camera', 'microphone', 'location', 'model', 'search'];
 
@@ -132,9 +133,15 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
   };
   const followMaking = async (detail) => {
     if (detail.event === 'over') {
-      if (page?.view?.runId === detail.runId) { if (detail.was.checkedAt && detail.was.spaceId) await open(detail.was.spaceId); else page.notMade(); }
-      syncPage();
+      const { was } = detail;
       told();
+      if (page?.view?.runId === detail.runId) {
+        // (A reply that was only asked about may have ended between two questions: the list says whether its chat got a space.)
+        if (!was.live) await fresh();
+        const made = was.checkedAt && was.spaceId ? was.spaceId : was.live ? '' : (spaces.known || []).find((one) => one.conversationId === was.conversationId && Date.parse(one.updatedAt) >= was.since)?.id;
+        if (made) await open(made); else page.notMade();
+      } else if (!was.live) await fresh();
+      syncPage();
       return;
     }
     // (It is there from now on: the list has it, and the page that was watching it grow shows the space itself.)
@@ -144,6 +151,17 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
     }
     syncPage();
     if (detail.changed) told();
+  };
+
+  // ----- the replies this page does not follow (it was loaded anew, and follows only the reply of the chat it shows): the server says what they are making
+  let asking = null;
+  const askMaking = async () => {
+    win.clearTimeout(asking);
+    asking = null;
+    if (!hasCloudAccount() || document.visibilityState === 'hidden') return;
+    const list = await spaces.making();
+    if (list) takeServerMaking(list, document);
+    if (spacesBeingMade().some((one) => !one.live)) asking = win.setTimeout(() => { void askMaking(); }, MAKING_MS);
   };
 
   // ----- what can be done with one
@@ -200,9 +218,10 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
   document.addEventListener(MESSAGE_DRAWN_EVENT, (event) => { void mark(event.detail?.element, event.detail?.message).catch((error) => console.warn('The card of a space could not be drawn.', error)); });
   document.addEventListener(SPACE_EVENT, (event) => {
     const detail = event.detail || {};
-    if (detail.event === 'over' && !detail.was) return;
+    if (detail.event === 'over') { if (!detail.was) return; cards?.over(detail.runId); }
     void followMaking(detail).catch((error) => console.warn('The space being made could not be followed.', error));
-    if (detail.event !== 'draft' && detail.event !== 'check') return;
+    // (What the server only told of has no message on this page to draw a card in.)
+    if (detail.polled || (detail.event !== 'check' && !(detail.event === 'stage' && detail.stage === 'writing'))) return;
     void stage().then(() => cards.live(detail)).catch((error) => { console.warn('A space that is being made could not be shown.', error); if (detail.event === 'check') void spaces.report(detail.runId, detail.id, { errors: [], picture: null }); });
     if (detail.event === 'check') void page?.reload(detail.space.id);
   });
@@ -218,7 +237,11 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
   spaces.onChange(() => { cards?.refresh(); told(); });
   let asked = 0;
   const fresh = async () => { if (!hasCloudAccount()) return; asked = Date.now(); await spaces.list(); if (spaces.known?.length) void loadParts().catch(() => {}); };
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - asked > LIST_MS) void fresh(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    void askMaking();
+    if (Date.now() - asked > LIST_MS) void fresh();
+  });
 
   let keys = null;
   const checkKeys = async () => {
@@ -261,6 +284,7 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
     const pending = takePending();
     if (pending && !id) { say('needAccount', 'error'); return; }
     win.setTimeout(() => whenCalm(() => { void fresh(); }), pending ? 0 : WARM_MS)?.unref?.();
+    void askMaking();
     if (pending?.spaceId) await open(pending.spaceId); else if (pending?.code) await add(pending.code);
   };
   if (getAnnouncedUser()) void start();

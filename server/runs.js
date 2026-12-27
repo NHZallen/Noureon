@@ -191,12 +191,13 @@ export function createRunManager({
   const mirrorStepEvent = (live, event) => {
     const events = live.steps.events;
     const last = events[events.length - 1];
-    // The page of a space as it is being written (server/spaces/tool.js): its pieces are one, and what was written before the last call is not needed any more.
-    if (event.type === 'space' && event.event === 'draft') {
-      const draft = events.find((entry) => entry.type === 'space' && entry.event === 'draft');
-      if (draft && draft.id === event.id) Object.assign(draft, { add: `${draft.add}${event.add}`, name: event.name || draft.name, icon: event.icon || draft.icon });
-      else if (draft) events.splice(events.indexOf(draft), 1, { ...event });
-      else events.push({ ...event });
+    // Where a space that is being made is (server/spaces/tool.js): kept for whoever asks without following the reply (spacesBeingMade), and of its words while it is written only the last one.
+    if (event.type === 'space' && event.event === 'stage') {
+      const { id, name, icon, written } = event;
+      live.space = { ...live.space, stage: event.stage, ...(event.stage === 'writing' ? { id: id || '' } : id ? { id } : {}), ...(name ? { name } : {}), ...(icon ? { icon } : {}), ...(written ? { written } : {}) };
+      const earlier = event.stage === 'writing' ? events.findIndex((entry) => entry.type === 'space' && entry.stage === 'writing') : -1;
+      if (earlier >= 0) events.splice(earlier, 1);
+      events.push({ ...event });
       return;
     }
     // (A page that comes later was not there to be asked.)
@@ -332,7 +333,7 @@ export function createRunManager({
     const steer = isVision || isResearch || isImage || isCouncil || task ? null : createSteerQueue({ now });
     // The record says that the run is under way, and holds the request. Nothing waits for that but what is written into the record after it (it would be written over).
     const opened = Promise.all([saved, store.markRunning(runId).catch((error) => log('mark_running_failed', { runId, message: String(error?.message || '').slice(0, 160) }))]);
-    active.set(runId, { opened, steer, controller, userId, live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, spaceControl, councilControl, naming });
+    active.set(runId, { opened, steer, controller, userId, conversationId: spec.conversationId, startedAt: now(), live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, spaceControl, councilControl, naming });
     let finalStatus = 'error';
     // The message the reply is being written into now. A reply that takes messages of the person is cut at the boundary that took them: the message so far is finished,
     // the person's messages are written after it, and the rest of the reply goes into a new message (`cut`). Writes into the new message wait until the cut is whole.
@@ -903,6 +904,10 @@ export function createRunManager({
 
     /** Whether this person's reply is being made by this process (so it can be watched live). */
     isLive: ({ userId, runId }) => active.get(runId)?.userId === userId,
+
+    /** The spaces the replies of a person are making now, for a page that does not follow those replies (it was loaded anew): [{ runId, conversationId, startedAt, stage, id, name, icon, written }]. */
+    spacesBeingMade: (userId) => [...active].filter(([, entry]) => entry.userId === userId && entry.live.space && !entry.controller.signal.aborted)
+      .map(([runId, entry]) => ({ runId, conversationId: entry.conversationId, startedAt: entry.startedAt, ...entry.live.space })),
 
     /**
      * Watches a reply live: `send(event)` is given the reply as it is now, then every small piece as it comes, then { done }; `close()`

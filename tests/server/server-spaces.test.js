@@ -106,6 +106,21 @@ const makeSpace = async (args) => {
   return { chat, id: (await say(chat, 'Make a space')).metadata.spaceUpdates[0].id };
 };
 
+test('a page that does not follow the reply can ask what is being made; nobody else is told, and nothing stays after it', async () => {
+  const chat = await newChat();
+  let go;
+  const held = new Promise((resolve) => { go = resolve; });
+  script = [() => calls(['space_create', { name: 'Busy', icon: '⏳', html: PAGE }]), () => held.then(() => 'Made.')];
+  const answer = say(chat, 'Make a space');
+  const [one] = await until('the space being made', async () => { const { data } = await ask('GET', '/v1/spaces/making'); return data.making?.[0]?.stage === 'checking' ? data.making : null; });
+  assert.deepEqual([one.conversationId, one.name, one.icon, one.written > 0, typeof one.runId, Number.isFinite(one.startedAt)], [chat, 'Busy', '⏳', true, 'string', true]);
+  assert.match(one.id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual((await ask('GET', '/v1/spaces/making', undefined, bob)).data, { making: [] });
+  go();
+  await answer;
+  await until('nothing left of it', async () => (await ask('GET', '/v1/spaces/making')).data.making.length === 0);
+}, { timeout: 60_000 });
+
 test('the clock runs the background program; what fails again and again is stopped; a key that is missing is waited for', async () => {
   const { id } = await makeSpace({ job: "await space.append('n', 1); if (space.load('stop')) throw new Error('no more');", job_every_minutes: 5 });
   const due = () => rows("update public.spaces set next_run_at = now(), claimed_until = null where id = $1", [id]);

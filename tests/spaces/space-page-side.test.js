@@ -9,7 +9,7 @@ import { createSpaceClient } from '../../src/app/runtime/spaces/space-client.js'
 import { createSpaceKeys } from '../../src/app/runtime/spaces/space-keys.js';
 import { spaceDocument } from '../../src/app/ui/spaces/space-bridge.js';
 import { announceSpaceEvent, sharedSpaceCodeOf, setOpenSpace, spaceRequest } from '../../src/app/ui/spaces/space-events.js';
-import { pageLine, shownSoFar } from '../../src/app/ui/spaces/space-frame.js';
+import { pageLine } from '../../src/app/ui/spaces/space-frame.js';
 import { spaceItems, updateLine } from '../../src/app/ui/spaces/space-menu.js';
 import { SPACE_TEXTS, SPACE_TEXT_KEYS, spaceText } from '../../src/app/ui/spaces/space-texts.js';
 
@@ -40,13 +40,6 @@ test('the page of a space gets its bridge before anything of its own, and nothin
   assert.doesNotMatch(made, /new XMLSerializer/, 'what takes a picture is only in a page that is asked for one');
   assert.match(spaceDocument(page, { token: 't', data: {}, check: true, edges: {} }), /new XMLSerializer/);
   assert.match(spaceDocument('<h1>only this</h1>', { token: 't', data: {}, edges: {} }), /^<!doctype html>/);
-});
-
-test('while it is written a page is shown without its scripts, and what was shown stays the beginning of what is shown later', () => {
-  const page = '<!doctype html><html><head><style>a > b{color:red}</style><script>var a = "<p>";</script></head><body><h1>Sky</h1><script src="x"></script><p>1 < 2</p><script>run()</script></body></html>';
-  let before = '';
-  for (let at = 1; at <= page.length; at += 1) { const now = shownSoFar(page.slice(0, at)); assert.ok(now.startsWith(before), `at ${at}: ${now}`); before = now; }
-  assert.equal(before, '<!doctype html><html><head><style>a > b{color:red}</style></head><body><h1>Sky</h1><p>1 < 2</p></body></html>');
 });
 
 test('an error in a script is told with its line in the page', () => {
@@ -94,8 +87,8 @@ test('a reply is told which space is open, and its events reach whoever draws th
   const heard = [];
   const document = { defaultView: { CustomEvent }, dispatchEvent: (event) => heard.push(event.detail) };
   const element = { ownerDocument: document };
-  announceSpaceEvent(element, { event: 'draft', id: 'd' });
-  assert.deepEqual(heard, [{ event: 'draft', id: 'd', element }]);
+  announceSpaceEvent(element, { event: 'check', id: 'd' });
+  assert.deepEqual(heard, [{ event: 'check', id: 'd', element }]);
   assert.equal(sharedSpaceCodeOf('/spaces/abcdefghijklmnop_-12'), 'abcdefghijklmnop_-12');
   assert.equal(sharedSpaceCodeOf('/spaces/short'), '');
 });

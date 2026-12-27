@@ -1,10 +1,9 @@
 // The tools with which the model of a reply makes and changes spaces (docs/superpowers/specs/2026-12-27-spaces-design.md, §3). They have the shape of the loader of skills (src/data/skill-tool.js), as the
-// other tools of the server. While the model writes a page, what is written so far goes to the pages that are watching (`progress`), so that the person sees it grow; when it is made, a page that is watching
+// other tools of the server. While the model writes a page, how much is written goes to the pages that are watching (`progress`), so that the person sees how far it is; when it is made, a page that is watching
 // runs it and says what went wrong and how it looks (`check`), and the model is told, in the same reply.
 
 import { randomUUID } from 'node:crypto';
 
-import { partialJsonString } from '../../src/app/runtime/features/tool-call-formats.js';
 import { sandboxText, spaceStepLabel } from '../../src/app/runtime/sandbox/sandbox-texts.js';
 import { listPictures, pictureData } from '../../src/data/conversation-pictures.js';
 import { MAX_RESULT_IMAGE_CHARS } from '../../src/data/tool-result.js';
@@ -56,8 +55,8 @@ const NAMES = new Set(SPACE_TOOLS.map((tool) => tool.name));
 
 const MAX_CALLS = 24;
 const CHECK_MS = 14_000;
-/** How long between two looks at what is written so far, and how many times in a reply the model is shown its page. */
-const DRAFT_MS = 700;
+/** How long between two words of how much is written, and how many times in a reply the model is shown its page. */
+const PROGRESS_MS = 700;
 const MOST_LOOKS = 4;
 /** So many times in a reply may the model look at real things with a few lines of its own. */
 const MOST_TRIES = 8;
@@ -124,35 +123,25 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
     return made;
   }
 
-  // ----- what is being written, for the pages that are watching
-  let draft = null;
-  let draftAt = 0;
+  // ----- how far the writing is, for the pages that are watching
+  let writtenAt = 0;
   let writing = '';
   // What the model is at while it thinks: a page takes it minutes, and "Thinking" alone looks as if nothing went on.
   const aim = (key) => emit({ type: 'aim', label: key ? sandboxText(language, key) : '' });
-  // And where the making of it is, for the row in the menu and the page that shows it growing: 'thinking', 'writing', 'checking' (the space is there from then on).
+  // And where the making of it is, for the row in the menu and the line that says how far: 'thinking', 'writing' (with how many characters are written), 'checking' (the space is there from then on).
   const stage = (name, more = {}) => emit({ type: 'space', event: 'stage', stage: name, ...more });
   /** The arguments of a call as they come. */
   function progress({ name, arguments: raw }) {
     if (!['space_create', 'space_edit'].includes(name) || typeof raw !== 'string') return;
     // (Writing a page takes a while: the step says so from its first word on.)
     const label = labelOf(name, { name: wholeString(raw, 'name'), what: wholeString(raw, 'what') });
-    if (writing !== label) {
-      writing = label;
-      emit({ type: 'writing', label, kind: 'skill' });
-      // (A change says which space it is of: its row in the menu shows it.)
-      stage('writing', { id: name === 'space_edit' ? wholeString(raw, 'id') || here[0] || '' : '', name: wholeString(raw, 'name').slice(0, 60), icon: wholeString(raw, 'icon').slice(0, 16) });
-    }
+    const begun = writing !== label;
+    if (begun) { writing = label; emit({ type: 'writing', label, kind: 'skill' }); }
     const at = now();
-    if (at - draftAt < DRAFT_MS) return;
-    draftAt = at;
-    const html = partialJsonString(raw, 'html');
-    // (A change of a few places has no page to show.)
-    if (!html && (draft || name === 'space_edit')) return;
-    if (!draft || html.length < draft.sent) draft = { id: randomUUID(), sent: 0 };
-    const add = html.slice(draft.sent);
-    emit({ type: 'space', event: 'draft', id: draft.id, from: draft.sent, add, name: partialJsonString(raw, 'name').slice(0, 60), icon: partialJsonString(raw, 'icon').slice(0, 16) });
-    draft.sent = html.length;
+    if (!begun && at - writtenAt < PROGRESS_MS) return;
+    writtenAt = at;
+    // (A change says which space it is of: its row in the menu shows it. Of the page itself nothing is sent: only how much there is.)
+    stage('writing', { id: name === 'space_edit' ? wholeString(raw, 'id') || here[0] || '' : '', name: wholeString(raw, 'name').slice(0, 60), icon: wholeString(raw, 'icon').slice(0, 16), written: raw.length });
   }
 
   // ----- the page that is watching runs it
@@ -166,7 +155,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
       const timer = setTimeout(() => finish(null), checkMs);
       checks.set(id, finish);
       signal?.addEventListener?.('abort', stop, { once: true });
-      emit({ type: 'space', event: 'check', id, draft: draft?.id || '', space: { id: row.id, name: row.name, icon: row.icon || '' } });
+      emit({ type: 'space', event: 'check', id, space: { id: row.id, name: row.name, icon: row.icon || '' } });
     });
   }
   function answer(checkId, report) {
@@ -334,7 +323,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
         if (error instanceof SpaceError) return `It could not be done, and nothing was changed: ${error.message}`;
         return `It could not be done now: ${String(error?.message || '').slice(0, 200) || 'the spaces cannot be reached'}. Tell the user to try again in a moment.`;
       } finally {
-        if (call?.name !== 'space_guide') { draft = null; writing = ''; }
+        if (call?.name !== 'space_guide') writing = '';
       }
     }
   };

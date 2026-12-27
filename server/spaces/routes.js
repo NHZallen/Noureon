@@ -1,6 +1,7 @@
 // The routes of the spaces (docs/superpowers/specs/2026-12-27-spaces-design.md). Only the person who owns a space reaches it; a shared copy is read by whoever has its code. Keys come with a call
 // (`secrets`) and are used for it alone, or with /keys for the background program, where they are sealed. No answer ever holds a key.
 //   GET    /v1/spaces                        -> { spaces }
+//   GET    /v1/spaces/making                 -> { making }: those a reply is making now (runs.js)
 //   GET    /v1/spaces/:id                    -> { space, source, language, timeZone, data }
 //   GET    /v1/spaces/:id/data               -> { space, data }
 //   PUT    /v1/spaces/:id                    { any of name, icon, pinned } -> { space }
@@ -42,9 +43,10 @@ function secretsOf(value) {
 const modelOf = (body) => (isObject(body?.model) && isObject(body.model.info) && words(body.model.provider, 60) && words(body.model.id, 200) && JSON.stringify(body.model).length < 20_000 ? { model: body.model, request: { language: words(body.request?.language, 20) }, tools: { searchProvider: words(body.tools?.searchProvider, 20), searchDepth: words(body.tools?.searchDepth, 20) } } : null);
 
 /** `limiter` counts what one person asks for, `calls` what their spaces do; `visitors` what one address does (a shared space is looked at without signing in). */
-export function createSpaceRoutes({ spaces = null, sharing = null, abilities = null, limiter = null, calls = null, visitors = null, addressOf = (_request) => 'unknown' }) {
+export function createSpaceRoutes({ spaces = null, making = (_userId) => [], sharing = null, abilities = null, limiter = null, calls = null, visitors = null, addressOf = (_request) => 'unknown' }) {
   const routes = [
     { method: 'GET', re: /^\/v1\/spaces$/, run: async ({ user }) => [200, { spaces: await spaces.list(user.id) }] },
+    { method: 'GET', re: /^\/v1\/spaces\/making$/, run: async ({ user }) => [200, { making: making(user.id) }] },
     { method: 'GET', re: one(), run: async ({ user, id }) => [200, await spaces.open(user.id, id)] },
     { method: 'GET', re: one('/data'), run: async ({ user, id }) => [200, await spaces.dataOf(user.id, id)] },
     { method: 'PUT', re: one(), body: SMALL_BYTES, run: async ({ user, id, body }) => [200, { space: await spaces.set(user.id, id, Object.fromEntries(['name', 'icon', 'pinned'].filter((name) => body?.[name] !== undefined).map((name) => [name, body[name]]))) }] },

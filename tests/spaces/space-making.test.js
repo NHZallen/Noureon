@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { announceSpaceEvent, spacesBeingMade } from '../../src/app/ui/spaces/space-events.js';
+import { announceSpaceEvent, spacesBeingMade, takeServerMaking } from '../../src/app/ui/spaces/space-events.js';
 import { makingProgress, spacesAtWork } from '../../src/app/ui/spaces/space-progress.js';
 
 // What a reply says while it makes or changes a space, as the page keeps it: for the row in the menu, and for the page that shows it growing.
@@ -9,15 +9,12 @@ import { makingProgress, spacesAtWork } from '../../src/app/ui/spaces/space-prog
 const say = (detail) => { announceSpaceEvent(null, detail); return detail; };
 const one = (runId) => spacesBeingMade().find((entry) => entry.runId === runId);
 
-test('what is being made is kept from the first word on, the page piece by piece, and is gone when the reply is over', () => {
+test('what is being made is kept from the first word on, with how much is written, and is gone when the reply is over', () => {
   assert.equal(say({ event: 'stage', stage: 'thinking', runId: 'r1', conversationId: 'c1' }).changed, true);
-  assert.equal(one('r1').stage, 'thinking');
-  say({ event: 'stage', stage: 'writing', id: '', name: '', icon: '', runId: 'r1' });
-  assert.equal(say({ event: 'draft', runId: 'r1', id: 'd1', from: 0, add: '<head></head>', name: '看盤K線', icon: '📈' }).changed, true);
-  assert.equal(say({ event: 'draft', runId: 'r1', id: 'd1', from: 13, add: '<body>', name: '看盤K線', icon: '📈' }).changed, undefined, 'the menu is not drawn again for every piece');
-  assert.equal(one('r1').html, '<head></head><body>');
-  say({ event: 'draft', runId: 'r1', id: 'd2', from: 0, add: '<p>', name: '', icon: '' });
-  assert.deepEqual([one('r1').html, one('r1').draftNo, one('r1').name], ['<p>', 2, '看盤K線'], 'another page is begun');
+  assert.deepEqual([one('r1').stage, one('r1').live], ['thinking', true]);
+  assert.equal(say({ event: 'stage', stage: 'writing', id: '', name: '看盤K線', icon: '📈', written: 120, runId: 'r1' }).changed, true);
+  assert.equal(say({ event: 'stage', stage: 'writing', id: '', name: '看盤K線', icon: '📈', written: 900, runId: 'r1' }).changed, undefined, 'the menu is not drawn again for every word of how much');
+  assert.equal(one('r1').written, 900);
   say({ event: 'stage', stage: 'checking', id: 's1', name: '看盤K線', icon: '📈', runId: 'r1' });
   assert.deepEqual([one('r1').spaceId, Boolean(one('r1').checkedAt)], ['s1', true]);
   const over = say({ event: 'over', runId: 'r1' });
@@ -28,12 +25,29 @@ test('what is being made is kept from the first word on, the page piece by piece
   assert.equal(one('r2'), undefined, 'a question about a picture makes nothing');
 });
 
+test('a page that was loaded anew is told by the server what is being made; a reply it follows is not overruled; one that is told no more is over', () => {
+  const heard = [];
+  const document = { defaultView: { CustomEvent }, documentElement: {}, dispatchEvent: (event) => heard.push(event.detail) };
+  document.documentElement.ownerDocument = document;
+  takeServerMaking([{ runId: 'far', conversationId: 'c7', startedAt: 500, stage: 'writing', id: '', name: '記帳', icon: '🧾', written: 40 }], document);
+  assert.deepEqual([one('far').live, one('far').since, one('far').written, one('far').name], [false, 500, 40, '記帳']);
+  assert.equal(heard[0].polled, true);
+  say({ event: 'stage', stage: 'writing', written: 4000, runId: 'far' });
+  takeServerMaking([{ runId: 'far', stage: 'thinking', written: 1 }], document);
+  assert.deepEqual([one('far').live, one('far').written], [true, 4000], 'the reply itself is heard now');
+  say({ event: 'over', runId: 'far' });
+  takeServerMaking([{ runId: 'gone', stage: 'thinking' }], document);
+  takeServerMaking([], document);
+  assert.equal(one('gone'), undefined);
+  assert.equal(heard.at(-1).event, 'over');
+});
+
 test('the line goes by what happens: thought about, written, checked, and always forward within a stage', () => {
   const at = 1_000_000;
-  const thinking = { stage: 'thinking', since: at, html: '', checkedAt: 0 };
-  const writing = { ...thinking, stage: 'writing', html: 'x'.repeat(8000) };
+  const thinking = { stage: 'thinking', since: at, written: 0, checkedAt: 0 };
+  const writing = { ...thinking, stage: 'writing', written: 8000 };
   const checking = { ...writing, stage: 'checking', checkedAt: at + 60_000 };
-  const values = [makingProgress(thinking, at), makingProgress(thinking, at + 30_000), makingProgress(writing, at), makingProgress({ ...writing, html: 'x'.repeat(30_000) }, at), makingProgress(checking, at + 60_000), makingProgress(checking, at + 90_000)];
+  const values = [makingProgress(thinking, at), makingProgress(thinking, at + 30_000), makingProgress(writing, at), makingProgress({ ...writing, written: 30_000 }, at), makingProgress(checking, at + 60_000), makingProgress(checking, at + 90_000)];
   for (let index = 1; index < values.length; index += 1) assert.ok(values[index] > values[index - 1], `${index}: ${values}`);
   assert.ok(values.at(-1) < 1, 'it is never full before the reply is over');
 });

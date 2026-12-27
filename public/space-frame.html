@@ -6,22 +6,16 @@
 <meta name="robots" content="noindex">
 <title>Noureon</title>
 <!-- The empty page a space is written into (docs/superpowers/specs/2026-12-27-spaces-design.md, section 5). It is always a sandbox: by the frame it stands in and by its own policy (vercel.json), so it has no
-     origin, no storage, no way to the network, and nothing of Noureon. It takes a page only from the app around it: whole (`html`), or in pieces while it is being written (`add`, the last with `end`). -->
+     origin, no storage, no way to the network, and nothing of Noureon. It takes one page, whole, and only from the app around it. -->
 <script>
 (function () {
-  var written = false;
   function take(event) {
     var given = event.data;
-    if (parent === window || event.source !== parent || event.origin !== location.origin || !given || given.type !== 'noureon-space') return;
-    var whole = typeof given.html === 'string';
-    if (!whole && typeof given.add !== 'string') return;
+    if (parent === window || event.source !== parent || event.origin !== location.origin || !given || given.type !== 'noureon-space' || typeof given.html !== 'string') return;
     removeEventListener('message', take);
-    if (!written) document.open();
-    written = true;
-    document.write(whole ? given.html : given.add);
-    if (whole || given.end) document.close();
-    // (Opening the page anew takes every listener away.)
-    else addEventListener('message', take);
+    document.open();
+    document.write(given.html);
+    document.close();
   }
   addEventListener('message', take);
   parent.postMessage({ type: 'noureon-space-frame' }, location.origin);

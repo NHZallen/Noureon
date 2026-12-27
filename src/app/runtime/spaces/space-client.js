@@ -104,6 +104,11 @@ export function createSpaceClient({ request = serverRequest, getKey = () => '', 
       for (const one of fresh) { const kept = opened.get(one.id); if (kept && kept.space.updatedAt !== one.updatedAt) opened.delete(one.id); }
       return { ok: true, spaces: known };
     },
+    /** The spaces that replies are making now, also replies this page does not follow: the list, or null when it cannot be had. */
+    async making() {
+      const result = await ask('GET', '/v1/spaces/making', undefined, { timeoutMs: 8000 });
+      return result?.ok && Array.isArray(result.data?.making) ? result.data.making : null;
+    },
     /** A space with all it needs to be shown: { ok, opened: { space, source, language, timeZone, data } }. As it was last seen when it was (then `kept`), unless `fresh`. */
     async open(id, { fresh = false } = {}) {
       const kept = opened.get(id);

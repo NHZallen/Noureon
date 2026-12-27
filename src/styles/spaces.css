@@ -45,8 +45,20 @@ img.sp-layer { display: block; width: 100%; height: 100%; object-fit: cover; obj
 @keyframes sp-turn { to { transform: rotate(1turn); } }
 .sp-say { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 2rem; background: var(--chat-bg); color: var(--text-secondary); text-align: center; }
 .sp-say p { margin: 0; }
-/* A space being made: the grey with its light until the first of its page is there, a thin line at the top in the person's colour that says how far it is, and the step in words between the buttons. */
-.sp-stage .sp-wait { position: absolute; inset: 0; background: var(--hover-bg); }
+/* The bar of a space being made, in the person's colour, with the step in words under it: over the place of the picture in the card, and in the middle of the page the menu opens. */
+.sp-progress { display: grid; justify-items: center; gap: 0.7rem; width: min(14rem, 70%); }
+.sp-progress-track { width: 100%; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--active-bg); }
+.sp-progress-track i { display: block; width: 100%; height: 100%; border-radius: 9999px; background: var(--button-primary-bg); transform: scaleX(0); transform-origin: 0 50%; }
+.sp-progress-track i, .sp .sp-progress-track i { transition: transform 0.6s var(--ease-out); }
+.sp-progress-words { max-width: 100%; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+.sp-progress.is-card { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.sp-progress.is-card .sp-progress-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sp-making { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 2rem; text-align: center; }
+.sp-making .sp-icon { font-size: 3rem; min-width: 3rem; }
+.sp-making .sp-icon svg { width: 2.75rem; height: 2.75rem; }
+.sp-making-name { max-width: 16rem; font-size: 1.0625rem; font-weight: 500; overflow-wrap: anywhere; }
+.sp-making .sp-progress { width: 14rem; }
+/* A space that is there and is being changed: a thin line at the top, and the step in words between the buttons. */
 .sp-meter { position: absolute; left: 0; right: 0; top: 0; z-index: 4; pointer-events: none; }
 .sp-meter[hidden] { display: none; }
 .sp-meter-line { position: absolute; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 2px; }

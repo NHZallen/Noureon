@@ -1,9 +1,11 @@
-// The card of a space in the chat (docs/superpowers/specs/2026-12-27-spaces-design.md, §6): a picture of the space, under it its icon, its name and a "⋯". While the model writes the page it grows in the card; then
-// the page is run there once, the model is told how that went and how it looks (space-picture.js), and the card keeps a picture of it: nothing of a space runs in a chat that is only read.
+// The card of a space in the chat (docs/superpowers/specs/2026-12-27-spaces-design.md, §6): a picture of the space, under it its icon, its name and a "⋯". While the model writes the page the card shows how far
+// that is; then the page is run there once, the model is told how that went and how it looks (space-picture.js), and the card keeps a picture of it: nothing of a space runs in a chat that is only read.
 
 import { make } from '../projects/project-parts.js';
-import { createDraftFrame, createSpaceFrame, whenSettled } from './space-frame.js';
+import { spacesBeingMade } from './space-events.js';
+import { createSpaceFrame, whenSettled } from './space-frame.js';
 import { spaceButton, spaceIcon } from './space-parts.js';
+import { createMakingBar } from './space-progress-view.js';
 import { spaceText } from './space-texts.js';
 
 // The page is drawn as wide as a phone, and the card shows its top.
@@ -58,7 +60,8 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     const resizing = win.ResizeObserver ? new win.ResizeObserver(size) : null;
     resizing?.observe(shot);
     let layer = null;
-    let draft = null;
+    let bar = null;
+    const unbar = () => { bar?.stop(); bar?.element.remove(); bar = null; };
     /** Puts something into the picture's place, over what is there; that goes once the new one is seen. */
     const show = (node, dispose = () => node.remove()) => {
       const before = layer;
@@ -67,7 +70,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       if (node.parentNode !== shot) shot.append(node);
       size();
       win.requestAnimationFrame(() => node.classList.add('is-shown'));
-      win.setTimeout(() => { before?.dispose(); if (layer?.node === node) shot.classList.remove('sp-glint'); }, FADE_MS + 40);
+      win.setTimeout(() => { before?.dispose(); if (layer?.node === node) { shot.classList.remove('sp-glint'); unbar(); } }, FADE_MS + 40);
     };
     const image = (url) => { const node = make(document, 'img'); node.alt = ''; node.decoding = 'async'; node.src = url; return node; };
     const label = (space) => {
@@ -93,17 +96,13 @@ export function createSpaceCards({ document, language, client, serve, open, menu
         const url = posterOf(space);
         if (url && layer?.url !== url) { const node = image(url); show(node); layer.url = url; } else if (!url && !card.taking) whenSeen(card);
       },
-      /** The page as it is being written. */
-      grow(html, told) {
-        if (told.name || told.icon) label(told);
-        if (!draft) {
-          const mine = createDraftFrame({ document, edges: EDGES, onContent: () => show(mine.element, mine.dispose) });
-          mine.element.classList.add('sp-layer', 'is-page');
-          shot.append(mine.element);
-          size();
-          draft = mine;
-        }
-        draft.grow(html);
+      /** How far the making of it is (space-events.js), over the place of the picture while there is none yet. */
+      progress(entry) {
+        if (entry.name || entry.icon) label({ name: entry.name, icon: entry.icon });
+        if (layer) return;
+        bar ||= createMakingBar({ document, language, className: 'is-card' });
+        if (!bar.element.parentNode) shot.append(bar.element);
+        bar.show(entry);
       },
       /** Runs the space in the card: resolves { errors, picture, opened } once it has settled, and shows the picture of it. `report({ errors, picture })` is called as soon as both are there. */
       async run(space, { report = null, fresh = false } = {}) {
@@ -116,7 +115,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
         host.append(frame.element);
         size();
         await whenSettled(frame, { view: win, mostMs: report ? 6000 : 9000 });
-        if (host === shot) { if (draft && layer?.node !== draft.element) draft.dispose(); show(frame.element, frame.dispose); draft = null; }
+        if (host === shot) show(frame.element, frame.dispose);
         if (report) report({ errors, picture: await frame.picture({ waitMs: 4500 }) });
         const top = await frame.picture({ scale: 2, height: SHOWN, waitMs: 6000 });
         if (top) {
@@ -128,9 +127,9 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       take() {
         if (card.taking || !element.isConnected) return;
         card.taking = true;
-        busy = busy.then(async () => { const space = spaceOf(card.id); if (space && element.isConnected && !posterOf(space)) await card.run(space); else if (space) card.taking = false; card.paint(); }).catch((error) => console.warn('The picture of a space could not be taken.', error)).finally(() => { card.taking = false; if (!layer) shot.classList.remove('sp-glint'); });
+        busy = busy.then(async () => { const space = spaceOf(card.id); if (space && element.isConnected && !posterOf(space)) await card.run(space); else if (space) card.taking = false; card.paint(); }).catch((error) => console.warn('The picture of a space could not be taken.', error)).finally(() => { card.taking = false; if (!layer && !bar) shot.classList.remove('sp-glint'); });
       },
-      dispose() { cards.delete(card); resizing?.disconnect(); seen?.unobserve(element); layer?.dispose(); draft?.dispose(); element.remove(); }
+      dispose() { cards.delete(card); resizing?.disconnect(); seen?.unobserve(element); layer?.dispose(); unbar(); element.remove(); }
     };
     element.__spaceCard = card;
     cards.add(card);
@@ -170,26 +169,25 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     },
     /** What a reply that is being made says of a space it makes (space-events.js). */
     live(detail) {
-      if (detail.event !== 'draft' && detail.event !== 'check') return;
+      if (detail.event !== 'check' && !(detail.event === 'stage' && detail.stage === 'writing')) return;
       const box = boxOf(detail.element);
       let entry = live.get(detail.runId);
       if (!entry) {
-        entry = { card: cardOf('', {}), draft: '', html: '' };
+        entry = { card: cardOf('', {}) };
         live.set(detail.runId, entry);
         if (live.size > 6) live.delete(live.keys().next().value);
       }
-      const { card } = entry;
+      let { card } = entry;
+      // (Another space is begun in the same reply: it has a card of its own.)
+      if (detail.event === 'stage' && card.id && detail.id !== card.id) { card.working = false; card.paint(); card = entry.card = cardOf('', {}); }
       if (box && card.element.parentNode !== box) box.append(card.element);
       card.working = true;
-      if (detail.event === 'draft') {
-        // (Another page is begun: its card is one of its own when the one before was finished.)
-        if (entry.draft !== detail.id) { entry.draft = detail.id; entry.html = ''; if (card.id) { entry.card = cardOf('', {}); entry.card.working = true; box?.append(entry.card.element); card.working = false; card.paint(); } }
-        entry.html = entry.html.slice(0, detail.from) + detail.add;
-        entry.card.paint();
-        entry.card.grow(entry.html, detail);
+      if (detail.event === 'stage') {
+        card.paint();
+        const at = spacesBeingMade().find((one) => one.runId === detail.runId);
+        if (at) card.progress(at);
         return;
       }
-      if (detail.event !== 'check') return;
       const { id } = detail.space;
       // (A change of a space that has its card in this reply already is run in that card.)
       const other = [...cards].find((one) => one.id === id && one.element.parentNode === box);
@@ -199,8 +197,12 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       shown.id = id;
       shown.working = true;
       shown.paint();
+      const at = spacesBeingMade().find((one) => one.runId === detail.runId);
+      if (at) shown.progress(at);
       void shown.run(detail.space, { fresh: true, report: (report) => { void client.report(detail.runId, detail.id, report); } }).catch((error) => { console.warn('A space could not be tried.', error); void client.report(detail.runId, detail.id, { errors: [], picture: null }); }).finally(() => { shown.working = false; shown.paint(); });
     },
+    /** The reply is over: a card of a space that was never made goes. */
+    over(runId) { const entry = live.get(runId); if (entry && !entry.card.id) entry.card.dispose(); },
     refresh() { for (const card of [...cards]) if (!card.element.isConnected && !card.working) card.dispose(); else card.paint(); },
     /** The space was open and may look different now: its picture is taken again when it is seen. */
     stale(id) { posters.delete(id); for (const card of cards) if (card.id === id) card.paint(); },
