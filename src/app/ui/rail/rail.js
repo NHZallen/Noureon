@@ -6,6 +6,7 @@
 //   - makes the button of the top bar and the key Ctrl/Cmd+Shift+S dock or free the panel (the choice is kept on this device), and in the drawer layout open and close it.
 // Names are put in with textContent; the markup that is not text is made here, not taken from a person.
 
+import { PAGE_OPENS_EVENT } from '../pages/page-and-menu.js';
 import { openRailMenu } from './rail-menu.js';
 import { mountPanelModeRow } from './rail-settings.js';
 import { mountSettingsHead } from './rail-panels.js';
@@ -311,6 +312,8 @@ export function createRail({ document, storage = null, toggleSidebar, text, plat
     if (settingsOpen()) document.getElementById('close-settings-btn')?.click();
     // The page of a place lies over the app (the Extensions); the home (the chats) is what is under it, so going there lets the page go.
     if (id === 'home' && storePage()) { item.go(); peek(true); return; }
+    // (The page of the scheduled tasks has no arrow back on a computer: the house leaves it.)
+    if (id === 'home' && document.querySelector('#app-container > .sch.is-wide')) { document.dispatchEvent(new document.defaultView.CustomEvent(PAGE_OPENS_EVENT, { detail: { name: 'home' } })); peek(true); return; }
     if (id !== 'home') {
       if (current === 'drawer' && isOpen()) toggleSidebar(false);
       item.go();

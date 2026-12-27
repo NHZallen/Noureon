@@ -6,13 +6,15 @@ import { buildTaskDecisionRequest, parseTaskDecisionResponse } from '../decision
 import { shouldAutoEnableWebSearch } from '../features/auto-web-search.js';
 import { handOverToServer } from '../reply/single-model-reply-server.js';
 import { prepareReply } from '../reply/single-model-reply-prepare.js';
+import { projectOf } from '../projects/project-instructions.js';
 import { SERVICES, getService } from '../services.js';
 import { firstModelWithKey, isTextModel } from '../shell/first-model.js';
 import { MODELS, getCanonicalModelId } from '../shell/model-registry.js';
 
-/** The model a new task runs with: the one asked for, else the one of the open chat, else the one of the settings; one that writes text and whose key is there. Null when there is none. */
-export function modelForTask({ wanted = '', active = '', config, hasKey }) {
+/** The model a new task runs with: the one asked for (`only`: that one or none), else the one of the open chat, else the one of the settings; one that writes text and whose key is there. Null when there is none. */
+export function modelForTask({ wanted = '', active = '', only = false, config, hasKey }) {
   const usable = (id) => { const model = MODELS.find((entry) => entry.id === getCanonicalModelId(id)); return isTextModel(model) && hasKey(model.provider) ? model : null; };
+  if (only) return usable(wanted);
   return usable(wanted) || usable(active) || usable(config.defaultModel) || firstModelWithKey(hasKey);
 }
 
@@ -37,27 +39,37 @@ const decisions = createDecisionService({
   logger: console
 });
 
+// What a chat gives a reply that is not its messages: its Noura, its project, its settings of the model.
+const settingOf = (chat) => (chat && !chat.deletedAt && !chat.sharedView ? { astrasId: chat.astrasId || null, folderId: chat.folderId || null, ...(chat.sharedProject ? { sharedProject: chat.sharedProject } : {}), ...(chat.genConfig ? { genConfig: chat.genConfig } : {}) } : {});
+
 /**
+ * `wanted`: the model that was chosen, `only`: no other will do; `active`: the one of the open chat; `effort`: how deep it thinks ('' for its usual depth); `chat`: the conversation the task was made in, whose Noura
+ * and project it keeps when it gets another model.
  * Resolves { ok: true, request } ({ clientVersion, model, request, tools, secrets }), with `without: 'search'` when the task needs the web and there is no key to search with; or { ok: false, reason }:
- * 'locked' (the keys of this device are locked), 'no-key' (no model of the person can write it), 'no-search' (it reads an address, which needs the key of a search source), 'unavailable' (the reply parts are not there, or the server does not make replies
+ * 'locked' (the keys of this device are locked), 'no-key' (no model of the person can write it), 'no-model' (this page does not know the one asked for), 'no-search' (it reads an address, which needs the key of a search source), 'unavailable' (the reply parts are not there, or the server does not make replies
  * for this person: the setting, or no cloud account).
  */
-export async function collectTaskRequest({ prompt, wanted = '', active = '' }) {
+export async function collectTaskRequest({ prompt, wanted = '', active = '', only = false, effort = '', chat = null }) {
   const parts = getService(SERVICES.replyParts);
   // (Just after the page came up the sync that carries what is made to the server may still be on its way.)
   if (!parts?.serverReply?.hasAccount?.() && !await parts?.serverReply?.untilSynced?.()) return { ok: false, reason: 'unavailable' };
   if (getService(SERVICES.localKeys)?.isLocked()) return { ok: false, reason: 'locked' };
   const { getConfig, getApiKeyForProvider, webResearch, serverReply } = parts;
-  const modelInfo = modelForTask({ wanted, active, config: getConfig(), hasKey: (provider) => Boolean(getApiKeyForProvider(provider)) });
+  if (only && !MODELS.some((model) => model.id === getCanonicalModelId(wanted))) return { ok: false, reason: 'no-model' };
+  const modelInfo = modelForTask({ wanted, active, only, config: getConfig(), hasKey: (provider) => Boolean(getApiKeyForProvider(provider)) });
   if (!modelInfo) return { ok: false, reason: 'no-key' };
   const userParts = [{ text: prompt }];
-  const conversation = { id: crypto.randomUUID(), model: modelInfo.id, provider: modelInfo.provider, messages: [{ role: 'user', parts: userParts }], isTemporary: false };
+  const conversation = { ...settingOf(chat), id: crypto.randomUUID(), model: modelInfo.id, provider: modelInfo.provider, messages: [{ role: 'user', parts: userParts }], isTemporary: false, ...(effort ? { reasoningEffort: effort } : {}) };
   const byTool = Boolean(webResearch?.canUse(modelInfo));
   const question = modelInfo.provider === 'gemini' ? 'own' : 'search';
   const judged = byTool ? null : await decisions.ask(buildTaskDecisionRequest, parseTaskDecisionResponse, { prompt, question }, { timeoutMs: JUDGE_MS });
   const wantsWeb = taskSearches({ prompt, modelInfo, byTool, judged });
   const put = async (webSearchEnabled) => {
-    const request = { userParts, requestParts: userParts, modelInfo, conversation, webSearchEnabled, uiLanguage: getConfig().uiLanguage, assistantMessageId: crypto.randomUUID(), sequence: 1, getHistorySourceIds: () => [], onMemoryContextResolved: () => {}, collect: true };
+    // (A task of a project looks into its files, as a reply of a chat in it does.)
+    const projectFiles = projectOf(conversation)?.sources?.length
+      ? await (await import('../projects/project-files-access.js')).createProjectFilesAccess({ conversation, toolsAllowed: Boolean(parts.supportsToolCalling?.(modelInfo)) && !(webSearchEnabled && !byTool), canViewPictures: Boolean(parts.supportsVision?.(modelInfo)) })
+      : null;
+    const request = { projectFiles, userParts, requestParts: userParts, modelInfo, conversation, webSearchEnabled, uiLanguage: getConfig().uiLanguage, assistantMessageId: crypto.randomUUID(), sequence: 1, getHistorySourceIds: () => [], onMemoryContextResolved: () => {}, collect: true };
     const prep = await prepareReply(parts, request);
     if (!prep.plan?.ok) return null;
     let collected = null;

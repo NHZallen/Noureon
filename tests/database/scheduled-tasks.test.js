@@ -36,7 +36,7 @@ test('nobody but the server reads the tasks, the shared copies or calls the func
     assert.match((await A.error(`select count(*) from public.${table}`))?.message || 'it worked', /permission denied/, table);
     assert.match((await database.anon.error(`select count(*) from public.${table}`))?.message || 'it worked', /permission denied/, table);
   }
-  for (const call of ['server_claim_scheduled_tasks(1, 60)', `server_schedule_conversation('${ada}', '${id()}', 5)`, `server_create_schedule_conversation('${ada}', '${id()}', 'x', 'm', 'p')`]) {
+  for (const call of ['server_claim_scheduled_tasks(1, 60)', `server_schedule_conversation('${ada}', '${id()}', 5)`, `server_create_schedule_conversation('${ada}', '${id()}', 'x', 'm', 'p')`, `server_close_schedule_conversation('${ada}', '${id()}')`]) {
     assert.match((await A.error(`select * from public.${call}`))?.message || 'it worked', /permission denied/, call);
   }
 });
@@ -105,4 +105,20 @@ test('nobody has the same shared task twice, whatever happens at once; after it 
   await add(bob);
   await database.service.query('delete from public.scheduled_tasks where id = $1', [first]);
   await add(ada);
+});
+
+test('the chat opened for a run stays when something is in it, and goes for good when nothing is', async () => {
+  const open = async () => { const chat = id(); await database.service.query('select public.server_create_schedule_conversation($1, $2, $3, $4, $5)', [ada, chat, 'News · Dec 27', 'm', 'p']); return chat; };
+  const close = async (userId, chat) => (await database.service.query('select public.server_close_schedule_conversation($1, $2) as r', [userId, chat]))[0].r;
+  const left = async (chat) => (await A.query('select id from public.workspace_conversations where id = $1', [chat])).length;
+  const full = await open();
+  await database.service.query('select public.server_upsert_workspace_message($1, $2::jsonb)', [ada, JSON.stringify({ id: id(), conversation_id: full, role: 'model', parts: [{ text: 'News' }], status: 'complete' })]);
+  const empty = await open();
+  assert.equal(await close(bob, empty), false, 'not somebody else\'s');
+  assert.equal(await left(empty), 1);
+  assert.deepEqual([await close(ada, full), await close(ada, empty), await close(ada, id())], [true, false, false]);
+  assert.deepEqual([await left(full), await left(empty)], [1, 0]);
+  // (The pages of the person hear that it is gone, as of any chat that was deleted.)
+  assert.equal((await A.query("select 1 from public.workspace_tombstones where entity_type = 'conversation' and entity_id = $1", [empty])).length, 1);
+  await assert.rejects(database.service.query('select public.server_upsert_workspace_message($1, $2::jsonb)', [ada, JSON.stringify({ id: id(), conversation_id: empty, role: 'model', parts: [], status: 'complete' })]), /deleted/);
 });

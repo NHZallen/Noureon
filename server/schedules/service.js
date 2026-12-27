@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { noop } from '../../src/app/runtime/utils/noop.js';
 import { isTimeZone, nextRun, normalizeSchedule } from '../../src/shared/schedule/recurrence.js';
+import { datedTitle } from '../../src/shared/schedule/schedule-words.js';
 import { ERROR_CODES } from '../protocol.js';
 import { MAX_TASKS, createScheduleStore } from './store.js';
 import { makeTemplate, runSpecOf } from './template.js';
@@ -46,13 +47,14 @@ export function publicTask(row, { running = false } = {}) {
     status: row.status,
     schedule: row.schedule,
     timeZone: row.time_zone,
-    conversationId: row.conversation_id || null,
+    conversationId: (running && row.run_conversation_id) || row.conversation_id || null,
+    newChat: row.new_chat === true,
     nextRunAt: row.next_run_at || null,
     lastRunAt: row.last_run_at || null,
     lastStatus: row.last_status || null,
     lastError: row.last_error || null,
     running,
-    model: { provider: row.model?.provider || '', id: row.model?.info?.id || row.model?.id || '', name: row.model?.info?.name || '' },
+    model: { provider: row.model?.provider || '', id: row.model?.info?.id || row.model?.id || '', name: row.model?.info?.name || '', effort: row.effort || '' },
     search: { webSearch: row.web || 'off', advanced: row.advanced === 'true' },
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -88,6 +90,7 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
       values.title = title;
     }
     if (!partial || input.emoji !== undefined) values.emoji = oneEmoji(input.emoji);
+    if (input.newChat !== undefined) values.new_chat = input.newChat === true;
     return values;
   }
   function timesOf(schedule, timeZone) {
@@ -102,19 +105,30 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     if (next === null) throw new ScheduleError('past', 'That time is already past.');
     return next;
   }
+  // The key of a search goes with its source: a person who changed the source in the settings has the key of the new one.
+  const sourceOf = (tools) => (tools?.searchProvider ? { searchProvider: tools.searchProvider, ...(tools.searchDepth ? { searchDepth: tools.searchDepth } : {}) } : {});
+  const searchKeys = (/** @type {any} */ { searchKey, searchKeyAlt } = {}) => ({ ...(searchKey ? { searchKey } : {}), ...(searchKeyAlt ? { searchKeyAlt } : {}) });
+  const heldKeys = (row) => { try { return row.key_envelope ? store.open(row) : null; } catch { return null; } };
   /**
-   * The template and the keys of a request. With `given.keep` (the page gives a task its keys again: it was paused, its keys changed) the task stays what it was made as, a chat's tools and instructions
-   * with it, and only the keys are the new ones; when that cannot be (another provider, a key that is not there any more) it is made from the request as a new one is.
+   * The template and the keys of a request. With `given.keep` (a task gets its keys again, is changed in a chat) the task stays what it was made as, its model and a chat's
+   * tools and instructions with it, and only the keys are the new ones. The keys fit when they are of the provider of its model; else (`given.held`: it was changed in a chat with another model) it goes on with
+   * the ones it has. When neither can be it is made from the request, as a new one is: so is one the person gives another model.
    */
-  function made(given, template = null) {
+  function made(given, row = null) {
     const search = given?.search || null;
-    const kept = given?.keep === true && template && template.model?.provider === given.model?.provider ? makeTemplate(template, given.secrets, search) : null;
+    const before = given?.keep === true ? row?.template : null;
+    const same = before?.model?.provider === given?.model?.provider;
+    const held = before && !same && given.held === true ? heldKeys(row) : null;
+    const kept = before && (same || held) ? makeTemplate(
+      { ...before, tools: { ...before.tools, ...(held?.searchKey ? {} : sourceOf(given.tools)) } },
+      same ? given.secrets : { ...searchKeys(given.secrets), ...held }, search
+    ) : null;
     const result = kept || (given && makeTemplate(given, given.secrets, search));
     if (!result) throw new ScheduleError('bad_template', 'A reply could not be made from this request.');
     return result;
   }
-  const templateColumns = (userId, id, given, template = null) => {
-    const { template: next, secrets } = made(given, template);
+  const templateColumns = (userId, id, given, row = null) => {
+    const { template: next, secrets } = made(given, row);
     return { template: next, ...store.seal(userId, id, secrets) };
   };
 
@@ -130,6 +144,17 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
       throw error;
     }
   }
+  /** A chat opened for a run. It is kept with the task at once: when the run cannot start now, the next try finds it and does not make another. It becomes the chat of the task when the run is over (`settle`). */
+  async function runChat(row, dated) {
+    if (row.run_conversation_id && await store.hasChat(row.user_id, row.run_conversation_id)) return row.run_conversation_id;
+    const id = randomUUID();
+    // (Many with one name could not be told apart.)
+    const title = dated ? datedTitle(row.title, now(), { timeZone: row.time_zone, language: row.template?.request?.language, hours: row.schedule?.freq === 'hourly' }) : row.title;
+    await store.openChat({ userId: row.user_id, id, title, model: row.template?.model });
+    await store.update(row.user_id, row.id, { run_conversation_id: id });
+    row.run_conversation_id = id;
+    return id;
+  }
   async function starting(row, { manual, secrets }) {
     let keys = secrets;
     if (!keys) {
@@ -140,19 +165,13 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
         throw new ScheduleError('no_key', 'The keys of the task cannot be opened.');
       }
     }
-    // The chat it was made in, or a new one when that is gone (in the bin, deleted for good, or never there).
-    let conversationId = row.conversation_id;
-    let messages = [];
-    const chat = conversationId ? await store.chat(row.user_id, conversationId) : null;
-    if (chat?.exists) messages = chat.messages || [];
-    else {
-      conversationId = randomUUID();
-      await store.openChat({ userId: row.user_id, id: conversationId, title: row.title, model: row.template?.model });
-      // (Kept at once: when the run cannot start now, the next try finds this chat and does not make another.)
-      await store.update(row.user_id, row.id, { conversation_id: conversationId });
-      row.conversation_id = conversationId;
-    }
-    const made = runSpecOf({ task: row, secrets: keys, conversationId, messages, now: now(), manual });
+    // The chat it was made in, or a new one when that is gone (in the bin, deleted for good, or never there), or each time when the person wants it so.
+    const chat = row.conversation_id ? await store.chat(row.user_id, row.conversation_id) : null;
+    const apart = row.new_chat === true;
+    const conversationId = apart || !chat?.exists ? await runChat(row, apart) : row.conversation_id;
+    // (In a chat of its own it is told what the last run said, so that it can say what is new. The chat it was only made in is not its business.)
+    const messages = chat?.exists && (!apart || row.last_run_at) ? chat.messages || [] : [];
+    const made = runSpecOf({ task: row, secrets: keys, conversationId, messages, now: now(), manual, apart });
     if (!made.ok) {
       log('schedule_bad_template', { taskId: row.id, errors: JSON.stringify(made.errors || []).slice(0, 300) });
       throw new ScheduleError('bad_template', 'A reply could not be made from this request.');
@@ -199,7 +218,11 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     if (!row) return;
     const failures = status === 'failed' ? (row.failures || 0) + 1 : 0;
     const givenUp = status === 'failed' && row.status === 'active' && failures >= MAX_FAILURES;
+    // The chat that was opened for it is the one of the task from now on, when something was written into it.
+    const opened = row.run_conversation_id;
+    const stays = Boolean(opened) && await store.closeChat(userId, opened).catch(() => true);
     await store.update(userId, taskId, {
+      ...(opened ? { run_conversation_id: null, ...(stays ? { conversation_id: opened } : {}) } : {}),
       last_run_at: new Date(now()).toISOString(), last_status: status, last_error: status === 'failed' ? String(code || 'unknown').slice(0, 200) : null, failures,
       ...(givenUp ? { status: 'paused', next_run_at: null, key_envelope: null, key_version: null } : {})
     });
@@ -259,10 +282,15 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
       return shown(userId, id);
     },
 
-    /** A change of the words, the times or the model (`given`, when the page or the reply gives a new request). A finished task whose time is set to come again is active again. */
+    /** A change of the words, the times, the depth of thinking (`input.effort`) or the model (`given`, when the page or the reply gives a new request). A finished task whose time is set to come again is active again. */
     async update(userId, id, input, given = null) {
-      const row = await found(userId, id, { whole: Boolean(given) });
+      const deeper = input.effort !== undefined && /^[\w-]{0,40}$/.test(String(input.effort));
+      const row = await found(userId, id, { whole: Boolean(given) || deeper });
       const values = wordsOf(input, { partial: true });
+      if (deeper) {
+        const { reasoningEffort: _before, ...request } = row.template.request;
+        values.template = row.template = { ...row.template, request: { ...request, ...(input.effort ? { reasoningEffort: String(input.effort) } : {}) } };
+      }
       const timed = input.schedule !== undefined || input.timeZone !== undefined;
       if (timed) {
         const timeZone = input.timeZone || row.time_zone;
@@ -278,8 +306,9 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
           }
         }
       }
-      // (The keys are kept only for a task that will run.)
-      if (given && (values.status || row.status) === 'active') Object.assign(values, templateColumns(userId, id, given, row.template));
+      // (The keys are kept only for a task that will run; one that is paused still gets the model or the depth of thinking the person chose.)
+      if (given && (values.status || row.status) === 'active') Object.assign(values, templateColumns(userId, id, given, row));
+      else if (given && given.keep !== true) values.template = made(given, row).template;
       if (Object.keys(values).length) await store.update(userId, id, values);
       return shown(userId, id);
     },
@@ -292,7 +321,7 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     },
     async resume(userId, id, given) {
       const row = await found(userId, id, { whole: true });
-      if (row.status !== 'active') await store.update(userId, id, { status: 'active', failures: 0, next_run_at: iso(comingRun(row.schedule, row.time_zone)), ...templateColumns(userId, id, given, row.template) });
+      if (row.status !== 'active') await store.update(userId, id, { status: 'active', failures: 0, next_run_at: iso(comingRun(row.schedule, row.time_zone)), ...templateColumns(userId, id, given, row) });
       return shown(userId, id);
     },
     async remove(userId, id) {
@@ -302,7 +331,7 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     async runNow(userId, id, given = null) {
       const row = await found(userId, id, { whole: true });
       let secrets = null;
-      if (given) ({ template: row.template, secrets } = made(given, row.template));
+      if (given) ({ template: row.template, secrets } = made(given, row));
       const { runId } = await begin(row, { manual: true, secrets });
       await store.update(userId, id, { run_id: runId });
       return shown(userId, id);

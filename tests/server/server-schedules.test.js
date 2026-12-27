@@ -50,7 +50,7 @@ function fakeDatabase({ chats = [CHAT] } = {}) {
   const messages = [];
   const living = new Map(chats.map((id) => [id, { id }]));
   const matches = (row, filters = {}) => Object.entries(filters).every(([column, condition]) => condition.startsWith('eq.') ? String(row[column]) === condition.slice(3) : true);
-  const listed = (row) => ({ ...row, model: row.template?.model, language: row.template?.request?.language, web: row.template?.tools?.webSearch, advanced: String(row.template?.tools?.advanced) });
+  const listed = (row) => ({ ...row, model: row.template?.model, effort: row.template?.request?.reasoningEffort, language: row.template?.request?.language, web: row.template?.tools?.webSearch, advanced: String(row.template?.tools?.advanced) });
   const db = {
     tables, messages, living,
     async select(table, { filters, select, limit = 1000 }) {
@@ -79,6 +79,7 @@ function fakeDatabase({ chats = [CHAT] } = {}) {
       }
       if (name === 'project_person_name') return args.p_user_id === USER ? '  Ada\n Lovelace ' : 'Bob';
       if (name === 'server_schedule_conversation') return { exists: living.has(args.p_conversation_id), messages: living.has(args.p_conversation_id) ? messages.filter((row) => row.conversation_id === args.p_conversation_id).map((row) => ({ role: row.role, parts: row.parts })) : [] };
+      if (name === 'server_close_schedule_conversation') { const stays = living.has(args.p_conversation_id) && messages.some((row) => row.conversation_id === args.p_conversation_id); if (!stays) living.delete(args.p_conversation_id); return stays; }
       if (name === 'server_create_schedule_conversation') { living.set(args.p_conversation_id, { id: args.p_conversation_id, title: args.p_title, model: args.p_model, provider: args.p_provider }); return null; }
       if (name === 'server_upsert_workspace_message') { messages.push(structuredClone(args.p_row)); return null; }
       return null;
@@ -325,7 +326,7 @@ test('nobody reaches the task of somebody else, and what a page is given holds n
   await world.schedules.remove(OTHER, id);
   assert.deepEqual(await world.schedules.list(OTHER), []);
   const [task] = await world.schedules.list(USER);
-  assert.deepEqual(Object.keys(task).sort(), ['conversationId', 'createdAt', 'emoji', 'id', 'lastError', 'lastRunAt', 'lastStatus', 'model', 'nextRunAt', 'prompt', 'running', 'schedule', 'search', 'status', 'timeZone', 'title', 'updatedAt']);
+  assert.deepEqual(Object.keys(task).sort(), ['conversationId', 'createdAt', 'emoji', 'id', 'lastError', 'lastRunAt', 'lastStatus', 'model', 'newChat', 'nextRunAt', 'prompt', 'running', 'schedule', 'search', 'status', 'timeZone', 'title', 'updatedAt']);
   assert.doesNotMatch(JSON.stringify(task), /Be brief|secret|envelope/);
 });
 
@@ -551,4 +552,109 @@ test('the same words and times have one link, however often it is asked for; oth
   assert.equal((await world.schedules.share(USER, id)).code, code);
   await world.schedules.update(USER, id, { prompt: 'Something else.' }, given());
   assert.notEqual((await world.schedules.share(USER, id)).code, code);
+});
+
+/** A request with another model and depth, as the page sends it for the one the person chose. */
+const withModel = (id, { provider = 'openrouter', effort = '', key = KEY, ...rest } = {}) => {
+  const base = given();
+  return { ...base, model: { provider, id: `api/${id}`, info: { name: id.toUpperCase(), provider, id, apiId: `api/${id}` } }, request: { ...base.request, systemInstruction: `For ${id}.`, ...(effort ? { reasoningEffort: effort } : {}) }, secrets: { ...base.secrets, providerKey: key }, ...rest };
+};
+
+test('a new chat for each run: with the day in its name, told what the last run said, and the task goes to the newest', async () => {
+  const world = setup({ provider: (_body, turn) => says(`News number ${turn}.`) });
+  const task = await world.schedules.create(USER, daily({ newChat: true }), given());
+  assert.equal(task.newChat, true);
+  world.db.messages.push({ id: 'old', conversation_id: CHAT, role: 'user', parts: [{ text: 'Something private about lunch.' }] });
+  world.at('2026-12-27T00:00:05Z');
+  await world.tick();
+  const first = world.row().conversation_id;
+  assert.notEqual(first, CHAT);
+  assert.equal(world.db.living.get(first).title, '天氣 · 12月27日');
+  assert.equal(world.db.messages.at(-1).conversation_id, first);
+  assert.doesNotMatch(JSON.stringify(world.requests[0].messages), /lunch|What stands above/, 'the chat it was made in is not its business');
+  world.at('2026-12-28T00:00:05Z');
+  await world.tick();
+  const second = world.row().conversation_id;
+  assert.ok(![CHAT, first].includes(second));
+  assert.ok(world.db.living.has(first), 'the one before stays');
+  assert.match(JSON.stringify(world.requests[1].messages), /News number 1\.[\s\S]*What stands above, if anything, is what the last run/);
+  assert.equal(world.row().run_conversation_id, null);
+  // Turned off again: it goes on in the last one.
+  assert.equal((await world.schedules.update(USER, task.id, { newChat: false })).newChat, false);
+  world.at('2026-12-29T00:00:05Z');
+  await world.tick();
+  assert.equal(world.row().conversation_id, second);
+});
+
+test('a chat opened for a run in which there was nothing to tell goes again, and the task stays with the last result', async () => {
+  const world = setup({ provider: (_body, turn) => says(turn === 1 ? 'One new mail.' : '[[NO_UPDATE]]') });
+  await world.schedules.create(USER, daily({ newChat: true }), given());
+  world.at('2026-12-27T00:00:05Z');
+  await world.tick();
+  const first = world.row().conversation_id;
+  world.at('2026-12-28T00:00:05Z');
+  await world.tick();
+  assert.equal(world.row().last_status, 'quiet');
+  assert.equal(world.row().conversation_id, first);
+  assert.deepEqual([...world.db.living.keys()].sort(), [CHAT, first].sort(), 'no empty chat is left');
+});
+
+test('a run that has to wait does not open a chat for each try', async () => {
+  const world = setup();
+  await world.schedules.create(USER, daily({ newChat: true }), given());
+  world.db.tooMany = true;
+  for (const minute of ['00:00:05', '00:01:10', '00:02:15']) { world.at(`2026-12-27T${minute}Z`); await world.tick(); }
+  assert.equal(world.db.living.size, 2);
+  world.db.tooMany = false;
+  world.at('2026-12-27T00:03:20Z');
+  await world.tick();
+  assert.equal(world.db.living.size, 2);
+  assert.equal(world.db.messages.at(-1).conversation_id, world.row().conversation_id);
+});
+
+test('the person gives a task another model, and lets it think more or less', async () => {
+  const world = setup();
+  const { id } = await world.schedules.create(USER, daily(), given());
+  const other = await world.schedules.update(USER, id, {}, withModel('second', { provider: 'nvidia', effort: 'low', key: 'nvidia-secret' }));
+  assert.deepEqual(other.model, { provider: 'nvidia', id: 'second', name: 'SECOND', effort: 'low' });
+  assert.equal(world.vault.open(world.row().key_envelope, world.row().key_version, { userId: USER, messageId: `schedule:${id}` }).providerKey, 'nvidia-secret');
+  // Only the depth: everything else stays as it is.
+  const deeper = await world.schedules.update(USER, id, { effort: 'high' });
+  assert.equal(deeper.model.effort, 'high');
+  assert.equal(world.row().template.request.systemInstruction, 'For second.');
+  // While it is paused the choice is kept, the keys are not; and it goes on with the choice.
+  await world.schedules.pause(USER, id);
+  const third = await world.schedules.update(USER, id, {}, withModel('third', { effort: 'medium' }));
+  assert.deepEqual([third.status, third.model.id, third.model.effort, world.row().key_envelope], ['paused', 'third', 'medium', null]);
+  await world.schedules.update(USER, id, { effort: 'low' });
+  assert.equal(world.row().template.request.reasoningEffort, 'low');
+  assert.equal(world.row().key_envelope, null);
+  assert.deepEqual((await world.schedules.resume(USER, id, { ...withModel('third'), keep: true })).model, { provider: 'openrouter', id: 'third', name: 'THIRD', effort: 'low' });
+});
+
+test('a task that is changed in a chat with another model keeps its own model and keys', async () => {
+  const world = setup();
+  const made = await world.schedules.create(USER, daily({ newChat: true }), withModel('mine', { provider: 'nvidia', effort: 'high', key: 'nvidia-secret', tools: { ...given().tools, webSearch: 'off' } }));
+  const changes = [];
+  const loader = createScheduleLoader({ service: world.schedules, userId: USER, conversationId: CHAT, options: { timeZone: TAIPEI, webSearch: 'research', advanced: false }, language: 'en', capture: given, changes, now: () => START });
+  const run = (args) => loader.run({ args: { id: made.id, ...args } });
+  const keys = () => world.vault.open(world.row().key_envelope, world.row().key_version, { userId: USER, messageId: `schedule:${made.id}` });
+  assert.match(await run({ action: 'update', time: '09:00', new_chat: false }), /model: MINE, high/);
+  assert.deepEqual([world.row().template.model.info.id, world.row().template.request.reasoningEffort, world.row().template.request.systemInstruction, world.row().new_chat], ['mine', 'high', 'For mine.', false]);
+  assert.deepEqual(keys(), { providerKey: 'nvidia-secret' });
+  // Its new words need the web: it searches first, with the key of this chat's search.
+  await run({ action: 'update', prompt: 'The news of the day', needs_web: true });
+  assert.deepEqual([world.row().template.model.info.id, world.row().template.tools.webSearch, world.row().template.tools.searchProvider], ['mine', 'packet', 'tavily']);
+  assert.deepEqual(keys(), { providerKey: 'nvidia-secret', searchKey: 'search-secret-value' });
+  await run({ action: 'run_now' });
+  await world.settled();
+  assert.equal(world.db.tables.server_runs.at(-1).model.provider, 'nvidia');
+});
+
+test('the key of a search goes with its source: another source in the settings is another source in the task', async () => {
+  const world = setup();
+  const { id } = await world.schedules.create(USER, daily(), given());
+  const next = given();
+  await world.schedules.update(USER, id, {}, { ...next, tools: { ...next.tools, searchProvider: 'tinyfish' }, secrets: { providerKey: KEY, searchKey: 'fish' }, keep: true });
+  assert.equal(world.row().template.tools.searchProvider, 'tinyfish');
 });

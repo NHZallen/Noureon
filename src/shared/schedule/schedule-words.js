@@ -56,3 +56,16 @@ export function whenLabel(instant, { timeZone, language, now = Date.now() }) {
       : new Intl.DateTimeFormat(languageOf(language), { month: 'short', day: 'numeric', weekday: 'short', timeZone, ...(day.slice(0, 4) === dateIn(now, timeZone).slice(0, 4) ? {} : { year: 'numeric' }) }).format(new Date(instant));
   return fill(words.dayTime, { day: name, time });
 }
+
+/** The name of a chat that holds one run: "News of the day · Dec 27" (`hours`: it runs more than once a day, so with the time). @param {string} title @param {number} instant @param {{ timeZone: string, language?: string, hours?: boolean }} options */
+export function datedTitle(title, instant, { timeZone, language = 'en', hours = false }) {
+  const date = new Intl.DateTimeFormat(languageOf(language), { month: language === 'zh-TW' ? 'long' : 'short', day: 'numeric', timeZone, ...(hours ? { hour: 'numeric', minute: '2-digit' } : {}) }).format(new Date(instant));
+  return `${String(title).slice(0, 160)} · ${date}`;
+}
+
+/** The name of a time zone in a language: "台北時間", "Taipei Time" (its id when the language has none). @param {string} timeZone @param {string} language */
+export function zoneLabel(timeZone, language) {
+  try {
+    return new Intl.DateTimeFormat(languageOf(language), { timeZone, timeZoneName: 'longGeneric' }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value || timeZone;
+  } catch { return timeZone; }
+}

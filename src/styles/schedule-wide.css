@@ -1,0 +1,106 @@
+/* The scheduled tasks on a computer (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md, §13), after the recording Allen gave: a large title with the filter, the search and "New" at its right, the cards in two
+   columns, and the editor as a dialog whose rows are boxes with a line around them. Also the lists things are chosen from (schedule-choices.js), which a phone has too. A phone keeps what schedule.css gives it. */
+
+/* ----- the page */
+.pj.sch.is-wide.is-list .pj-head { grid-template-columns: auto minmax(0, 1fr); gap: 1.5rem; padding: 2.5rem clamp(1.5rem, 4vw, 2.75rem) 1.75rem; border-bottom: 0; }
+.pj.sch.is-wide.is-list .pj-head > .pj-round:first-child { display: none; }
+.pj.sch.is-wide .pj-title { font-size: 1.5rem; white-space: nowrap; }
+.sch.is-wide .pj-head-actions { justify-content: flex-end; min-width: 0; }
+.sch.is-wide .pj-head-actions .pj-search { flex: 0 1 15rem; min-width: 7rem; width: auto; height: 2.25rem; box-sizing: border-box; padding: 0 0.85rem; border: 1px solid var(--border-color); background: transparent; }
+.sch.is-wide .pj-head-actions .pj-search:focus-within { border-color: var(--text-secondary); }
+.pj.sch.is-wide .pj-round.has-label { border-radius: 9999px; }
+.sch-filter { border-radius: 9999px; }
+.sch-filter[aria-expanded="true"], .sch-filter.is-on { background: var(--hover-bg); }
+.sch-filter.is-on { position: relative; }
+.sch-filter.is-on::after { content: ""; position: absolute; top: 0.45rem; right: 0.45rem; width: 0.4rem; height: 0.4rem; border-radius: 9999px; background: var(--text-primary); }
+.pj.sch.is-wide.is-list .pj-body { max-width: 49rem; padding: 0 1.5rem 3rem; }
+.sch.is-wide .sch-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+.sch.is-wide .sch-suggested, .sch.is-wide .sch-cards > .pj-none { grid-column: 1 / -1; }
+.sch.is-wide .sch-card { min-height: 5.75rem; padding: 0.9rem 0.8rem 0.9rem 1rem; border-radius: 1.35rem; }
+.sch.is-wide .sch-card .pj-more { opacity: 0; }
+.sch.is-wide .sch-card:focus-within .pj-more, .sch.is-wide .pj-more[aria-expanded="true"] { opacity: 1; }
+@media (hover: hover) { .sch.is-wide .sch-card:hover .pj-more { opacity: 1; } }
+@media (hover: none) { .sch.is-wide .sch-card .pj-more { opacity: 1; } }
+.sch.is-wide .sch-mark { background: transparent; font-size: 1.5rem; }
+.sch.is-wide .sch-card-text { gap: 0.25rem; }
+@media (max-width: 900px) { .sch.is-wide .sch-cards { grid-template-columns: minmax(0, 1fr); } }
+
+/* nobody has a task yet: the sign of the page over what could be scheduled */
+.sch-hero { display: grid; justify-items: center; gap: 0.4rem; padding: 0.5rem 0 1.25rem; text-align: center; }
+.sch-hero[hidden] { display: none; }
+.sch-hero-mark { color: var(--text-secondary); }
+.sch-hero-mark svg { display: block; width: 2.9rem; height: 2.9rem; stroke-width: 1.5; }
+.sch-hero-title { margin-top: 0.3rem; font-size: 1.0625rem; font-weight: 500; }
+.sch-hero-text { color: var(--text-secondary); }
+.sch-hero:not([hidden]) ~ .sch-ideas { margin-top: 0; }
+
+/* ----- the lists: at a button, or a sheet on a phone */
+.pj-menu.sch-options { display: block; min-width: 10.5rem; max-width: min(24rem, calc(100vw - 1rem)); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; outline: none; scrollbar-width: thin; }
+.sch-option { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.1rem; box-sizing: border-box; padding: 0.3rem 0.7rem; border-radius: 0.6rem; font-variant-numeric: tabular-nums; cursor: pointer; }
+.sch-option.is-on, .sch-option.is-active { background: var(--hover-bg); }
+.sch-option svg { flex: none; }
+.sch-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sch-options-label { padding: 0.45rem 0.7rem 0.2rem; color: var(--text-secondary); font-size: 0.8125rem; }
+.sch-options.is-sheet { padding: 0.4rem 0.6rem calc(1rem + var(--safe-bottom, 0px)); outline: none; }
+.sch-options.is-sheet .sch-option { min-height: 3rem; padding: 0.4rem 0.9rem; border-radius: 0.9rem; font-size: 1rem; }
+.sch-options.is-sheet .sch-option.is-active:not(.is-on) { background: transparent; }
+.sch-options.is-sheet .sch-options-label { padding: 0.9rem 0.9rem 0.3rem; }
+.pj-menu.sch-nested { min-width: 12rem; }
+.sch-nested .pj-menu-item { justify-content: space-between; }
+.sch-nested .pj-menu-item svg { flex: none; }
+.sch-nested .pj-menu-item[aria-haspopup] svg { color: var(--text-secondary); rotate: -90deg; }
+.sch-nested .pj-menu-item[aria-expanded="true"] { background: var(--hover-bg); }
+.sch-nested-line { height: 1px; margin: 0.25rem 0.7rem; background: var(--border-color); }
+
+/* ----- a switch */
+.sch-switch { position: relative; flex: none; width: 2.5rem; height: 1.5rem; border-radius: 9999px; background: var(--active-bg); box-shadow: inset 0 0 0 1px var(--border-color); transition: background-color 0.18s var(--ease-out); }
+.sch-switch::after { content: ""; position: absolute; top: 0.1875rem; left: 0.1875rem; width: 1.125rem; height: 1.125rem; border-radius: 9999px; background: var(--text-secondary); transition: transform 0.18s var(--ease-out), background-color 0.18s var(--ease-out); }
+[aria-checked="true"] > .sch-switch { background: var(--gpt-primary-action-bg); box-shadow: none; }
+[aria-checked="true"] > .sch-switch::after { background: var(--gpt-primary-action-text); transform: translateX(1rem); }
+@media (prefers-reduced-motion: reduce) { .sch-switch, .sch-switch::after { transition: none; } }
+
+/* ----- the editor as a dialog */
+.sch-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.6rem; padding: 0.9rem 1.25rem 1.25rem; }
+.sch-cancel { height: 2.25rem; padding: 0 1.05rem; border: 0; border-radius: 9999px; background: var(--hover-bg); font-weight: 500; }
+.sch-cancel.is-first { margin-right: auto; }
+.sch-cancel[hidden] { display: none; }
+@media (hover: hover) { .sch-cancel:hover { background: var(--active-bg); } }
+@media (min-width: 768px) {
+  /* (It hangs from one place, so that it only grows downwards when "Advanced" is unfolded.) */
+  .sch-backdrop.pj-backdrop:not(.is-bottom):not(.is-dialog):has(> .is-form) { justify-content: flex-start; padding-top: clamp(1.5rem, 11vh, 8rem); }
+  .sch-backdrop.pj-backdrop:not(.is-bottom):not(.is-dialog) .sch-sheet.is-form { width: min(100% - 2rem, 35rem); max-height: min(92%, 46rem); border-radius: 1.5rem; }
+  .sch-backdrop.pj-backdrop:not(.is-bottom):not(.is-dialog) .sch-sheet.is-form .sch-head { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.25rem; padding: 1rem 0.9rem 0.6rem 1.25rem; }
+  .sch-backdrop.pj-backdrop:not(.is-bottom):not(.is-dialog) .sch-sheet.is-form .sch-head .pj-sheet-title { grid-column: 1; text-align: left; }
+  .sch-backdrop.pj-backdrop:not(.is-bottom):not(.is-dialog) .sch-sheet.is-form .sch-head > .pj-round { grid-column: 3; margin: 0; }
+  .sch-sheet.is-form .sch-head-right { grid-column: 2; margin: 0; }
+  .sch-backdrop.pj-backdrop:not(.is-bottom):not(.is-dialog) .sch-sheet.is-form .sch-body { row-gap: 0.8rem; padding: 0.25rem 1.25rem; }
+}
+.is-form .sch-name, .is-form .sch-prompt, .is-form .sch-group, .is-form .sch-days, .is-form .sch-month { border: 1px solid var(--border-color); background: transparent; }
+.is-form .sch-name { border-radius: 1.1rem; }
+.is-form .sch-name:focus-within, .is-form .sch-prompt:focus-within { border-color: var(--text-secondary); }
+.is-form .sch-prompt, .is-form .sch-group { border-radius: 1.1rem; }
+.is-form .sch-title, .is-form .sch-prompt-input, .is-form .sch-prompt-mirror { font-size: 0.9375rem; }
+.is-form .sch-prompt-input, .is-form .sch-prompt-mirror { min-height: 6.75rem; padding: 0.85rem 1rem; }
+.is-form .sch-row { min-height: 2.9rem; padding: 0.25rem 0.5rem 0.25rem 1rem; }
+.is-form .sch-row + .sch-row { position: relative; border-top: 0; }
+.is-form .sch-row + .sch-row::before { content: ""; position: absolute; top: 0; left: 1rem; right: 1rem; border-top: 1px solid var(--border-color); }
+.sch-pick, .sch-time { display: inline-flex; flex: none; align-items: center; gap: 0.45rem; max-width: 70%; height: 2.1rem; box-sizing: border-box; padding: 0 0.55rem; border: 0; border-radius: 0.6rem; background: transparent; color: var(--text-secondary); }
+.sch-pick-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sch-pick svg, .sch-time svg { flex: none; }
+.sch-pick[aria-expanded="true"] { background: var(--hover-bg); color: var(--text-primary); }
+@media (hover: hover) { .sch-pick:hover { color: var(--text-primary); } .sch-time:hover { color: var(--text-primary); } }
+.sch-pick:focus-visible, .sch-fold:focus-visible, .sch-row:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: -2px; }
+.sch-time { max-width: none; cursor: pointer; }
+.sch-time:focus-within { box-shadow: inset 0 0 0 1.5px var(--text-secondary); color: var(--text-primary); }
+.sch-time-input { width: 5.25rem; padding: 0; border: 0; outline: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; }
+.sch-time-zone { white-space: nowrap; }
+.is-form .sch-when { width: auto; min-width: 0; height: 2.1rem; padding: 0 0.55rem; background: transparent; color: var(--text-secondary); }
+.sch-fold { display: inline-flex; align-items: center; justify-self: start; gap: 0.35rem; height: 2rem; padding: 0 0.5rem; border: 0; border-radius: 0.6rem; background: transparent; color: var(--text-secondary); }
+@media (hover: hover) { .sch-fold:hover { background: var(--hover-bg); color: var(--text-primary); } }
+.sch-fold svg { transition: rotate 0.18s var(--ease-out); }
+.sch-fold[aria-expanded="true"] svg { rotate: 180deg; }
+.sch-advanced { display: grid; gap: 0.7rem; }
+.sch-advanced[hidden] { display: none; }
+.is-form .sch-advanced .sch-row { border: 1px solid var(--border-color); border-radius: 1.1rem; }
+.is-form .sch-advanced .sch-row[role="switch"] { padding-right: 1rem; }
+.is-form .sch-advanced .sch-row + .sch-row::before { content: none; }

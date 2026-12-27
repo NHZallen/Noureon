@@ -238,7 +238,7 @@ test('new words of a task are looked at again for the web, a new name is not', a
   await client.update(taskOf(1), { prompt: 'Look up the news' });
   assert.equal(server.calls.at(-1).body.request.keep, true);
   assert.deepEqual(server.calls.at(-1).body.request.search, { webSearch: 'research', advanced: false });
-  assert.deepEqual(collected.at(-1), { prompt: 'Look up the news', wanted: 'm1', active: undefined });
+  assert.deepEqual(collected.at(-1), { prompt: 'Look up the news', wanted: 'm1', only: true }, 'with its own model or not at all');
 });
 
 test('what goes wrong has a reason the page has words for', async () => {
@@ -575,7 +575,7 @@ test('the words of a task can be changed on a device that has no key for it: the
   await createScheduleClient({ request: server.request, collect }).update(taskOf(1, { status: 'paused' }), { prompt: 'New words' });
   assert.deepEqual(server.calls.at(-1).body, { prompt: 'New words' });
   const again = await createScheduleClient({ request: server.request, collect: async () => ({ ok: false, reason: 'no-key' }) }).update(taskOf(1, { status: 'done' }), { schedule: { freq: 'daily', time: '09:00' } });
-  assert.equal(again.reason, 'noKey');
+  assert.equal(again.reason, 'noModelKey');
 });
 
 test('keys that change: the tasks that run with them get the new ones or stop, those with a key this device never had are left alone', async () => {

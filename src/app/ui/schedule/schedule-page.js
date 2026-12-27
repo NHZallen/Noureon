@@ -1,12 +1,14 @@
-// The page of the scheduled tasks (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md), after the recording Allen gave: the tabs Active, Paused and Done, the tasks as cards with a "⋯", and below the
-// active ones what could be scheduled, made from the person's chats. It is laid in the app as the page of the projects is and takes its look (projects.css, projects-wide.css); what is its own is in
+// The page of the scheduled tasks (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md), after the recordings Allen gave: the tasks as cards with a "⋯", and below them what could be scheduled, made from the
+// person's chats. A phone has the tabs Active, Paused and Done; a computer (§13) a large title with a menu that filters and sorts, the search and "New" at its right, and the cards in two columns. It is laid in the app as the page of the projects is and takes its look (projects.css, projects-wide.css); what is its own is in
 // schedule.css. The search stands at the top, not at the foot: nothing has to slide for the keyboard then. Names are put in with textContent.
 
 import { repeatLabel, whenLabel } from '../../../shared/schedule/schedule-words.js';
 import { ICONS, isWide, make, openMenu } from '../projects/project-parts.js';
 import { SCHEDULES_PATH, scheduleRouteFromPath } from './schedule-path.js';
 import { MARKS, askQuestion, roundButton, taskMark } from './schedule-parts.js';
+import { openNestedMenu } from './schedule-choices.js';
 import { localTimeZone } from './schedule-editor.js';
+import { SORTS, STATUSES, orderTasks } from './schedule-order.js';
 import { scheduleText } from './schedule-texts.js';
 
 const TABS = ['active', 'paused', 'done'];
@@ -16,6 +18,8 @@ const JUST_BEGUN_POLL_MS = 1200;
 const JUST_BEGUN_MS = 30_000;
 const POLL_MS = 30_000;
 let current = null;
+// How the list of a computer was filtered and sorted last, for this visit.
+const view = { status: 'all', sort: 'default' };
 
 export const closeSchedulePage = () => current?.close();
 
@@ -67,6 +71,7 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
   let menu = null;
   let timer = null;
   let list = null;
+  let hero = null;
   let suggested = null;
   // The cards that are drawn: the id of a task -> { sign, card }.
   let cards = new Map();
@@ -124,7 +129,7 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
     cards = new Map(shown.map((task, index) => [task.id, before.get(task.id)?.sign === lines[index] ? before.get(task.id) : { sign: lines[index], card: cardOf(task) }]));
     const nodes = [...cards.values()].map(({ card }) => card);
     const stays = list.childElementCount === shown.length && shown.every((task, index) => before.get(task.id)?.card === list.children[index]);
-    if (menu && !(stays && nodes.includes(menuCard))) menu.close();
+    if (menu && menuCard && !(stays && nodes.includes(menuCard))) menu.close();
     if (!stays) { list.replaceChildren(...nodes); return; }
     nodes.forEach((node, index) => { if (list.children[index] !== node) list.children[index].replaceWith(node); });
   };
@@ -133,34 +138,67 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
   const drawList = () => {
     if (closed || !list) return;
     const query = state.query.trim().toLowerCase();
-    const inTab = (state.tasks || []).filter((task) => task.status === state.tab);
+    const wide = root.classList.contains('is-wide');
+    const status = wide ? view.status : state.tab;
+    const inTab = wide ? orderTasks(state.tasks, { ...view, language }) : (state.tasks || []).filter((task) => task.status === state.tab);
     const shown = query ? inTab.filter((task) => `${task.title} ${task.prompt}`.toLowerCase().includes(query)) : inTab;
     const lines = shown.map((task) => JSON.stringify([task.id, task.title, task.emoji, task.status, Boolean(task.creating), Boolean(task.running), taskLine(task, language)]));
-    const sign = JSON.stringify([state.tab, query, state.failure, state.tasks === null, lines]);
+    // (A computer greets somebody who has no task yet with the sign of the page; what could be scheduled stands right under it.)
+    const none = wide && !query && status === 'all' && state.tasks?.length === 0;
+    hero.hidden = !none;
+    const sign = JSON.stringify([status, none, query, state.failure, state.tasks === null, lines]);
     if (sign !== state.sign) {
       state.sign = sign;
       if (shown.length) drawCards(shown, lines);
       else {
-        menu?.close();
+        if (menuCard) menu?.close();
         cards = new Map();
         if (state.tasks === null) list.replaceChildren(...(state.failure ? [quiet(t(state.failure))] : places(2, '')));
-        else list.replaceChildren(quiet(t(query ? 'noMatch' : { active: 'emptyActive', paused: 'emptyPaused', done: 'emptyDone' }[state.tab])));
+        else list.replaceChildren(...(none ? [] : [quiet(t(query ? 'noMatch' : { all: 'emptyActive', active: 'emptyActive', paused: 'emptyPaused', done: 'emptyDone' }[status]))]));
       }
     }
-    const ideasShown = state.tab === 'active' && !query && hasAccount();
+    const ideasShown = ['all', 'active'].includes(status) && !query && hasAccount();
     const taken = new Set((state.tasks || []).map((task) => task.title));
     const offers = (state.ideas || []).filter((idea) => !taken.has(idea.title));
-    const ideasSign = ideasShown ? JSON.stringify([state.ideas === null, offers.map((idea) => idea.title)]) : '';
+    const ideasSign = ideasShown ? JSON.stringify([none, state.ideas === null, offers.map((idea) => idea.title)]) : '';
     if (ideasSign === state.ideasSign) return;
     state.ideasSign = ideasSign;
     if (!ideasShown || (state.ideas && !offers.length)) { suggested.replaceChildren(); return; }
     const heading = make(document, 'div', 'sch-suggested', t('suggested'));
     heading.setAttribute('role', 'heading');
     heading.setAttribute('aria-level', '2');
-    suggested.replaceChildren(heading, ...(state.ideas === null ? places(3, ' is-idea') : offers.map(ideaOf)));
+    suggested.replaceChildren(...(none ? [] : [heading]), ...(state.ideas === null ? places(wide ? 4 : 3, ' is-idea') : offers.map(ideaOf)));
   };
 
-  // ----- the frame: a phone's (title, search, tabs in the scrolling body) or a computer's (search and + in the bar), as the page of the projects
+  /** The button of the menu that filters and sorts; it says so when not all the tasks are shown. */
+  const filterButton = () => {
+    const button = make(document, 'button', 'pj-round sch-filter');
+    button.type = 'button';
+    button.setAttribute('aria-label', t('filter'));
+    button.title = t('filter');
+    button.setAttribute('aria-haspopup', 'menu');
+    button.innerHTML = MARKS.filter;
+    const mark = () => button.classList.toggle('is-on', view.status !== 'all');
+    const set = (values) => { Object.assign(view, values); mark(); drawList(); };
+    button.addEventListener('click', () => {
+      if (menu?.anchor === button) { menu.close(); return; }
+      menu?.close();
+      button.setAttribute('aria-expanded', 'true');
+      menuCard = null;
+      const opened = openNestedMenu({
+        document, root, anchor: button, onClose: () => { button.removeAttribute('aria-expanded'); menu = null; },
+        parts: [
+          { heading: t('filterBy'), label: t('status'), current: view.status, onPick: (status) => set({ status }), items: STATUSES.map((value) => ({ value, label: t({ all: 'all', active: 'tabActive', paused: 'tabPaused', done: 'tabDone' }[value]) })) },
+          { label: t('sortBy'), current: view.sort, onPick: (sort) => set({ sort }), items: SORTS.map((value) => ({ value, label: t({ default: 'sortDefault', next: 'sortNext', updated: 'sortUpdated', name: 'sortName' }[value]) })) }
+        ]
+      });
+      menu = { ...opened, anchor: button };
+    });
+    mark();
+    return button;
+  };
+
+  // ----- the frame: a phone's (title, search, tabs in the scrolling body) or a computer's (the filter, the search and + at the right of the title)
   const drawFrame = () => {
     menu?.close();
     state.sign = '';
@@ -174,14 +212,14 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
     const back = roundButton(document, 'back', t('back'), () => { if (!backOut()) close(); });
     const plus = roundButton(document, 'plus', t('add'), () => edit(null));
     plus.classList.add('has-label');
-    plus.append(make(document, 'span', 'pj-round-label', t('add')));
+    plus.append(make(document, 'span', 'pj-round-label', t('addShort')));
     const search = make(document, 'div', 'pj-search');
     const lens = make(document, 'span', 'pj-search-icon');
     lens.innerHTML = ICONS.search(20);
     const input = make(document, 'input', 'pj-search-input');
     input.type = 'search';
     input.enterKeyHint = 'search';
-    input.placeholder = t('search');
+    input.placeholder = t(wide ? 'searchShort' : 'search');
     input.setAttribute('aria-label', t('search'));
     input.value = state.query;
     input.addEventListener('input', () => { state.query = input.value; drawList(); });
@@ -203,22 +241,25 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
       tabs.append(tab);
     }
     list = make(document, 'div', 'sch-cards');
+    hero = make(document, 'div', 'sch-hero');
+    hero.hidden = true;
+    const sign = make(document, 'span', 'sch-hero-mark');
+    sign.innerHTML = MARKS.calendar;
+    hero.append(sign, make(document, 'div', 'sch-hero-title', t('heroTitle')), make(document, 'div', 'sch-hero-text', t('heroText')));
     suggested = make(document, 'div', 'sch-cards sch-ideas');
     const head = make(document, 'header', 'pj-head');
     const body = make(document, 'main', 'pj-body');
     if (wide) {
       const box = make(document, 'div', 'pj-head-actions');
-      box.append(search, plus);
+      box.append(filterButton(), search, plus);
       head.append(back, title, box);
-      const bar = make(document, 'div', 'pj-bar');
-      bar.append(tabs);
-      body.append(list, suggested);
-      root.replaceChildren(head, bar, body);
+      body.append(hero, list, suggested);
+      root.replaceChildren(head, body);
     } else {
       head.append(back, title, plus);
       const top = make(document, 'div', 'pj-top');
       top.append(search);
-      body.append(tabs, list, suggested);
+      body.append(tabs, hero, list, suggested);
       root.replaceChildren(head, top, body);
     }
     drawList();

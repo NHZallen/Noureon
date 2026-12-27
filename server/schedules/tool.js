@@ -26,6 +26,7 @@ export const SCHEDULE_TOOL = Object.freeze({
       time: { type: 'string', maxLength: 5, description: 'HH:MM, 24 hours, in the time zone of the user.' },
       in_minutes: { type: 'integer', minimum: 1, maximum: 525600, description: 'For once, in place of date and time: how many minutes from now.' },
       needs_web: { type: 'boolean', description: 'Always say it when you make a task or change what it does: true when it has to look something up on the web each time (weather, news, prices, scores, what is new about a topic), false when not.' },
+      new_chat: { type: 'boolean', description: 'true only when the user wants a new chat for each run. Left out, the results go into one chat, this one.' },
       needs_files: { type: 'boolean', description: 'The task makes files (a document, a sheet, a presentation) or calculates over data.' }
     },
     required: ['action']
@@ -45,7 +46,8 @@ export function createScheduleLoader({ service, userId, conversationId, options,
   const today = dateIn(now(), timeZone);
   const describe = (task) => {
     const when = task.status === 'active' && task.nextRunAt ? `next: ${whenLabel(Date.parse(task.nextRunAt), { timeZone: task.timeZone, language: 'en', now: now() })}` : task.status;
-    return `- id ${task.id}: "${task.title}"; ${repeatLabel(task.schedule, 'en')}, ${task.schedule.time} (${task.timeZone}); ${when}\n  what it does: ${task.prompt.replace(/\s+/g, ' ').slice(0, 1500)}`;
+    const how = [task.model.name || task.model.id, task.model.effort].filter(Boolean).join(', ');
+    return `- id ${task.id}: "${task.title}"; ${repeatLabel(task.schedule, 'en')}, ${task.schedule.time} (${task.timeZone}); ${when}; model: ${how}${task.newChat ? '; a new chat for each run' : ''}\n  what it does: ${task.prompt.replace(/\s+/g, ' ').slice(0, 1500)}`;
   };
   const note = (task, action) => {
     const entry = { id: task.id, title: task.title, emoji: task.emoji, action };
@@ -82,16 +84,28 @@ export function createScheduleLoader({ service, userId, conversationId, options,
   };
   const timed = (args) => ['repeat', 'every', 'weekdays', 'month_day', 'date', 'time', 'in_minutes'].some((name) => args[name] !== undefined);
 
-  /** The request the task will run with: this reply's own, searching the web the way this model does. */
+  /**
+   * The request the task will run with: this reply's own, searching the web the way this model does. A task that is there keeps its own model, depth and instructions, whatever this chat is on (`keep`, and `held`:
+   * with the keys it has when this chat's are of another provider): the person chooses them in the editor of the task.
+   */
   function request(args, before = null) {
     const { webSearch = 'off' } = options;
     const advanced = options.advanced === true && Boolean(args.needs_files ?? before?.search.advanced);
     // The provider's own search cannot stand beside a tool: a task that needs it searches first when Python is there (the search is then a briefing for it), and is a search alone when it is not.
     const wantsWeb = args.needs_web ?? (before ? ['grounding', 'briefing'].includes(before.search.webSearch) : false);
+    const own = capture();
+    // How a task searches goes with its model: with another one than this chat's it stays as it is, unless its new words need the web, or do not any more.
+    if (before && before.model.id !== (own.model.info?.id || own.model.id)) {
+      const { webSearch: was = 'off', advanced: python = false } = before.search;
+      const gemini = before.model.provider === 'gemini';
+      const begins = gemini ? (python ? 'briefing' : 'grounding') : own.secrets?.searchKey ? 'packet' : 'off';
+      const way = args.needs_web === true && was === 'off' ? begins : args.needs_web === false && gemini ? 'off' : was;
+      return { ...own, keep: true, held: true, search: { webSearch: way, advanced: python || (args.needs_files === true && options.advanced === true) } };
+    }
     const search = webSearch !== 'grounding' ? { webSearch, advanced }
       : !wantsWeb ? { webSearch: 'off', advanced }
         : options.advanced ? { webSearch: 'briefing', advanced: true } : { webSearch: 'grounding', advanced: false };
-    return { ...capture(), search };
+    return { ...own, search, ...(before ? { keep: true, held: true } : {}) };
   }
 
   async function act(args) {
@@ -101,7 +115,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
       return tasks.length ? `The scheduled tasks of the user:\n${tasks.slice(0, 40).map(describe).join('\n')}` : 'The user has no scheduled tasks.';
     }
     if (action === 'create') {
-      const task = await service.create(userId, { title: args.title, emoji: args.emoji, prompt: args.prompt, schedule: scheduleOf(args), timeZone, conversationId }, request(args));
+      const task = await service.create(userId, { title: args.title, emoji: args.emoji, prompt: args.prompt, schedule: scheduleOf(args), timeZone, conversationId, newChat: args.new_chat === true }, request(args));
       note(task, 'create');
       return `The task was made:\n${describe(task)}\nTell the user briefly what it will do and when it runs first. A card that opens the task stands under your answer by itself: do not write a link.${searchNote(args)}`;
     }
@@ -130,7 +144,7 @@ export function createScheduleLoader({ service, userId, conversationId, options,
     if (action === 'update') {
       const before = await service.get(userId, id);
       const words = Object.fromEntries(['title', 'emoji', 'prompt'].filter((name) => args[name] !== undefined).map((name) => [name, args[name]]));
-      const task = await service.update(userId, id, { ...words, ...(timed(args) ? { schedule: scheduleOf(args, before.schedule), timeZone } : {}) }, request(args, before));
+      const task = await service.update(userId, id, { ...words, ...(args.new_chat === undefined ? {} : { newChat: args.new_chat === true }), ...(timed(args) ? { schedule: scheduleOf(args, before.schedule), timeZone } : {}) }, request(args, before));
       note(task, 'update');
       return `The task was changed:\n${describe(task)}\nTell the user briefly what is different. A card that opens the task stands under your answer by itself: do not write a link.${searchNote(args, args.prompt !== undefined)}`;
     }

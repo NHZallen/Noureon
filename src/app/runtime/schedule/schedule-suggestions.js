@@ -2,16 +2,14 @@
 // chats and how each began), with the person's own key and the same small model the memory uses. Made once a day and kept on this device; the general ones of `schedule-ideas.js` when there is nothing to go by,
 // no key, or the model gives nothing usable.
 
-import { pickCuratorModel } from '../../../data/memory-curator.js';
 import { normalizeSchedule } from '../../../shared/schedule/recurrence.js';
 import { isStub } from '../kernel/conversation-stub.js';
-import { createMemoryModelRunner } from '../shell/memory-model-runner.js';
 import { parseJsonAnswer } from '../shell/current-model-json.js';
+import { askSmallModel } from './small-model.js';
 
 const FRESH_MS = 24 * 60 * 60 * 1000;
 const CHATS = 24;
 const MIN_CHATS = 3;
-const WAIT_MS = 25_000;
 const LANGUAGES = { 'zh-TW': 'Traditional Chinese (Taiwan)', en: 'English', fr: 'French', ru: 'Russian', es: 'Spanish' };
 const squash = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -67,25 +65,12 @@ export function createScheduleSuggestions({ getConversations, parts, models, get
   let making = null;
   const make = async (language, timeZone) => {
     const topics = recentTopics(getConversations());
-    const service = parts();
-    const hasKey = (provider) => Boolean(service?.getApiKeyForProvider(provider));
-    if (topics.length < MIN_CHATS || !service) return null;
-    const active = getActiveModel();
-    const model = pickCuratorModel({ settingsId: '', current: active && hasKey(active.provider) ? active : models.find((entry) => entry.category !== 'image_generation' && entry.outputModality !== 'image' && hasKey(entry.provider)), models, hasKey });
-    if (!model) return null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), WAIT_MS);
-    try {
-      const ideas = readSuggestions(await createMemoryModelRunner({ streamApiCall: service.streamApiCall, models })({ modelId: model.id, prompt: suggestionPrompt(topics, language), signal: controller.signal }), { timeZone, now: now() });
-      if (ideas.length < 2) return null;
-      try { storage?.setItem(keyOf(), JSON.stringify({ language, at: now(), ideas })); } catch { /* made again the next time */ }
-      return ideas;
-    } catch (error) {
-      logger.warn?.('The suggestions of scheduled tasks could not be made.', error?.message || error);
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
+    if (topics.length < MIN_CHATS) return null;
+    const answer = await askSmallModel({ service: parts(), models, active: getActiveModel(), prompt: suggestionPrompt(topics, language), logger });
+    const ideas = answer ? readSuggestions(answer, { timeZone, now: now() }) : [];
+    if (ideas.length < 2) return null;
+    try { storage?.setItem(keyOf(), JSON.stringify({ language, at: now(), ideas })); } catch { /* made again the next time */ }
+    return ideas;
   };
   /** Resolves the suggestions ([{ emoji, title, description, prompt, schedule }]); never throws. */
   return async function suggestions(language, timeZone) {

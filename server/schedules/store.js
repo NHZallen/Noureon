@@ -5,7 +5,7 @@ export const MAX_TASKS = 200;
 const TABLE = 'scheduled_tasks';
 const SHARES = 'scheduled_task_shares';
 // (Without the template and the envelope: what a list needs.)
-const LISTED = 'id,user_id,conversation_id,title,emoji,prompt,status,schedule,time_zone,next_run_at,last_run_at,last_status,last_error,failures,run_id,origin_id,created_at,updated_at,model:template->model,language:template->request->>language,web:template->tools->>webSearch,advanced:template->tools->>advanced';
+const LISTED = 'id,user_id,conversation_id,run_conversation_id,new_chat,title,emoji,prompt,status,schedule,time_zone,next_run_at,last_run_at,last_status,last_error,failures,run_id,origin_id,created_at,updated_at,model:template->model,effort:template->request->>reasoningEffort,language:template->request->>language,web:template->tools->>webSearch,advanced:template->tools->>advanced';
 
 export function createScheduleStore({ db, vault }) {
   const aad = (userId, id) => ({ userId, messageId: `schedule:${id}` });
@@ -38,6 +38,8 @@ export function createScheduleStore({ db, vault }) {
     claim: (limit, leaseSeconds) => db.rpc('server_claim_scheduled_tasks', { p_limit: limit, p_lease_seconds: leaseSeconds }),
     chat: (userId, conversationId) => db.rpc('server_schedule_conversation', { p_user_id: userId, p_conversation_id: conversationId, p_max_messages: 12 }),
     hasChat: async (userId, conversationId) => Boolean((await db.rpc('server_schedule_conversation', { p_user_id: userId, p_conversation_id: conversationId, p_max_messages: 1 }))?.exists),
+    /** The end of the chat that was opened for a run: whether it stays (it has something in it). One with nothing in it is gone after this. */
+    closeChat: async (userId, conversationId) => await db.rpc('server_close_schedule_conversation', { p_user_id: userId, p_conversation_id: conversationId }) === true,
     openChat: ({ userId, id, title, model }) => db.rpc('server_create_schedule_conversation', { p_user_id: userId, p_conversation_id: id, p_title: title, p_model: String(model?.info?.id || model?.id || ''), p_provider: String(model?.provider || '') }),
     /** The name of an account, as the projects show it (public.project_person_name). */
     nameOf: async (userId) => String(await db.rpc('project_person_name', { p_user_id: userId }) || '').replace(/\s+/g, ' ').trim().slice(0, 80),

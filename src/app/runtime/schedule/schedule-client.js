@@ -1,5 +1,5 @@
 // The page's side of the scheduled tasks (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): every question goes to the server, which keeps the tasks. Every function resolves
-// { ok: true, … } or { ok: false, reason } and never throws. Reasons: 'needAccount', 'noKey', 'locked', 'noSearch', 'past', 'busy', 'gone', 'owned', 'offline', 'failed' (they are the names of the words the person is told).
+// { ok: true, … } or { ok: false, reason } and never throws. Reasons: 'needAccount', 'noKey', 'noModelKey', 'locked', 'noSearch', 'past', 'busy', 'gone', 'owned', 'offline', 'failed' (they are the names of the words the person is told).
 
 import { serverRequest } from '../cli/cli-server-bridge.js';
 
@@ -9,7 +9,7 @@ const REASONS = { owned: 'owned', past: 'past', busy: 'busy', not_found: 'gone',
 const SEARCHES = ['packet', 'research'];
 export const SEARCH_OWNERS = Object.freeze(['tavily', 'tinyfish']);
 
-export function createScheduleClient({ request = serverRequest, collect = async (args) => (await import('./schedule-request.js')).collectTaskRequest(args) } = {}) {
+export function createScheduleClient({ getChat = () => null, request = serverRequest, collect = async (args) => (await import('./schedule-request.js')).collectTaskRequest(args) } = {}) {
   // The tasks as they were last seen, so that the page has something to show at once when it is opened again.
   let known = null;
   // While something is shown ahead of the server's answer (`show`, `add`), a list that was asked for before does not take its place.
@@ -32,19 +32,19 @@ export function createScheduleClient({ request = serverRequest, collect = async 
     keep(result.data.task);
     return { ok: true, task: result.data.task };
   };
-  /** The request a task runs with, with the keys the person has now. */
-  const requestFor = async ({ prompt, wanted, active }) => {
+  /** The request a task runs with, with the keys the person has now. `only`: with the model that was chosen, or not at all. */
+  const requestFor = async (args) => {
     try {
-      const made = await collect({ prompt, wanted, active });
-      return made.ok ? { ok: true, request: made.request, without: made.without || '' } : { ok: false, reason: { 'no-key': 'noKey', locked: 'locked', 'no-search': 'noSearch' }[made.reason] || 'needAccount' };
+      const made = await collect(args);
+      return made.ok ? { ok: true, request: made.request, without: made.without || '' } : { ok: false, reason: { 'no-key': args.only ? 'noModelKey' : 'noKey', 'no-model': 'noModelKey', locked: 'locked', 'no-search': 'noSearch' }[made.reason] || 'needAccount', ...(made.reason === 'no-model' ? { unknown: true } : {}) };
     } catch (error) {
       console.warn('The request of the scheduled task could not be put together.', error);
       return { ok: false, reason: 'failed' };
     }
   };
-  /** The same for a task that is there: it stays as it was made, with the keys of now (`keep`). `search`: when its words changed, whether it needs the web and Python may have too. */
+  /** The same for a task that is there: it stays as it was made, with its model and the keys of now (`keep`). `search`: when its words changed, whether it needs the web and Python may have too. */
   const renewal = async (task, { reworded = false } = {}) => {
-    const made = await requestFor({ prompt: task.prompt, wanted: task.model?.id });
+    const made = await requestFor({ prompt: task.prompt, wanted: task.model?.id, only: true });
     if (!made.ok) return made;
     const { webSearch, advanced } = made.request.tools;
     // (One that was made without the search because there was no key for it has it from the first key on, and one whose search key is gone goes on without.)
@@ -92,19 +92,27 @@ export function createScheduleClient({ request = serverRequest, collect = async 
     },
     /** `active`: the model of the open chat. Resolves with `without: 'search'` too when the task should look at the web and cannot (no key for it). */
     async create(input, { active = '' } = {}) {
-      const made = await requestFor({ prompt: input.prompt, active });
-      return made.ok ? { ...taskOf(await ask('POST', '/v1/schedules', { ...input, request: made.request })), without: made.without } : made;
+      const { model = '', effort = '', ...words } = input;
+      const made = await requestFor({ prompt: input.prompt, active, effort, ...(model ? { wanted: model, only: true } : {}) });
+      return made.ok ? { ...taskOf(await ask('POST', '/v1/schedules', { ...words, request: made.request })), without: made.without } : made;
     },
-    /** `changes`: any of title, emoji, prompt, schedule, timeZone. Resolves with `without: 'search'` too when what it does now needs the web and there is no key for it. */
+    /** `changes`: any of title, emoji, prompt, schedule, timeZone, newChat, model (an id), effort. Resolves with `without: 'search'` too when what it does now needs the web and there is no key for it. */
     async update(task, changes) {
       const reworded = changes.prompt !== undefined && changes.prompt !== task.prompt;
       // (A finished task that is given a new time runs again: it has no keys any more. New words may need the web where the old ones did not. One that is paused gets both when it goes on.)
       const again = task.status === 'done' && Boolean(changes.schedule);
-      const made = again || (reworded && task.status === 'active') ? await renewal({ ...task, ...changes }, { reworded }) : { ok: true };
+      const { model = '', ...words } = changes;
+      if (model && model !== task.model?.id) {
+        // (Another model has other tools and is told other things: the request is made anew, in the setting of the chat the task was made in.)
+        const { effort = '', ...rest } = words;
+        const chosen = await requestFor({ prompt: changes.prompt ?? task.prompt, wanted: model, only: true, effort, chat: getChat(task.conversationId) });
+        return chosen.ok ? { ...taskOf(await ask('PUT', `/v1/schedules/${task.id}`, { ...rest, request: chosen.request })), without: chosen.without } : chosen;
+      }
+      const made = again || (reworded && task.status === 'active') ? await renewal({ ...task, ...words }, { reworded }) : { ok: true };
       if (!made.ok && (again || made.reason === 'noSearch')) return made;
       // (A device without the key of its model, or with locked ones, can still change the words: the task goes on with the model and the keys the server has.)
       const fits = again || made.request?.model?.provider === task.model?.provider;
-      return { ...taskOf(await ask('PUT', `/v1/schedules/${task.id}`, { ...changes, ...(made.request && fits ? { request: made.request } : {}) })), ...(fits && made.without ? { without: made.without } : {}) };
+      return { ...taskOf(await ask('PUT', `/v1/schedules/${task.id}`, { ...words, ...(made.request && fits ? { request: made.request } : {}) })), ...(fits && made.without ? { without: made.without } : {}) };
     },
     async pause(task) { return taskOf(await ask('POST', `/v1/schedules/${task.id}/pause`)); },
     /** Resolves with `without: 'search'` too when it goes on without the search it had (no key for it). */
@@ -141,9 +149,11 @@ export function createScheduleClient({ request = serverRequest, collect = async 
       for (const task of listed.ok ? listed.tasks.filter((entry) => entry.status === 'active') : []) {
         if (isOther(task.model?.provider)) continue;
         const made = await renewal(task);
+        // (A model this page does not know, of a newer one: it is left alone.)
+        if (made.unknown) continue;
         if ((made.reason === 'noSearch' || (made.without && SEARCHES.includes(task.search?.webSearch))) && isOther(...SEARCH_OWNERS)) continue;
         // (No key is left that could write it, or read the address in it: it stops, and the server lets go of the ones it had.)
-        const keyless = ['noKey', 'noSearch'].includes(made.reason);
+        const keyless = ['noKey', 'noModelKey', 'noSearch'].includes(made.reason);
         const done = made.ok ? await ask('PUT', `/v1/schedules/${task.id}`, { request: made.request }) : keyless ? await this.pause(task) : null;
         if (done?.ok && keyless) paused += 1;
         else if (done?.ok) renewed += 1;

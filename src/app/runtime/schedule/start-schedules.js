@@ -21,14 +21,14 @@ const CHAT_TRIES = 6;
 /** Whether a message has something of the scheduled tasks to show. */
 const isMarked = (message) => Boolean(message?.metadata?.scheduledTask || message?.metadata?.scheduleUpdates?.length);
 
-export function startSchedules({ document, configAccess, dataStore, showNotification = () => {}, loadChat = () => {}, getCurrentConversationId = () => null, client = createScheduleClient(), load = null, storage = undefined }) {
+export function startSchedules({ document, configAccess, dataStore, showNotification = () => {}, loadChat = () => {}, getCurrentConversationId = () => null, client = createScheduleClient({ getChat: (id) => dataStore.getConversations().find((chat) => chat.id === id) || null }), load = null, storage = undefined }) {
   const win = document.defaultView || globalThis;
   const language = () => configAccess.getUiLanguage();
   const kept = storage === undefined ? (() => { try { return win.localStorage; } catch { return null; } })() : storage;
   const menu = createMenuNeighbour({ document, name: 'schedules' });
   // The screens and their styles are a separate part, loaded the first time.
   const importParts = load || (async () => {
-    const styles = [import('../../../styles/projects.css'), import('../../../styles/projects-wide.css'), import('../../../styles/project-motion.css'), import('../../../styles/projects-composer.css'), import('../../../styles/schedule.css')];
+    const styles = [import('../../../styles/projects.css'), import('../../../styles/projects-wide.css'), import('../../../styles/project-motion.css'), import('../../../styles/projects-composer.css'), import('../../../styles/schedule.css').then(() => import('../../../styles/schedule-wide.css'))];
     const [page, editor, share, texts, parts] = await Promise.all([import('../../ui/schedule/schedule-page.js'), import('../../ui/schedule/schedule-editor.js'), import('../../ui/schedule/schedule-share.js'), import('../../ui/schedule/schedule-texts.js'), import('../../ui/schedule/schedule-ideas.js'), ...styles.map((style) => style.catch((error) => console.warn('A style of the scheduled tasks did not load.', error)))]);
     return { ...page, ...editor, ...share, ...texts, ...parts };
   });
@@ -41,6 +41,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     if (warmed || !hasCloudAccount()) return;
     warmed = true;
     void loadParts().catch(() => {});
+    void import('./task-choice.js').catch(() => {});
     if (!client.known) void client.list();
   };
   let page = null;
@@ -51,7 +52,8 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     const { scheduleText } = await loadParts();
     showNotification(scheduleText(language(), key), tone);
   };
-  const activeModel = () => { const chat = dataStore.getConversations().find((entry) => entry.id === getCurrentConversationId()); return MODELS.find((model) => model.id === chat?.model) || null; };
+  const activeChat = () => dataStore.getConversations().find((entry) => entry.id === getCurrentConversationId()) || null;
+  const activeModel = () => MODELS.find((model) => model.id === activeChat()?.model) || null;
 
   // ----- the chat of a task: the server may have made it while this page did not look
   /** Goes to the chat of a task. `leave` closes what it was asked from, once there is a chat to go to; when the person deleted that chat they are told, and stay where they are. */
@@ -127,6 +129,29 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     }
   };
 
+  // ----- the models a task can have (task-choice.js): the ones of the picker whose key is here; a new task begins with the one of the open chat
+  const choicesOf = async (texts) => {
+    const service = getService(SERVICES.replyParts);
+    if (!service) return undefined;
+    const { effortFor, firstChoice, levelsOf, modelGroups, modelNameOf } = await import('./task-choice.js');
+    const config = service.getConfig();
+    const hasKey = (provider) => Boolean(service.getApiKeyForProvider(provider));
+    const words = { recentLabel: texts.scheduleText(language(), 'recent'), betaLabel: texts.scheduleText(language(), 'beta') };
+    return { first: firstChoice({ chat: activeChat(), config, hasKey }), groups: (current) => modelGroups({ config, hasKey, current, ...words }), nameOf: modelNameOf, levels: (id) => levelsOf(id, language()), effortFor };
+  };
+  /** What of a change stands in the list before the server has answered. */
+  const shownAs = ({ model, effort, ...words }, task = null) => ({ ...words, ...(model || effort !== undefined ? { model: { ...task?.model, ...(model ? { id: model } : {}), ...(effort === undefined ? {} : { effort }) } } : {}) });
+  /** A task that was made without a name gets one, and an icon, from what it does; nobody waits for it. */
+  const giveName = async (task) => {
+    const [{ askSmallModel }, { namePrompt, readName }] = await Promise.all([import('./small-model.js'), import('./task-name.js')]);
+    const name = readName(await askSmallModel({ service: getService(SERVICES.replyParts), models: MODELS, active: activeModel(), prompt: namePrompt(task.prompt) }));
+    const now = (client.known || []).find((entry) => entry.id === task.id);
+    // (Unless the person has named it meanwhile, or it is gone.)
+    if (!name || !now || now.title !== task.title) return;
+    await client.update(now, { title: name.title, ...(now.emoji || !name.emoji ? {} : { emoji: name.emoji }) });
+    refreshPage();
+  };
+
   // ----- the editor: a task as it is, or a new one (which may begin with a draft). There is one at a time, however often it is asked for.
   let editor = null;
   let opening = false;
@@ -134,9 +159,11 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
     if (editor || opening) return null;
     opening = true;
     try {
-      const { openScheduleEditor, taskMenuItems } = await loadParts();
+      const parts = await loadParts();
+      const { openScheduleEditor, taskMenuItems } = parts;
+      const choices = await choicesOf(parts);
       editor = openScheduleEditor({
-        document, root: document.body, language: language(), task, draft, note, changes,
+        choices, document, root: document.body, language: language(), task, draft, note, changes,
         notify: showNotification,
         menuItems: (shown, panel) => taskMenuItems(shown, language(), (name) => act(name, shown, { onGone: panel.close })),
         openChat: (shown, leave) => { void openChat(shown, leave); },
@@ -152,18 +179,18 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   const change = async (task, input) => {
     if (!Object.keys(input).length) return;
     const next = input.schedule ? nextRun(input.schedule, input.timeZone, Date.now()) : null;
-    const result = await ahead(task.id, 'change', { ...input, ...(input.schedule && task.status !== 'paused' ? { status: 'active', nextRunAt: next === null ? null : new Date(next).toISOString() } : {}) }, () => client.update(task, input), 'saved');
+    const result = await ahead(task.id, 'change', { ...shownAs(input, task), ...(input.schedule && task.status !== 'paused' ? { status: 'active', nextRunAt: next === null ? null : new Date(next).toISOString() } : {}) }, () => client.update(task, input), 'saved');
     if (result.ok && result.without) await say('needsSearch', 'warning');
     if (!result.ok && result.reason) await editAgain(task, null, '', input);
   };
   const make = async (input, note, sharedFrom) => {
     const next = nextRun(input.schedule, input.timeZone, Date.now());
-    const drop = client.add({ id: `new-${Date.now()}`, title: input.title || input.prompt.replace(/\s+/g, ' ').slice(0, 40), emoji: input.emoji, prompt: input.prompt, status: 'active', schedule: input.schedule, timeZone: input.timeZone, nextRunAt: next === null ? null : new Date(next).toISOString(), creating: true });
+    const drop = client.add({ id: `new-${Date.now()}`, title: input.title || input.prompt.replace(/\s+/g, ' ').slice(0, 40), emoji: input.emoji, prompt: input.prompt, status: 'active', schedule: input.schedule, timeZone: input.timeZone, newChat: input.newChat === true, nextRunAt: next === null ? null : new Date(next).toISOString(), creating: true });
     refreshPage();
     const result = await client.create({ ...input, ...(sharedFrom ? { sharedFrom } : {}) }, { active: activeModel()?.id || '' });
     drop();
     refreshPage();
-    if (result.ok) { await (result.without === 'search' ? say('createdNoSearch', 'warning') : say('created')); if (page) void page.refresh(); return; }
+    if (result.ok) { await (result.without === 'search' ? say('createdNoSearch', 'warning') : say('created')); if (page) void page.refresh(); if (!input.title?.trim()) void giveName(result.task).catch(() => {}); return; }
     await say(result.reason, 'error');
     // (One they have already cannot be made whatever is written.)
     if (result.reason !== 'owned') await editAgain(null, input, note, null, sharedFrom);

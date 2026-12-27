@@ -1,11 +1,14 @@
-// The page where a scheduled task is written or changed (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): its icon and name, what to do, how often and when; and the
-// page of "Custom" (every how many hours, days, weeks or months, on which days). As in the recording Allen gave. The times are the ones of `shared/schedule/recurrence.js`, which the server counts with too.
+// The page where a scheduled task is written or changed (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md): its icon and name, what to do, how often and when, with which model, how deep it thinks and
+// whether each run opens a chat; and the page of "Custom" (every how many hours, days, weeks or months, on which days). As in the recordings Allen gave: a page of its own on a phone, a dialog on a computer (§13),
+// where the last three are folded away under "Advanced" (schedule-fields.js has the parts of both). The times are the ones of `shared/schedule/recurrence.js`, which the server counts with too.
 
 import { dateIn, nextRun, normalizeSchedule, timeIn } from '../../../shared/schedule/recurrence.js';
 import { repeatLabel, weekdayName } from '../../../shared/schedule/schedule-words.js';
-import { ICONS, make, openMenu } from '../projects/project-parts.js';
+import { ICONS, isWide, make, openMenu } from '../projects/project-parts.js';
 import { MARKS, askQuestion, openPanel } from './schedule-parts.js';
 import { openEmojiPicker } from './schedule-emoji.js';
+import { pickButton, rowOf, switchOf, timeBox, timeField } from './schedule-fields.js';
+import { openChoices } from './schedule-choices.js';
 import { scheduleText } from './schedule-texts.js';
 
 export const localTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
@@ -20,43 +23,21 @@ export function firstSchedule(now = Date.now(), timeZone = localTimeZone()) {
 /** Whether a schedule is one of the plain choices of the menu, or one the person made in "Custom". */
 export const isCustom = (schedule) => (schedule.every || 1) > 1 || (schedule.freq === 'weekly' && schedule.days?.length > 1);
 
-/** A row of a group: words at the left, what is given at the right. */
-function rowOf(document, label, right, { button = false } = {}) {
-  const row = make(document, button ? 'button' : 'div', 'sch-row');
-  if (button) row.type = 'button';
-  const words = make(document, 'span', 'sch-row-label', label);
-  row.append(words, right);
-  return row;
-}
-
-/**
- * A native field for a time or a day: the phone brings its own wheels. It tells every step (a wheel that stops, the hour before the minute), so it is never drawn anew while it is used: that shut the wheels and
- * took the keyboard away. `onChange` gives the value that holds now.
- */
-function timeField(document, type, value, label, onChange) {
-  const input = make(document, 'input', 'sch-when');
-  input.type = type;
-  input.value = value;
-  input.required = true;
-  input.setAttribute('aria-label', label);
-  let held = value;
-  input.addEventListener('change', () => { if (input.value) held = onChange(input.value); });
-  // (Left empty, or in the middle of a year: what holds is shown again.)
-  input.addEventListener('blur', () => { if (input.value !== held) input.value = held; });
-  return input;
-}
+const cancelButton = (document, label, onClick) => { const button = make(document, 'button', 'sch-cancel', label); button.type = 'button'; button.addEventListener('click', onClick); return button; };
 
 /** The page of "Custom". `onDone(schedule)` is told what was made. */
 function openCustom({ document, root, language, schedule, timeZone, onDone }) {
   const t = (key, values) => scheduleText(language, key, values);
+  const wide = isWide(document);
   let draft = { ...schedule, ...(schedule.freq === 'once' || schedule.freq === 'weekdays' ? { freq: 'daily', every: 1 } : {}) };
-  const panel = openPanel({ document, root, title: t('customTitle'), closeLabel: t('close') });
-  const done = make(document, 'button', 'pj-round sch-tick');
+  const panel = openPanel({ document, root, title: t('customTitle'), closeLabel: t('close'), form: wide });
+  const done = make(document, 'button', wide ? 'sch-save' : 'pj-round sch-tick', wide ? t('done') : null);
   done.type = 'button';
   done.setAttribute('aria-label', t('done'));
-  done.innerHTML = ICONS.check(20);
+  if (!wide) done.innerHTML = ICONS.check(20);
   done.addEventListener('click', () => { panel.close(); onDone(draft); });
-  panel.setRight(done);
+  if (wide) panel.setFoot(cancelButton(document, t('cancel'), panel.close), done);
+  else panel.setRight(done);
   const note = make(document, 'p', 'sch-note');
   const extra = make(document, 'div', 'sch-extra');
   const group = make(document, 'div', 'sch-group');
@@ -117,24 +98,32 @@ function openCustom({ document, root, language, schedule, timeZone, onDone }) {
   return panel;
 }
 
-const DEFAULT_EMOJI = '🗓️';
+
+// What of a task the editor shows.
+const told = ({ title, emoji, prompt, schedule, timeZone, newChat, model }) => [title, emoji, prompt, schedule, timeZone, Boolean(newChat), model?.id, model?.effort];
+const NO_CHOICES = Object.freeze({ first: { model: '', effort: '' }, groups: () => [], nameOf: () => '', levels: () => [], effortFor: () => '' });
 
 /**
  * Opens the editor. `task`: the one to change ({ loading: true } with what is known of it, its id, name and icon, when the rest is still on its way: `update` brings it), or null for a new one, which may
- * begin with `draft` ({ emoji, title, prompt, schedule }). `changes`: what the person had written already (a save that did not work comes back with it). `save(input)` is told what to keep and the editor
+ * begin with `draft` ({ emoji, title, prompt, schedule }). `choices` (runtime/schedule/task-choice.js): { first: { model, effort } (what a new task begins with), groups(current) (the models), nameOf(id), levels(id),
+ * effortFor(id, effort) }. `changes`: what the person had written already (a save that did not work comes back with it). `save(input)` is told what to keep and the editor
  * goes at once: whoever saves says how it ended. `menuItems(task)` are the items of the "⋯"; `openChat(task, leave)` goes to its chat (`leave` closes the panel, when there is one to go to); `notify(message, tone)` tells the person.
  * Returns { close, update(task) }.
  */
-export function openScheduleEditor({ document, root, language, task = null, draft = null, changes = null, note = '', save, menuItems = () => [], openChat = () => {}, notify = () => {}, onClose = () => {}, now = Date.now }) {
+export function openScheduleEditor({ document, root, language, task = null, draft = null, changes = null, note = '', choices = NO_CHOICES, save, menuItems = () => [], openChat = () => {}, notify = () => {}, onClose = () => {}, now = Date.now }) {
   const t = (key, values) => scheduleText(language, key, values);
   const timeZone = localTimeZone();
+  const wide = isWide(document);
+  // A new task on a computer has no field for a name: it gets one from what it does (runtime/schedule/task-name.js), unless it came with one.
+  const named = !wide || Boolean(task) || Boolean(draft?.title);
+  let unfolded = false;
   let shown = task;
   let zone = timeZone;
   let start = null;
   let state = null;
   const dirty = () => Boolean(state) && JSON.stringify(state) !== JSON.stringify(start);
   const panel = openPanel({
-    document, root, title: t(task ? 'editTitle' : 'newTitle'), closeLabel: t('close'), className: 'sch-editor', onClose,
+    document, root, title: t(task ? 'editTitle' : 'newTitle'), closeLabel: t('close'), className: 'sch-editor', form: wide, onClose,
     onLeave: async () => !dirty() || (!task && !state.prompt.trim()) || askQuestion({ document, root: document.body, title: t('discardTitle'), body: t('discardBody'), yes: t('discard'), no: t('keep') })
   });
 
@@ -145,18 +134,22 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   more.setAttribute('aria-haspopup', 'menu');
   more.innerHTML = ICONS.dots(20);
   let menu = null;
-  more.addEventListener('click', () => { if (menu) { menu.close(); return; } menu = openMenu({ document, root: panel.sheet, anchor: more, items: menuItems(shown, panel), onClose: () => { menu = null; } }); });
+  more.addEventListener('click', () => { if (menu) { menu.close(); return; } menu = openMenu({ document, root: over, anchor: more, items: menuItems(shown, panel), onClose: () => { menu = null; } }); });
   const keepButton = make(document, 'button', 'sch-save', t(task ? 'save' : 'create'));
   keepButton.type = 'button';
-  const chatButton = make(document, 'button', 'sch-chat', t('openChat'));
+  const chatButton = make(document, 'button', wide ? 'sch-cancel is-first' : 'sch-chat', t('openChat'));
   chatButton.type = 'button';
   chatButton.addEventListener('click', () => openChat(shown, panel.close));
+  // Where the lists of the rows are laid: over the whole screen on a computer (a list may be longer than the dialog).
+  const over = wide ? panel.backdrop : panel.sheet;
+  if (wide) panel.setFoot(chatButton, cancelButton(document, t('cancel'), () => { void panel.leave(); }), keepButton);
   const refresh = () => {
-    if (!state) { panel.setRight(); chatButton.hidden = true; return; }
-    const changed = !task || dirty();
+    const changed = Boolean(state) && (!task || dirty());
+    chatButton.hidden = !state || !shown?.conversationId || changed;
+    if (wide) { panel.setRight(...(task && state ? [more] : [])); keepButton.disabled = !changed || !state.prompt.trim(); return; }
+    if (!state) { panel.setRight(); return; }
     panel.setRight(changed ? keepButton : more);
     keepButton.disabled = !state.prompt.trim();
-    chatButton.hidden = !shown?.conversationId || changed;
   };
   const changed = (values) => { Object.assign(state, values); refresh(); };
 
@@ -164,7 +157,10 @@ export function openScheduleEditor({ document, root, language, task = null, draf
     if (!state.prompt.trim()) { notify(t('needPrompt'), 'warning'); return; }
     const timed = !task || JSON.stringify(state.schedule) !== JSON.stringify(start.schedule);
     if (timed && state.schedule.freq === 'once' && nextRun(state.schedule, zone, now()) === null) { notify(t('past'), 'warning'); return; }
-    const input = Object.fromEntries(['title', 'emoji', 'prompt'].filter((name) => !task || state[name] !== start[name]).map((name) => [name, state[name]]));
+    const input = Object.fromEntries(['title', 'emoji', 'prompt', 'newChat', 'model', 'effort'].filter((name) => !task || state[name] !== start[name]).map((name) => [name, state[name]]));
+    // (The depth goes with the model it was chosen for. A name that was wiped stays as it was.)
+    if (input.model) input.effort = state.effort;
+    if (task && input.title !== undefined && !input.title.trim()) delete input.title;
     panel.close();
     save({ ...input, ...(timed ? { schedule: state.schedule, timeZone: zone } : {}) }, shown);
   });
@@ -172,7 +168,8 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   // ----- the icon and the name
   const nameOf = (values) => {
     const row = make(document, 'div', 'sch-name');
-    const emoji = make(document, 'button', 'sch-emoji', values.emoji || DEFAULT_EMOJI);
+    const emoji = make(document, 'button', 'sch-emoji', values.emoji || null);
+    if (!values.emoji) emoji.innerHTML = MARKS.calendar;
     emoji.type = 'button';
     emoji.setAttribute('aria-label', t('emoji'));
     emoji.setAttribute('aria-haspopup', 'dialog');
@@ -180,7 +177,7 @@ export function openScheduleEditor({ document, root, language, task = null, draf
     let picker = null;
     emoji.addEventListener('click', () => {
       if (picker) { picker.close(); return; }
-      picker = openEmojiPicker({ document, anchor: emoji, current: state.emoji || DEFAULT_EMOJI, label: t('emoji'), onPick: (next) => { emoji.textContent = next; changed({ emoji: next }); }, onClose: () => { picker = null; } });
+      picker = openEmojiPicker({ document, anchor: emoji, current: state.emoji, label: t('emoji'), onPick: (next) => { emoji.textContent = next; changed({ emoji: next }); }, onClose: () => { picker = null; } });
     });
     const title = make(document, 'input', 'sch-title');
     title.type = 'text';
@@ -224,7 +221,22 @@ export function openScheduleEditor({ document, root, language, task = null, draf
     };
     const setSchedule = (values) => { keepSchedule(values); draw(); };
     const custom = () => openCustom({ document, root, language, schedule: state.schedule, timeZone, onDone: (next) => setSchedule({ ...next, date: dateIn(now(), timeZone) }) });
+    const repeats = (schedule) => [...REPEATS.map((freq) => ({ value: freq, label: t(NAMES[freq]) })), { value: 'custom', label: t('custom') }].map((entry) => ({ ...entry, on: entry.value === (isCustom(schedule) ? 'custom' : schedule.freq) }));
+    const setRepeat = (freq) => (freq === 'custom' ? custom() : setSchedule({ freq, every: 1, days: undefined, monthDay: undefined, date: dateIn(now() + (freq === 'once' ? 3_600_000 : 0), timeZone) }));
+    function drawWide() {
+      const { schedule } = state;
+      const own = isCustom(schedule);
+      const choices = repeats(schedule);
+      const { value: current, label: words } = choices.find((entry) => entry.on);
+      const rows = [rowOf(document, t('repeat'), pickButton(document, words, t('repeat'), (anchor, onClose) => openChoices({ document, root: over, anchor, groups: [{ items: choices }], current, onPick: setRepeat, onClose })))];
+      // (Which days it is: only where the word above does not say it.)
+      if (own || schedule.freq === 'weekly' || schedule.freq === 'monthly') rows.push(rowOf(document, t('frequency'), pickButton(document, repeatLabel(schedule, language), t('frequency'), () => { custom(); return null; })));
+      if (schedule.freq === 'once') rows.push(rowOf(document, t('date'), timeField(document, 'date', schedule.date, t('date'), (date) => { keepSchedule({ date }); return state.schedule.date; })));
+      rows.push(rowOf(document, t('time'), timeBox(document, { root: over, value: schedule.time, label: t('time'), language, zone: () => zone, onChange: (time) => { keepSchedule({ time }); return state.schedule.time; } })));
+      repeat.replaceChildren(...rows);
+    }
     function draw() {
+      if (wide) { drawWide(); return; }
       const { schedule } = state;
       const value = make(document, 'span', 'sch-value', t(isCustom(schedule) ? 'custom' : NAMES[schedule.freq]));
       value.insertAdjacentHTML('beforeend', MARKS.updown);
@@ -232,7 +244,7 @@ export function openScheduleEditor({ document, root, language, task = null, draf
       first.setAttribute('aria-haspopup', 'menu');
       first.addEventListener('click', () => openMenu({
         document, root: panel.sheet, anchor: value,
-        items: [...REPEATS.map((freq) => ({ label: t(NAMES[freq]), icon: !isCustom(schedule) && schedule.freq === freq ? 'check' : '', action: () => setSchedule({ freq, every: 1, days: undefined, monthDay: undefined, date: dateIn(now() + (freq === 'once' ? 3_600_000 : 0), timeZone) }) })), { label: t('custom'), icon: isCustom(schedule) ? 'check' : '', action: custom }]
+        items: repeats(schedule).map((entry) => ({ label: entry.label, icon: entry.on ? 'check' : '', action: () => setRepeat(entry.value) }))
       }));
       repeat.replaceChildren(first);
       if (schedule.freq !== 'once') {
@@ -249,11 +261,53 @@ export function openScheduleEditor({ document, root, language, task = null, draf
       );
     }
     draw();
-    return [repeat, when];
+    return wide ? [repeat] : [repeat, when];
   };
 
+  // ----- with which model, how deep it thinks, and whether each run opens a chat
+  const howOf = () => {
+    const box = make(document, 'div', wide ? 'sch-advanced' : 'sch-group');
+    const choose = (label, words, open) => {
+      if (wide) return rowOf(document, label, pickButton(document, words, label, open));
+      const value = make(document, 'span', 'sch-value', words);
+      value.insertAdjacentHTML('beforeend', MARKS.updown);
+      const row = rowOf(document, label, value, { button: true });
+      row.setAttribute('aria-haspopup', 'listbox');
+      row.addEventListener('click', () => open(value, () => {}));
+      return row;
+    };
+    function draw() {
+      const groups = choices.groups(state.model);
+      const levels = choices.levels(state.model);
+      const chat = switchOf(document, t('newChat'), state.newChat, (newChat) => changed({ newChat }));
+      const model = choose(t('model'), choices.nameOf(state.model) || shown?.model?.name || '', (anchor, onClose) => openChoices({
+        document, root: over, anchor, onClose, phone: !wide, title: t('model'), current: state.model, groups: groups.map((group) => ({ label: group.label, items: group.models.map(({ id, name }) => ({ value: id, label: name })) })),
+        onPick: (id) => { changed({ model: id, effort: choices.effortFor(id, state.effort) }); draw(); }
+      }));
+      const effort = choose(t('effort'), levels.find((level) => level.value === state.effort)?.label || '', (anchor, onClose) => openChoices({
+        document, root: over, anchor, onClose, title: t('effort'), current: state.effort, groups: [{ items: levels }], onPick: (value) => { changed({ effort: value }); draw(); }
+      }));
+      const rows = [...(groups.length ? [model] : []), ...(levels.length ? [effort] : [])];
+      box.replaceChildren(...(wide ? [chat, ...rows] : [...rows, chat]));
+    }
+    draw();
+    if (!wide) return [box];
+    const fold = make(document, 'button', 'sch-fold', t('advanced'));
+    fold.type = 'button';
+    fold.insertAdjacentHTML('beforeend', ICONS.chevron(16));
+    const turn = (open) => { unfolded = open; fold.setAttribute('aria-expanded', String(open)); box.hidden = !open; };
+    fold.addEventListener('click', () => { turn(!unfolded); if (unfolded) box.lastElementChild?.scrollIntoView?.({ block: 'nearest' }); });
+    turn(unfolded);
+    return [fold, box];
+  };
+
+  // (A task has its model with its depth; what was written before and a new one have the two beside each other.)
+  const modelIn = (given) => {
+    const own = typeof given.model === 'string' ? { model: given.model, effort: given.effort } : given.model?.id ? { model: given.model.id, effort: given.effort ?? given.model.effort } : choices.first;
+    return { model: own.model, effort: choices.effortFor(own.model, own.effort) };
+  };
   const valuesOf = (given) => ({
-    emoji: given.emoji || '', title: given.title || '', prompt: given.prompt || '',
+    emoji: given.emoji || '', title: given.title || '', prompt: given.prompt || '', newChat: given.newChat === true, ...modelIn(given),
     schedule: (given.schedule && normalizeSchedule(given.schedule, { timeZone: zone, now: now() })) || firstSchedule(now(), timeZone)
   });
   const fill = (given, written = null) => {
@@ -261,21 +315,23 @@ export function openScheduleEditor({ document, root, language, task = null, draf
     zone = written?.timeZone || shown?.timeZone || timeZone;
     start = valuesOf(given);
     state = valuesOf({ ...given, ...written });
-    panel.body.replaceChildren(...(note ? [make(document, 'p', 'sch-note is-first', note)] : []), nameOf(state), promptOf(), ...timesOf());
+    panel.body.replaceChildren(...(note ? [make(document, 'p', 'sch-note is-first', note)] : []), ...(named ? [nameOf(state)] : []), promptOf(), ...timesOf(), ...howOf());
     refresh();
   };
-  panel.sheet.append(chatButton);
+  if (!wide) panel.sheet.append(chatButton);
   if (task?.loading) {
     panel.body.append(nameOf(task), make(document, 'div', 'sch-place is-tall'), make(document, 'div', 'sch-place'));
     refresh();
   } else fill(task || draft || {}, changes);
+  // (One writes at once on a computer; a phone's keyboard would hide half of the page.)
+  if (wide && !task) panel.body.querySelector('.sch-prompt-input')?.focus?.({ preventScroll: true });
 
   return {
     close: panel.close,
     /** The task as the server has it now: shown unless the person has begun to change it. */
     update(next) {
       if (!next || dirty()) return;
-      const same = state && JSON.stringify([shown.title, shown.emoji, shown.prompt, shown.schedule, shown.timeZone]) === JSON.stringify([next.title, next.emoji, next.prompt, next.schedule, next.timeZone]);
+      const same = state && JSON.stringify(told(shown)) === JSON.stringify(told(next));
       shown = next;
       if (same) { refresh(); return; }
       // (Somebody who has just gone into a field stays in it.)
