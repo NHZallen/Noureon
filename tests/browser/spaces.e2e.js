@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import test, { after, before } from 'node:test';
 
 import { launchBrowser } from '../helpers/browser/launch.js';
@@ -96,6 +97,9 @@ test('a shared space runs in its closed frame: it reads the web and files only t
 
 test('the page the spaces are written into takes nothing when it is opened by itself or held by another site', async () => {
   const context = await browser.newContext();
+  const server = createServer((request, response) => { response.writeHead(200, { 'content-type': 'text/html' }); response.end(request.url === '/' ? `<iframe src="${site.url}/space-frame.html"></iframe>` : ''); });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', () => resolve(undefined)); });
+  const holder = { url: `http://localhost:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/` };
   try {
     const page = await context.newPage();
     await page.goto(`${site.url}/space-frame.html`);
@@ -103,14 +107,14 @@ test('the page the spaces are written into takes nothing when it is opened by it
     await page.waitForTimeout(200);
     assert.equal(await page.evaluate(() => document.body.innerHTML.trim()), '');
     assert.equal(await page.evaluate(() => self.origin), 'null');
-    // (Another site: the same server by its other name.)
-    const other = site.url.replace('127.0.0.1', 'localhost');
-    await context.route(`${other}/holder`, (route) => route.fulfill({ contentType: 'text/html', body: `<iframe src="${site.url}/space-frame.html"></iframe>` }));
-    await page.goto(`${other}/holder`);
-    await page.waitForTimeout(300);
-    assert.equal(page.frames().some((one) => one.url() === `${site.url}/space-frame.html`), false, 'its policy refuses to be held');
+    // Another site, a server of its own: a page a route makes up has no address, and a newer browser then waits for a permission before it opens anything of this computer.
+    const refused = new Promise((resolve) => { page.on('console', (message) => { if (/frame-ancestors/.test(message.text())) resolve(true); }); });
+    await page.goto(holder.url);
+    assert.equal(await Promise.race([refused, page.waitForTimeout(5000).then(() => false)]), true, 'its policy refuses to be held');
   } finally {
     await context.close();
+    server.closeAllConnections();
+    server.close();
   }
 }, { timeout: 30_000 });
 
