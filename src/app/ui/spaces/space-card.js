@@ -1,6 +1,6 @@
-// The card of a space in the chat (docs/superpowers/specs/2026-12-27-spaces-design.md, §6): the space itself, running and small, under it its icon, its name and a "⋯". While the model writes the page the card shows
-// how far that is; when it is made, the model is told how it went and how it looks (space-picture.js). The page runs only while its card is in sight (and a little after), and nothing that costs the person or
-// writes in their name happens in it (space-bridge.js, `preview`); a press on it opens the space.
+// The card of a space in the chat (docs/superpowers/specs/2026-12-27-spaces-design.md, §6): the space itself, running and small, under it its icon, its name and a "⋯". While a reply makes or changes the space the
+// card shows how far that is and never the page (the old one or the half made one); when it is made, the model is told how it went and how it looks (space-picture.js, run out of sight). The page runs only while its
+// card is in sight (and a little after), and nothing that costs the person or writes in their name happens in it (space-bridge.js, `preview`); a press on it opens the space.
 
 import { make } from '../projects/project-parts.js';
 import { spacesBeingMade } from './space-events.js';
@@ -31,8 +31,8 @@ export function createSpaceCards({ document, language, client, serve, open, menu
   const live = new Map();
   const spaceOf = (id) => (client.known || []).find((one) => one.id === id) || null;
   const seen = win.IntersectionObserver ? new win.IntersectionObserver((entries) => { for (const entry of entries) entry.target.__spaceCard?.see(entry.isIntersecting); }, { rootMargin: '200px' }) : null;
-  // (Something lies over the chat: the open space, on a phone.)
-  let covered = false;
+  // (What lies over the chat on a phone, the open space or the left menu: what runs in the cards rests meanwhile.)
+  const over = new Set();
 
   function cardOf(id, hint = {}) {
     const element = make(document, 'div', 'sp-card');
@@ -64,7 +64,25 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     let again = false;
     let sleeping = null;
     let following = null;
-    const awake = () => inView && !covered && !card.working;
+    // A space a reply is making or changing now (space-events.js).
+    const making = () => (card.id ? spacesBeingMade().find((one) => one.spaceId === card.id) || null : null);
+    const busy = () => card.working || Boolean(making());
+    const awake = () => inView && !over.size && !busy();
+    // (A run that was begun before the card was hushed is of a page that is not to be seen.)
+    let turn = 0;
+    /** Nothing of the page is shown: its place with the light on it, for the bar. */
+    const hush = () => {
+      turn += 1;
+      starting = false;
+      win.clearTimeout(sleeping);
+      win.clearTimeout(following);
+      sleeping = null;
+      running?.frame.dispose();
+      running = null;
+      layer?.dispose();
+      layer = null;
+      shot.classList.add('glint');
+    };
     /** Stopped: it begins again, under the light, when it is seen. */
     const stop = () => {
       sleeping = null;
@@ -78,7 +96,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     /** In sight: it runs (from the start if it does not, or if the space is another one now). Out of sight: it rests, and after a while stops. */
     const rouse = () => {
       const space = spaceOf(card.id);
-      if (card.working) return;
+      if (busy()) return;
       if (!awake()) {
         win.clearTimeout(following);
         if (running && !sleeping) { running.frame.rest(); sleeping = win.setTimeout(stop, KEEP_MS); }
@@ -122,13 +140,18 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       element, id, working: false,
       paint() {
         const space = spaceOf(card.id);
-        if (space) label(space); else if (!card.working) label(hint);
-        kind.textContent = card.working ? t('making') : t('kind');
-        kind.classList.toggle('glint-words', card.working);
-        shot.disabled = more.hidden = card.working || !space;
+        const atWork = busy();
+        if (space) label(space); else if (!atWork) label(hint);
+        kind.textContent = atWork ? t('making') : t('kind');
+        kind.classList.toggle('glint-words', atWork);
+        // (A press on one that is being changed opens it: the page of it shows the bar too.)
+        shot.disabled = !space;
+        more.hidden = card.working || !space;
         // (Deleted meanwhile, here or on another device.)
-        element.hidden = !card.working && client.known !== null && !space;
-        if (!space || card.working) return;
+        element.hidden = !atWork && client.known !== null && !space;
+        if (atWork) { hush(); const entry = making(); if (entry) card.progress(entry); return; }
+        unbar();
+        if (!space) return;
         if (seen && !card.watched) { card.watched = true; seen.observe(card.element); }
         rouse();
       },
@@ -138,7 +161,8 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       stale() { again = true; rouse(); },
       /** How far the making of it is (space-events.js), over the place of the picture while there is none yet. */
       progress(entry) {
-        if (entry.name || entry.icon) label({ name: entry.name, icon: entry.icon });
+        const space = spaceOf(card.id);
+        if (entry.name || entry.icon) label({ name: entry.name || space?.name, icon: entry.icon || space?.icon });
         if (layer) return;
         bar ||= createMakingBar({ document, language, className: 'is-card' });
         if (!bar.element.parentNode) shot.append(bar.element);
@@ -147,22 +171,25 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       /** Runs the space in the card, where it stays. `report({ errors, picture })`: how that went and how it looks, for the model that made it. */
       async run(space, { report = null, fresh = false } = {}) {
         starting = true;
+        const mine = turn;
+        const old = () => mine !== turn;
         try {
           const found = await client.open(space.id, { fresh });
           if (!found.ok) { report?.({ errors: [], picture: null }); shot.classList.remove('glint'); return false; }
           const errors = [];
           const frame = createSpaceFrame({ document, opened: found.opened, serve: (asked, args) => serve(found.opened.space, asked, args), preview: true, check: Boolean(report), edges: EDGES, onError: (error) => { if (errors.length < 12) errors.push(error); } });
           frame.element.classList.add('is-page', 'sp-layer');
-          const host = element.isConnected ? shot : hidden();
+          // (While it is being made it is run out of sight, for the model to be told how it went.)
+          const host = element.isConnected && !busy() && !old() ? shot : hidden();
           host.append(frame.element);
           size();
           if (host === shot) running = { frame, version: found.opened.space.updatedAt };
           await whenSettled(frame, { view: win, mostMs: SETTLE_MS });
-          if (host === shot) show(frame.element, frame.dispose);
+          if (host === shot && !old()) show(frame.element, frame.dispose);
           if (report) report({ errors, picture: await frame.picture({ waitMs: 4500 }) });
-          if (host !== shot) frame.dispose(); else follow();
+          if (host === shot && !old()) follow(); else frame.dispose();
           return true;
-        } finally { starting = false; }
+        } finally { if (!old()) starting = false; }
       },
       dispose() { cards.delete(card); resizing?.disconnect(); seen?.unobserve(element); win.clearTimeout(sleeping); win.clearTimeout(following); running?.frame.dispose(); layer?.dispose(); unbar(); element.remove(); }
     };
@@ -208,7 +235,7 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       const box = boxOf(detail.element);
       let entry = live.get(detail.runId);
       if (!entry) {
-        entry = { card: cardOf('', {}) };
+        entry = { card: cardOf('', {}), all: new Set() };
         live.set(detail.runId, entry);
         if (live.size > 6) live.delete(live.keys().next().value);
       }
@@ -216,6 +243,9 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       // (Another space is begun in the same reply: it has a card of its own.)
       if (detail.event === 'stage' && card.id && detail.id !== card.id) { card.working = false; card.paint(); card = entry.card = cardOf('', {}); }
       if (box && card.element.parentNode !== box) box.append(card.element);
+      entry.all.add(card);
+      // (A change says from its first word which space it is of: the card has its name and icon from then on.)
+      if (detail.event === 'stage' && detail.id && !card.id) card.id = detail.id;
       card.working = true;
       if (detail.event === 'stage') {
         card.paint();
@@ -229,19 +259,29 @@ export function createSpaceCards({ document, language, client, serve, open, menu
       const shown = other || card;
       if (other && other !== card && !card.id) card.dispose();
       entry.card = shown;
+      entry.all.add(shown);
       shown.id = id;
       shown.working = true;
       shown.paint();
       const at = spacesBeingMade().find((one) => one.runId === detail.runId);
       if (at) shown.progress(at);
-      void shown.run(detail.space, { fresh: true, report: (report) => { void client.report(detail.runId, detail.id, report); } }).catch((error) => { console.warn('A space could not be tried.', error); void client.report(detail.runId, detail.id, { errors: [], picture: null }); }).finally(() => { shown.working = false; shown.paint(); });
+      void shown.run(detail.space, { fresh: true, report: (report) => { void client.report(detail.runId, detail.id, report); } }).catch((error) => { console.warn('A space could not be tried.', error); void client.report(detail.runId, detail.id, { errors: [], picture: null }); });
     },
-    /** The reply is over: a card of a space that was never made goes. */
-    over(runId) { const entry = live.get(runId); if (entry && !entry.card.id) entry.card.dispose(); },
+    /** The reply is over: what it made or changed is shown; a card of a space that was never made goes. */
+    over(runId) {
+      const entry = live.get(runId);
+      if (!entry) return;
+      live.delete(runId);
+      for (const card of new Set([...entry.all, entry.card])) {
+        if (!card.id) { card.dispose(); continue; }
+        card.working = false;
+        card.paint();
+      }
+    },
     refresh() { for (const card of [...cards]) if (!card.element.isConnected && !card.working) card.dispose(); else card.paint(); },
     /** The space was open and may look different now: its cards begin again. */
     stale(id) { for (const card of cards) if (card.id === id) card.stale(); },
-    /** The chat is covered (the open space on a phone), or seen again: what runs in the cards rests meanwhile. */
-    cover(on) { covered = on; for (const card of cards) card.rouse(); }
+    /** The chat is covered (by the open space or the left menu on a phone), or seen again: what runs in the cards rests meanwhile. */
+    cover(on, by = 'space') { if (on) over.add(by); else over.delete(by); for (const card of cards) card.rouse(); }
   };
 }

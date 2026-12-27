@@ -11,6 +11,7 @@ import { createCodeCard } from './run-code-card.js';
 import { spaceStepBody } from './space-step.js';
 import { createSourceChips, mergeSources, putFirstSiteIcon, sourcesRowLabel } from '../../../shared/run-record/run-sources.js';
 import { RUN_STATUS } from '../../../shared/run-record/sandbox-run-block.js';
+import { saysSomething } from '../../../shared/run-record/thought-trail.js';
 import { appendMiniRefs, pictureStepRow } from './picture-steps-view.js';
 import { councilTimelineHTML } from '../council/council-timeline.js';
 import { browserTagElement } from './browser-tag.js';
@@ -46,6 +47,8 @@ function renderRow(document, { kind, label, time = '', failed = false, body, sou
 
 // What the model thought before a run, or before the answer.
 function thoughtRow(document, thought, language, { interrupted = false, label } = {}) {
+  // (Nothing to read in it, a quote mark or blanks, as some models send: not drawn.)
+  if (!saysSomething(thought)) return '';
   const pre = element(document, 'div', 'ledger-thought sandbox-run-thought-text');
   fillThinkingText(document, pre, thought);
   return renderRow(document, {
@@ -107,7 +110,7 @@ function processRows(document, run, language) {
     const row = queues[letter]?.shift();
     if (row) rows.push(row);
   }
-  return [...rows, ...web, ...tools, ...connectors, ...pictures, ...thoughts];
+  return [...rows, ...web, ...tools, ...connectors, ...pictures, ...thoughts].filter(Boolean);
 }
 
 // The pictures the text model looked at, was asked about and drew: a row each (ui/sandbox/picture-steps-view.js).
@@ -264,7 +267,7 @@ function createRunBody(document, run, { language = 'zh-TW' } = {}) {
   if (!run.steps.length) {
     // A reply without Python: the pages it searched, and how the model thought before it answered.
     container.append(...processRows(document, run, language));
-    if (run.thought) container.append(renderReplyThinking(document, run, language));
+    if (saysSomething(run.thought)) container.append(renderReplyThinking(document, run, language));
     // Nothing else to say above the answer: only where it was made.
     else if (run.madeHere) container.append(element(document, 'p', 'sandbox-made-here', sandboxText(language, 'madeHere')));
     return container;

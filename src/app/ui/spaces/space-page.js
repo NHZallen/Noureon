@@ -7,8 +7,7 @@ import { createPanelDock } from '../browser-live/panel-dock.js';
 import { isWide, make } from '../projects/project-parts.js';
 import { createSpaceFrame } from './space-frame.js';
 import { spaceButton, spaceIcon } from './space-parts.js';
-import { makingProgress } from './space-progress.js';
-import { createMakingBar, makingWords } from './space-progress-view.js';
+import { createMakingBar } from './space-progress-view.js';
 import { spaceText } from './space-texts.js';
 
 const KEPT = 3;
@@ -18,7 +17,6 @@ const WIDTH_KEY = 'noureon.spacePanel';
 const JOB_LATE_MS = 12_000;
 const LEAST_WAIT_MS = 15_000;
 const MOST_WAIT_MS = 10 * 60_000;
-const METER_MS = 500;
 
 /**
  * deps: document, language(), client, serve(space, name, args), menu(space, button) (the "⋯"), toChat(space) (goes to the chat of the space), allow(space) (asks whether a space of somebody else may use what is the
@@ -39,11 +37,8 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
   let bar = null;
   let chatButton = null;
   let moreButton = null;
-  // The line of a space being made: { element, line, words, run }, what it shows, and how far it has come.
-  let meter = null;
-  let meterOf = null;
-  let meterAt = 0;
-  let meterTimer = null;
+  // Over a space that is being changed: { element, mark, name, bar, icon }.
+  let cover = null;
   let current = null;
   let sideBySide = true;
   let timer = null;
@@ -257,31 +252,27 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
   }
   const leave = (one) => { win.clearTimeout(timer); progress(null); one.bar?.stop(); one.view?.remove(); one.frame?.element.classList.remove('is-open'); one.frame?.rest(); if (!one.frame && !one.making) drop(one); stage.querySelector('.sp-say')?.remove(); };
 
-  // ----- how far a space is that a reply is at (space-progress.js): one that is being made has a page with its bar; one that is changed has a thin line at the top with the step in words
-  const tick = () => { if (!meterOf) return; meterAt = Math.max(meterAt, makingProgress(meterOf)); meter.line.style.transform = `scaleX(${meterAt.toFixed(3)})`; };
-  const unmeter = () => { win.clearInterval(meterTimer); meterTimer = null; meterOf = null; if (meter) meter.element.hidden = true; };
+  // ----- how far a space is that a reply is at (space-progress.js): one that is being made, or changed, has a page with its icon, its name and the bar (never the page as it was or half done)
+  const uncover = () => { if (!cover) return; cover.bar.stop(); cover.element.remove(); cover = null; };
+  const makingView = (icon, name) => {
+    const element = make(document, 'div', 'sp-making');
+    const mark = spaceIcon(document, icon, 'sp-icon');
+    const words = make(document, 'div', 'sp-making-name', name);
+    const bar = createMakingBar({ document, language });
+    element.append(mark, words, bar.element);
+    return { element, mark, name: words, bar, icon: icon || '' };
+  };
   /** `entry` (space-events.js) of what is shown here, or null: nothing of it is being made any more. */
   function progress(entry) {
-    if (!entry || !root) { unmeter(); return; }
+    if (!entry || !root) { uncover(); return; }
     if (current?.making) { if (current.runId === entry.runId) told(entry); return; }
-    meterOf = entry;
-    if (!meter) {
-      const element = make(document, 'div', 'sp-meter');
-      const track = make(document, 'div', 'sp-meter-line');
-      const line = make(document, 'i');
-      const words = make(document, 'div', 'sp-meter-words');
-      words.setAttribute('role', 'status');
-      track.append(line);
-      element.append(track, words);
-      root.append(element);
-      meter = { element, line, words, run: '' };
+    if (!current) return;
+    if (!cover) {
+      cover = makingView(entry.icon || current.space.icon, entry.name || current.space.name);
+      cover.element.classList.add('is-over');
+      stage.append(cover.element);
     }
-    if (meter.run !== entry.runId) { meter.run = entry.runId; meterAt = 0; meter.line.style.transform = 'scaleX(0)'; }
-    meter.element.hidden = false;
-    const said = makingWords(language(), entry);
-    if (meter.words.textContent !== said) meter.words.textContent = said;
-    tick();
-    meterTimer ||= win.setInterval(tick, METER_MS);
+    cover.bar.show(entry);
   }
   /** The page of a space that is being made: its icon and name, as far as they are known, and the bar. */
   function told(entry) {
@@ -296,11 +287,7 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
   function openMaking(entry, { still = false } = {}) {
     if (current?.making && current.runId === entry.runId) return;
     const fresh = appear();
-    const view = make(document, 'div', 'sp-making');
-    const mark = spaceIcon(document, '', 'sp-icon');
-    const name = make(document, 'div', 'sp-making-name');
-    const bar = createMakingBar({ document, language });
-    view.append(mark, name, bar.element);
+    const { element: view, mark, name, bar } = makingView('', '');
     current = { id: `making:${entry.runId}`, runId: entry.runId, making: true, frame: null, view, mark, name, bar, icon: '', space: { id: '', name: '', icon: '', conversationId: entry.conversationId, uses: [], granted: true } };
     root.style.setProperty('--sp-ground', 'var(--chat-bg)');
     stage.append(view);
@@ -320,7 +307,6 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     const { id } = current;
     leave(current);
     current = null;
-    meterAt = 0;
     dock.close();
     html.removeAttribute('data-space-over');
     releaseBack(win);

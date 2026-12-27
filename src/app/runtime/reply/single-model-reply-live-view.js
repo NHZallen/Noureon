@@ -82,9 +82,9 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     if (!chunk || frozen) return;
     thought = { kind: kind || thought.kind };
     trail.rows(rowsOf());
-    trail.think(chunk);
+    const shown = trail.think(chunk);
     // The thinking is a step of the work: a row of the list, after what was done before it.
-    stepList()?.event({ type: 'stretch', text: chunk, kind, label: thinkingLabel });
+    if (shown) stepList()?.event({ type: 'stretch', text: shown, kind, label: thinkingLabel });
   };
 
   // The answer has started: the thinking is over. (Each stretch of a reply the server makes has its time from the server: `thought-end`.)
@@ -121,7 +121,7 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
         return;
       }
       // Something else is done: the stretch of thinking is over.
-      if (event?.type !== 'thought-end') trail.end();
+      trail.end();
       trail.rows(rowsOf());
       drawStage.handle(event);
       // (A stretch told again to a page that joins late has no words of its own for the line: it says what the reply says now.)

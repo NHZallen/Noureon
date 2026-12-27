@@ -311,3 +311,22 @@ test('the live list gives each stretch of thinking its own line, in its place, w
     cleanup();
   }
 });
+
+test('thinking that says nothing (a model sends a quote mark or two) makes no line, live or saved (Allen, 2026-12-28)', () => {
+  const { window, cleanup } = createDom('');
+  try {
+    const { document } = window;
+    const { host, answer } = bubble(document);
+    const list = createSandboxLedger({ document, host, before: answer, language: 'en', summary: true });
+    list.event({ type: 'round', label: 'Thinking about it', doneLabel: 'Finished thinking' });
+    list.event({ type: 'thinking', text: '" "' });
+    list.event({ type: 'step', n: 1, title: 'Run', code: 'a' });
+    assert.ok(![...host.querySelectorAll('.ledger-label')].some((node) => node.textContent === 'Finished thinking'));
+    list.remove();
+    const view = createSandboxRunElement(document, { v: 1, status: 'done', steps: [], elapsedMs: 9000, thoughts: [{ text: '" "', ms: 1000 }, { text: 'Real', ms: 2000 }], order: 'tot', tools: [{ kind: 'skill', name: 'x' }] }, { language: 'en' });
+    assert.deepEqual([...view.querySelectorAll('.sandbox-run-steps .ledger-label')].map((node) => node.textContent), [sandboxText('en', 'skillLoaded', { name: 'x' }), sandboxText('en', 'thinkingDoneRaw', { s: 2 })]);
+    assert.equal(createSandboxRunElement(document, { v: 1, status: 'done', steps: [], thought: '" "', thoughtMs: 800 }, { language: 'en' }).textContent, '');
+  } finally {
+    cleanup();
+  }
+});

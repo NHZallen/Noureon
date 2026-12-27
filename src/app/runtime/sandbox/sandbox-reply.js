@@ -6,6 +6,7 @@
 import { MAX_RUNS_PER_REPLY, MAX_RUNS_WITH_CLI, RUN_COMMAND_TOOL, RUN_PYTHON_TOOL, RUN_PYTHON_TOOL_SERVER, RUN_PYTHON_TOOL_SERVER_NET, REQUEST_CREDENTIALS_TOOL, getCliGuidance, getSandboxGuidance } from './sandbox-guidance.js';
 import { loaderEndEvent, loaderStepEvent, sandboxText } from './sandbox-texts.js';
 import { RUN_STATUS, applyToolEnd, noteWebStep, toolOfEvent } from '../../../shared/run-record/sandbox-run-block.js';
+import { saysSomething } from '../../../shared/run-record/thought-trail.js';
 import { partialJsonString } from '../features/tool-call-formats.js';
 import { RESEARCH_TOOLS, createResearchCalls, researchGuidance } from '../features/web-research-reply.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
@@ -142,7 +143,8 @@ export async function runSandboxReply({
     const kept = thought.slice(0, Math.max(0, Math.min(THOUGHT_CHARS_PER_ROUND, THOUGHT_CHARS_IN_ALL - thoughtKept)));
     thoughtKept += kept.length;
     thought = '';
-    return kept;
+    // (A quote mark or blanks is not a thought to keep.)
+    return saysSomething(kept) ? kept : '';
   };
 
   // Set per round: starts the wait for the model to go quiet (see WRITING_AFTER_MS), and ends it.

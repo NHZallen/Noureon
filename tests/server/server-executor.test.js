@@ -506,3 +506,32 @@ test('each stretch of thinking is kept with its own time, in its place among wha
   assert.ok(kinds.indexOf('thought-end') < kinds.indexOf('searching'), 'the stretch is over before the search begins');
   assert.ok(kinds.lastIndexOf('thought-end') < kinds.indexOf('a'), 'and before the words of the answer');
 });
+
+test('taken up after a restart, the saved message still has the searches and the thinking of before, in their places', async () => {
+  let checkpoint = null;
+  let round = 0;
+  const reasoning = (text) => ({ choices: [{ delta: { reasoning: text } }] });
+  const research = () => specFor({ tools: { webSearch: 'research', searchProvider: 'tavily', advanced: false } });
+  await assert.rejects(() => executeReply({
+    spec: research(),
+    secrets,
+    onCheckpoint: async (value) => { checkpoint = JSON.parse(JSON.stringify(value)); },
+    fetchImpl: async (url) => {
+      if (String(url) === 'https://api.tavily.com/search') return new Response(JSON.stringify({ results: [{ title: 'Weather today', url: 'https://weather.example/today', content: 'Sunny.' }] }), { status: 200 });
+      round += 1;
+      if (round === 1) return streamResponse(sse(reasoning('I should look it up.'), toolCall('c1', 'web_search', { query: 'weather' })));
+      throw new Error('the server went down here');
+    }
+  }), ReplyError);
+  assert.equal(checkpoint.rows.web.length, 1, 'the note keeps the rows made so far');
+  const result = await executeReply({
+    spec: research(),
+    secrets,
+    resume: { ...checkpoint, steps: [] },
+    fetchImpl: async () => streamResponse(sse(reasoning('Now I know.'), content('Sunny [1].')))
+  });
+  const { run } = liftSandboxRunBlock(result.parts[0].text);
+  assert.deepEqual(run.thoughts.map((entry) => entry.text), ['I should look it up.', 'Now I know.']);
+  assert.equal(run.order, 'twt');
+  assert.deepEqual(run.web.map((step) => step.target), ['weather']);
+});

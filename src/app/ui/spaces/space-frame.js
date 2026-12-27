@@ -34,7 +34,7 @@ export function createSpaceFrame({ document, opened, serve, preview = false, che
   // (A small one in a card makes no sound by itself.)
   element.setAttribute('allow', preview ? '' : MAY);
   element.setAttribute('sandbox', CLOSED);
-  if (preview) { element.tabIndex = -1; element.setAttribute('aria-hidden', 'true'); }
+  if (preview) { element.tabIndex = -1; element.setAttribute('aria-hidden', 'true'); element.setAttribute('scrolling', 'no'); }
   const html = spaceDocument(opened.source, { token, id: opened.space.id, name: opened.space.name, language: opened.language, timeZone: opened.timeZone, data: opened.data || {}, preview, check, edges });
   element.src = PAGE;
 

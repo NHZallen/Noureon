@@ -109,10 +109,14 @@ var ground = function () { var seen = function (one) { var color = one && getCom
 // (The keyboard of a phone takes room from the frame: what is typed in stays in sight.)
 addEventListener('resize', function () { var one = document.activeElement; if (one && /^(?:INPUT|TEXTAREA)$/.test(one.tagName) || one && one.isContentEditable) one.scrollIntoView({ block: 'nearest' }); });
 addEventListener('DOMContentLoaded', function () { post({ say: 'ready', ground: ground() }); });
+if (boot.preview) addEventListener('scroll', function () { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); });
 })();`;
 
 // Plain manners every page of a space has unless it says otherwise.
 const BASE = '<style>:where(html){-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}:where(button,a,input,select,textarea){touch-action:manipulation}</style>';
+
+// The small one in a card shows the top of the page and stays there: neither a finger nor the page itself scrolls it.
+const STILL = '<style>html,body{overflow:hidden!important;overscroll-behavior:none!important}*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}</style>';
 
 const inScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (mark) => (mark === '\u2028' ? '\\u2028' : '\\u2029'));
 
@@ -127,5 +131,5 @@ export function spaceDocument(source, boot) {
   const filled = BRIDGE.replace('__CLIENT__', () => SPACE_CLIENT.trim()).replace('__DEVICES__', () => SPACE_DEVICES.trim()).replace('__PICTURE__', () => (boot.check ? SPACE_PICTURE.trim() : 'var takePicture = function () { return Promise.resolve(null); };'));
   const { check: _check, ...given } = boot;
   const script = filled.replace('__BOOT__', () => inScript(given));
-  return `${html.slice(0, end)}${at ? '' : '<!doctype html>'}${BASE}<script>${script}</script>${html.slice(end)}`;
+  return `${html.slice(0, end)}${at ? '' : '<!doctype html>'}${BASE}${boot.preview ? STILL : ''}<script>${script}</script>${html.slice(end)}`;
 }

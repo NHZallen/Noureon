@@ -209,3 +209,38 @@ test('a message the reply had not taken yet is not lost by a restart: it waits a
   await until(() => db.row.status === 'done', 'the reply to be made to the end');
   assert.deepEqual(had, ['and a dark mode']);
 });
+
+test('the steps the pages were shown are there again after a restart, as they were (Allen, 2026-12-28)', async () => {
+  const db = database();
+  const first = manager(db, {
+    execute: async ({ onLive, onCheckpoint, signal }) => {
+      // (Listened from the start: the server may be put down as soon as the note is written.)
+      const putDown = new Promise((resolve) => signal.addEventListener('abort', resolve));
+      onLive({ r: { answer: '', thought: { kind: 'model', ms: 0, ended: false }, sources: [], elapsedMs: 0 } });
+      onLive({ th: 'Look it up', k: 'model' });
+      onLive({ ev: { type: 'thought-end', ms: 2000, t: 2000 } });
+      onLive({ ev: { type: 'searching', label: 'Searching', t: 2000 } });
+      await onCheckpoint({ version: 1, text: '', toolTurns: [] });
+      // (What comes after the note is made again, and is not there twice.)
+      onLive({ th: 'half a thought', k: 'model' });
+      await putDown;
+      throw new Error('put down');
+    }
+  });
+  await first.start({ userId: USER, spec: spec() });
+  await until(() => db.row.checkpoint, 'the note');
+  await first.shutdown();
+
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let taken = null;
+  const second = manager(db, { execute: async (args) => { taken = args; await gate; return done('done'); } });
+  db.lost = true;
+  await second.sweep();
+  await until(() => taken, 'the run taken up');
+  const seen = [];
+  second.watch({ userId: USER, runId: RUN, send: (event) => seen.push(event), close() {} });
+  assert.deepEqual(seen[0].r.events.map((event) => [event.type, event.text ?? event.ms ?? event.label]), [['stretch', 'Look it up'], ['thought-end', 2000], ['searching', 'Searching']]);
+  release();
+  await until(() => db.row.status === 'done', 'the reply to be made to the end');
+});

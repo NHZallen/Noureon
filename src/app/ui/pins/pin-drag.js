@@ -6,7 +6,7 @@ const SLOP = 7;
 const MOVE = { duration: 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
 const EDGE = 44;
 
-/** deps: document, keep(order), read() (the order as it stands on the page). Returns { holding }. */
+/** deps: document, keep(order), read() (the order as it stands on the page). Returns { holding, watch(section) } (`watch` each place the pins are drawn in). */
 export function startPinDrag({ document, keep, read }) {
   const win = document.defaultView;
   const state = { holding: false };
@@ -109,8 +109,15 @@ export function startPinDrag({ document, keep, read }) {
     if (far && !hand.moved) { hand.moved = true; hand.frame = win.requestAnimationFrame(roll); }
     if (hand.moved) move();
   });
-  // (What is held is not to scroll the list too.)
-  document.addEventListener('touchmove', (event) => { if (hand?.held && event.cancelable) event.preventDefault(); }, { passive: false });
+  // (What is held is not to scroll the list too. Listened on the pins alone: a listener for every finger on the page that may stop it makes a phone wait for the script before it scrolls anything, and
+  // the left menu would not move while the page was busy.)
+  const watched = new WeakSet();
+  state.watch = (section) => {
+    if (!section || watched.has(section)) return;
+    watched.add(section);
+    section.addEventListener('touchmove', (event) => { if (hand?.held && event.cancelable) event.preventDefault(); }, { passive: false });
+  };
+  state.watch(document.getElementById('pins-section'));
   document.addEventListener('pointerup', () => end());
   document.addEventListener('pointercancel', () => end(true));
   // (A menu that opened over it while it was only held: it is let go of.)

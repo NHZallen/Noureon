@@ -58,3 +58,21 @@ test('after the server is replaced the stretches of before are there again, with
   const old = createThoughtTrail({ now: () => 100_000, state: { text: 'hm', kind: 'model', first: 90_000 } });
   assert.deepEqual(old.state().stretches, [{ text: 'hm', ms: 10_000 }]);
 });
+
+test('a stretch with nothing to read in it (a quote mark, blanks) is not shown and not kept', () => {
+  const clock = clockOf();
+  const trail = createThoughtTrail({ now: clock.now });
+  assert.equal(trail.think('"'), '', 'nothing to show yet');
+  assert.equal(trail.think(' "\n'), '');
+  assert.equal(trail.any, false);
+  clock.pass(1000);
+  assert.equal(trail.end(), 0, 'and no line is closed for it');
+  assert.equal(trail.record(), null);
+  trail.rows({ o: 1 });
+  trail.think('  ');
+  assert.equal(trail.think('好'), '  好', 'the first words come with what was held back');
+  assert.equal(trail.think('的'), '的');
+  clock.pass(500);
+  trail.end();
+  assert.deepEqual(trail.record(), { thoughts: [{ text: '  好的', ms: 500 }], order: 'ot', thoughtKind: 'model', thoughtMs: 500 });
+});

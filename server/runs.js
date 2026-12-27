@@ -343,6 +343,8 @@ export function createRunManager({
     // a little later or when the reply ends, with the model and the key of this reply. Not for a visual check, a picture or a council (their model or key is not one that writes a title).
     const naming = isVision || isImage || isCouncil || task ? null : createRunNaming({ db, userId, spec, secrets, fetchImpl, setTimer, clearTimer, log });
     const live = { holding: false, answer: '', thought: { kind: 'model', ended: false, ms: 0, first: null }, sources: [], elapsedFrom: 0, elapsedAt: now(), steps: { events: [], chars: 0 }, vision: { events: [], chars: 0 }, research: { state: null, activity: [] }, searching: '', documents: '', council: null, councilAt: 0, subscribers: new Set() };
+    // (Taken up again after a restart: the steps kept with its note are there again for the pages that join, as they were.)
+    for (const event of Array.isArray(resume?.steps) ? resume.steps : []) mirrorStepEvent(live, event);
     // What the person adds while an ordinary reply is made is taken at the next boundary of its loop (reply/steer-queue.js), where the reply is cut (below).
     const steer = isVision || isResearch || isImage || isCouncil || task ? null : createSteerQueue({ now });
     // (Those a restart found still waiting wait again.)
@@ -567,7 +569,10 @@ export function createRunManager({
         onCheckpoint: (checkpoint) => {
           // After a cut the note would be of the whole reply, and the message it goes on in is only the rest: a restart begins the rest again (goOnIn).
           if (wasCut) return checkpointing;
-          checkpointing = store.saveCheckpoint(runId, checkpoint, { progress: isResearch })
+          // The steps the pages were told go with the note, so that after a restart they are all still there (a note too large for them is kept without).
+          const steps = isResearch || !live.steps.events.length ? null : structuredClone(live.steps.events);
+          checkpointing = Promise.resolve(store.saveCheckpoint(runId, steps ? { ...checkpoint, steps } : checkpoint, { progress: isResearch }))
+            .then((kept) => (kept === false && steps ? store.saveCheckpoint(runId, checkpoint, { progress: isResearch }) : kept))
             .catch((error) => log('checkpoint_failed', { runId, message: String(error?.message || '').slice(0, 160) }));
           return checkpointing;
         }

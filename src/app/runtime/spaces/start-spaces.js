@@ -90,9 +90,20 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
   // ----- the open space
   let page = null;
   let cards = null;
+  // (The left menu of a phone lies over the chat: what runs in the cards rests, so that the menu scrolls freely.)
+  const restUnderMenu = () => {
+    const panel = document.getElementById('sidebar');
+    if (!panel || !win.MutationObserver) return;
+    const tell = () => cards?.cover(panel.classList.contains('open') && !win.matchMedia?.('(min-width: 1024px)').matches, 'menu');
+    new win.MutationObserver(tell).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    tell();
+  };
   const stage = async () => {
     const { createSpacePage, createSpaceCards } = await loadParts();
-    cards ||= createSpaceCards({ document, language, client: spaces, serve, open: (space, rect) => { void open(space.id, rect); }, menu: (space, anchor) => { void showMenu(space, 'card', { anchor }); } });
+    if (!cards) {
+      cards = createSpaceCards({ document, language, client: spaces, serve, open: (space, rect) => { void open(space.id, rect); }, menu: (space, anchor) => { void showMenu(space, 'card', { anchor }); } });
+      restUnderMenu();
+    }
     page ||= createSpacePage({
       document, language, client: spaces, serve, storage: kept, toChat: (space) => { void toChat(space); }, menu: (space, anchor) => { void showMenu(space, 'open', { anchor }); }, backOut: () => menuOfPage.bring(),
       allow: async (space) => {
@@ -140,7 +151,11 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
         if (!was.live) await fresh();
         const made = was.checkedAt && was.spaceId ? was.spaceId : was.live ? '' : (spaces.known || []).find((one) => one.conversationId === was.conversationId && Date.parse(one.updatedAt) >= was.since)?.id;
         if (made) await open(made); else page.notMade();
-      } else if (!was.live) await fresh();
+      } else if (!was.live) {
+        await fresh();
+        // (A reply this page did not follow changed the space that is open: it is loaded anew before it is shown.)
+        if (was.spaceId && page?.view?.id === was.spaceId) await page.reload(was.spaceId);
+      }
       syncPage();
       return;
     }
@@ -220,6 +235,8 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
     const detail = event.detail || {};
     if (detail.event === 'over') { if (!detail.was) return; cards?.over(detail.runId); }
     void followMaking(detail).catch((error) => console.warn('The space being made could not be followed.', error));
+    // (The cards of a space that is being changed, also those of earlier replies, show the bar.)
+    if (detail.changed) cards?.refresh();
     // (What the server only told of has no message on this page to draw a card in.)
     if (detail.polled || (detail.event !== 'check' && !(detail.event === 'stage' && detail.stage === 'writing'))) return;
     void stage().then(() => cards.live(detail)).catch((error) => { console.warn('A space that is being made could not be shown.', error); if (detail.event === 'check') void spaces.report(detail.runId, detail.id, { errors: [], picture: null }); });

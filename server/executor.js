@@ -125,18 +125,21 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let answer = typeof resume?.text === 'string' ? resume.text : '';
   // The pages known before the reply (a council's synthesis: what its members met, numbered as their answers cite them).
   let sources = Array.isArray(resume?.sources) ? resume.sources : Array.isArray(knownSources) ? knownSources : [];
+  // The rows the reply had made when the note it is taken up from was made (the pages it searched, what it used): the message keeps them all.
+  const before = resume?.rows || {};
+  const listOf = (value) => (Array.isArray(value) ? value : []);
   // What it thinks, a stretch at a time, each with its own time, in its place among the other rows (shared/run-record/thought-trail.js).
-  const trail = createThoughtTrail({ now, state: resume?.thought });
+  const trail = createThoughtTrail({ now, state: resume?.thought, counts: resume?.rows ? { w: listOf(before.web).length, o: listOf(before.tools).length, c: listOf(before.connectors).length, p: listOf(before.pictures).length } : null });
   const thought = { kind: resume?.thought?.kind === 'summary' ? 'summary' : 'model' };
   let supports = [];
   let finishKind = '';
 
   // The connectors the reply really used (each once, in the order they were first used): the saved reply shows a row for each, as the live step list did.
-  const usedConnectors = new Map();
+  const usedConnectors = new Map(listOf(before.connectors));
   // The skills loaded and the memory lookups and writes of the reply (each skill once): the saved reply shows a row for each, as the live step list did.
-  const usedTools = [];
+  const usedTools = [...listOf(before.tools)];
   // The searches and pages the model opened by itself, one row each (what the step list showed).
-  const usedWeb = [];
+  const usedWeb = [...listOf(before.web)];
   // The files the browser agent downloaded for the person (server/browser-tools.js keeps them in the person's files): each is a step of the record with its file, so the message shows a file card for it
   // (the part that holds the file is made below). A record that is only the reply so far (`running`) or a piece cut where the person added a message does not list them.
   const downloadIds = new Map();
@@ -148,7 +151,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const downloadSteps = () => downloaded().map((file) => ({ title: file.name, code: '', stdout: '', stderr: '', files: [{ name: file.name, size: file.size, id: file.id }], elapsedMs: 0 }));
   const downloadParts = () => downloaded().map((file) => ({ sandboxFile: { id: file.id, name: file.name, mimeType: file.mimeType || 'application/octet-stream', size: file.size, data: file.data } }));
   // What the browser agent did, kept with the reply (the page draws the tag "Done" from it once the live card is gone): the steps as the card showed them, and how it ended.
-  const browserTrace = [];
+  const browserTrace = [...listOf(before.browser)];
   let browserEnded = '';
   const noteBrowser = (event) => {
     if (event?.type !== 'browser') return;
@@ -193,7 +196,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let pictureBase = 0;
   // (The picture the text model draws by itself, set up further down.)
   let imageLoader = null;
-  const pictureSteps = () => (imageLoader?.record || []).slice(pictureBase);
+  let picturesBefore = listOf(before.pictures);
+  const pictureSteps = () => [...picturesBefore, ...(imageLoader?.record || []).slice(pictureBase)];
   const messageText = (status) => `${sources.length || trail.any || usedConnectors.size || usedTools.length || browserTrace.length || pictureSteps().length || (status !== 'running' && downloaded().length) ? formatSandboxRunBlock(record(status)) : ''}${answer}`;
   // The pictures the text model drew by itself (server/image-tool.js), as parts of the message.
   const drawnParts = [];
@@ -204,8 +208,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const update = () => onUpdate(withPictures(messageText('running')));
   // The times every page shows come from here, so they agree: how long the reply has been going, and how long it thought.
   onLive({ r: { answer, thought: { text: '', kind: thought.kind, ms: 0, ended: false }, sources, elapsedMs: now() - startedAt } });
-  // (Taken up again after a restart: the stretches of before are told again, as the pages that join draw them from the steps.)
-  for (const entry of trail.state().stretches) {
+  // (Taken up from a note that did not keep the steps: the stretches of before are told again, as the pages that join draw them from the steps.)
+  for (const entry of Array.isArray(resume?.steps) ? [] : trail.state().stretches) {
     onLive({ th: entry.text, k: thought.kind });
     onLive({ ev: { type: 'thought-end', ms: entry.ms, t: Math.max(0, now() - startedAt) } });
   }
@@ -277,6 +281,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       drawnParts.length = 0;
       drawnAt.length = 0;
       pictureBase = imageLoader?.record?.length || 0;
+      picturesBefore = [];
       startedAt = now();
       onLive({ r: { answer, thought: { text: '', kind: thought.kind, ms: 0, ended: false }, sources, elapsedMs: 0 } });
       onSegment({ items, finishing });
@@ -314,10 +319,12 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const onReasoning = (chunk, kind) => {
     if (!chunk) return;
     if (kind === 'summary') thought.kind = 'summary';
-    if (!trail.any) onMark('first_thought', now() - startedAt);
+    const first = !trail.any;
     noteRows();
-    trail.think(chunk);
-    onLive({ th: chunk, k: thought.kind });
+    const shown = trail.think(chunk);
+    if (!shown) return;
+    if (first) onMark('first_thought', now() - startedAt);
+    onLive({ th: shown, k: thought.kind });
     update();
   };
 
@@ -927,7 +934,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         skills: makeSkillLoader({ loops: true }),
         onEvent: skillEvents,
         resume: resume && Array.isArray(resume.toolTurns) ? { toolTurns: resume.toolTurns, text: resume.text, research: resume.research } : null,
-        onRound: (round) => onCheckpoint({ version: CHECKPOINT_VERSION, ...round, sources, thought: { kind: thought.kind, ...trail.state() }, since: startedAt, elapsedMs: now() - startedAt })
+        onRound: (round) => onCheckpoint({ version: CHECKPOINT_VERSION, ...round, sources, thought: { kind: thought.kind, ...(noteRows(), trail.state()) }, rows: { web: usedWeb, tools: usedTools, connectors: [...usedConnectors], pictures: pictureSteps(), browser: browserTrace }, since: startedAt, elapsedMs: now() - startedAt })
       });
       toolCalls = result.calls || 0;
     } else if (mode === 'packet') {

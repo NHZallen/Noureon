@@ -12,6 +12,7 @@ import { createNetAskCards } from './net-ask-card.js';
 import { createSourceChips, mergeSources, putFirstSiteIcon, sourcesRowLabel } from '../../../shared/run-record/run-sources.js';
 import { keepEndInView } from '../motion/collapse-motion.js';
 import { fillThinkingText } from '../thinking/thinking-text.js';
+import { saysSomething } from '../../../shared/run-record/thought-trail.js';
 import { createThinkingBlock } from '../thinking/thinking-block.js';
 import { spaceStepBody } from './space-step.js';
 import { appendMiniRefs, markUsed, referencesLine, viewBody } from './picture-steps-view.js';
@@ -267,13 +268,15 @@ export function createSandboxLedger({ document, host, before = null, language = 
   const addThought = ({ text: chunk }) => {
     const row = list.current;
     if (!row || !chunk) return;
+    row.thoughtText = ((row.thoughtText || '') + chunk).slice(-MAX_THOUGHT_CHARS);
+    // (Nothing to read yet, a quote mark or blanks: no body for the row, so it goes if that is all there ever is.)
+    if (!row.thought && !saysSomething(row.thoughtText)) return;
     if (!row.thought) {
       row.thought = create('div', 'ledger-thought');
       row.body.append(row.thought);
       // The thinking is there to open when wanted, not opened for the reader while it streams.
       row.enableBody(false);
     }
-    row.thoughtText = ((row.thoughtText || '') + chunk).slice(-MAX_THOUGHT_CHARS);
     // Reading further up is never pulled down to the newest line.
     keepEndInView(row.thought, () => fillThinkingText(document, row.thought, row.thoughtText));
   };
