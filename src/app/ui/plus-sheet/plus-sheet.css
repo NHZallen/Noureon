@@ -149,7 +149,7 @@ textarea.ps-input { width: 100%; min-height: 4rem; padding: 0.5rem 0.75rem; resi
 .ps-design .deck-design-thumb { border-radius: 0.8rem; }
 .ps-design .deck-design-template-name { font-size: 0.875rem; font-weight: 500; }
 .ps-design .deck-design-template[aria-pressed="true"] .deck-design-template-name { font-weight: 500; }
-.ps-loading { display: grid; place-items: center; min-height: 8rem; color: var(--text-secondary); }
+.ps-loading { min-height: 8rem; border-radius: 1rem; }
 
 @media (prefers-reduced-motion: reduce) {
     .ps-page { animation: none; }

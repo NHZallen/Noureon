@@ -442,7 +442,7 @@ export function renderPermissionsView({ document, root, getLanguage, getConfig, 
       return;
     }
     if (state.creds.status !== 'ready') {
-      root.append(make(document, 'p', 'pm-empty', t('credLoading')));
+      root.append(make(document, 'p', 'pm-empty glint-words', t('credLoading')));
       return;
     }
     if (state.creds.items.length) {

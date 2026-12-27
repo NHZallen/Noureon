@@ -23,7 +23,7 @@ export function createSidebarSpaces({ document, language, spaces, hasAccount = (
     row.dataset.spaceId = space.id;
     row.setAttribute('role', 'button');
     row.tabIndex = 0;
-    const name = make(document, 'span', `sp-side-name truncate text-sm${atWork.working.has(space.id) ? ' is-working' : ''}`, space.name);
+    const name = make(document, 'span', `sp-side-name truncate text-sm${atWork.working.has(space.id) ? ' glint-words' : ''}`, space.name);
     const more = spaceButton(document, 'updown', t('more'), (event) => { event.stopPropagation(); void spaces.showMenu(space, 'side', { anchor: more }); }, 'sp-side-more');
     more.setAttribute('aria-haspopup', 'menu');
     row.append(spaceIcon(document, space.icon, 'sp-side-icon'), name, more);
@@ -50,7 +50,7 @@ export function createSidebarSpaces({ document, language, spaces, hasAccount = (
   const pendingRow = (entry) => {
     const row = make(document, 'button', `sidebar-item sp-side-row w-full text-left p-2.5 rounded-lg flex items-center cursor-pointer${spaces.page()?.view?.runId === entry.runId ? ' active' : ''}`);
     row.type = 'button';
-    row.append(spaceIcon(document, entry.icon, 'sp-side-icon'), make(document, 'span', 'sp-side-name truncate text-sm is-working', entry.name || t('newSpace')));
+    row.append(spaceIcon(document, entry.icon, 'sp-side-icon'), make(document, 'span', 'sp-side-name truncate text-sm glint-words', entry.name || t('newSpace')));
     row.addEventListener('click', () => { void spaces.openMaking(entry.runId); });
     return row;
   };

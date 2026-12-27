@@ -116,7 +116,7 @@ export function mountVoiceInput({ window, document, messageInput, submitButton, 
     sound.className = 'voice-wave';
     const canvas = document.createElement('canvas');
     const status = document.createElement('span');
-    status.className = 'voice-status';
+    status.className = 'voice-status glint-words';
     status.setAttribute('aria-live', 'polite');
     sound.append(canvas, status);
     const hint = document.createElement('span');

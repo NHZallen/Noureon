@@ -20,8 +20,7 @@ export function pageLine(source, line) {
 }
 
 /**
- * `opened`: { space: { id, name }, source, language, timeZone, data }. `serve(name, args)` answers what the page asks for. `preview`: a picture of the space (nothing is asked of a model, and it can be made to stand
- * still); `check`: it may take a picture of itself. `edges`: { top, bottom } in px. `onReady({ ground })` (the colour its page lies on), `onError({ message, line })`.
+ * `opened`: { space: { id, name }, source, language, timeZone, data }. `serve(name, args)` answers what the page asks for. `preview`: the small one in a card (nothing is asked of a model, and it makes no sound); `check`: it may take a picture of itself. `edges`: { top, bottom } in px. `onReady({ ground })` (the colour its page lies on), `onError({ message, line })`.
  * `may(name)`: whether it may use the 'camera', the 'microphone' or the 'location' of the person (space-devices.js); left out, it is told that it cannot.
  * Returns { element, tell(on, more), rest(), wake() (it is left, and opened again), waiting (how many calls are not answered), isReady, picture(options), dispose() }.
  */
@@ -32,7 +31,8 @@ export function createSpaceFrame({ document, opened, serve, preview = false, che
   element.className = 'sp-frame';
   element.title = opened.space.name;
   element.setAttribute('referrerpolicy', 'no-referrer');
-  element.setAttribute('allow', MAY);
+  // (A small one in a card makes no sound by itself.)
+  element.setAttribute('allow', preview ? '' : MAY);
   element.setAttribute('sandbox', CLOSED);
   if (preview) { element.tabIndex = -1; element.setAttribute('aria-hidden', 'true'); }
   const html = spaceDocument(opened.source, { token, id: opened.space.id, name: opened.space.name, language: opened.language, timeZone: opened.timeZone, data: opened.data || {}, preview, check, edges });

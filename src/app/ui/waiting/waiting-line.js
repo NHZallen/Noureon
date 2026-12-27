@@ -1,7 +1,5 @@
-// The words that say something is being written, as long as there is nothing of it to see: a light goes over them letter by letter, and the step it is at rolls below.
+// The words that say something is being written, as long as there is nothing of it to see: the light of everything that waits goes over them, and the step it is at rolls below.
 // (Styles: styles/waiting.css.)
-
-const LETTER_MS = 125;
 
 /** `label`: what is being made. The step is told later (`tellStep`). */
 export function createWaitingLine(document, label) {
@@ -12,16 +10,7 @@ export function createWaitingLine(document, label) {
   line.setAttribute('aria-label', label);
   words.className = 'waiting-words';
   words.setAttribute('aria-hidden', 'true');
-  const letters = Array.from(label);
-  // Letters that are half as wide are gone over twice as fast.
-  const one = LETTER_MS * (letters.some((letter) => letter > '\u2e80') ? 1 : 0.45);
-  words.style.setProperty('--all', `${Math.round(one * (letters.length + 4))}ms`);
-  words.append(...letters.map((letter, i) => {
-    const span = document.createElement('span');
-    span.style.setProperty('--at', `${Math.round(one * i)}ms`);
-    span.textContent = letter;
-    return span;
-  }));
+  words.textContent = label;
   line.append(words);
   return line;
 }

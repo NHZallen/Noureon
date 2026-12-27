@@ -97,18 +97,8 @@
     word-break: break-all;
     pointer-events: none;
 }
-.ac-attach-spinner {
-    position: absolute;
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 2px solid color-mix(in srgb, var(--text-primary) 22%, transparent);
-    border-top-color: var(--text-primary);
-    border-radius: 50%;
-    animation: ac-attach-spin 0.9s linear infinite;
-}
-.ac-attach-thumb:not([data-state="loading"]) .ac-attach-spinner { display: none; }
-@keyframes ac-attach-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .ac-attach-spinner { animation-duration: 3s; } }
+.ac-attach-wait { position: absolute; inset: 0; overflow: hidden; }
+.ac-attach-thumb:not([data-state="loading"]) .ac-attach-wait { display: none; }
 
 .ac-attach-meta {
     display: flex;

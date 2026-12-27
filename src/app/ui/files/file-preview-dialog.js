@@ -145,7 +145,7 @@ function renderPagePreview(context, { onPageCount }) {
   const pane = document.createElement('div');
   pane.className = 'ac-file-preview-pages';
   const status = document.createElement('p');
-  status.className = 'ac-file-preview-status';
+  status.className = 'ac-file-preview-status glint-words';
   status.setAttribute('role', 'status');
   status.textContent = getFileText(language, 'previewLoading');
   const canvas = document.createElement('div');

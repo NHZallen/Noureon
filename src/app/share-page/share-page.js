@@ -217,7 +217,7 @@ export async function initializeSharePage({ window, document, supabase = getSupa
   }
 
   async function load() {
-    main.replaceChildren(el(document, 'p', 'sp-loading', text('loading')));
+    main.replaceChildren(el(document, 'p', 'sp-loading glint-words', text('loading')));
     if (!code || !supabase) { drawMessage('notFoundTitle', 'notFoundBody'); return; }
     let data;
     try {

@@ -135,7 +135,7 @@ export async function initializeScheduleSharePage({ window, document, fetchImpl 
     foot.replaceChildren(button('ss-button', t('add'), () => toApp({ task, code, name: sharer }, signedIn ? '/' : '/#login-section')), el('p', 'ss-hint', t(signedIn ? 'addHint' : 'signInHint')));
   }
   async function load() {
-    main.replaceChildren(el('div', 'ss-card is-place'));
+    main.replaceChildren(el('div', 'ss-card is-place glint'));
     foot.replaceChildren();
     try {
       const found = await ask();

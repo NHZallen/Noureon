@@ -463,7 +463,7 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
     if (state.status === 'idle') void load();
     // Without an account the page's note says so (connectors need one), and there is nothing to list.
     if (!getAccountReady()) return [];
-    if (state.status === 'loading' || state.status === 'idle') return [make('div', 'cs-empty', t('connectorLoading'))];
+    if (state.status === 'loading' || state.status === 'idle') return [make('div', 'cs-empty glint-words', t('connectorLoading'))];
     if (state.status === 'failed') {
       const box = make('div', 'cs-empty');
       box.append(make('p', '', t('connectorLoadFailed')));
@@ -496,7 +496,7 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
   const permissionNodes = () => {
     if (!getAccountReady()) return getAccountKnown() ? [make('p', 'pm-empty', t('connectorNeedAccount'))] : [];
     if (state.status === 'idle') void load();
-    if (state.status === 'loading' || state.status === 'idle') return [make('p', 'pm-empty', t('connectorLoading'))];
+    if (state.status === 'loading' || state.status === 'idle') return [make('p', 'pm-empty glint-words', t('connectorLoading'))];
     if (state.status === 'failed') {
       const box = make('div', 'pm-empty');
       box.append(make('p', '', t('connectorLoadFailed')));

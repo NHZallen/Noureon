@@ -12,7 +12,7 @@ const choicesOf = (conversation) => ({ deck: normalizeDeckDesign(conversation?.d
 
 export async function buildDesignPage(context, page) {
   const { document, window, language } = context;
-  const loading = element(document, 'div', 'ps-loading');
+  const loading = element(document, 'div', 'ps-loading glint');
   loading.setAttribute('role', 'status');
   loading.setAttribute('aria-busy', 'true');
   page.append(loading);

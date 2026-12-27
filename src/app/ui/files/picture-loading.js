@@ -1,5 +1,5 @@
 // A picture of a message that is still on its way: its card keeps the place in the shape the picture will have, and the picture fades in when it is there, instead of an empty place
-// that suddenly fills. The soft shimmer (`is-waiting`) shows only when someone is really waiting: the card is on the screen (or about to be) and the picture is still not there after
+// that suddenly fills. The waiting light (`is-waiting`, `glint`) shows only when someone is really waiting: the card is on the screen (or about to be) and the picture is still not there after
 // a moment. A picture far down the chat, which nobody waits for, is just its place; a picture that comes at once does not flash a shimmer.
 
 const WAIT_MS = 150;
@@ -11,13 +11,13 @@ const stopWaiting = (card) => {
   clearTimeout(timers.get(card));
   timers.delete(card);
   watcher?.unobserve?.(card);
-  card.classList.remove('is-waiting');
+  card.classList.remove('is-waiting', 'glint');
 };
 
-// The shimmer comes for a card that has been near the screen for a moment and has not settled.
+// The light comes for a card that has been near the screen for a moment and has not settled.
 const watch = (card) => {
   if (typeof globalThis.IntersectionObserver !== 'function') {
-    card.classList.add('is-waiting');
+    card.classList.add('is-waiting', 'glint');
     return;
   }
   watcher ||= new globalThis.IntersectionObserver((entries) => {
@@ -32,7 +32,7 @@ const watch = (card) => {
       if (timers.has(target) || !target.classList.contains('is-pending')) continue;
       timers.set(target, setTimeout(() => {
         timers.delete(target);
-        if (target.classList.contains('is-pending')) target.classList.add('is-waiting');
+        if (target.classList.contains('is-pending')) target.classList.add('is-waiting', 'glint');
       }, WAIT_MS));
     }
   }, { rootMargin: NEAR });
@@ -41,7 +41,7 @@ const watch = (card) => {
 
 const cardsOf = (root, id) => [...(root?.querySelectorAll?.(`[data-generated-image-id="${id}"]`) || [])].map((image) => image.closest?.('.generated-image-card')).filter(Boolean);
 
-/** The cards of these pictures wait (shimmer) until `settlePicture` is told the picture is there. */
+/** The cards of these pictures wait until `settlePicture` is told the picture is there. */
 export function markPicturesPending(root, assets) {
   for (const asset of Array.isArray(assets) ? assets : []) {
     const [width, height] = asset?.width > 0 && asset?.height > 0 ? [asset.width, asset.height] : String(asset?.aspectRatio || '').split(':').map(Number);
@@ -55,7 +55,7 @@ export function markPicturesPending(root, assets) {
   }
 }
 
-/** The picture is there (or will not come): the shimmer goes and the picture fades in. */
+/** The picture is there (or will not come): the light goes and the picture fades in. */
 export function settlePicture(image) {
   const card = image?.closest?.('.generated-image-card');
   if (!card) return;

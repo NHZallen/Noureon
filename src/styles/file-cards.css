@@ -207,18 +207,6 @@
     overflow: hidden;
 }
 
-.ac-file-progress {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, var(--ac-file-accent), transparent);
-    background-size: 40% 100%;
-    background-repeat: no-repeat;
-    animation: ac-file-progress 1.3s ease-in-out infinite;
-}
-
 .ac-file-bundle {
     margin: 0.25rem 0 0.75rem;
 }
@@ -233,18 +221,12 @@
     cursor: pointer;
 }
 
-@keyframes ac-file-progress {
-    from { background-position: -40% 0; }
-    to { background-position: 140% 0; }
-}
-
 @keyframes ac-file-pulse {
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(2px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ac-file-progress,
     .ac-file-action[aria-busy="true"] .ac-file-action-icon {
         animation: none;
     }

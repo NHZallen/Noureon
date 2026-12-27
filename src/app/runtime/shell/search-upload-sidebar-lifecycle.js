@@ -226,7 +226,7 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
             renderEmptySearchState(container, conversations);
             return;
         }
-        container.innerHTML = `<p class="conversation-search-loading">${getText('searching', 'Searching...')}</p>`;
+        container.innerHTML = `<p class="conversation-search-loading glint-words">${getText('searching', 'Searching...')}</p>`;
 
         let results = [];
         if (scope === 'natural') {

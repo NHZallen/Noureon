@@ -65,7 +65,7 @@
 .pj-tabs-row .pj-members-slot { flex: none; margin-bottom: 0.6rem; }
 
 /* The chats of a shared project are on their way: three places in the shape of a row; when they come, they come in softly. */
-.pj-chat.is-place { min-height: 3.6rem; margin: 0.35rem 0; border-radius: 0.75rem; background: var(--hover-bg); opacity: 0.6; pointer-events: none; }
+.pj-chat.is-place { min-height: 3.6rem; margin: 0.35rem 0; border-radius: 0.75rem; opacity: 0.6; pointer-events: none; }
 @keyframes psh-arrive { from { opacity: 0; transform: translateY(0.35rem); } to { opacity: 1; transform: none; } }
 .pj .pj-chat.is-arriving { animation: psh-arrive 0.22s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .pj .pj-chat.is-arriving { animation: none; } }

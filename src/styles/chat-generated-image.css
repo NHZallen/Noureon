@@ -66,7 +66,7 @@
     cursor: zoom-in;
 }
 
-/* A picture that is still on its way (ui/files/picture-loading.js): its place in the shape it will have; when someone is really waiting for it (on the screen, still not there) a soft block, slowly breathing (no sweeping light: the owner took that out); then the picture fades in. */
+/* A picture that is still on its way (ui/files/picture-loading.js): its place in the shape it will have; when someone is really waiting for it (on the screen, still not there) a soft block the waiting light goes over; then the picture fades in. */
 .generated-image-card img { transition: opacity .4s ease; }
 /* The size the picture will have: as wide as the card may be, and no taller than the picture is allowed to be (70% of the screen). */
 .generated-image-card.is-pending { width: min(100%, 48rem, calc(70vh * var(--picture-ratio, 1))); aspect-ratio: var(--picture-ratio, 1); }
@@ -76,18 +76,9 @@
 .generated-image-card.is-pending { vertical-align: top; } /* (with nothing in the line, a card sits on the baseline and leaves the gap under it that the picture, once it comes, does not) */
 .generated-image-card.is-pending .generated-image-preview-btn,
 .generated-image-card.is-pending img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.generated-image-card.is-waiting::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 1.2rem;
-    background: var(--hover-bg);
-    animation: generated-image-pending-breathe 1.8s ease-in-out infinite;
-}
-@keyframes generated-image-pending-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.generated-image-card.is-waiting { border-radius: 1.2rem; }
 @media (prefers-reduced-motion: reduce) {
     .generated-image-card img { transition: none; }
-    .generated-image-card.is-waiting::before { animation: none; }
 }
 
 .generated-image-card + .generated-image-card {

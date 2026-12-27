@@ -41,9 +41,9 @@ test('the shape is always one closed outline of a like size', onPage((document) 
   }
 }));
 
-test('the words are lit letter by letter, and a new step takes the place of the one before', onPage((document) => {
+test('the words stand under the light that goes over everything that waits, and a new step takes the place of the one before', onPage((document) => {
   const line = createWaitingLine(document, '圖表生成中');
-  assert.equal(line.querySelectorAll('.waiting-words > span').length, 5);
+  assert.equal(line.querySelector('.waiting-words').textContent, '圖表生成中');
   assert.equal(line.getAttribute('role'), 'status');
   tellStep(line, 'one');
   tellStep(line, 'one');

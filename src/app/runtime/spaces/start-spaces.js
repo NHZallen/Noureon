@@ -101,8 +101,8 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
         const { askSpaceAllowance } = parts;
         return await askSpaceAllowance({ document, language: language(), space, personal }) && (await spaces.grant(space.id)).ok;
       },
-      onOpen: (shown) => { menuOfPage.watch(shown); told(); },
-      onClose: (id) => { cards?.stale(id); told(); }
+      onOpen: (shown) => { menuOfPage.watch(shown); cards?.cover(!shown.isBeside); told(); },
+      onClose: (id) => { cards?.cover(false); cards?.stale(id); told(); }
     });
     return { page, cards };
   };

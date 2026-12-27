@@ -117,7 +117,7 @@ export function createDeckDesignControl({
   // A turning ring drawn in the markup itself: it needs no stylesheet, which is one of the things loading.
   const showLoading = (popover) => {
     if (popover.childElementCount > 0) return;
-    popover.innerHTML = '<div role="status" aria-busy="true" style="display:grid;place-items:center;min-height:4.5rem"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity="0.2"></circle><path d="M21 12a9 9 0 0 0-9-9"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"></animateTransform></path></svg></div>';
+    popover.innerHTML = '<div role="status" aria-busy="true" class="glint" style="min-height:4.5rem;border-radius:0.75rem"></div>';
   };
 
   const ensure = () => {

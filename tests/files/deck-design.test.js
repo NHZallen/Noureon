@@ -461,7 +461,7 @@ test('a click answers at once with a turning ring while the picker is still arri
     const popover = harness.document.getElementById('deck-design-popover');
     button.click();
     assert.equal(popover.classList.contains('visible'), true, 'open before anything has loaded');
-    assert.ok(popover.querySelector('[role="status"][aria-busy="true"] svg animateTransform'), 'a ring that needs no stylesheet');
+    assert.ok(popover.querySelector('[role="status"][aria-busy="true"].glint'), 'a place the waiting light goes over (its style comes with the app)');
     assert.equal(button.getAttribute('aria-expanded'), 'true');
     arrive({
       renderDeckDesignPicker: (target, options) => {

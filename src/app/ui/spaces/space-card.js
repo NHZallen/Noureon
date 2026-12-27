@@ -1,5 +1,6 @@
-// The card of a space in the chat (docs/superpowers/specs/2026-12-27-spaces-design.md, §6): a picture of the space, under it its icon, its name and a "⋯". While the model writes the page the card shows how far
-// that is; then the page is run there once, the model is told how that went and how it looks (space-picture.js), and the card keeps a picture of it: nothing of a space runs in a chat that is only read.
+// The card of a space in the chat (docs/superpowers/specs/2026-12-27-spaces-design.md, §6): the space itself, running and small, under it its icon, its name and a "⋯". While the model writes the page the card shows
+// how far that is; when it is made, the model is told how it went and how it looks (space-picture.js). The page runs only while its card is in sight (and a little after), and nothing that costs the person or
+// writes in their name happens in it (space-bridge.js, `preview`); a press on it opens the space.
 
 import { make } from '../projects/project-parts.js';
 import { spacesBeingMade } from './space-events.js';
@@ -10,40 +11,35 @@ import { spaceText } from './space-texts.js';
 
 // The page is drawn as wide as a phone, and the card shows its top.
 const WIDTH = 390;
-const SHOWN = 300;
 const EDGES = Object.freeze({ top: 22, bottom: 0 });
-const POSTER_MS = 10 * 60_000;
 const FADE_MS = 240;
+const SETTLE_MS = 6000;
+// A page that went out of sight runs so long, then it is stopped; it begins again when it is seen.
+const KEEP_MS = 30_000;
+// What a background program changed comes into a page that is seen as into the open one.
+const JOB_LATE_MS = 12_000;
+const LEAST_WAIT_MS = 15_000;
+const MOST_WAIT_MS = 10 * 60_000;
 
 /**
- * deps: document, language(), client (runtime/spaces/space-client.js), serve(space, name, args), open(space, rect), menu(space, button). Returns { mark(element, message), live(detail), refresh(), stale(id) }.
+ * deps: document, language(), client (runtime/spaces/space-client.js), serve(space, name, args), open(space, rect), menu(space, button). Returns { mark(element, message), live(detail), over(runId), refresh(), stale(id), cover(on) }.
  */
 export function createSpaceCards({ document, language, client, serve, open, menu }) {
   const win = document.defaultView || globalThis;
   const t = (key, values) => spaceText(language(), key, values);
-  const posters = new Map();
   const cards = new Set();
   const live = new Map();
   const spaceOf = (id) => (client.known || []).find((one) => one.id === id) || null;
-  const posterOf = (space) => { const kept = posters.get(space.id); return kept && kept.stamp === space.updatedAt && Date.now() - kept.at < POSTER_MS ? kept.url : ''; };
-  const keepPoster = (space, picture) => {
-    const url = `data:${picture.mimeType};base64,${picture.data}`;
-    posters.set(space.id, { at: Date.now(), stamp: space.updatedAt, url });
-    if (posters.size > 40) posters.delete(posters.keys().next().value);
-    return url;
-  };
-
-  // The pictures are taken one after the other, only of the cards that are on the screen.
-  let busy = Promise.resolve();
-  const seen = win.IntersectionObserver ? new win.IntersectionObserver((entries) => { for (const entry of entries) if (entry.isIntersecting) { seen.unobserve(entry.target); entry.target.__spaceCard?.take(); } }, { rootMargin: '200px' }) : null;
-  const whenSeen = (card) => { if (seen) seen.observe(card.element); else card.take(); };
+  const seen = win.IntersectionObserver ? new win.IntersectionObserver((entries) => { for (const entry of entries) entry.target.__spaceCard?.see(entry.isIntersecting); }, { rootMargin: '200px' }) : null;
+  // (Something lies over the chat: the open space, on a phone.)
+  let covered = false;
 
   function cardOf(id, hint = {}) {
     const element = make(document, 'div', 'sp-card');
     // (Not the words of the answer: it is not copied with them.)
     element.setAttribute('contenteditable', 'false');
     // (With a light going over it until there is something to see.)
-    const shot = make(document, 'button', 'sp-shot sp-glint');
+    const shot = make(document, 'button', 'sp-shot glint');
     shot.type = 'button';
     const foot = make(document, 'div', 'sp-foot');
     const words = make(document, 'div', 'sp-words');
@@ -61,18 +57,58 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     resizing?.observe(shot);
     let layer = null;
     let bar = null;
+    // The page that runs here: { frame, version (of the space it was made from) }.
+    let running = null;
+    let inView = !seen;
+    let starting = false;
+    let again = false;
+    let sleeping = null;
+    let following = null;
+    const awake = () => inView && !covered && !card.working;
+    /** Stopped: it begins again, under the light, when it is seen. */
+    const stop = () => {
+      sleeping = null;
+      if (awake()) return;
+      running?.frame.dispose();
+      running = null;
+      layer?.dispose();
+      layer = null;
+      shot.classList.add('glint');
+    };
+    /** In sight: it runs (from the start if it does not, or if the space is another one now). Out of sight: it rests, and after a while stops. */
+    const rouse = () => {
+      const space = spaceOf(card.id);
+      if (card.working) return;
+      if (!awake()) {
+        win.clearTimeout(following);
+        if (running && !sleeping) { running.frame.rest(); sleeping = win.setTimeout(stop, KEEP_MS); }
+        return;
+      }
+      if (sleeping) { win.clearTimeout(sleeping); sleeping = null; running?.frame.wake(); follow(); }
+      if (!space || starting || (running && !again && running.version === space.updatedAt)) return;
+      const fresh = again || Boolean(running);
+      again = false;
+      void card.run(space, { fresh }).catch((error) => { console.warn('A space could not be shown in its card.', error); shot.classList.remove('glint'); });
+    };
+    /** What its background program wrote comes into the page that is seen. */
+    const follow = () => {
+      win.clearTimeout(following);
+      const space = spaceOf(card.id);
+      if (!space?.job || !running || !awake()) return;
+      const next = space.job.nextRunAt ? Date.parse(space.job.nextRunAt) - Date.now() + JOB_LATE_MS : MOST_WAIT_MS;
+      following = win.setTimeout(async () => { const found = await client.refresh(space.id); if (found.ok && found.changed) running?.frame.tell('data', { data: found.data }); follow(); }, Math.min(MOST_WAIT_MS, Math.max(LEAST_WAIT_MS, next)));
+    };
     const unbar = () => { bar?.stop(); bar?.element.remove(); bar = null; };
-    /** Puts something into the picture's place, over what is there; that goes once the new one is seen. */
-    const show = (node, dispose = () => node.remove()) => {
+    /** Puts a page into the card's place, over what is there; that goes once the new one is seen. */
+    const show = (node, dispose) => {
       const before = layer;
       layer = { node, dispose };
       node.classList.add('sp-layer');
       if (node.parentNode !== shot) shot.append(node);
       size();
       win.requestAnimationFrame(() => node.classList.add('is-shown'));
-      win.setTimeout(() => { before?.dispose(); if (layer?.node === node) { shot.classList.remove('sp-glint'); unbar(); } }, FADE_MS + 40);
+      win.setTimeout(() => { before?.dispose(); if (layer?.node === node) { shot.classList.remove('glint'); unbar(); } }, FADE_MS + 40);
     };
-    const image = (url) => { const node = make(document, 'img'); node.alt = ''; node.decoding = 'async'; node.src = url; return node; };
     const label = (space) => {
       name.textContent = space?.name || '';
       const next = spaceIcon(document, space?.icon);
@@ -88,14 +124,18 @@ export function createSpaceCards({ document, language, client, serve, open, menu
         const space = spaceOf(card.id);
         if (space) label(space); else if (!card.working) label(hint);
         kind.textContent = card.working ? t('making') : t('kind');
-        kind.classList.toggle('is-working', card.working);
+        kind.classList.toggle('glint-words', card.working);
         shot.disabled = more.hidden = card.working || !space;
         // (Deleted meanwhile, here or on another device.)
         element.hidden = !card.working && client.known !== null && !space;
         if (!space || card.working) return;
-        const url = posterOf(space);
-        if (url && layer?.url !== url) { const node = image(url); show(node); layer.url = url; } else if (!url && !card.taking) whenSeen(card);
+        if (seen && !card.watched) { card.watched = true; seen.observe(card.element); }
+        rouse();
       },
+      see(now) { inView = now; rouse(); },
+      rouse,
+      /** What the space remembers may be other now: the page begins again, and is changed over when the new one is there. */
+      stale() { again = true; rouse(); },
       /** How far the making of it is (space-events.js), over the place of the picture while there is none yet. */
       progress(entry) {
         if (entry.name || entry.icon) label({ name: entry.name, icon: entry.icon });
@@ -104,33 +144,27 @@ export function createSpaceCards({ document, language, client, serve, open, menu
         if (!bar.element.parentNode) shot.append(bar.element);
         bar.show(entry);
       },
-      /** Runs the space in the card: resolves { errors, picture, opened } once it has settled, and shows the picture of it. `report({ errors, picture })` is called as soon as both are there. */
+      /** Runs the space in the card, where it stays. `report({ errors, picture })`: how that went and how it looks, for the model that made it. */
       async run(space, { report = null, fresh = false } = {}) {
-        const found = await client.open(space.id, { fresh });
-        if (!found.ok) { report?.({ errors: [], picture: null }); return false; }
-        const errors = [];
-        const frame = createSpaceFrame({ document, opened: found.opened, serve: (asked, args) => serve(found.opened.space, asked, args), preview: true, check: true, edges: EDGES, onError: (error) => { if (errors.length < 12) errors.push(error); } });
-        frame.element.classList.add('is-page', 'sp-layer');
-        const host = element.isConnected ? shot : hidden();
-        host.append(frame.element);
-        size();
-        await whenSettled(frame, { view: win, mostMs: report ? 6000 : 9000 });
-        // (The page is not shown: the picture taken of it draws its words a little otherwise (the fonts of the web are not in it), and going from the one to the other was seen as a jump. Only the picture is shown.)
-        if (report) report({ errors, picture: await frame.picture({ waitMs: 4500 }) });
-        const top = await frame.picture({ scale: 2, height: SHOWN, waitMs: 6000 });
-        if (top) {
-          const url = keepPoster(found.opened.space, top);
-          if (host === shot) { const node = image(url); await node.decode?.().catch(() => {}); show(node); layer.url = url; }
-          frame.dispose();
-        } else if (host === shot) { frame.tell('still'); show(frame.element, frame.dispose); } else frame.dispose();
-        return true;
+        starting = true;
+        try {
+          const found = await client.open(space.id, { fresh });
+          if (!found.ok) { report?.({ errors: [], picture: null }); shot.classList.remove('glint'); return false; }
+          const errors = [];
+          const frame = createSpaceFrame({ document, opened: found.opened, serve: (asked, args) => serve(found.opened.space, asked, args), preview: true, check: Boolean(report), edges: EDGES, onError: (error) => { if (errors.length < 12) errors.push(error); } });
+          frame.element.classList.add('is-page', 'sp-layer');
+          const host = element.isConnected ? shot : hidden();
+          host.append(frame.element);
+          size();
+          if (host === shot) running = { frame, version: found.opened.space.updatedAt };
+          await whenSettled(frame, { view: win, mostMs: SETTLE_MS });
+          if (host === shot) show(frame.element, frame.dispose);
+          if (report) report({ errors, picture: await frame.picture({ waitMs: 4500 }) });
+          if (host !== shot) frame.dispose(); else follow();
+          return true;
+        } finally { starting = false; }
       },
-      take() {
-        if (card.taking || !element.isConnected) return;
-        card.taking = true;
-        busy = busy.then(async () => { const space = spaceOf(card.id); if (space && element.isConnected && !posterOf(space)) await card.run(space); else if (space) card.taking = false; card.paint(); }).catch((error) => console.warn('The picture of a space could not be taken.', error)).finally(() => { card.taking = false; if (!layer && !bar) shot.classList.remove('sp-glint'); });
-      },
-      dispose() { cards.delete(card); resizing?.disconnect(); seen?.unobserve(element); layer?.dispose(); unbar(); element.remove(); }
+      dispose() { cards.delete(card); resizing?.disconnect(); seen?.unobserve(element); win.clearTimeout(sleeping); win.clearTimeout(following); running?.frame.dispose(); layer?.dispose(); unbar(); element.remove(); }
     };
     element.__spaceCard = card;
     cards.add(card);
@@ -205,8 +239,9 @@ export function createSpaceCards({ document, language, client, serve, open, menu
     /** The reply is over: a card of a space that was never made goes. */
     over(runId) { const entry = live.get(runId); if (entry && !entry.card.id) entry.card.dispose(); },
     refresh() { for (const card of [...cards]) if (!card.element.isConnected && !card.working) card.dispose(); else card.paint(); },
-    /** The space was open and may look different now: its picture is taken again when it is seen. */
-    stale(id) { posters.delete(id); for (const card of cards) if (card.id === id) card.paint(); },
-    posterOf
+    /** The space was open and may look different now: its cards begin again. */
+    stale(id) { for (const card of cards) if (card.id === id) card.stale(); },
+    /** The chat is covered (the open space on a phone), or seen again: what runs in the cards rests meanwhile. */
+    cover(on) { covered = on; for (const card of cards) card.rouse(); }
   };
 }

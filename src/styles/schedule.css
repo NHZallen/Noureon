@@ -8,9 +8,9 @@
 .sch-card { display: flex; align-items: center; gap: 0.85rem; width: 100%; box-sizing: border-box; min-height: 4.25rem; padding: 0.75rem 0.6rem 0.75rem 0.9rem; border: 1px solid var(--border-color); border-radius: 1.25rem; background: transparent; text-align: left; cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .sch-card.is-idea { border-style: dashed; padding-right: 0.9rem; }
 .sch-card:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: 2px; }
-@media (hover: hover) { .sch-card:hover { background: var(--hover-bg); } }
-.sch-card.is-place { background: var(--hover-bg); border-color: transparent; cursor: default; }
-.sch-card.is-place.is-idea { background: transparent; border-color: var(--border-color); }
+@media (hover: hover) { .sch-card:not(.is-place):hover { background: var(--hover-bg); } }
+.sch-card.is-place { border-color: transparent; cursor: default; }
+.sch-card.is-place.is-idea { border-color: var(--border-color); }
 .sch-mark { flex: none; display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.8rem; background: var(--hover-bg); color: var(--text-primary); font-size: 1.25rem; line-height: 1; }
 .sch-card-text { display: grid; flex: 1; min-width: 0; gap: 0.1rem; }
 .sch-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

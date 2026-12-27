@@ -208,7 +208,6 @@
     height: 2.5rem;
     margin: 0.25rem 0.5rem;
     border-radius: 0.75rem;
-    background: var(--hover-bg);
 }
 
 /* The menu of a chat: the projects to move it to are a submenu that opens on hover and, for a tap or a click (a phone has no hover), when the item is opened (settings-history-menu-helper.js). */
@@ -243,10 +242,6 @@
 #spaces-list .sp-side-icon svg, #spaces-create-btn svg { width: 1.125rem; height: 1.125rem; }
 #spaces-list .sp-side-name, #spaces-create-btn .sp-side-name { font-size: 1rem; }
 #spaces-list:not(:empty) + #spaces-create-btn { margin-top: 0.25rem; }
-/* A reply is making or changing this space now: a light goes over its name. */
-.sp-side-name.is-working { background: linear-gradient(100deg, var(--text-tertiary) 38%, var(--text-primary) 50%, var(--text-tertiary) 62%) 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sp-side-light 1.9s linear infinite; }
-@keyframes sp-side-light { from { background-position: 120% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .sp-side-name.is-working { animation: none; background: none; color: var(--text-secondary); } }
 html[data-space-over] #history-list .sidebar-item.active { background-color: transparent; }
 @media (max-width: 767.98px) { .sp-side-more { display: none; } }
 @media (hover: hover) { .sp-side-more:hover { background: var(--hover-bg); color: var(--text-primary); } }

@@ -61,10 +61,10 @@ export function createAttachmentCard(document, file, { window = globalThis.windo
     video = thumb.querySelector('video');
     card.classList.add('file-preview-video');
   } else if (hasThumbnail(file)) {
-    const spinner = document.createElement('span');
-    spinner.className = 'ac-attach-spinner';
-    spinner.setAttribute('aria-hidden', 'true');
-    thumb.appendChild(spinner);
+    const wait = document.createElement('span');
+    wait.className = 'ac-attach-wait glint-over';
+    wait.setAttribute('aria-hidden', 'true');
+    thumb.appendChild(wait);
     let entry = cache.get(file.id);
     if (!entry) {
       const host = document.createElement('div');

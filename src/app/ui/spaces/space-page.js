@@ -12,7 +12,7 @@ import { createMakingBar, makingWords } from './space-progress-view.js';
 import { spaceText } from './space-texts.js';
 
 const KEPT = 3;
-const SPIN_AFTER_MS = 180;
+const PLACE_AFTER_MS = 180;
 const GROW = { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
 const WIDTH_KEY = 'noureon.spacePanel';
 const JOB_LATE_MS = 12_000;
@@ -166,9 +166,10 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
   /** Loads the page of a space into the stage. */
   async function load(one, { fresh = false } = {}) {
     stage.querySelector('.sp-say')?.remove();
-    const spin = make(document, 'div', 'sp-spin');
-    const wait = win.setTimeout(() => stage.append(spin), SPIN_AFTER_MS);
-    const over = () => { win.clearTimeout(wait); spin.remove(); };
+    // (Only when it takes a moment: what comes at once needs no place kept for it.)
+    const place = make(document, 'div', 'sp-load glint');
+    const wait = win.setTimeout(() => stage.append(place), PLACE_AFTER_MS);
+    const over = () => { win.clearTimeout(wait); place.remove(); };
     const found = await client.open(one.id, { fresh });
     if (current !== one) { over(); return; }
     if (!found.ok) {

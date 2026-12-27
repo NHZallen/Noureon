@@ -235,17 +235,13 @@ export function createPendingFileCardElement(document, {
   title.className = 'ac-file-name';
   title.textContent = name || getFileText(language, 'writingFile');
   const meta = document.createElement('div');
-  meta.className = 'ac-file-meta';
+  meta.className = 'ac-file-meta glint-words';
   meta.textContent = receivedCharacters > 0
     ? `${getFileText(language, 'writingFile')} ${getFileText(language, 'receivedCharacters', { count: formatFileCount(language, receivedCharacters) })}`
     : getFileText(language, 'writingFile');
   info.append(title, meta);
 
-  const progress = document.createElement('span');
-  progress.className = 'ac-file-progress';
-  progress.setAttribute('aria-hidden', 'true');
-
-  card.append(createIcon(document, { family, extension }), info, progress);
+  card.append(createIcon(document, { family, extension }), info);
   return card;
 }
 

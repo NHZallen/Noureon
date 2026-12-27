@@ -1,15 +1,18 @@
-/* What is still being written: an interactive panel, a chart, a table (src/app/ui/waiting/). Nothing is boxed in: a solid shape in the accent where a picture will be, and words a light goes over. */
+/* Whatever is being loaded looks one way: a soft light passes over it, slanted, rests a moment and comes again. .glint is the place of what is coming, .glint-words are words
+   about it, .glint-over is a picture that is being read. (Twice in the selector: a place keeps its own size and corners, never a ground of its own.) */
+.glint.glint { background: linear-gradient(135deg, transparent 40%, var(--wait-light) 50%, transparent 60%) 100% 100% / 320% 320% no-repeat var(--hover-bg); animation: glint 1.9s linear infinite; }
+.glint-over::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.6; background: linear-gradient(135deg, transparent 40%, var(--wait-light) 50%, transparent 60%) 100% 100% / 320% 320% no-repeat; animation: glint 1.9s linear infinite; }
+.glint-words.glint-words, .waiting-words, .is-running > .ledger-row-head .ledger-label { background: linear-gradient(135deg, var(--text-tertiary) 40%, var(--text-primary) 50%, var(--text-tertiary) 60%) 100% 100% / 320% 320%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; animation: glint 1.9s linear infinite; }
+@keyframes glint { from { background-position: 100% 100%; } 72%, to { background-position: 0% 0%; } }
+@media (prefers-reduced-motion: reduce) { .glint.glint, .glint-over::after { animation: none; } .glint-words.glint-words, .waiting-words, .is-running > .ledger-row-head .ledger-label { animation: none; background: none; color: var(--text-secondary); -webkit-text-fill-color: currentColor; } }
+
+/* What is still being written: an interactive panel, a chart, a table (src/app/ui/waiting/). Nothing is boxed in: a solid shape in the accent where a picture will be, and words the light goes over. */
 
 /* In a panel that grows the space around it is the panel's own (answer-apps.css), from the beginning, before that file is there. */
 .waiting-line { margin: 0.75rem 0 1rem; line-height: 1.6; }
 .answer-app .waiting-line { margin: 0; }
 .streaming-current-line > .answer-app[data-growing]:first-child:last-child { margin: 1.1rem 0; font-size: 1rem; }
-.waiting-words { color: var(--text-tertiary); font-weight: 500; }
-.waiting-words > span { white-space: pre-wrap; animation: waiting-light var(--all) linear var(--at) infinite; }
-@keyframes waiting-light {
-    0%, 44%, 100% { color: var(--text-tertiary); }
-    20%, 24% { color: var(--text-primary); }
-}
+.waiting-words { width: fit-content; max-width: 100%; white-space: pre-wrap; font-weight: 500; }
 .waiting-steps { display: grid; height: 1.6em; overflow: hidden; color: var(--text-secondary); font-size: 0.9375rem; }
 .waiting-steps > span { grid-area: 1 / 1; animation: waiting-up 0.42s var(--ease-out); }
 .waiting-steps > .is-over { animation: waiting-away 0.3s var(--ease-out) forwards; }
@@ -43,7 +46,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .waiting-words { color: var(--text-secondary); }
-    .waiting-words > span, .waiting-steps > span { animation: none; }
+    .waiting-steps > span { animation: none; }
     .waiting-steps > .is-over { display: none; }
 }

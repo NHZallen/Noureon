@@ -9,22 +9,15 @@
 .sp-card[hidden] { display: none; }
 .sp-shot { position: relative; display: block; width: 100%; aspect-ratio: 13 / 10; padding: 0; overflow: hidden; border: 0; border-bottom: 1px solid var(--border-color); background: var(--hover-bg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sp-shot:disabled { cursor: default; }
-/* While there is nothing to see yet, a soft light passes over the grey, slanted, and rests a moment before it comes again. */
-.sp-glint { position: relative; }
-.sp-glint::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(135deg, transparent 40%, var(--wait-light) 50%, transparent 60%) 100% 100% / 320% 320% no-repeat; animation: sp-glint 1.9s var(--ease-in-out) infinite; }
-@keyframes sp-glint { from { background-position: 100% 100%; } 72%, to { background-position: 0% 0%; } }
 .sp-layer { position: absolute; left: 0; top: 0; border: 0; opacity: 0; pointer-events: none; transition: opacity 0.22s ease-out; }
 .sp-layer.is-shown { opacity: 1; }
-img.sp-layer { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .sp-layer.is-page { width: 390px; height: 844px; transform: scale(var(--sp-scale, 1)); transform-origin: 0 0; }
 .sp-foot { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0.4rem 0.65rem 0.9rem; }
 .sp-icon { flex: none; display: inline-grid; place-items: center; min-width: 1.75rem; font-size: 1.6rem; line-height: 1; }
 .sp-icon svg { width: 1.5rem; height: 1.5rem; color: var(--text-primary); }
 .sp-words { flex: 1; min-width: 0; line-height: 1.35; }
 .sp-name { min-height: 1.35em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.sp-kind { color: var(--text-secondary); font-size: 0.8125rem; }
-.sp-kind.is-working { width: max-content; background: linear-gradient(100deg, var(--text-tertiary) 38%, var(--text-primary) 50%, var(--text-tertiary) 62%) 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sp-light 1.9s linear infinite; }
-@keyframes sp-light { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+.sp-kind { width: max-content; max-width: 100%; color: var(--text-secondary); font-size: 0.8125rem; }
 .sp-more { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; border-radius: 9999px; background: transparent; color: var(--text-secondary); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sp-more[hidden] { display: none; }
 .sp-more svg { color: inherit; }
@@ -40,9 +33,7 @@ img.sp-layer { display: block; width: 100%; height: 100%; object-fit: cover; obj
 .sp-stage .sp-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; opacity: 0; }
 .sp-stage .sp-frame.is-open { visibility: visible; }
 .sp-stage .sp-frame.is-ready { opacity: 1; }
-.sp-spin { position: absolute; left: 50%; top: 50%; width: 1.6rem; height: 1.6rem; margin: -0.8rem; border: 2px solid var(--border-color); border-top-color: var(--text-secondary); border-radius: 50%; }
-.sp .sp-spin { animation: sp-turn 0.7s linear infinite; }
-@keyframes sp-turn { to { transform: rotate(1turn); } }
+.sp-load { position: absolute; inset: 0; }
 .sp-say { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 2rem; background: var(--chat-bg); color: var(--text-secondary); text-align: center; }
 .sp-say p { margin: 0; }
 /* The bar of a space being made, in the person's colour, with the step in words under it: over the place of the picture in the card, and in the middle of the page the menu opens. */
@@ -113,4 +104,4 @@ html #app-container > .pj.sp.is-covered:not(.pj-dialog-only) { opacity: 0; point
 .sp-agree-title { display: block; font-weight: 500; }
 .sp-agree-text { display: block; margin-top: 0.1rem; color: var(--text-secondary); font-size: 0.8125rem; }
 .sp-share .pj-button { width: 100%; }
-@media (prefers-reduced-motion: reduce) { .sp-glint::after { display: none; } .sp-kind.is-working { animation: none; background: none; color: var(--text-secondary); } .sp-layer { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sp-layer { transition: none; } }

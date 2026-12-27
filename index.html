@@ -126,11 +126,21 @@
         text-align: center;
       }
 
+      /* The logo stands still while the waiting light of the app (styles/waiting.css) goes over it, kept to its shape. */
       .startup-skeleton__spinner {
+        position: relative;
         width: 9.5rem;
         height: 9.5rem;
-        animation: startup-skeleton-spin 2.15s linear infinite;
-        will-change: transform;
+      }
+
+      .startup-skeleton__spinner::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        -webkit-mask: url(/logo.png) center / contain no-repeat;
+        mask: url(/logo.png) center / contain no-repeat;
+        background: linear-gradient(135deg, transparent 40%, rgba(255, 255, 255, 0.7) 50%, transparent 60%) 100% 100% / 320% 320% no-repeat;
+        animation: startup-skeleton-light 1.9s linear infinite;
       }
 
       .startup-skeleton__logo {
@@ -196,30 +206,13 @@
         white-space: nowrap;
       }
 
-      .startup-skeleton__dots span {
-        animation: startup-skeleton-dot 1.35s infinite both;
-      }
-
-      .startup-skeleton__dots span:nth-child(2) {
-        animation-delay: 180ms;
-      }
-
-      .startup-skeleton__dots span:nth-child(3) {
-        animation-delay: 360ms;
-      }
-
-      @keyframes startup-skeleton-spin {
-        to { transform: rotate(360deg); }
-      }
-
-      @keyframes startup-skeleton-dot {
-        0%, 60%, 100% { opacity: 0.2; }
-        30% { opacity: 1; }
+      @keyframes startup-skeleton-light {
+        from { background-position: 100% 100%; }
+        72%, to { background-position: 0% 0%; }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .startup-skeleton__spinner,
-        .startup-skeleton__dots span {
+        .startup-skeleton__spinner::after {
           animation: none;
         }
       }

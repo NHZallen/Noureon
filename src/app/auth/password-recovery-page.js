@@ -107,7 +107,7 @@ function forgotPasswordMarkup() {
 
 function resetPasswordMarkup() {
   return commonPageMarkup(`
-    <div id="password-reset-loading" class="rp-loading" data-lang-key="passwordResetChecking">正在確認驗證狀態…</div>
+    <div id="password-reset-loading" class="rp-loading glint-words" data-lang-key="passwordResetChecking">正在確認驗證狀態…</div>
 
     <div id="password-reset-blocked" class="hidden">
       <h1 class="rp-title" data-lang-key="passwordResetVerificationRequiredTitle">請先驗證 Email</h1>

@@ -3,7 +3,7 @@
 // Kept as text: it runs in the frame of the space, which loads no modules.
 //
 // Messages of the page: { space: token, i, name, args } (a call, answered with { space, i, value } or { space, i, error }) and { space: token, say: 'ready' | 'error' | 'picture' | 'device', … }.
-// Messages of the app: the answers, and { space: token, on: 'show' | 'hide' | 'data' | 'edges' | 'still' | 'picture' | 'device', … }.
+// Messages of the app: the answers, and { space: token, on: 'show' | 'hide' | 'data' | 'edges' | 'picture' | 'device', … }.
 
 import { SPACE_CLIENT } from '../../../shared/spaces/space-client.js';
 import { SPACE_DEVICES } from './space-devices-bridge.js';
@@ -15,7 +15,7 @@ __CLIENT__
 var P = window.parent, waiting = new Map(), count = 0, held = boot.preview;
 var post = function (message, more) { message.space = boot.token; P.postMessage(message, '*', more || []); };
 var ask = function (name, args) { return new Promise(function (done, no) { var i = ++count; waiting.set(i, [done, no]); post({ i: i, name: name, args: args }); }); };
-// (Asking a model costs the person something, and a message in the chat is theirs to send: neither happens by itself in a small picture of the space.)
+// (Asking a model costs the person something, and a message in the chat is theirs to send: neither happens by itself in the small one of a card.)
 var never = function () { return new Promise(function () {}); };
 var call = function (name, args) {
   if (held && (name === 'ask' || name === 'files.find' || name === 'tell' || name === 'connectors.call')) return never();
@@ -91,25 +91,12 @@ document.addEventListener('click', function (event) {
   } else if (!link.hasAttribute('download') && !/^(?:javascript|blob|data):/i.test(to)) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
 }, true);
 
-// A small picture of the space stands still once it is drawn: nothing in it runs while the chat is read.
-var frames = window.requestAnimationFrame.bind(window), every = window.setInterval.bind(window), timers = [], still = false;
-if (boot.preview) {
-  window.requestAnimationFrame = function (fn) { return still ? 0 : frames(fn); };
-  window.setInterval = function () { var id = every.apply(null, arguments); timers.push(id); return id; };
-}
-var stop = function () {
-  still = true;
-  timers.forEach(clearInterval);
-  try { document.getAnimations().forEach(function (one) { one.pause(); }); } catch (error) {}
-  document.querySelectorAll('video, audio').forEach(function (one) { one.pause(); });
-};
 __PICTURE__
 __DEVICES__
 addEventListener('message', function (event) {
   var message = event.data;
   if (event.source !== P || !message || message.space !== boot.token) return;
   if (message.on === 'edges') return edges(message);
-  if (message.on === 'still') return stop();
   if (message.on === 'device') return onDevice(message);
   if (message.on === 'picture') { takePicture(message).then(function (data) { post({ say: 'picture', data: data }); }, function (error) { post({ say: 'picture', data: null, message: String(error && error.message || error) }); }); return; }
   if (message.on) return space.$hear(message);
@@ -130,7 +117,7 @@ const BASE = '<style>:where(html){-webkit-text-size-adjust:100%;text-size-adjust
 const inScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (mark) => (mark === '\u2028' ? '\\u2028' : '\\u2029'));
 
 /**
- * The page of a space with its bridge in front. `boot`: { token, id, name, language, timeZone, data, preview (true: a picture of it), edges: { top, bottom } (what the app's buttons and the phone cover, in px),
+ * The page of a space with its bridge in front. `boot`: { token, id, name, language, timeZone, data, preview (true: the small one in a card), edges: { top, bottom } (what the app's buttons and the phone cover, in px),
  * check (true: it may be asked for a picture of itself) }.
  */
 export function spaceDocument(source, boot) {

@@ -538,7 +538,8 @@ export function createMemoryNotesSettings({
     container.replaceChildren();
     const live = store();
     if (!live?.isLoaded()) {
-      container.append(el('p', 'pz-sub mn-pad text-[var(--text-secondary)]', text(getMemory()?.failed?.() ? 'mnUnavailable' : 'mnLoading')));
+      const failed = getMemory()?.failed?.();
+      container.append(el('p', `pz-sub mn-pad text-[var(--text-secondary)]${failed ? '' : ' glint-words'}`, text(failed ? 'mnUnavailable' : 'mnLoading')));
       return;
     }
     if (state.view === 'manage') container.append(renderManage(live));

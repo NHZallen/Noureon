@@ -276,7 +276,7 @@ export function openProjectsPage({ document, text, actions, chats = {}, openChat
     chatsBody.replaceChildren();
     // A shared project's chats come from the server: until they do, places for them are drawn, not "no chats".
     if (!list.length && actions.chatsLoading?.(project.id)) {
-      for (let place = 0; place < 3; place += 1) chatsBody.appendChild(make(document, 'div', 'pj-chat is-place'));
+      for (let place = 0; place < 3; place += 1) chatsBody.appendChild(make(document, 'div', 'pj-chat is-place glint'));
       state.chatsWaited = project.id;
       return;
     }

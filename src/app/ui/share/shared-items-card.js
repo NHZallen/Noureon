@@ -49,7 +49,7 @@ export function ensureSharedItemsCard({ document, config, elements, state, clien
     const body = el(document, 'div', withCard ? 'pz-block' : '');
     const list = el(document, 'div', 'cs-list');
     if (!state.isLoaded()) {
-      list.appendChild(el(document, 'p', 'cs-card-desc', failed ? text('csCardFailed') : text('csCardLoading')));
+      list.appendChild(el(document, 'p', failed ? 'cs-card-desc' : 'cs-card-desc glint-words', failed ? text('csCardFailed') : text('csCardLoading')));
     } else if (state.all().length === 0) {
       list.appendChild(el(document, 'p', 'cs-card-desc', text('csCardEmpty')));
     }

@@ -539,7 +539,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
       // What the model is given, in full: a skill is read before it is trusted.
       const body = skill.body || state.officialBodies.get(skill.name) || '';
       if (!body && skill.source === 'official') loadOfficialBody(skill.name);
-      nodes.push(make(document, 'pre', `cs-skill-text${body ? '' : ' is-loading'}`, body || t('skillFileLoading')));
+      nodes.push(make(document, 'pre', `cs-skill-text${body ? '' : ' is-loading glint'}`, body || t('skillFileLoading')));
       const facts = make(document, 'dl', 'cs-details');
       // An official skill already says so by its badge: the source is only told for the skills the person added.
       if (skill.source !== 'official') facts.append(make(document, 'dt', '', t('skillDetailsSource')), make(document, 'dd', '', t('skillSourceYours')));
@@ -619,7 +619,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
       choose.addEventListener('click', () => toggleFile(skill, file.path));
       item.append(choose);
       if (open) {
-        if (open.status === 'loading') item.append(make(document, 'p', 'cs-skill-file-note', t('skillFileLoading')));
+        if (open.status === 'loading') item.append(make(document, 'p', 'cs-skill-file-note glint-words', t('skillFileLoading')));
         else if (open.status === 'failed') item.append(make(document, 'p', 'cs-skill-file-note', t('skillFileFailed')));
         else if (open.binary) item.append(make(document, 'p', 'cs-skill-file-note', t('skillFileNoPreview')));
         else {

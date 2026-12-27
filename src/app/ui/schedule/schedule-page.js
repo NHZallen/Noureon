@@ -120,7 +120,7 @@ export function openSchedulePage({ document, language, client, act, edit, ideas 
     card.addEventListener('click', () => edit(null, idea));
     return card;
   };
-  const places = (n, className) => Array.from({ length: n }, () => make(document, 'div', `sch-card is-place${className}`));
+  const places = (n, className) => Array.from({ length: n }, () => make(document, 'div', `sch-card is-place glint${className}`));
   const quiet = (words) => make(document, 'p', 'pj-none', words);
 
   // A card that is the same stays where it is, with its open menu and the focus of the keyboard: a task that ends must not close the menu of another.
