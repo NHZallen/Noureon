@@ -310,6 +310,20 @@ test('a reply watched live is given to the page piece by piece as the server mak
   assert.equal(streamCall.options.headers.Authorization, 'Bearer token-123');
 });
 
+test('a page that joins again after a cut it did not hear of does not draw the next message into its own: it reads its own and goes on from the cut', async () => {
+  const note = { next: 'next-message', sequence: 6, users: [{ id: 'user-1', text: 'and a dark mode', sequence: 5 }] };
+  const { reply } = liveHarness({
+    events: [{ r: { m: 'next-message', answer: 'words of the next message', thought: { text: 'thinking of it', kind: 'model' }, sources: [], events: [{ type: 'searching', label: 'x' }] } }, { done: 'complete' }],
+    rows: [row('the first words', 'complete', { metadata: { segment: note } })]
+  });
+  const { run } = await reply.start(startArgs());
+  const seen = [];
+  const result = await run.follow({ onText: (text) => seen.push(text), onThought: (text) => seen.push(text), onEvent: (event) => seen.push(event.type) });
+  assert.deepEqual(result.segment, note);
+  assert.equal(result.text, 'the first words');
+  assert.equal(seen.join(''), 'the first words', 'nothing of the next message');
+});
+
 test('a reply the server cut ends there: the page is told, reads the finished message, learns the messages of the person and where the reply goes on, and follows that', async () => {
   const note = { next: 'next-message', sequence: 7, users: [{ id: 'user-1', text: 'make it a table', sequence: 5 }, { id: 'user-2', text: 'in French', sequence: 6 }, { nothing: true }] };
   const { reply } = liveHarness({

@@ -650,7 +650,7 @@ test('a reply can be watched live: the page gets what there is now, then every p
   const early = [];
   const stopEarly = manager.watch({ userId: USER, runId: 'run-1', send: (event) => early.push(event), close: () => early.push('closed') });
   const { elapsedMs, ...nowOn } = early[0].r;
-  assert.deepEqual(nowOn, { answer: 'Hel', thought: { text: '', kind: 'model', ended: false, ms: 0 }, sources: [] }, 'a page that comes in now sees the reply as it is now');
+  assert.deepEqual(nowOn, { m: MESSAGE, answer: 'Hel', thought: { text: '', kind: 'model', ended: false, ms: 0 }, sources: [] }, 'a page that comes in now sees the reply as it is now, and which message it is');
   assert.equal(typeof elapsedMs, 'number', 'with how long it has been going');
   const late = [];
   manager.watch({ userId: USER, runId: 'run-1', send: (event) => late.push(event), close: () => late.push('closed') });
@@ -1204,8 +1204,38 @@ test('the reply is cut where its loop takes the person\'s messages: the message 
   const told = seen.filter((event) => event && event.seg);
   assert.equal(told.length, 1);
   assert.deepEqual(told[0].seg, note);
+  assert.equal(seen[0].r.m, MESSAGE, 'a page that joins is told which message is being written');
   assert.equal(seen.indexOf(told[0]) > -1, true);
   assert.deepEqual(seen.at(-1), 'closed');
+});
+
+test('a page that joins after the cut is told that the reply is written into another message now', async () => {
+  let release;
+  let finish;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const end = new Promise((resolve) => { finish = resolve; });
+  const { manager, db } = managerHarness({
+    execute: async ({ steer, onSegment }) => {
+      steer.support();
+      steer.setBatchHandler((items) => onSegment({ items, finishing: Promise.resolve([{ text: 'process one' }]) }));
+      await gate;
+      steer.take();
+      await end;
+      return { parts: [{ text: 'second done' }], status: 'done', run: { elapsedMs: 1 }, toolCalls: 1 };
+    }
+  });
+  const runId = await manager.start({ userId: USER, spec: specOf() });
+  await settle();
+  manager.control({ userId: USER, runId, action: 'steer', payload: { instruction: 'a dark mode too' } });
+  release();
+  await settle();
+  await settle();
+  const late = [];
+  manager.watch({ userId: USER, runId, send: (event) => late.push(event), close() {} });
+  const next = messageWrites(db).find((row) => row.id === MESSAGE && row.status === 'complete').metadata.segment.next;
+  assert.equal(late[0].r.m, next, 'not the message the page was following');
+  finish();
+  await settle();
 });
 
 test('a message that no boundary took is kept in the finished message for the page to send as the next one, and a limit is told', async () => {

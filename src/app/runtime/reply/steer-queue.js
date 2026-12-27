@@ -35,6 +35,8 @@ export function createSteerQueue({ onTaken = noop, now = Date.now } = {}) {
       return true;
     },
     has: () => pending.length > 0,
+    /** The messages nothing has taken yet, whole (with their files), to be kept while the server restarts. */
+    waiting: () => pending.map((item) => ({ ...item })),
     /** The messages waiting, in the order they came (the words, or { text, parts } for one with files: what the model is given of it); they are no longer waiting. */
     take(context = {}) {
       const items = pending.splice(0);

@@ -210,6 +210,22 @@ test('every small piece is given to those watching live as it comes: the start, 
   });
   assert.equal(resumed[0].r.answer, 'Half an ans', 'a reply taken up again starts from what it had');
   assert.equal(resumed[0].r.sources.length, 1);
+
+  // Its clocks are the clock's: taken up a minute after it began, it says a minute, and how long it has been thinking, whatever the last round had counted.
+  const later = [];
+  await executeReply({
+    spec: specFor(),
+    secrets,
+    now: () => 100_000,
+    resume: { toolTurns: [], text: '', research: null, thought: { text: 'hm', kind: 'model', first: 90_000 }, since: 40_000, elapsedMs: 3 },
+    onLive: (event) => later.push(event),
+    fetchImpl: async () => streamResponse(sse(content('ok')))
+  });
+  assert.deepEqual([later[0].r.elapsedMs, later[0].r.thought.ms], [60_000, 10_000]);
+  // (With no note of a round, when it began is told by the run.)
+  const bare = [];
+  await executeReply({ spec: specFor(), secrets, now: () => 100_000, since: 70_000, onLive: (event) => bare.push(event), fetchImpl: async () => streamResponse(sse(content('ok'))) });
+  assert.equal(bare[0].r.elapsedMs, 30_000);
 });
 
 test('the times pages show come from the server: the reply\'s own clock, and how long it thought, said once when the answer starts', async () => {

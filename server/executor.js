@@ -111,19 +111,20 @@ export class ReplyError extends Error {
  * With CLI tools, `credentials` (server/cli-credentials.js) gives the person's secure credentials for them, and `netControl` is what the run manager
  * answers the person's questions about sites with (it is given the function that does so once the sandbox is there).
  */
-export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], spaces = null, spaceOut = [], spaceControl = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
+export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, since = 0, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], spaces = null, spaceOut = [], spaceControl = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
   const resume = spec.tools.advanced ? null : resumeFrom;
   const mode = spec.tools.webSearch;
   const language = spec.request.language;
   // Nobody is there (a scheduled task): nothing waits for an answer.
   const unattended = Boolean(spec.schedule);
-  let startedAt = now() - (Number(resume?.elapsedMs) || 0);
+  // When it began, by the clock: a reply taken up after a restart goes on counting from there, not from what the last round had counted (the round being made then is made again, and its time was lost).
+  let startedAt = Number(resume?.since) || Number(since) || now() - (Number(resume?.elapsedMs) || 0);
   const access = createModelAccess({ spec, secrets, fetchImpl, grounding: mode === 'grounding', userId, signal });
 
   let answer = typeof resume?.text === 'string' ? resume.text : '';
   // The pages known before the reply (a council's synthesis: what its members met, numbered as their answers cite them).
   let sources = Array.isArray(resume?.sources) ? resume.sources : Array.isArray(knownSources) ? knownSources : [];
-  const thought = { text: typeof resume?.thought?.text === 'string' ? resume.thought.text : '', kind: resume?.thought?.kind === 'summary' ? 'summary' : 'model', first: null, last: null };
+  const thought = { text: typeof resume?.thought?.text === 'string' ? resume.thought.text : '', kind: resume?.thought?.kind === 'summary' ? 'summary' : 'model', first: Number(resume?.thought?.first) || null, last: null };
   let supports = [];
   let finishKind = '';
 
@@ -190,7 +191,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const update = () => onUpdate(withPictures(messageText('running')));
   // The times every page shows come from here, so they agree: how long the reply has been going, and how long it thought.
   let thoughtClosed = false;
-  onLive({ r: { answer, thought: { text: thought.text, kind: thought.kind, ms: 0, ended: false }, sources, elapsedMs: now() - startedAt } });
+  onLive({ r: { answer, thought: { text: thought.text, kind: thought.kind, ms: thought.first ? now() - thought.first : 0, ended: false }, sources, elapsedMs: now() - startedAt } });
 
   // The messages the person adds while the reply works are taken at the boundaries of its loops (reply/steer-queue.js). The reply is cut there: what it has done so far is written
   // as a message of its own (its process line, with the files its steps made), the person's messages come after it, and the rest of the reply is written into a new message
@@ -901,7 +902,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         skills: makeSkillLoader({ loops: true }),
         onEvent: skillEvents,
         resume: resume && Array.isArray(resume.toolTurns) ? { toolTurns: resume.toolTurns, text: resume.text, research: resume.research } : null,
-        onRound: (round) => onCheckpoint({ version: CHECKPOINT_VERSION, ...round, sources, thought: { text: thought.text, kind: thought.kind }, elapsedMs: now() - startedAt })
+        onRound: (round) => onCheckpoint({ version: CHECKPOINT_VERSION, ...round, sources, thought: { text: thought.text, kind: thought.kind, first: thought.first }, since: startedAt, elapsedMs: now() - startedAt })
       });
       toolCalls = result.calls || 0;
     } else if (mode === 'packet') {

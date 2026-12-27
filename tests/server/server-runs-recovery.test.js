@@ -166,6 +166,8 @@ test('a restart after the person added a message goes on in the message the repl
   await until(() => db.row.status === 'done', 'the reply to be made to the end');
   assert.equal(taken.secrets.providerKey, 'the-key', 'the keys open');
   assert.equal(taken.resume, null, 'the note of the reply before the cut is not taken up');
+  assert.ok(taken.since > Date.now() - 60_000 && taken.since <= Date.now(), 'the clock of the new message goes on from when it began');
+  assert.equal(taken.spec.since, taken.since);
   assert.deepEqual(taken.spec.request.history.map((message) => [message.role, message.parts[0].text]), [['user', 'the question'], ['model', 'the first half']]);
   assert.equal(taken.spec.request.currentMessage.parts[0].text, 'also the weather');
   assert.equal(db.messages.get(MESSAGE).parts[0].text, 'the first half', 'what was written before is not touched');
@@ -184,4 +186,26 @@ test('a run of this process is never made twice, even when the database gives it
   assert.equal(db.touched, 1, 'it says that it is alive before anyone looks');
   await until(() => db.row.status === 'done', 'the end');
   assert.equal(made, 1);
+});
+
+test('a message the reply had not taken yet is not lost by a restart: it waits again in the process that takes the run up', async () => {
+  const db = database();
+  const first = manager(db, {
+    execute: async ({ steer, signal }) => {
+      steer.support();
+      await new Promise((resolve) => signal.addEventListener('abort', resolve));
+      throw new Error('put down');
+    }
+  });
+  await first.start({ userId: USER, spec: spec() });
+  await wait(20);
+  assert.equal(first.control({ userId: USER, runId: RUN, action: 'steer', payload: { instruction: 'and a dark mode' } }).ok, true);
+  await first.shutdown();
+
+  let had = null;
+  const second = manager(db, { execute: async ({ steer }) => { steer.support(); had = steer.take(); return done('both'); } });
+  db.lost = true;
+  await second.sweep();
+  await until(() => db.row.status === 'done', 'the reply to be made to the end');
+  assert.deepEqual(had, ['and a dark mode']);
 });

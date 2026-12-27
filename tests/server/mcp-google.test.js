@@ -117,7 +117,8 @@ test('the login goes to Google with the read-only scopes first, asks for a refre
   const row = db.rows.find((entry) => entry.__table === 'user_mcp_connections');
   assert.equal(row.status, 'connected');
   assert.equal(row.mode, 'readonly');
-  assert.ok(!JSON.stringify(row).includes('AT1') && !JSON.stringify(row).includes('RT1'));
+  // (A token standing by itself: inside the random letters of what is sealed, "AT1" turns up by chance now and then.)
+  assert.doesNotMatch(JSON.stringify(row), /(?<![A-Za-z0-9+/_-])(AT1|RT1)(?![A-Za-z0-9+/_=-])/);
   assert.equal(row.tools.length, nativeToolNames('google').length, 'the tools are ours: nothing was asked of Google to list them');
   assert.equal(world.state.requests.length, 0);
 });

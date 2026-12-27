@@ -523,6 +523,8 @@ export function createServerReply({
         // Stopped: nothing more is drawn, only the end is waited for.
         if (stopSent) return event.done ? 'done' : event.seg ? 'segment' : null;
         if (event.r) {
+          // The reply was cut while this page was not listening (the phone was elsewhere, the line broke): what is told now is another message's. This one is whole, and the cut is read from it.
+          if (event.r.m && event.r.m !== assistantMessageId) return 'segment';
           const text = String(event.r.answer || '');
           // Joined again after the channel was lost: the steps are told again from their start, so the list is drawn afresh; and a reply that
           // began again (its words are not those already shown) goes on in the step list only, the finished text replaces what was shown.

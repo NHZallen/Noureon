@@ -68,6 +68,11 @@ export function createRunStore({ db, limits, now = () => new Date() }) {
     async goOnIn(id, messageId, spec) {
       await db.update('server_runs', { id: `eq.${id}` }, { message_id: messageId, spec, checkpoint: null });
     },
+    /** What the person added and nothing had taken yet goes with the request, for the process that takes the run up. */
+    async keepWaiting(id, waiting) {
+      const rows = await db.select('server_runs', { filters: { id: `eq.${id}` }, select: 'spec', limit: 1 });
+      if (rows?.[0]?.spec) await db.update('server_runs', { id: `eq.${id}` }, { spec: { ...rows[0].spec, waiting } });
+    },
     /** Says that this process has these runs in its hands, whatever else it is doing: a run of ours is never taken for one that lost its process. */
     async touch(ids) {
       if (!ids.length) return;

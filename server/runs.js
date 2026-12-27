@@ -110,7 +110,9 @@ export function createRunManager({
   const applyLive = (live, event) => {
     if (event.r) {
       live.answer = String(event.r.answer || '');
-      live.thought = { text: String(event.r.thought?.text || ''), kind: event.r.thought?.kind || 'model', ended: Boolean(event.r.thought?.ended), ms: Number(event.r.thought?.ms) || 0, first: null };
+      // (How long it has been thinking already stays counted: a reply taken up after a restart says so, and pages that join are told it.)
+      const thought = { text: String(event.r.thought?.text || ''), kind: event.r.thought?.kind || 'model', ended: Boolean(event.r.thought?.ended), ms: Number(event.r.thought?.ms) || 0 };
+      live.thought = { ...thought, first: !thought.ended && thought.ms > 0 ? now() - thought.ms : null };
       live.sources = Array.isArray(event.r.sources) ? event.r.sources : [];
       live.elapsedFrom = Number(event.r.elapsedMs) || 0;
       live.elapsedAt = now();
@@ -226,6 +228,8 @@ export function createRunManager({
   // What a page that comes in late is given first: the reply as it is now, with the times as they are now.
   const snapshot = (live) => ({
     r: {
+      // Which message the reply is being written into (a reply that takes messages can be cut): a page that joins, or joins again, after a cut knows by it that its own message is over.
+      ...(live.messageId ? { m: live.messageId } : {}),
       answer: live.answer,
       thought: { text: live.thought.text, kind: live.thought.kind, ended: live.thought.ended, ms: live.thought.ended ? live.thought.ms : (live.thought.first ? now() - live.thought.first : live.thought.ms) },
       sources: live.sources,
@@ -294,7 +298,7 @@ export function createRunManager({
   }
 
   // (`saved`: the request being written into the record of the run, which the model does not wait for.)
-  async function run({ runId, userId, spec, secrets, resume, decks = new Map(), saved = null }) {
+  async function run({ runId, userId, spec, secrets, resume, since = 0, decks = new Map(), saved = null }) {
     const isVision = spec.kind === 'vision';
     const isResearch = spec.kind === 'research';
     const isImage = spec.kind === 'image';
@@ -331,6 +335,11 @@ export function createRunManager({
     const live = { holding: false, answer: '', thought: { text: '', kind: 'model', ended: false, ms: 0, first: null }, sources: [], elapsedFrom: 0, elapsedAt: now(), steps: { events: [], chars: 0 }, vision: { events: [], chars: 0 }, research: { state: null, activity: [] }, searching: '', documents: '', council: null, councilAt: 0, subscribers: new Set() };
     // What the person adds while an ordinary reply is made is taken at the next boundary of its loop (reply/steer-queue.js), where the reply is cut (below).
     const steer = isVision || isResearch || isImage || isCouncil || task ? null : createSteerQueue({ now });
+    // (Those a restart found still waiting wait again.)
+    if (spec.waiting) {
+      for (const item of spec.waiting) steer?.push(item.text, item.id, item.given ? { parts: item.parts, given: item.given, media: item.media } : null);
+      spec = { ...spec, waiting: undefined };
+    }
     // The record says that the run is under way, and holds the request. Nothing waits for that but what is written into the record after it (it would be written over).
     const opened = Promise.all([saved, store.markRunning(runId).catch((error) => log('mark_running_failed', { runId, message: String(error?.message || '').slice(0, 160) }))]);
     active.set(runId, { opened, steer, controller, userId, conversationId: spec.conversationId, startedAt: now(), live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, spaceControl, councilControl, naming });
@@ -348,6 +357,7 @@ export function createRunManager({
       onError: (error) => log('message_write_failed', { runId, code: error?.code || '', message: scrubMessage(error?.message, secrets).slice(0, 200) }),
       onWritten: (status, attempt) => log('message_written', { runId, status, attempt })
     });
+    if (steer) live.messageId = cursor.messageId;
     let segment = { writer: newWriter(cursor.messageId, cursor.sequence), ready: Promise.resolve(), isReady: true, latest: null };
     const writer = {
       update(parts) {
@@ -378,6 +388,7 @@ export function createRunManager({
       const media = items.flatMap((item) => item.media || []);
       const next = { messageId: crypto.randomUUID(), sequence: cursor.sequence + 1 + users.length };
       cursor.messageId = next.messageId;
+      live.messageId = next.messageId;
       cursor.sequence = next.sequence;
       const note = { next: next.messageId, sequence: next.sequence, users };
       let open;
@@ -405,6 +416,8 @@ export function createRunManager({
             sealedFor: kept.sealedFor || spec.assistantMessageId,
             assistantMessageId: next.messageId,
             sequence: next.sequence,
+            // (The new message's clock began now.)
+            since: now(),
             request: {
               ...kept.request,
               history: [...(kept.request.history || []), { role: 'user', parts: kept.request.currentMessage.parts }, { role: 'model', parts }],
@@ -503,6 +516,7 @@ export function createRunManager({
         secrets,
         signal: controller.signal,
         resume,
+        ...(since ? { since } : {}),
         userId,
         ...(isResearch ? { controls } : {}),
         ...(steer ? { steer, onSegment: cut } : {}),
@@ -962,7 +976,8 @@ export function createRunManager({
           const secrets = vault.open(claimed.key_envelope, claimed.key_version, { userId: claimed.user_id, messageId: spec.sealedFor || spec.assistantMessageId || claimed.message_id });
           const checkpoint = claimed.checkpoint && typeof claimed.checkpoint === 'object' ? claimed.checkpoint : null;
           log('run_resumed', { runId: claimed.id, attempts: claimed.attempts, fromCheckpoint: Boolean(checkpoint) });
-          void run({ runId: claimed.id, userId: claimed.user_id, spec, secrets, resume: checkpoint });
+          // (Its clock goes on from when it began: after a cut, when the message it writes now did.)
+          void run({ runId: claimed.id, userId: claimed.user_id, spec, secrets, resume: checkpoint, since: Number(spec.since) || Date.parse(claimed.created_at) || 0 });
         } catch (error) {
           log('resume_failed', { runId: claimed.id, message: String(error?.message || '').slice(0, 160) });
           try {
@@ -992,11 +1007,14 @@ export function createRunManager({
       if (sweeper) clearRepeating(sweeper);
       const ids = [...active.keys()];
       const opening = [...active.values()].map((entry) => entry.opened);
+      // (What the person added and nothing has taken yet is only in memory: it goes into the record of its run.)
+      const waiting = [...active].filter(([, entry]) => entry.steer?.has()).map(([id, entry]) => [id, entry.steer.waiting()]);
       for (const [, entry] of active) entry.controller.abort(RESTART);
       if (ids.length) {
         try {
           // (A record still being opened would be made "alive" again after it was handed over.)
           await Promise.race([Promise.all(opening), closeWait(2000)]);
+          await Promise.all(waiting.map(([id, messages]) => store.keepWaiting(id, messages).catch((error) => log('keep_waiting_failed', { runId: id, message: String(error?.message || '').slice(0, 160) }))));
           await store.release(ids);
         } catch (error) {
           log('release_failed', { message: String(error?.message || '').slice(0, 160) });
