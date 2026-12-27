@@ -134,7 +134,6 @@ function createHarness(overrides = {}) {
     adjustTextareaHeight: noop,
     i18n: { 'zh-TW': {} },
     OFFICIAL_ASTRAS: [],
-    updateLogs: [],
     UI_THEME_COLORS: {},
     setTheme: (theme) => calls.push(['setTheme', theme]),
     updateThemeButtons: () => calls.push(['updateThemeButtons']),

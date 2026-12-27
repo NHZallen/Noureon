@@ -49,7 +49,12 @@ function isNetworkOnlyRequest(request, url) {
   return Boolean(request.headers?.has('authorization') || request.headers?.has('apikey'));
 }
 
+// The small files the page waits for before it shows anything (the theme, the lines of the cover, home.css): the build writes a mark into their address (scripts/list-app-files.mjs), so each address is
+// always the same file.
+const MARKED_FILE = /^\/[\w-]+\.(?:js|css)\?v=[0-9a-f]{10}$/;
+
 function isCacheableStaticAsset(url) {
+  if (MARKED_FILE.test(url.pathname + url.search)) return true;
   if (STATIC_ASSETS.includes(url.pathname)) return true;
   return /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.[A-Za-z0-9]+$/.test(url.pathname);
 }
@@ -86,6 +91,22 @@ function appFilesOfShell(html) {
   return listed ? listed[1].split(' ').filter(path => /^\/assets\/[\w.-]+$/.test(path)) : [];
 }
 
+const markedFilesOfShell = (html) => [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map(match => match[1]).filter(path => MARKED_FILE.test(path));
+
+// The words of the languages this device has used (they are in a cache of an earlier version): the new ones are fetched ahead too.
+async function textFilesOfShell(html) {
+  const listed = /\sdata-app-texts="([^"]*)"/.exec(html);
+  if (!listed) return [];
+  const used = new Set();
+  for (const name of (await caches.keys()).filter(cacheName => cacheName.startsWith(CACHE_PREFIX))) {
+    for (const request of await (await caches.open(name)).keys()) {
+      const language = /\/assets\/texts-(zh-TW|en|fr|ru|es)-[\w-]{8}\.js$/.exec(request.url);
+      if (language) used.add(language[1]);
+    }
+  }
+  return listed[1].split(' ').map(pair => pair.split('=')).filter(([language, path]) => used.has(language) && /^\/assets\/[\w.-]+$/.test(path || '')).map(([, path]) => path);
+}
+
 async function precacheCurrentShell() {
   const cache = await caches.open(CACHE_NAME);
   const shellResponse = await fetch('/');
@@ -93,7 +114,8 @@ async function precacheCurrentShell() {
 
   const manifestResponse = await fetch(BUILD_MANIFEST_PATH);
   if (!manifestResponse?.ok) throw new Error('The current build manifest is unavailable.');
-  const buildAssets = new Set([...collectStartAssets(await manifestResponse.json()), ...appFilesOfShell(await shellResponse.clone().text())]);
+  const shell = await shellResponse.clone().text();
+  const buildAssets = new Set([...collectStartAssets(await manifestResponse.json()), ...appFilesOfShell(shell), ...markedFilesOfShell(shell), ...await textFilesOfShell(shell).catch(() => [])]);
   await cache.addAll([
     ...STATIC_ASSETS.filter(path => path !== '/'),
     ...buildAssets

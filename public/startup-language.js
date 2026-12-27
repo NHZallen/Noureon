@@ -3,6 +3,19 @@
 // rule as detectSystemLanguage in login-language.js: any Chinese stays as the page has it). Nothing changes when none of the five fits: the lines stay as the page has them.
 // The app's own words are not loaded yet, so the lines are kept here. Keep the five languages in step with the ones of src/data/i18n.
 (function () {
+  // The language the page starts in, '' when none of the five fits.
+  var startLanguage = function () {
+    var known = ['zh-TW', 'en', 'fr', 'ru', 'es'];
+    var kept = [localStorage.getItem('noureon_login_language'), localStorage.getItem('noureon_ui_language')];
+    for (var k = 0; k < kept.length; k += 1) if (known.indexOf(kept[k]) >= 0) return kept[k];
+    var wanted = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+    for (var i = 0; i < wanted.length; i += 1) {
+      var tag = String(wanted[i] || '').toLowerCase();
+      if (tag.indexOf('zh') === 0) return 'zh-TW';
+      for (var n = 1; n < known.length; n += 1) if (tag === known[n] || tag.indexOf(known[n] + '-') === 0) return known[n];
+    }
+    return '';
+  };
   // Nobody signed in before (a first visit, or someone who signed out) has no workspace to get ready: the lines are not shown. They are for the ones who come back
   // to a workspace: the app writes `noureon_workspace_hint` once it knows who is there (src/app/bootstrap/startup-hint.js); a session of the cloud account that
   // is still kept in the browser (Supabase's `sb-…-auth-token`) counts too, for the first visit after this was added.
@@ -14,6 +27,9 @@
     // A workspace is opened: the files of the app (the build lists them in the page, scripts/list-app-files.mjs) are fetched now, all at once, instead of one step after the other. They are only fetched
     // here: the app runs them when it is their turn. The bar counts them (src/app/bootstrap/startup-progress.js goes on from there).
     var files = returning && cover ? (cover.getAttribute('data-app-files') || '').split(' ').filter(Boolean) : [];
+    // (And the words of the language it starts in, one file for each language.)
+    var words = files.length ? new RegExp('(?:^| )' + (startLanguage() || 'zh-TW') + '=(\\S+)').exec(cover.getAttribute('data-app-texts') || '') : null;
+    if (words) files.push(words[1]);
     var there = 0;
     var count = function () {
       there += 1;
@@ -34,8 +50,6 @@
   } catch (error) {
     // The lines are shown.
   }
-})();
-(function () {
   try {
     var texts = {
       en: ['Getting your workspace ready', 'One moment'],
@@ -43,19 +57,10 @@
       ru: ['Подготовка рабочего пространства', 'Минутку'],
       es: ['Preparando tu espacio de trabajo', 'Un momento']
     };
-    var language = localStorage.getItem('noureon_login_language') || localStorage.getItem('noureon_ui_language');
     // The home page of a language (noureon.com/fr) is written in it already and stays so for a visitor who never picked one.
-    if (!language && typeof location !== 'undefined' && /^\/(zh-tw|en|fr|ru|es)\/?$/.test(location.pathname)) return;
-    if (!texts[language] && language !== 'zh-TW') {
-      language = '';
-      var wanted = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
-      for (var i = 0; i < wanted.length && !language; i += 1) {
-        var tag = String(wanted[i] || '').toLowerCase();
-        if (tag.indexOf('zh') === 0) break;
-        for (var name in texts) if (tag === name || tag.indexOf(name + '-') === 0) { language = name; break; }
-      }
-    }
-    var chosen = texts[language];
+    var picked = localStorage.getItem('noureon_login_language') || localStorage.getItem('noureon_ui_language');
+    if (!picked && typeof location !== 'undefined' && /^\/(zh-tw|en|fr|ru|es)\/?$/.test(location.pathname)) return;
+    var chosen = texts[startLanguage()];
     if (!chosen) return;
     var title = document.getElementById('startup-skeleton-title');
     var label = document.querySelector('.startup-skeleton__message-label');

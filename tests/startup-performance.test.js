@@ -89,7 +89,6 @@ test('main records local interactivity before starting non-blocking cloud sync',
     'const startupDataReady = Promise.all([',
     "import('./data/i18n.js')",
     "import('./data/astras-data.js')",
-    "import('./data/update-logs.js')",
     'STARTUP_MARKS.STARTUP_DATA_READY',
     'const identityAndRequiredAuthReady = resolveStartupIdentity()',
     'STARTUP_MARKS.IDENTITY_RESOLVED',
@@ -111,6 +110,9 @@ test('main records local interactivity before starting non-blocking cloud sync',
     'provideService(SERVICES.workspaceSyncReady, cloudSyncReady)',
     'markStartup(STARTUP_MARKS.CLOUD_SYNC_READY)'
   ];
+
+  // The update notes are long and only told when there is a new version (tests/latest-update-notice.test.js).
+  assert.doesNotMatch(mainSource, /update-logs/);
 
   let cursor = -1;
   for (const marker of orderedMarkers) {

@@ -82,7 +82,7 @@ test('the page tells the worker which files of the build it has loaded, so they 
   assert.deepEqual(sent, [{ type: 'KEEP_ASSETS', urls: ['https://noureon.test/assets/a-Ab12_cd3.js', 'https://noureon.test/assets/a-Ab12_cd3.css'] }]);
 });
 
-test('a new version is looked for when the person comes back to the page, at most every quarter of an hour, and a failed look is no error', async () => {
+test('a new version is looked for when the person comes back to the page, at most once a minute, and a failed look is no error', async () => {
   let clock = 0;
   let looks = 0;
   let onVisible;
@@ -90,7 +90,7 @@ test('a new version is looked for when the person comes back to the page, at mos
   lookForNewVersions({ update: async () => { looks += 1; throw new Error('offline'); } }, { windowTarget: { document: page, setInterval() {} }, now: () => clock });
   onVisible();
   assert.equal(looks, 0, 'the page has just opened');
-  clock = 16 * 60_000;
+  clock = 61_000;
   page.visibilityState = 'hidden';
   onVisible();
   assert.equal(looks, 0);

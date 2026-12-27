@@ -32,7 +32,8 @@ async function createHarness({
   fetchImpl,
   cacheMatches = new Map(),
   cacheNames = [],
-  currentCacheMatches = new Map([['/__noureon-shell-ready__', createResponse('precache-shell')]])
+  currentCacheMatches = new Map([['/__noureon-shell-ready__', createResponse('precache-shell')]]),
+  keptUrls = []
 } = {}) {
   const source = await readFile(serviceWorkerUrl, 'utf8');
   const handlers = new Map();
@@ -45,6 +46,7 @@ async function createHarness({
   const cache = {
     addAll: async paths => { cacheAddAll.push([...paths]); },
     match: async key => currentCacheMatches.get(key),
+    keys: async () => keptUrls.map(url => ({ url })),
     put: async (key, response) => { cachePuts.push([key, response]); }
   };
   const caches = {
@@ -272,6 +274,29 @@ test('install fetches only what the application starts with; the parts that are 
   assert.equal(harness.cacheAddAll[0].includes('/assets/cloud-Qw12_er3.js'), false);
   assert.equal(harness.cacheAddAll[0].includes('/assets/ui-font-Aa12_bb3.woff2'), false);
   assert.ok(harness.cachePuts.some(([key]) => key === '/__noureon-shell-ready__'));
+});
+
+test('the small files the page waits for are kept once their address has the mark of the build, and the words of the languages this device uses are fetched ahead', async () => {
+  const shell = '<script src="/theme-init.js?v=0123456789"></script><link rel="stylesheet" href="/home.css?v=abcdef0123" /><img src="/logo.png?v=0123456789" /><main data-startup-skeleton data-app-files="/assets/a-Ab12_cd3.js" data-app-texts="en=/assets/texts-en-Nn12_cd3.js zh-TW=/assets/texts-zh-TW-Nn12_cd3.js">';
+  const harness = await createHarness({
+    cacheNames: ['noureon-cache-before'], keptUrls: ['https://noureon.test/assets/texts-zh-TW-Oo12_cd3.js', 'https://noureon.test/'],
+    fetchImpl: async request => String(request).includes('/build-manifest.json') ? createResponse('manifest', { jsonValue: {} }) : createResponse('shell', { textValue: shell }),
+    cacheMatches: new Map([['https://noureon.test/theme-init.js?v=0123456789', createResponse('kept')]])
+  });
+  const completion = [];
+  harness.handlers.get('install')({ waitUntil: value => completion.push(Promise.resolve(value)) });
+  await Promise.all(completion);
+  for (const path of ['/theme-init.js?v=0123456789', '/home.css?v=abcdef0123', '/assets/texts-zh-TW-Nn12_cd3.js']) assert.ok(harness.cacheAddAll[0].includes(path), path);
+  assert.equal(harness.cacheAddAll[0].some(path => path.includes('texts-en') || path.includes('logo.png?')), false);
+
+  const asked = harness.fetchCalls.length;
+  const marked = createFetchEvent('https://noureon.test/theme-init.js?v=0123456789');
+  harness.handlers.get('fetch')(marked);
+  assert.equal((await marked.response).label, 'kept');
+  assert.equal(harness.fetchCalls.length, asked);
+  const plain = createFetchEvent('https://noureon.test/theme-init.js');
+  harness.handlers.get('fetch')(plain);
+  assert.equal(plain.response, null, 'without the mark the file may be another one the next time: the network answers');
 });
 
 test('a navigation to a public page (terms, privacy, updates) goes to the network alone and never replaces the cached shell', async () => {

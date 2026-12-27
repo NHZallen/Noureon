@@ -70,6 +70,8 @@ export default defineConfig({
         // a module that imports them (as the submit lifecycle pulled the file cards' core when all the names shared one priority).
         codeSplitting: {
           groups: [
+            // What the build puts before every import() (it was in the file of the English update notes, which every page then loaded: 42 KB).
+            { name: (id) => (id.includes('vite/preload-helper') ? 'part-loader' : null), priority: 40 },
             // One small file per language with the words of every split text table (scripts/language-split.mjs).
             { name: (id) => { const slice = /\?language-slice=([\w-]+)/.exec(id); return slice ? `texts-${slice[1]}` : null; }, priority: 30 },
             // The update notes in one language (src/data/update-logs/translations.js) load only when they are shown; the service worker

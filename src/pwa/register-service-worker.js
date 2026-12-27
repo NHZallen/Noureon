@@ -2,14 +2,16 @@
 // pieces any more is the person asked to reload (stale-chunk-recovery.js).
 
 const LOOK_EVERY_MS = 15 * 60_000;
+// (Someone who comes back to the page: the question is one small file, and a reload right after a new version then finds everything here.)
+const LOOK_AGAIN_MS = 60_000;
 
-/** Looks for a new version when the person comes back to the page (at most every quarter of an hour): the worker then fetches its files behind the page, and the next visit has them. Nothing is said or changed here. */
+/** Looks for a new version when the person comes back to the page (at most once a minute) and every quarter of an hour: the worker then fetches its files behind the page, and the next visit has them. Nothing is said or changed here. */
 export function lookForNewVersions(registration, { windowTarget = globalThis.window, now = Date.now } = {}) {
   const page = windowTarget?.document;
   if (typeof registration?.update !== 'function' || typeof page?.addEventListener !== 'function') return;
   let looked = now();
   const look = () => {
-    if (page.visibilityState === 'hidden' || now() - looked < LOOK_EVERY_MS) return;
+    if (page.visibilityState === 'hidden' || now() - looked < LOOK_AGAIN_MS) return;
     looked = now();
     Promise.resolve(registration.update()).catch(() => {});
   };
