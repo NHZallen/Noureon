@@ -4,7 +4,7 @@
 /* ----- the card in the chat */
 .sp-cards { display: grid; gap: 0.75rem; width: 100%; max-width: 28.75rem; margin-top: 0.9rem; }
 /* While a reply is written the cards stand after its words, and they stay there when it is over (a frame that is moved starts again): the room the words keep under them for the row of buttons (pb-8) goes under the cards. */
-.message-content + .sp-cards { margin-top: calc(0.9rem - 2rem); margin-bottom: 2rem; }
+.message-content.pb-8 + .sp-cards { margin-top: calc(0.9rem - 2rem); margin-bottom: 2rem; }
 .sp-card { overflow: hidden; border: 1px solid var(--border-color); border-radius: 1.25rem; background: var(--modal-bg); color: var(--text-primary); font-size: 0.9375rem; user-select: none; -webkit-user-select: none; }
 .sp-card[hidden] { display: none; }
 .sp-shot { position: relative; display: block; width: 100%; aspect-ratio: 13 / 10; padding: 0; overflow: hidden; border: 0; border-bottom: 1px solid var(--border-color); background: var(--hover-bg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -78,14 +78,14 @@ html #app-container > .pj.sp.is-covered:not(.pj-dialog-only) { opacity: 0; point
 :where(.pj-backdrop) .sp-field { font-size: 1rem; }
 .sp-field:focus { border-color: var(--text-secondary); }
 .sp-row { display: flex; justify-content: flex-end; gap: 0.6rem; }
-.sp-share { display: grid; gap: 0.9rem; padding: 0.25rem 1.25rem calc(1rem + var(--safe-bottom, 0px)); }
+.sp-share { display: grid; grid-auto-rows: max-content; gap: 0.9rem; padding: 0.25rem 1.25rem calc(1rem + var(--safe-bottom, 0px)); }
 .pj-sheet .sp-share { padding: 0; }
 .sp-share-what { overflow: hidden; border: 1px solid var(--border-color); border-radius: 1.1rem; }
 .sp-share-what .sp-foot { padding: 0.8rem 0.9rem; }
 .sp-share-note { margin: 0; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.55; }
-.sp-agree { display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; padding: 0.85rem 0.9rem; border: 0; border-radius: 1.1rem; background: var(--hover-bg); text-align: left; line-height: 1.5; cursor: pointer; }
-.sp-agree-box { flex: none; display: grid; place-items: center; width: 1.35rem; height: 1.35rem; margin-top: 0.05rem; box-sizing: border-box; border: 1.5px solid var(--text-tertiary); border-radius: 0.4rem; background: transparent; color: transparent; }
-.sp-agree[aria-checked="true"] .sp-agree-box { border-color: var(--button-primary-bg); background: var(--button-primary-bg); color: var(--on-color); }
+.sp-agree { display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; padding: 0.85rem 0.9rem; border: 0; border-radius: 1.1rem; background: var(--hover-bg); text-align: left; line-height: 1.5; cursor: pointer; box-sizing: border-box; }
+.sp-agree[hidden] { display: none; }
+.sp-agree input { margin-top: 0.1rem; }
 .sp-agree-title { display: block; font-weight: 500; }
 .sp-agree-text { display: block; margin-top: 0.1rem; color: var(--text-secondary); font-size: 0.8125rem; }
 .sp-share .pj-button { width: 100%; }

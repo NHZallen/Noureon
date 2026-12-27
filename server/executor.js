@@ -520,6 +520,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // The connectors (連接器): the services the person logged in to, with the tools they let a reply use. Not with Gemini's own search either (it refuses the tools beside it).
   // The question about a tool is a card in the step list, and the time the reply waits for the answer is not the reply's (as with a tool's login).
   let emitEvent = (event) => onLive({ ev: { ...event, t: Math.max(0, now() - startedAt) } });
+  spaceLoader?.begin();
   let connectorLoader = null;
   const connectorClients = new Map();
   if (wantsConnectors) {

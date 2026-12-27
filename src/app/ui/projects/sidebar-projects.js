@@ -142,7 +142,7 @@ export function createSidebarProjects({ document, text, actions, openProject, op
     menu = openMenu({
       document, root: document.body, anchor, align: 'start',
       items: [
-        { label: project.pinned ? text('pjMenuUnpin') : text('pjMenuPin'), icon: 'pin', action: async () => { await actions.togglePinProject(project.id); } },
+        { label: project.pinned ? text('pjMenuUnpin') : text('pjMenuPin'), icon: project.pinned ? 'unpin' : 'pin', action: async () => { await actions.togglePinProject(project.id); } },
         { label: text('pjMenuSettings'), icon: 'edit', action: () => openSettings(project.id) },
         { label: text('pjMenuDelete'), icon: 'trash', danger: true, action: () => askDelete(project.id) }
       ],

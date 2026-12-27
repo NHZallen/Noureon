@@ -20,9 +20,9 @@ import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-blo
 import { createOwnThings } from './own-things.js';
 
 /** What of the person's a space may say it uses. */
-export const USES = Object.freeze(['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search']);
+export const USES = Object.freeze(['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'camera', 'microphone', 'location', 'model', 'search']);
 /** Those that show it something the person has (a space that came from somebody else asks for them first). */
-export const PERSONAL_USES = Object.freeze(['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors']);
+export const PERSONAL_USES = Object.freeze(['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'camera', 'microphone', 'location']);
 
 const FETCH_BYTES = 3_000_000;
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);

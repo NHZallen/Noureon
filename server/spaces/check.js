@@ -72,6 +72,12 @@ export const usesOf = (value) => USES.filter((name) => (Array.isArray(value) ? v
 /** What a page or a program plainly uses, by its calls (the same reason). */
 export function usesIn(...texts) {
   const code = texts.join('\n');
-  const signs = { files: /space\.files\.(?:list|find)\b/, storage: /space\.storage\b/, usage: /space\.usage\b/, chats: /space\.chats\b/, account: /space\.(?:account|settings|nouras|skills|shares|answers|spaces)\b/, projects: /space\.projects\b/, memory: /space\.memory\b/, tasks: /space\.tasks\b/, connectors: /space\.connectors\b/, model: /space\.(?:ask|files\.find)\b/, search: /space\.search\b/ };
-  return USES.filter((name) => signs[name].test(code));
+  // (What a page asks of getUserMedia stands in it, or in a variable of its own: with neither word it may be both.)
+  const opens = /getUserMedia\b/.test(code);
+  const wants = (kind) => new RegExp(`[{,]\\s*['"]?${kind}['"]?\\s*(?::\\s*(?!false\\b|!1)|[,}])`).test(code);
+  const [seen, heard] = [wants('video'), wants('audio')];
+  const signs = { files: /space\.files\.(?:list|find)\b/, storage: /space\.storage\b/, usage: /space\.usage\b/, chats: /space\.chats\b/, account: /space\.(?:account|settings|nouras|skills|shares|answers|spaces)\b/, projects: /space\.projects\b/, memory: /space\.memory\b/, tasks: /space\.tasks\b/, connectors: /space\.connectors\b/, model: /space\.(?:ask|files\.find)\b/, search: /space\.search\b/,
+    camera: /html5-?qrcode|qr-?scanner|zxing|quagga/i, microphone: /space\.transcribe\b|Tone\.UserMedia\b/, location: /navigator\.geolocation\b|geolocation\.(?:getCurrent|watch)Position\b/
+  };
+  return USES.filter((name) => signs[name].test(code) || (opens && ((name === 'camera' && (seen || !heard)) || (name === 'microphone' && (heard || !seen)))));
 }

@@ -200,7 +200,10 @@ const TEXTS = Object.freeze({
     memoryWriting: '更新記憶',
     scheduleWriting: '安排定時任務',
     spaceWriting: '製作空間',
+    spaceThinking: '正在構思空間……',
+    spaceChecking: '正在檢查空間……',
     spaceWrote: '已做好空間',
+    spaceChanging: '修改空間', spaceChanged: '已修改空間', spaceUndoing: '還原空間', spaceUndone: '已還原空間', spaceRemoving: '刪除空間', spaceRemoved: '已刪除空間',
     spaceLooking: '查看資料',
     spaceLooked: '已查看資料',
     scheduleWrote: '已安排定時任務',
@@ -506,7 +509,10 @@ const TEXTS = Object.freeze({
     memoryWriting: 'Updating memory',
     scheduleWriting: 'Setting up the scheduled task',
     spaceWriting: 'Making the space',
+    spaceThinking: 'Working out the space…',
+    spaceChecking: 'Checking the space…',
     spaceWrote: 'Made the space',
+    spaceChanging: 'Changing the space', spaceChanged: 'Changed the space', spaceUndoing: 'Restoring the space', spaceUndone: 'Restored the space', spaceRemoving: 'Deleting the space', spaceRemoved: 'Deleted the space',
     spaceLooking: 'Looking at the data',
     spaceLooked: 'Looked at the data',
     scheduleWrote: 'Set up the scheduled task',
@@ -812,7 +818,10 @@ const TEXTS = Object.freeze({
     memoryWriting: 'Mise à jour de la mémoire',
     scheduleWriting: 'Programmation de la tâche',
     spaceWriting: 'Création de l’espace',
+    spaceThinking: 'Conception de l’espace…',
+    spaceChecking: 'Vérification de l’espace…',
     spaceWrote: 'Espace créé',
+    spaceChanging: 'Modification de l’espace', spaceChanged: 'Espace modifié', spaceUndoing: 'Restauration de l’espace', spaceUndone: 'Espace restauré', spaceRemoving: 'Suppression de l’espace', spaceRemoved: 'Espace supprimé',
     spaceLooking: 'Consultation des données',
     spaceLooked: 'Données consultées',
     scheduleWrote: 'Tâche programmée',
@@ -1118,7 +1127,10 @@ const TEXTS = Object.freeze({
     memoryWriting: 'Обновление памяти',
     scheduleWriting: 'Настройка запланированной задачи',
     spaceWriting: 'Создание пространства',
+    spaceThinking: 'Продумываю пространство…',
+    spaceChecking: 'Проверяю пространство…',
     spaceWrote: 'Пространство готово',
+    spaceChanging: 'Изменение пространства', spaceChanged: 'Пространство изменено', spaceUndoing: 'Восстановление пространства', spaceUndone: 'Пространство восстановлено', spaceRemoving: 'Удаление пространства', spaceRemoved: 'Пространство удалено',
     spaceLooking: 'Просмотр данных',
     spaceLooked: 'Данные просмотрены',
     scheduleWrote: 'Запланированная задача настроена',
@@ -1424,7 +1436,10 @@ const TEXTS = Object.freeze({
     memoryWriting: 'Actualizando la memoria',
     scheduleWriting: 'Programando la tarea',
     spaceWriting: 'Creando el espacio',
+    spaceThinking: 'Ideando el espacio…',
+    spaceChecking: 'Revisando el espacio…',
     spaceWrote: 'Espacio creado',
+    spaceChanging: 'Modificando el espacio', spaceChanged: 'Espacio modificado', spaceUndoing: 'Restaurando el espacio', spaceUndone: 'Espacio restaurado', spaceRemoving: 'Eliminando el espacio', spaceRemoved: 'Espacio eliminado',
     spaceLooking: 'Consultando los datos',
     spaceLooked: 'Datos consultados',
     scheduleWrote: 'Tarea programada',
@@ -1551,6 +1566,10 @@ export const skillStepEvent = (language, note) => (note ? { type: 'skill', name:
 /** The row of the step list for a call of any loader: the loader's own (the connectors') or the one of a skill. */
 export const loaderStepEvent = (loader, call, language) => loader.stepEvent?.(call, language) ?? skillStepEvent(language, loader.noteFor(call));
 
+const SPACE_DONE = Object.freeze({ spaceLooking: 'spaceLooked', spaceWriting: 'spaceWrote', spaceChanging: 'spaceChanged', spaceUndoing: 'spaceUndone', spaceRemoving: 'spaceRemoved' });
+/** The row of a call about a space: what is done, and with what (`title`: the name of the space, what is changed or looked at). `done`: it is over. */
+export const spaceStepLabel = (language, key, { title = '', done = false } = {}) => `${sandboxText(language, done ? SPACE_DONE[key] : key)}${title ? `${{ 'zh-TW': '：', fr: ' : ' }[language] || ': '}${title}` : ''}`;
+
 /** The label of a memory row once its call is answered: what the search gave back, counted (`count` unknown: the plain past form). */
 export function memoryDoneLabel(language, key, count) {
   // The looks into the files of a project (data/project-files-tool.js).
@@ -1558,8 +1577,7 @@ export function memoryDoneLabel(language, key, count) {
   if (key === 'projectFilesViewing') return sandboxText(language, 'projectFilesViewed');
   if (key === 'projectFilesSearching') return !Number.isInteger(count) || count < 0 ? sandboxText(language, 'projectFilesSearched') : count > 0 ? sandboxText(language, 'projectFilesSearchedCount', { n: count }) : sandboxText(language, 'projectFilesSearchedNone');
   if (key === 'scheduleWriting') return sandboxText(language, 'scheduleWrote');
-  if (key === 'spaceWriting') return sandboxText(language, 'spaceWrote');
-  if (key === 'spaceLooking') return sandboxText(language, 'spaceLooked');
+  if (SPACE_DONE[key]) return spaceStepLabel(language, key, { done: true });
   const reviewing = key === 'memoryReviewing';
   if (!Number.isInteger(count) || count < 0) return sandboxText(language, key === 'memoryWriting' ? 'memoryWrote' : reviewing ? 'memoryReviewed' : 'memoryRecalled');
   if (key === 'memoryWriting') return sandboxText(language, 'memoryWrote');
@@ -1569,6 +1587,8 @@ export function memoryDoneLabel(language, key, count) {
 /** The event that ends the row of a call once the loader has answered it: for a memory search it says how many notes or past conversations came back, with the row's label. */
 export function loaderEndEvent(loader, call, language) {
   const outcome = loader.outcome?.(call);
+  // (A call about a space says what was done, and shows it when the row is opened: ui/sandbox/space-step.js.)
+  if (outcome && SPACE_DONE[outcome.key]) return { type: 'tool-end', label: spaceStepLabel(language, outcome.key, { title: outcome.title, done: true }), detail: { title: outcome.title || '', code: outcome.code || '', lang: outcome.lang || '', out: outcome.out || '' } };
   return outcome && Number.isInteger(outcome.count)
     ? { type: 'tool-end', count: outcome.count, label: memoryDoneLabel(language, outcome.key, outcome.count), ...(outcome.ids?.length ? { ids: outcome.ids } : {}), ...(outcome.chats?.length ? { chats: outcome.chats } : {}) }
     : { type: 'tool-end' };

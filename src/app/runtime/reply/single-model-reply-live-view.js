@@ -26,6 +26,10 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   // Every block made (more than one when words written before a search were taken for the answer, and work went on).
   const thinkingBlocks = [];
   let thought = { text: '', kind: 'raw', startedAt: null, endedAt: null };
+  // What is said while it thinks: that it thinks, or what about (the server tells it for a reply that makes a space).
+  let thinkingLabel = sandboxText(language, 'thinkingLive');
+  // It is writing what it will call: it thinks no more until that is done.
+  let writing = false;
   // Whether any of the answer has arrived (stopping before it leaves the thinking interrupted).
   let answered = false;
   let answerStarted = false;
@@ -85,12 +89,15 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
       // The thinking is a step of the work: its row is under the "Working" line, above the other steps.
       const steps = stepList();
       thinkingBlock = steps?.body
-        ? createThinkingBlock({ document: getDocument(), host: steps.body, before: steps.stepsElement, language, now, startOffsetMs: soFarMs })
-        : createThinkingBlock({ document: getDocument(), host: targetElement.parentElement, before: targetElement, language, now, startOffsetMs: soFarMs });
+        ? createThinkingBlock({ document: getDocument(), host: steps.body, before: steps.stepsElement, language, now, startOffsetMs: soFarMs, label: thinkingLabel })
+        : createThinkingBlock({ document: getDocument(), host: targetElement.parentElement, before: targetElement, language, now, startOffsetMs: soFarMs, label: thinkingLabel });
       if (thinkingBlock) thinkingBlocks.push(thinkingBlock);
     }
     thinkingBlock?.add(chunk, kind);
-    liveRun?.activity(sandboxText(language, 'thinkingLive'));
+    // (A page that comes in is given the steps first and then all that was thought: what it is at is the writing.)
+    if (writing && soFarMs > 0) { thinkingBlock?.pause(); return; }
+    writing = false;
+    liveRun?.activity(thinkingLabel);
   };
 
   // The answer has started: the thinking is over. `ms`: how long it thought, told by the server for a reply it makes (the same on every page).
@@ -125,6 +132,13 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     // An event of the steps (a run, a search, a skill): drawn in the list.
     event: (event) => {
       if (frozen) return;
+      if (event?.type === 'aim') {
+        thinkingLabel = event.label || sandboxText(language, 'thinkingLive');
+        thinkingBlock?.setLabel(thinkingLabel);
+        if (thinkingBlock && !writing && !answered) liveRun?.activity(thinkingLabel);
+        return;
+      }
+      if (event?.type === 'writing') { writing = true; thinkingBlock?.pause(); } else if (['tool-end', 'memory', 'skill'].includes(event?.type)) writing = false;
       drawStage.handle(event);
       stepList()?.event(event);
       // The words are done and the files are being kept: a grey card stands where they will be, so they do not appear out of nothing when the

@@ -5,6 +5,7 @@ import { leaving } from '../motion/leave-ghost.js';
 import { FOLDER_SVGS } from '../../runtime/features/folder-metadata.js';
 import { FOLDER_COLORS } from '../../runtime/shell/runtime-ui-colors.js';
 import { resolveFolderColor } from '../../../utils/folder-colors.js';
+import { pinIcon, unpinIcon } from '../icons/pin-icons.js';
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
 
 export const make = (document, tag, className, text) => {
@@ -23,7 +24,8 @@ export const ICONS = {
   dots: (size) => svg('<circle cx="5" cy="12" r="1.2"></circle><circle cx="12" cy="12" r="1.2"></circle><circle cx="19" cy="12" r="1.2"></circle>', size),
   search: (size) => svg('<circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>', size),
   send: (size) => svg('<line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline>', size),
-  pin: (size) => svg('<path d="M12 17v5"></path><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"></path>', size),
+  pin: (size) => pinIcon(size),
+  unpin: (size) => unpinIcon(size),
   rename: (size) => svg('<path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4z"></path>', size),
   remove: (size) => svg('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="13" x2="15" y2="19"></line><line x1="15" y1="13" x2="9" y2="19"></line>', size),
   archive: (size) => svg('<polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line>', size),

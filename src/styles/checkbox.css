@@ -1,0 +1,39 @@
+/* The one checkbox of the whole program (Allen, 2026-12-27): an empty square is "no", a filled square with a tick is "yes", everywhere the same. Every <input type="checkbox"> looks like this by itself; no screen
+   draws a box of its own (tests/ui-style-rules.test.js), so none can show a tick for something that is off. The one of several (<input type="radio">) is the round one beside it. A switch is another control. */
+:where(input[type="checkbox"]:not(.toggle-checkbox, .mp-switch), input[type="radio"]) { margin: 0; }
+input[type="checkbox"]:not(.toggle-checkbox, .mp-switch),
+input[type="radio"] {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    flex: none;
+    box-sizing: border-box;
+    width: 1.25rem !important;
+    min-width: 0;
+    height: 1.25rem !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 1.5px solid var(--text-tertiary) !important;
+    border-radius: 0.375rem !important;
+    background: transparent !important;
+    box-shadow: none;
+    outline: none;
+    cursor: pointer;
+    transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+input[type="radio"] { border-radius: 50% !important; }
+input[type="checkbox"]:not(.toggle-checkbox, .mp-switch):is(:checked, :indeterminate),
+input[type="radio"]:checked { border-color: var(--gpt-primary-action-bg) !important; background: var(--gpt-primary-action-bg) !important; }
+input[type="checkbox"]:not(.toggle-checkbox, .mp-switch):is(:checked, :indeterminate)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--gpt-primary-action-text);
+    -webkit-mask: var(--checkbox-tick) center / 0.8rem no-repeat;
+    mask: var(--checkbox-tick) center / 0.8rem no-repeat;
+}
+input[type="checkbox"]:not(.toggle-checkbox, .mp-switch):indeterminate::after { inset: calc(50% - 1px) 0.25rem auto; height: 2px; border-radius: 1px; -webkit-mask: none; mask: none; }
+input[type="radio"]:checked::after { content: ""; position: absolute; inset: 0.3rem; border-radius: 50%; background: var(--gpt-primary-action-text); }
+input:is([type="checkbox"]:not(.toggle-checkbox, .mp-switch), [type="radio"]):focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-primary) 35%, transparent); }
+input:is([type="checkbox"]:not(.toggle-checkbox, .mp-switch), [type="radio"]):disabled { cursor: default; opacity: 0.45; }
+:root { --checkbox-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }

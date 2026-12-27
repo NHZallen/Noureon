@@ -12,6 +12,7 @@ import { createNetAskCards } from './net-ask-card.js';
 import { createSourceChips, mergeSources, putFirstSiteIcon, sourcesRowLabel } from '../../../shared/run-record/run-sources.js';
 import { keepEndInView } from '../motion/collapse-motion.js';
 import { fillThinkingText } from '../thinking/thinking-text.js';
+import { spaceStepBody } from './space-step.js';
 import { appendMiniRefs, markUsed, referencesLine, viewBody } from './picture-steps-view.js';
 
 const MAX_OUTPUT_CHARS = 4000;
@@ -237,8 +238,8 @@ export function createSandboxLedger({ document, host, before = null, language = 
   };
   // The model is writing what it will call and no row is running (words it wrote before ended the thinking's): a row says so, and
   // shows the code as it comes. It goes when the step it was for starts.
-  const beginDraft = (label) => {
-    const row = begin(label, { body: true, kind: 'thought' });
+  const beginDraft = (label, kind = '') => {
+    const row = begin(label, kind ? { kind } : { body: true, kind: 'thought' });
     row.draft = true;
     return row;
   };
@@ -418,12 +419,16 @@ export function createSandboxLedger({ document, host, before = null, language = 
         // The skill or memory call has its answer: its row is over now, not when the next thing begins (the model's thinking after it is not the call's time).
         if (['skill', 'memory-recall', 'memory-review', 'memory-write'].includes(list.current?.node?.dataset?.kind)) {
           // A memory search says what it found once it is answered.
-          if (event.label) list.current.doneLabel = event.label;
+          const row = list.current;
+          if (event.label) row.doneLabel = event.label;
+          const shown = event.detail ? spaceStepBody(document, event.detail, language) : [];
+          if (shown.length) { row.body.append(...shown); row.enableBody(false); }
           endCurrent();
         }
       } else if (event.type === 'skill' || event.type === 'memory') {
         // The model loads a skill, or looks up or writes the memory: a row of its own (its own icon), over when the call has its answer.
-        begin(event.label, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write' }[event.key] || 'skill' });
+        // (The row that said the model was writing this very call goes on as its row: one clock for the whole of it.)
+        if (list.current?.draft && list.current.label === event.label) list.current.draft = false; else begin(event.label, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write' }[event.key] || 'skill' });
       } else if (event.type === 'connector') {
         // The model uses a connector: a row of its own (the call), and the card that asks when the person set the tool to ask.
         if (event.event === 'call') connectorCall(event);
@@ -481,7 +486,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
       } else if (event.type === 'writing') {
         // The thinking is over and the model is writing what it will call: the line says so.
         if (list.current) list.current.setLabel(event.label);
-        else beginDraft(event.label);
+        else beginDraft(event.label, event.kind);
       } else if (event.type === 'prepare') {
         list.current?.setDetail(event.text);
       } else if (event.type === 'finishing') {

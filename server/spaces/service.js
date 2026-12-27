@@ -48,6 +48,8 @@ export function publicSpace(row) {
     uses: row.uses || [],
     sites: row.sites || [],
     granted: row.granted !== false,
+    // (It came from somebody else.)
+    added: Boolean(row.origin_id),
     needs: row.needs || [],
     // (Whose model answers what it asks: the page sends the key of that one with a question.)
     provider: row.provider || row.template?.model?.provider || '',

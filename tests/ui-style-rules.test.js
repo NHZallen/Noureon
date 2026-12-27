@@ -96,3 +96,14 @@ test('a style asks only for names that are there: one that is not leaves the par
     assert.deepEqual([...new Set(asked)].filter((name) => !given.has(name)), [], file);
   }
 });
+
+// (Allen, 2026-12-27: a box of its own showed its tick although nothing was ticked.)
+test('there is one checkbox: only checkbox.css draws one, and it is a real <input type="checkbox">', () => {
+  const source = new URL('../src/', import.meta.url);
+  const files = readdirSync(source, { recursive: true }).map(String);
+  const own = files.filter((file) => file.endsWith('.css') && !file.endsWith('checkbox.css')).filter((file) => [...stripComments(readFileSync(new URL(file, source), 'utf8')).matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+    .some(([, selector, rules]) => /type=['"]?(?:checkbox|radio)/.test(selector) && !/:not\(/.test(selector) && /background|border(?!-radius)|appearance|content/.test(rules)));
+  assert.deepEqual(own, []);
+  const played = files.filter((file) => file.endsWith('.js') && /['"]role['"], ['"]checkbox['"]/.test(readFileSync(new URL(file, source), 'utf8')));
+  assert.deepEqual(played.map((file) => file.replaceAll('\\', '/')), ['app/ui/apps/blocks/control-blocks.js'], 'only the block of the interactive panels, which has the same square');
+});

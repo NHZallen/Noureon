@@ -12,7 +12,7 @@
 .pm-options { display: flex; flex-direction: column; gap: 0.5rem; }
 .pm-option { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.75rem 0.9rem; border: 1px solid var(--border-color); border-radius: 0.8rem; cursor: pointer; }
 .pm-option:has(input:checked) { border-color: var(--text-primary); }
-.pm-option input { margin-top: 0.2rem; accent-color: var(--text-primary); }
+.pm-option input { margin-top: 0.2rem; }
 /* A choice of one word stands in the middle of its row, beside its mark. */
 .pm-option:not(:has(.pm-option-desc)) { align-items: center; }
 #settings-modal .pm-option:not(:has(.pm-option-desc)) input { min-height: 0; margin-top: 0; }

@@ -3,6 +3,7 @@
 // asks the server; the server decides what a space may have.
 
 import { spaceDocument } from './space-bridge.js';
+import { createSpaceDevices } from './space-devices.js';
 
 const PAGE = '/space-frame.html';
 const TYPE = 'noureon-space';
@@ -21,9 +22,10 @@ export function pageLine(source, line) {
 /**
  * `opened`: { space: { id, name }, source, language, timeZone, data }. `serve(name, args)` answers what the page asks for. `preview`: a picture of the space (nothing is asked of a model, and it can be made to stand
  * still); `check`: it may take a picture of itself. `edges`: { top, bottom } in px. `onReady({ ground })` (the colour its page lies on), `onError({ message, line })`.
- * Returns { element, tell(on, more), waiting (how many calls are not answered), isReady, picture(options), dispose() }.
+ * `may(name)`: whether it may use the 'camera', the 'microphone' or the 'location' of the person (space-devices.js); left out, it is told that it cannot.
+ * Returns { element, tell(on, more), rest(), wake() (it is left, and opened again), waiting (how many calls are not answered), isReady, picture(options), dispose() }.
  */
-export function createSpaceFrame({ document, opened, serve, preview = false, check = false, edges = { top: 0, bottom: 0 }, onReady = () => {}, onError = () => {} }) {
+export function createSpaceFrame({ document, opened, serve, preview = false, check = false, edges = { top: 0, bottom: 0 }, may = null, onReady = () => {}, onError = () => {} }) {
   const view = document.defaultView || globalThis;
   const token = view.crypto.randomUUID();
   const element = document.createElement('iframe');
@@ -38,6 +40,7 @@ export function createSpaceFrame({ document, opened, serve, preview = false, che
 
   // (The page is an origin of its own that has no name, so no address can be given; the frame is the app's own.)
   const post = (message, moved = []) => element.contentWindow?.postMessage({ space: token, ...message }, '*', moved);
+  const devices = may && !preview ? createSpaceDevices({ window: view, may, push: (message, moved) => post({ on: 'device', ...message }, moved) }) : null;
   const frame = {
     element, waiting: 0, isReady: false,
     tell: (on, more = {}) => post({ on, ...more }),
@@ -49,7 +52,10 @@ export function createSpaceFrame({ document, opened, serve, preview = false, che
         post({ on: 'picture', quality, scale, height });
       });
     },
+    rest() { post({ on: 'hide' }); devices?.pause(); },
+    wake() { devices?.resume(); post({ on: 'show' }); },
     dispose() {
+      devices?.stop();
       view.removeEventListener('message', hear);
       element.removeAttribute('src');
       element.remove();
@@ -59,7 +65,8 @@ export function createSpaceFrame({ document, opened, serve, preview = false, che
   async function answer({ i, name, args }) {
     frame.waiting += 1;
     try {
-      const value = await serve(String(name), args && typeof args === 'object' ? args : {});
+      const given = args && typeof args === 'object' ? args : {};
+      const value = devices && /^device\./.test(name) ? await devices.call(name.slice(7), given) : await serve(String(name), given);
       // (A file comes as text from the server; its page gets the bytes and makes an address of them.)
       if (value && typeof value === 'object' && typeof value.base64 === 'string') { const bytes = bytesOf(value.base64); post({ i, value: { type: value.type, name: value.name, bytes } }); }
       else post({ i, value });
@@ -76,6 +83,7 @@ export function createSpaceFrame({ document, opened, serve, preview = false, che
     if (message.i) void answer(message);
     else if (message.say === 'ready') { frame.isReady = true; onReady({ ground: /^rgba?\([\d., /]+\)$/.test(message.ground || '') ? message.ground : '' }); }
     else if (message.say === 'error') onError({ message: String(message.message || ''), line: pageLine(opened.source, Number(message.line) || 0) });
+    else if (message.say === 'device') devices?.hear(message);
     else if (message.say === 'picture') pictured?.(message.data);
   }
   view.addEventListener('message', hear);

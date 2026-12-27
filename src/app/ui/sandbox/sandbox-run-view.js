@@ -3,11 +3,12 @@
 // the model thought, the code (coloured like other code blocks), its output and the files it made. The rows are
 // drawn like the live step list is (ledger.js), so what streamed in is what stays.
 
-import { memoryDoneLabel, sandboxText, skippedFileText } from '../../runtime/sandbox/sandbox-texts.js';
+import { memoryDoneLabel, sandboxText, skippedFileText, spaceStepLabel } from '../../runtime/sandbox/sandbox-texts.js';
 import { animateDetails } from '../motion/collapse-motion.js';
 import { fillThinkingText } from '../thinking/thinking-text.js';
 import { formatElapsed } from '../ledger/ledger.js';
 import { createCodeCard } from './run-code-card.js';
+import { spaceStepBody } from './space-step.js';
 import { createSourceChips, mergeSources, putFirstSiteIcon, sourcesRowLabel } from '../../../shared/run-record/run-sources.js';
 import { RUN_STATUS } from '../../../shared/run-record/sandbox-run-block.js';
 import { appendMiniRefs, pictureStepRow } from './picture-steps-view.js';
@@ -77,7 +78,7 @@ function connectorRows(document, run, language) {
     if (tool.kind === 'skill') return renderRow(document, { kind: 'skill', label: sandboxText(language, 'skillLoaded', { name: tool.name }), body: [] });
     // A step that says which notes or conversations it gave back opens to them; the list is filled when it opens (the page knows the notes and the chats as they are then).
     const items = tool.key === 'memorySearching' ? tool.ids : tool.key === 'memoryReviewing' ? tool.chats : null;
-    const row = renderRow(document, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write', projectFilesSearching: 'skill', projectFilesReading: 'skill', projectFilesViewing: 'skill', scheduleWriting: 'skill', spaceWriting: 'skill', spaceLooking: 'skill' }[tool.key], label: memoryDoneLabel(language, tool.key, tool.count), body: items?.length ? [element(document, 'div', 'memory-row-list')] : [] });
+    const row = renderRow(document, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write', projectFilesSearching: 'skill', projectFilesReading: 'skill', projectFilesViewing: 'skill', scheduleWriting: 'skill' }[tool.key] || 'skill', label: tool.key.startsWith('space') ? spaceStepLabel(language, tool.key, { title: tool.title, done: true }) : memoryDoneLabel(language, tool.key, tool.count), body: items?.length ? [element(document, 'div', 'memory-row-list')] : spaceStepBody(document, tool, language) });
     if (items?.length) row.dataset.memoryItems = JSON.stringify(items);
     return row;
   });

@@ -129,7 +129,8 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     if (current !== one) return;
     if (found.ok) {
       one.space = found.space;
-      if (found.other) { await reload(one.id); return; }
+      // (By what this very frame was made of: the kept page of the client may be newer than it.)
+      if (one.version && one.version !== found.space.updatedAt) { await reload(one.id); return; }
       if (found.changed) one.frame?.tell('data', { data: found.data });
     } else if (found.reason === 'gone') { close(); return; }
     follow();
@@ -163,6 +164,7 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
       return;
     }
     one.space = found.opened.space;
+    one.version = one.space.updatedAt;
     root.setAttribute('aria-label', one.space.name);
     if (!one.space.granted && !one.asked) {
       one.asked = true;
@@ -172,6 +174,8 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     }
     const frame = createSpaceFrame({
       document, opened: found.opened, serve: (name, args) => serve(one.space, name, args), edges: edges(),
+      // (The browser asks the person too. One that came from somebody else has to have said so, and to have been allowed.)
+      may: (name) => one.space.granted && (!one.space.added || one.space.uses.includes(name)),
       onReady: ({ ground }) => {
         over();
         if (ground) { grounds.set(one.id, ground); if (current === one) root.style.setProperty('--sp-ground', ground); }
@@ -202,13 +206,15 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     }
     if (current) leave(current);
     let one = pool.find((kept) => kept.id === space.id);
+    // (Its page was changed since: the one that is kept is of an earlier version.)
+    if (one?.version && space.updatedAt && one.version !== space.updatedAt) { drop(one); one = null; }
     current = one || { id: space.id, space, frame: null, asked: false };
     root.setAttribute('aria-label', space.name);
     root.style.setProperty('--sp-ground', grounds.get(space.id) || 'var(--chat-bg)');
     if (one) {
       one.space = space;
       one.frame.element.classList.add('is-open');
-      one.frame.tell('show');
+      one.frame.wake();
       void look();
     } else {
       one = current;
@@ -226,7 +232,7 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     }
     onOpen(api);
   }
-  const leave = (one) => { win.clearTimeout(timer); one.frame?.element.classList.remove('is-open'); one.frame?.tell('hide'); if (!one.frame) drop(one); stage.querySelector('.sp-say')?.remove(); };
+  const leave = (one) => { win.clearTimeout(timer); one.frame?.element.classList.remove('is-open'); one.frame?.rest(); if (!one.frame) drop(one); stage.querySelector('.sp-say')?.remove(); };
   function close({ restore = true } = {}) {
     if (!shown) return;
     const { id } = current;
@@ -262,7 +268,7 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     get isBeside() { return isDocked(); },
     get element() { return shown ? root : null; },
     /** Its name or its icon is another one now. */
-    changed(space) { const one = pool.find((kept) => kept.id === space.id); if (one) one.space = space; if (one && one === current) root.setAttribute('aria-label', space.name); },
+    changed(space) { const one = pool.find((kept) => kept.id === space.id); if (one) { one.space = space; if (one.version) one.version = space.updatedAt; } if (one && one === current) root.setAttribute('aria-label', space.name); },
     forget(id) { if (current?.id === id) close(); const one = pool.find((kept) => kept.id === id); if (one) drop(one); }
   };
   return api;

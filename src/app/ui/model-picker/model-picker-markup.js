@@ -47,7 +47,7 @@ function renderGroups(groups, kind, ctx) {
       return `<button type="button" class="mp-row${model.selected ? ' is-selected' : ''}" data-mp-model="${escape(model.id)}" data-mp-search-fields="${text}" data-mp-key="${escape(model.id)}" title="${rowTitle(model, escape)}" ${model.disabled ? 'disabled' : ''}>${renderRowBody(model, ctx)}${model.selected ? ICONS.check : ''}</button>`;
     }
     const attribute = kind === 'members' ? `data-mp-member="${escape(model.id)}"` : `data-mp-combiner="${escape(model.id)}"`;
-    return `<label class="mp-row mp-pick${model.selected ? ' is-selected' : ''}${model.disabled ? ' is-disabled' : ''}" data-mp-search-fields="${text}" data-mp-key="${escape(model.id)}" title="${rowTitle(model, escape)}"><input type="${kind === 'members' ? 'checkbox' : 'radio'}" ${kind === 'combiner' ? 'name="mp-combiner"' : ''} ${attribute} ${model.selected ? 'checked' : ''} ${model.disabled ? 'disabled' : ''}><span class="mp-mark" aria-hidden="true">${ICONS.check}</span>${renderRowBody(model, ctx)}</label>`;
+    return `<label class="mp-row mp-pick${model.selected ? ' is-selected' : ''}${model.disabled ? ' is-disabled' : ''}" data-mp-search-fields="${text}" data-mp-key="${escape(model.id)}" title="${rowTitle(model, escape)}"><input type="${kind === 'members' ? 'checkbox' : 'radio'}" ${kind === 'combiner' ? 'name="mp-combiner"' : ''} ${attribute} ${model.selected ? 'checked' : ''} ${model.disabled ? 'disabled' : ''}>${renderRowBody(model, ctx)}</label>`;
   }).join('')}
     </section>`).join('') + `<p class="mp-empty" data-mp-empty hidden>${escape(t('noResults'))}</p>`;
 }

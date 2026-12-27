@@ -20,6 +20,7 @@ const MEANING = `WHAT THE USER MEANS, AND THE CALL THAT GIVES IT. "My …", "Nou
 - 對話, what was said: space.chats. How much they use which model, how fast it answers: space.answers(). 專案 with its sources: space.projects(), space.projects.read(id)
 - 記憶, what is known about them: space.memory(). 排程, 任務: space.tasks(). Nouras, 技能, 設定, 分享的連結, 帳號, how many chats, messages or files: space.nouras(), .skills(), .settings(), .shares(), .account(). Other spaces: space.spaces
 - 行事曆, 信箱, 雲端硬碟, Notion, GitHub, Linear and other services they connected: space.connectors
+- what is around them: the camera, the microphone, where they are
 - anything public (prices, weather, news, places, facts), or a service they have a key for: space.fetch, space.search, space.ask
 Such a call is the source; do not go and look at the same thing with your own tools. When you are not sure of its form, or want to know what there is before you design for it, look with space_try: "return await space.storage()".`;
 
@@ -45,7 +46,9 @@ const CALLS = `WHAT THE PAGE AND THE BACKGROUND PROGRAM CAN CALL (window.space i
 - space.connectors.list(), .tools(id), .call(id, tool, args): the services they connected (Google, Notion, Linear, GitHub …), with every tool and whether it may be called (\`allowed\`; the others the user wants to be asked about, which a space cannot).
 - space.tell(text, data): writes a message into the chat, where you answer it with the data. For buttons such as "have a look at this". Page only.
 - space.on('show', fn), space.on('hide', fn): the space is opened or left: stop sound and timers on hide. space.on('data', fn): the background program or you changed what is remembered: load again and draw. space.visible, space.language, space.timeZone, space.name, space.preview (true in the small picture of the card: show it full, start nothing).
-alert, confirm, prompt, new windows, camera, microphone and location do not work. fetch(url, options) of a public address works too: it is space.fetch.`;
+- The camera, the microphone and the place of the user, by the calls every browser has: navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: true }) into a <video autoplay muted playsinline>, drawn on a canvas for a picture, MediaRecorder, an AudioContext with an analyser; navigator.geolocation.getCurrentPosition and watchPosition. Page only, and only after a tap: the browser asks the user. Always handle a refusal in a few words. They rest while the space is not on the screen and go on when it is opened again; stop the tracks when they are not needed any more. For one good photograph <input type="file" accept="image/*" capture="environment"> is simplest.
+- await space.transcribe(blob, { language: 'zh' }): what is said in a recording (a Blob of MediaRecorder, or a sound file), as text; '' when nothing was said. Page only. There is no SpeechRecognition.
+alert, confirm, prompt and new windows do not work. fetch(url, options) of a public address works too: it is space.fetch.`;
 
 const LIVE = `LIVE DATA WITHOUT A KEY (tried; other public addresses work too when you are sure of their form)
 - Shares, indices, funds, currencies, commodities: https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=5m&range=1d (chart.result[0].meta.regularMarketPrice, .chartPreviousClose, timestamp[], indicators.quote[0].open/high/low/close/volume; intervals 5m 15m 1h 1d 1wk; ranges 1d 5d 1mo 6mo 1y 5y; symbols AAPL, ^TWII, 0050.TW, TWD=X, GC=F)
@@ -64,7 +67,8 @@ const KEEPING = `KEEPING IT UP TO DATE. There is no reload button: a space keeps
 
 const LOOK = `WHAT MAKES IT GOOD
 - Take the look from the subject itself: its materials, instruments, places, printed matter. Commit to one strong idea and carry it through type, colour and layout. Two spaces never look related. The user should want to open it again tomorrow.
-- Not the usual AI page: no purple gradients, no glass, no rows of rounded boxes with emoji, no cream paper with a terracotta accent, no big title with a slogan, no texts that explain how to use it, no footer. Pure, clear colours, never muddy ones.
+- There is NO button to reload, refresh or update, and no "last updated" that asks for one: it keeps itself up to date.
+- Not the usual AI page: no grid lines or dots behind the content, no purple gradients, no glass, no rows of rounded boxes with emoji, no cream paper with a terracotta accent, no big title with a slogan, no texts that explain how to use it, no footer. Pure, clear colours, never muddy ones.
 - Real contrast of size in type, generous space, few borders. One thing on the first screen is clearly the main thing.
 - It does something: touch, drag, draw, play, compare, remember. Show things as pictures, diagrams, maps, instruments, not as lists of text, wherever that says more. Every control you draw works.
 - Full from the start: real content on the first open, never an empty screen with a form.
@@ -83,7 +87,7 @@ const AFTER_A_PICTURE = `AFTER A PICTURE THE USER GIVES (a screenshot of an app,
 const RULES = `THE FORM
 - One complete HTML document in \`html\`: inline CSS and JavaScript, the visible structure first in <body>, the <script> last. Inline handlers and modules work. Libraries only from https://cdnjs.cloudflare.com with an exact version, fonts only by a stylesheet of https://fonts.googleapis.com with a real fallback. Most spaces need no library.
 - Keep what belongs to the user (names, amounts, lists, notes, their plans) out of the page: put it in \`data_json\` ({"key": value}, read with space.load) so that the space can be shared without it. The page itself holds only how it works and looks.
-- \`uses\`: which of files, storage, account (who they are, settings, nouras, skills, shares, answers, other spaces), usage, chats, projects, memory, tasks, connectors, model (for ask and find), search it calls. \`sites\`: the hosts it reads ("api.open-meteo.com"); ["*"] only when the user themselves chooses the addresses.
+- \`uses\`: which of files, storage, account (who they are, settings, nouras, skills, shares, answers, other spaces), usage, chats, projects, memory, tasks, connectors, camera, microphone (also for transcribe), location, model (for ask and find), search it calls. \`sites\`: the hosts it reads ("api.open-meteo.com"); ["*"] only when the user themselves chooses the addresses.
 - Handle what fails: every fetch, ask and find may throw. Show it in a few words where the content would stand, and go on.
 - Aim for under 30,000 characters; finish the document. No comments, no placeholders, no parts left out. A larger one is made in two steps: the page first, the rest with space_edit.
 - After you made or changed it you are told whether it ran without errors, and (when a page is watching) shown how it looks on a phone. Look at that picture as a strict designer would, next to the picture the user gave if there is one, and put right what is wrong with space_edit before you answer. Do not go on polishing for ever: two rounds at most.

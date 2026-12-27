@@ -94,7 +94,7 @@
 #settings-modal .pz .trash-item .trash-select-checkbox { margin: 0; }
 /* The Privacy tab: a choice as a row you press, a short note under it, and plain lists of what is sent and kept. */
 #settings-modal .pz .pz-pick { justify-content: flex-start; align-items: flex-start; gap: 0.8rem; cursor: pointer; }
-#settings-modal .pz .pz-pick input { flex: none; margin-top: 0.3rem; accent-color: var(--text-primary); }
+#settings-modal .pz .pz-pick input { flex: none; margin-top: 0.3rem; }
 /* A choice of one word stands in the middle of its row, beside its mark. */
 #settings-modal .pz .pz-row.pz-pick:not(:has(.pz-sub)) { align-items: center; }
 #settings-modal .pz .pz-pick:not(:has(.pz-sub)) input { min-height: 0; margin-top: 0; }

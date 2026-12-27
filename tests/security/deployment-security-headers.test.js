@@ -70,7 +70,7 @@ test('deployment sends basic browser security headers without disabling local ca
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
   assert.equal(headers['X-Frame-Options'], 'DENY');
   assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');
-  assert.equal(headers['Permissions-Policy'], 'camera=(self), microphone=(self), geolocation=()');
+  assert.equal(headers['Permissions-Policy'], 'camera=(self), microphone=(self), geolocation=(self)');
 });
 
 test('the CSP says where to report, and the reports keep only the kind of each one (audit 2026-10-18, L-3)', async () => {

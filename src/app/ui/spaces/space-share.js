@@ -1,7 +1,7 @@
 // The sheet that shares a space (docs/superpowers/specs/2026-12-27-spaces-design.md, §7). Whoever gets the link has the look of the space and what it does. When something of the person is in it (what it remembers,
 // files, photos), they say themselves whether that goes along: not agreed is the beginning. What is shared is the space at that moment. On a phone the sheet rises from below, on a computer it is a dialog.
 
-import { ICONS, isWide, make } from '../projects/project-parts.js';
+import { isWide, make } from '../projects/project-parts.js';
 import { openPanel } from '../schedule/schedule-parts.js';
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
 import { sharedSpaceUrl } from './space-events.js';
@@ -23,13 +23,10 @@ export function openSpaceShare({ document, language, space, client, name = '', n
   foot.append(spaceIcon(document, space.icon), words);
   what.append(foot);
   const note = make(document, 'p', 'sp-share-note', t('shareFrame'));
-  const agree = make(document, 'button', 'sp-agree');
-  agree.type = 'button';
-  agree.setAttribute('role', 'checkbox');
-  agree.setAttribute('aria-checked', 'false');
+  const agree = make(document, 'label', 'sp-agree');
   agree.hidden = true;
-  const box = make(document, 'span', 'sp-agree-box');
-  box.innerHTML = ICONS.check(14);
+  const box = make(document, 'input');
+  box.type = 'checkbox';
   const says = make(document, 'span');
   const more = make(document, 'span', 'sp-agree-text');
   says.append(make(document, 'span', 'sp-agree-title', t('shareWith')), more);
@@ -72,7 +69,7 @@ export function openSpaceShare({ document, language, space, client, name = '', n
     stop.hidden = !links.length;
     sheet.refit?.();
   });
-  agree.addEventListener('click', () => { withPrivate = !withPrivate; agree.setAttribute('aria-checked', String(withPrivate)); });
+  box.addEventListener('change', () => { withPrivate = box.checked; note.textContent = t(withPrivate ? 'shareAll' : 'shareFrame'); sheet.refit?.(); });
   stop.addEventListener('click', async () => {
     stop.disabled = true;
     const results = await Promise.all(links.map((link) => client.unshare(link.code)));

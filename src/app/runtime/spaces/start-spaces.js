@@ -14,7 +14,7 @@ const WARM_MS = 2500;
 const KEYS_MS = 20_000;
 const LIST_MS = 5 * 60_000;
 const PENDING_MAX_MS = 60 * 60 * 1000;
-const PERSONAL = ['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search'];
+const PERSONAL = ['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'camera', 'microphone', 'location', 'model', 'search'];
 
 const isMarked = (message) => Boolean(message?.metadata?.spaceUpdates?.length);
 
@@ -37,7 +37,7 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
 
   // The screens and their styles are a part of their own, loaded the first time.
   const importParts = load || (async () => {
-    const styles = [import('../../../styles/projects.css'), import('../../../styles/projects-wide.css'), import('../../../styles/project-motion.css'), import('../../../styles/schedule.css'), import('../../../styles/browser-focus.css'), import('../../../styles/browser-panel-composer.css'), import('../../../styles/spaces.css')];
+    const styles = [import('../../../styles/projects.css'), import('../../../styles/projects-wide.css'), import('../../../styles/project-motion.css'), import('../../../styles/projects-composer.css'), import('../../../styles/schedule.css'), import('../../../styles/browser-focus.css'), import('../../../styles/browser-panel-composer.css'), import('../../../styles/spaces.css')];
     const [card, page, menu, share] = await Promise.all([import('../../ui/spaces/space-card.js'), import('../../ui/spaces/space-page.js'), import('../../ui/spaces/space-menu.js'), import('../../ui/spaces/space-share.js'), ...styles.map((style) => style.catch((error) => console.warn('A style of the spaces did not load.', error)))]);
     return { ...card, ...page, ...menu, ...share };
   });
@@ -48,6 +48,11 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
   // ----- what a space asks for: its button that writes into the chat is answered here, everything else by the server
   const serve = async (space, name, args) => {
     if (name === 'tell') return tell(space, args);
+    if (name === 'transcribe') {
+      // (It may hear only where it may listen: a space of somebody else that did not say so gets no words either.)
+      if (!space.granted || (space.added && !space.uses.includes('microphone'))) throw new Error('This space may not use the microphone.');
+      return (await import('./space-transcribe.js')).transcribeForSpace({ window: win, language: language(), bytes: args.bytes, wanted: args.language, ask: (question) => parts.askSpaceQuestion({ document, language: language(), ...question }) });
+    }
     return spaces.serve(space.id, name, args, { provider: space.provider });
   };
   let telling = false;

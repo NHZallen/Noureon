@@ -28,6 +28,7 @@
 @import './chat-edge-fade.css';
 @import './busy-feedback.css';
 @import './typography.css';
+@import './checkbox.css';
 
 /* Ordered CSS split manifest. Keep imports in the original cascade order. Some sheets load with the part that uses them, not with
    the page: the settings dialog's (settings-dialog.css), the search dialog's when it opens (conversation-search.css), the new-version

@@ -130,7 +130,7 @@ export function openProjectsPage({ document, text, actions, chats = {}, openChat
     }
     if (!fromPage) items.push({ label: text('pjMenuNewChat'), icon: 'plus', action: async () => { const result = await actions.startChat(project.id, '').catch(() => ({ ok: false })); if (result.ok) close(); else notify(text('pjFailed'), 'error'); } });
     items.push(
-      { label: project.pinned ? text('pjMenuUnpin') : text('pjMenuPin'), icon: 'pin', action: async () => { await actions.togglePinProject(project.id); refresh(); } },
+      { label: project.pinned ? text('pjMenuUnpin') : text('pjMenuPin'), icon: project.pinned ? 'unpin' : 'pin', action: async () => { await actions.togglePinProject(project.id); refresh(); } },
       { label: text(fromPage ? 'pjMenuEdit' : 'pjMenuSettings'), icon: 'edit', action: () => openEdit(project, refresh) }
     );
     if (fromPage && !isWide(document)) items.push({ label: text('pjMenuInstructions'), icon: 'sliders', action: () => openInstructionsSheet({ document, root, text, actions, project, notify, onSaved: refresh }) });
@@ -249,7 +249,7 @@ export function openProjectsPage({ document, text, actions, chats = {}, openChat
     if (toggledOff(anchor)) return;
     closeMenu();
     const items = [
-      { label: conversation.pinned ? text('pjChatUnpin') : text('pjChatPin'), icon: 'pin', action: async () => { await actions.togglePin(conversation.id); drawChats(); } },
+      { label: conversation.pinned ? text('pjChatUnpin') : text('pjChatPin'), icon: conversation.pinned ? 'unpin' : 'pin', action: async () => { await actions.togglePin(conversation.id); drawChats(); } },
       { label: text('pjChatRename'), icon: 'rename', action: () => openRenameChatSheet({ document, root, text, actions, conversation, onSaved: drawChats }) },
       { label: text('pjChatRemove'), icon: 'remove', action: async () => { const result = await actions.removeChat(conversation.id); if (result.ok) notify(text('pjRemoved'), 'success'); drawChats(); } },
       { label: text('pjChatArchive'), icon: 'archive', action: async () => { await chats.archive?.(conversation.id); drawChats(); } },

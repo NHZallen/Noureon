@@ -557,3 +557,21 @@ test('a round the model gave no thinking for leaves no row that cannot be opened
   list.remove();
   window.happyDOM.abort();
 });
+
+test('while the page of a space is written a row says so, and goes on as the row of the call; opened, it shows what was written (Allen, 2026-12-27)', () => {
+  const { document, message, answer } = setup();
+  const ledger = createSandboxLedger({ document, host: message, before: answer, language: 'zh-TW', summary: true });
+  const labels = () => [...message.querySelectorAll('.ledger-label')].map((node) => node.textContent);
+  ledger.event({ type: 'writing', label: '製作空間', kind: 'skill' });
+  ledger.event({ type: 'writing', label: '製作空間：雲', kind: 'skill' });
+  assert.deepEqual(labels(), ['執行中 · 製作空間：雲', '製作空間：雲']);
+  const row = message.querySelectorAll('.ledger-row')[1];
+  ledger.event({ type: 'memory', key: 'spaceWriting', label: '製作空間：雲' });
+  assert.equal(message.querySelectorAll('.ledger-row')[1], row, 'one row, with one clock');
+  ledger.event({ type: 'tool-end', label: '已做好空間：雲', detail: { title: '雲', code: '<h1>1</h1>', lang: 'html', out: '' } });
+  assert.equal(labels()[1], '已做好空間：雲');
+  assert.equal(row.querySelector('.run-code-name').textContent, 'HTML');
+  assert.equal(row.querySelector('code').textContent, '<h1>1</h1>');
+  assert.equal(row.querySelector('.ledger-row-head').classList.contains('is-expandable'), true);
+  ledger.remove();
+});

@@ -245,3 +245,25 @@ test('a reply the browser agent worked in keeps the line of how long it all took
     cleanup();
   }
 });
+
+test('a page that comes in late shows since when it has been thinking, and the line stands still while a call is written (Allen, 2026-12-27)', () => {
+  const { window, cleanup } = createDom('');
+  try {
+    const { host } = bubble(window.document);
+    const block = createThinkingBlock({ document: window.document, host, language: 'zh-TW', startOffsetMs: 181_000, label: '正在構思空間……' });
+    const row = host.querySelector('.ledger-row');
+    const line = () => [row.querySelector('.ledger-label').textContent, row.querySelector('.ledger-time').textContent, row.classList.contains('is-running')];
+    assert.deepEqual(line(), ['正在構思空間……', '3:01', true]);
+    block.add('One');
+    block.pause();
+    assert.equal(row.classList.contains('is-running'), false);
+    assert.match(line()[0], /181/);
+    block.setLabel('正在檢查空間……');
+    block.add(' two');
+    assert.deepEqual(line(), ['正在檢查空間……', '3:01', true], 'it thinks again, with the clock of its beginning');
+    assert.match(row.querySelector('.ledger-thought').textContent, /One two/);
+    block.collapse();
+    assert.equal(row.classList.contains('is-running'), false);
+    block.remove();
+  } finally { cleanup(); }
+});

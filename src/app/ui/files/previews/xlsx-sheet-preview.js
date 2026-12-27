@@ -50,7 +50,11 @@ const STYLE = `
   .menu hr { margin: 6px 0; border: 0; border-top: 1px solid #e1e1e1; }
   .menu .values { max-height: 220px; overflow: auto; padding: 0 8px; }
   .menu label { display: flex; align-items: center; gap: 8px; padding: 3px 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .menu input { margin: 0; accent-color: #1f1f1f; }
+  /* (The checkbox of the program, styles/checkbox.css, whose rules do not reach in here.) */
+  .menu input { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0; border: 1.5px solid #9e9e9e; border-radius: 5px; box-sizing: border-box; background: transparent; cursor: pointer; }
+  .menu input:checked, .menu input:indeterminate { border-color: #1f1f1f; background: #1f1f1f; }
+  .menu input:checked::after { content: ""; position: absolute; left: 3.6px; top: 0.6px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .menu input:indeterminate::after { content: ""; position: absolute; left: 3px; right: 3px; top: 5.5px; height: 2px; background: #fff; }
   .menu .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px 2px; }
   .menu .actions button { padding: 5px 14px; border: 1px solid #d4d4d4; border-radius: 4px; background: #fff; color: #1f1f1f; font: inherit; cursor: pointer; }
   .menu .actions button.primary { background: #1f1f1f; border-color: #1f1f1f; color: #fff; }

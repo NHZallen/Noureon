@@ -25,7 +25,7 @@ const LISTS = { card: ['pin', 'share'], side: ['pin', 'rename', 'icon', 'remove'
 /** The things of one place as [{ name, label, mark, danger, action }]. `act(name, space)` does one. */
 export function spaceItems(space, place, language, act) {
   const t = (key) => spaceText(language, key);
-  const marks = { pin: ICONS.pin(18), share: SPACE_MARKS.share, rename: ICONS.rename(18), icon: SPACE_MARKS.icon, remove: ICONS.trash(18) };
+  const marks = { pin: space.pinned ? ICONS.unpin(18) : ICONS.pin(18), share: SPACE_MARKS.share, rename: ICONS.rename(18), icon: SPACE_MARKS.icon, remove: ICONS.trash(18) };
   return LISTS[place].map((name) => ({ name, label: t(name === 'pin' && space.pinned ? 'unpin' : name), mark: marks[name], danger: name === 'remove', action: () => act(name, space) }));
 }
 
@@ -88,6 +88,8 @@ export function askSpaceIcon({ document, language, space, anchor }) {
 }
 const win = (document) => document.defaultView;
 
+/** Any other question, with the two answers of the spaces. */
+export const askSpaceQuestion = ({ document, language, title, body }) => askQuestion({ document, root: document.body, danger: false, title, body, yes: spaceText(language, 'allow'), no: spaceText(language, 'notNow') });
 export const askSpaceRemoval = ({ document, language, space }) => askQuestion({ document, root: document.body, title: spaceText(language, 'removeTitle', { name: space.name }), body: spaceText(language, 'removeBody'), yes: spaceText(language, 'remove'), no: spaceText(language, 'cancel') });
 
 /** A space that came from somebody else asks once before it uses what is the person's: what it uses, and where it could send it. */

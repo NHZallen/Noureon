@@ -90,7 +90,7 @@ export function normalizeSources(sources) {
 
 // The skills the model loaded and the times it looked up or wrote the memory, one row each (kept so that the saved reply shows them as the live step list did).
 const MAX_TOOLS = 20;
-const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking'];
+const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking', 'spaceChanging', 'spaceUndoing', 'spaceRemoving'];
 const MAX_MEMORY_ITEMS = 10;
 // Which notes (their ids) and which past conversations (id and day) a memory step gave back, so that the step can be opened: never the words of either.
 const memoryItemsOf = (tool) => {
@@ -98,8 +98,19 @@ const memoryItemsOf = (tool) => {
   const chats = (Array.isArray(tool.chats) ? tool.chats : []).filter((chat) => typeof chat?.id === 'string' && chat.id && chat.id.length <= 80).slice(0, MAX_MEMORY_ITEMS).map((chat) => ({ id: chat.id, at: String(chat.at || '').slice(0, 40) }));
   return { ...(ids.length ? { ids } : {}), ...(chats.length ? { chats } : {}) };
 };
-/** The answer of a memory search put on its step: how many, and which (`tool-end` event → the record's tool). */
+// What a step about a space did, so that it can be opened: its name or what was changed or looked at, what was written, and what came of it.
+const STORED_SPACE_CODE_CHARS = 60_000;
+const STORED_SPACE_ANSWER_CHARS = 8000;
+const SPACE_LANGUAGES = ['html', 'javascript', 'diff'];
+const spaceDetailOf = ({ title, code, lang, out }) => ({
+  ...(title ? { title: String(title).replace(/\s+/g, ' ').trim().slice(0, 120) } : {}),
+  ...(code ? { code: clip(code, STORED_SPACE_CODE_CHARS).text, lang: SPACE_LANGUAGES.includes(lang) ? lang : 'html' } : {}),
+  ...(out ? { out: clip(out, STORED_SPACE_ANSWER_CHARS).text } : {})
+});
+
+/** The answer of a memory search put on its step: how many, and which (`tool-end` event → the record's tool); of a step about a space, what it did. */
 export function applyToolEnd(tool, event) {
+  if (tool && event?.detail) { Object.assign(tool, spaceDetailOf(event.detail)); return; }
   if (!tool || !Number.isInteger(event?.count)) return;
   tool.count = event.count;
   if (Array.isArray(event.ids) && event.ids.length) tool.ids = event.ids;
@@ -108,7 +119,7 @@ export function applyToolEnd(tool, event) {
 export function normalizeTools(tools) {
   const out = [];
   for (const tool of Array.isArray(tools) ? tools : []) {
-    if (tool?.kind === 'memory' && MEMORY_KEYS.includes(tool.key)) out.push({ kind: 'memory', key: tool.key, ...(Number.isInteger(tool.count) && tool.count >= 0 ? { count: Math.min(tool.count, 1000) } : {}), ...memoryItemsOf(tool) });
+    if (tool?.kind === 'memory' && MEMORY_KEYS.includes(tool.key)) out.push({ kind: 'memory', key: tool.key, ...(Number.isInteger(tool.count) && tool.count >= 0 ? { count: Math.min(tool.count, 1000) } : {}), ...memoryItemsOf(tool), ...(tool.key.startsWith('space') ? spaceDetailOf(tool) : {}) });
     else if (tool?.kind === 'skill') {
       const name = String(tool.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
       if (name && !out.some((entry) => entry.kind === 'skill' && entry.name === name)) out.push({ kind: 'skill', name });
@@ -152,7 +163,7 @@ export function noteWebStep(list, event) {
 
 /** The answer of a memory search ends its row (`tool-end` with the count of notes or past conversations that came back): the last memory row without a count gets it. */
 export function noteToolEnd(tools, event) {
-  if (event?.type !== 'tool-end' || !Number.isInteger(event.count) || !Array.isArray(tools)) return;
+  if (event?.type !== 'tool-end' || !(event.detail || Number.isInteger(event.count)) || !Array.isArray(tools)) return;
   const last = [...tools].reverse().find((tool) => tool.kind === 'memory');
   if (last && last.count === undefined) applyToolEnd(last, event);
 }

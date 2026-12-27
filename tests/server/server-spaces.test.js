@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import test, { after, before } from 'node:test';
 
 import { PROTOCOL_VERSION } from '../../server/protocol.js';
+import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
 import { startFullStack } from '../helpers/full-stack.js';
 
 // The spaces with the real server, the real database (every migration, in memory) and a model that is made up: a chat makes one, its background program runs by the clock, and somebody else gets a copy.
@@ -65,6 +66,12 @@ test('a chat makes a space: the guide, a page that is put right, a background pr
   assert.match(heard[2], /ran/);
   const [card] = answer.metadata.spaceUpdates;
   assert.deepEqual([card.name, card.icon, card.action], ['Water', '💧', 'create']);
+  // Each step says what it did, and can be opened: what was written, and what was changed.
+  const { tools } = liftSandboxRunBlock(answer.text).run;
+  assert.deepEqual(tools.map((tool) => [tool.key, tool.title, tool.lang]), [['spaceWriting', 'Water', 'html'], ['spaceChanging', 'the script', 'diff']]);
+  assert.match(tools[0].code, /<h1 id="n">/);
+  assert.match(tools[0].out, /does not parse/);
+  assert.equal(tools[1].code, '- space.load("cups", 0;\n+ space.load("cups", 0);');
 
   const opened = (await ask('GET', `/v1/spaces/${card.id}`)).data;
   assert.equal(opened.source, PAGE);
@@ -201,7 +208,7 @@ test('"make me a space to see how much of my cloud storage is left" (Allen, 2026
   script = [
     (body) => { heard.push(JSON.stringify(body.messages[0]), body.tools.map((tool) => tool.function.name).join(' ')); return looks(); },
     looks, looks, looks,
-    (body) => { heard.push(toolAnswers(body).at(-1)); return calls(['space_try', { code: 'const s = await space.storage(); return { used: s.used, total: s.total, left: s.remaining };' }]); },
+    (body) => { heard.push(toolAnswers(body).at(-1)); return calls(['space_try', { what: 'room left', code: 'const s = await space.storage(); return { used: s.used, total: s.total, left: s.remaining };' }]); },
     (body) => { heard.push(toolAnswers(body).at(-1)); return calls(['space_try', { code: "await space.save('a', 1);" }], ['space_try', { code: 'return (await space.nothing()).x;' }]); },
     (body) => { heard.push(...toolAnswers(body).slice(-2)); return calls(['space_create', { name: '雲端空間', icon: '☁️', html: PAGE.replace('space.load("cups", 0)', '(space.storage(), 1)') }]); },
     () => 'It shows what is left.'
@@ -210,6 +217,8 @@ test('"make me a space to see how much of my cloud storage is left" (Allen, 2026
   assert.equal(answer.status, 'complete');
   assert.match(heard[0], /This message asks for a space.*HOW TO MAKE A SPACE.*space\.storage\(\)/s);
   assert.doesNotMatch(heard[1], /space_guide/);
+  const looked = liftSandboxRunBlock(answer.text).run.tools.filter((tool) => tool.key === 'spaceLooking');
+  assert.deepEqual([looked[0].title, looked[0].lang, JSON.parse(looked[0].out).used], ['room left', 'javascript', 125_000_000]);
   assert.match(heard[1], /space_try/);
   assert.match(heard[2], /enough was looked up\. Make the space now/);
   assert.match(heard[3], /It gave:/);

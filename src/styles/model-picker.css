@@ -230,25 +230,6 @@
 
 .mp-tag { padding: 0.05rem 0.4rem; border: 1px solid var(--border-color); border-radius: 999px; }
 
-.mp-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-
-.mp-mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 1.15rem;
-    height: 1.15rem;
-    border: 1.5px solid color-mix(in srgb, var(--text-primary) 40%, transparent);
-    border-radius: 0.3rem;
-    color: transparent;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.mp-mark svg { width: 0.8rem; height: 0.8rem; }
-.mp-pick input[type='radio'] + .mp-mark { border-radius: 50%; }
-.mp-pick input:checked + .mp-mark { border-color: var(--text-primary); background: var(--text-primary); color: var(--modal-bg); }
-.mp-pick input:focus-visible + .mp-mark { box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-primary) 35%, transparent); }
-
 .mp-section { padding: 0.25rem 0.1rem 0.6rem; }
 
 .mp-section-head {

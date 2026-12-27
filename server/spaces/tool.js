@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { partialJsonString } from '../../src/app/runtime/features/tool-call-formats.js';
-import { sandboxText } from '../../src/app/runtime/sandbox/sandbox-texts.js';
+import { sandboxText, spaceStepLabel } from '../../src/app/runtime/sandbox/sandbox-texts.js';
 import { listPictures, pictureData } from '../../src/data/conversation-pictures.js';
 import { MAX_RESULT_IMAGE_CHARS } from '../../src/data/tool-result.js';
 import { modelSupportsVision } from '../../src/app/runtime/shell/model-registry.js';
@@ -20,7 +20,7 @@ const PARTS = {
   job: { type: 'string', maxLength: 60000, description: 'The background program (see the guide), or left out when nothing has to happen while nobody looks.' },
   job_every_minutes: { type: 'integer', minimum: 5, maximum: 10080, description: 'How often the background program runs: 60 is every hour, on the hour.' },
   job_daily_at: { type: 'string', maxLength: 5, description: 'HH:MM in the time zone of the user, in place of job_every_minutes: once a day.' },
-  uses: { type: 'array', items: { type: 'string', enum: ['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search'] }, description: 'What of the user\'s, and which services, it calls.' },
+  uses: { type: 'array', items: { type: 'string', enum: ['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'camera', 'microphone', 'location', 'model', 'search'] }, description: 'What of the user\'s, and which services, it calls.' },
   sites: { type: 'array', items: { type: 'string', maxLength: 200 }, description: 'The hosts it reads.' },
   data_json: { type: 'string', maxLength: 200000, description: 'What it remembers from the start, as one JSON object {"key": value}: everything that belongs to the user.' },
   pictures: {
@@ -31,11 +31,22 @@ const PARTS = {
   }
 };
 
+// The rows of the calls that are shown: what is done, with what.
+const KEYS = { space_try: 'spaceLooking', space_create: 'spaceWriting', space_edit: 'spaceChanging', space_undo: 'spaceUndoing', space_delete: 'spaceRemoving' };
+/** A text of a call that is still being written, once all of it is there ('' before). */
+const wholeString = (raw, key) => { const found = new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(raw.slice(0, 4000)); try { return found ? JSON.parse(found[1]) : ''; } catch { return ''; } };
+const shortly = (text) => { const line = String(text || '').replace(/\s+/g, ' ').trim(); return line.length > 60 ? `${line.slice(0, 58)}…` : line; };
+/** The change of a page as lines taken away and put in. */
+const diffOf = ({ edits, html, job }) => [
+  ...(Array.isArray(edits) ? edits.map((edit) => [...String(edit?.find ?? '').split('\n').map((line) => `- ${line}`), ...(edit?.replace ? String(edit.replace).split('\n').map((line) => `+ ${line}`) : [])].join('\n')) : []),
+  ...(html ? [String(html).split('\n').map((line) => `+ ${line}`).join('\n')] : []), ...(job ? [String(job).split('\n').map((line) => `+ ${line}`).join('\n')] : [])
+].join('\n\n');
+
 export const SPACE_TOOLS = Object.freeze([
   { name: 'space_guide', description: 'How to make a space (a full page of its own for the user: an app, a dashboard, a tracker, a game, a page made after a picture). Call it once before space_create. It answers at once.', parameters: { type: 'object', properties: { idea: { type: 'string', maxLength: 300, description: 'In a few words, what the space will be.' } } } },
-  { name: 'space_try', description: 'Runs a few lines of JavaScript with `space` (every call of the guide, on the real things of this user) and shows you what they give, so that you know the form and the figures before you write the page, or can look why something fails. The body of an async function: end it with `return …`. Example: return await space.storage(). Nothing is kept.', parameters: { type: 'object', properties: { code: { type: 'string', maxLength: 20000, description: 'The lines.' } }, required: ['code'] } },
+  { name: 'space_try', description: 'Runs a few lines of JavaScript with `space` (every call of the guide, on the real things of this user) and shows you what they give, so that you know the form and the figures before you write the page, or can look why something fails. The body of an async function: end it with `return …`. Example: return await space.storage(). Nothing is kept.', parameters: { type: 'object', properties: { what: { type: 'string', maxLength: 60, description: 'What you look at, in the language of the user, a few words ("雲端儲存空間的用量"). The user sees it.' }, code: { type: 'string', maxLength: 20000, description: 'The lines.' } }, required: ['what', 'code'] } },
   { name: 'space_create', description: 'Makes a new space. Read space_guide first.', parameters: { type: 'object', properties: { name: { type: 'string', maxLength: 60, description: 'A short name in the language of the user, 2 to 6 characters in Chinese.' }, icon: { type: 'string', maxLength: 16, description: 'One emoji that fits.' }, ...PARTS, html: { type: 'string', maxLength: 400000, description: 'The complete HTML document.' } }, required: ['name', 'icon', 'html'] } },
-  { name: 'space_edit', description: 'Changes a space: only what is given changes. For the page give `edits` (each `find` is copied exactly from the page and occurs in it once), or `html` with the whole new page when most of it is new.', parameters: { type: 'object', properties: { id: ID, what: { type: 'string', maxLength: 300, description: 'In a few words, what is changed.' }, name: { type: 'string', maxLength: 60 }, icon: { type: 'string', maxLength: 16 }, ...PARTS, remove_job: { type: 'boolean', description: 'true: it has no background program any more.' }, edits: { type: 'array', maxItems: 60, items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'] } }, html: { type: 'string', maxLength: 400000 } } } },
+  { name: 'space_edit', description: 'Changes a space: only what is given changes. For the page give `edits` (each `find` is copied exactly from the page and occurs in it once), or `html` with the whole new page when most of it is new.', parameters: { type: 'object', properties: { id: ID, what: { type: 'string', maxLength: 300, description: 'What is changed, in the language of the user, a few words ("數字改大"). The user sees it.' }, name: { type: 'string', maxLength: 60 }, icon: { type: 'string', maxLength: 16 }, ...PARTS, remove_job: { type: 'boolean', description: 'true: it has no background program any more.' }, edits: { type: 'array', maxItems: 60, items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'] } }, html: { type: 'string', maxLength: 400000 } } } },
   { name: 'space_read', description: 'The source of a space as it is now (its page and its background program), what it remembers, and how the background program went.', parameters: { type: 'object', properties: { id: ID, data_key: { type: 'string', maxLength: 120, description: 'To see one thing it remembers in place of the source.' } } } },
   { name: 'space_undo', description: 'Puts the page and the program of a space back to how they were some changes ago.', parameters: { type: 'object', properties: { id: ID, steps: { type: 'integer', minimum: 1, maximum: 12, description: '1: before the last change.' } } } },
   { name: 'space_list', description: 'All the spaces of the user.', parameters: { type: 'object', properties: {} } },
@@ -77,6 +88,9 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   // (A message that asks for a space comes with the guide.)
   let guided = options.make === true;
   let looks = 0;
+  // What the last call did, for its row in the list of the steps.
+  let step = null;
+  let wrong = [];
   let tries = 0;
   const checks = new Map();
   // The spaces of this chat, the last changed first: what "the space" means.
@@ -98,15 +112,30 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
     throw new SpaceError('not_found', 'No space was made in this chat: give its id (space_list shows them all).');
   };
 
+  // ----- the row of a call: its label, and what it opens to
+  const nameOf = (args) => inChat.find(({ row }) => row.id === String(args?.id || ''))?.row.name || changes.at(-1)?.name || inChat[0]?.row.name || '';
+  const titleOf = (name, args) => shortly(name === 'space_create' ? args?.name : name === 'space_undo' || name === 'space_delete' ? nameOf(args) : args?.what);
+  const labelOf = (name, args) => spaceStepLabel(language, KEYS[name], { title: titleOf(name, args) });
+  function stepOf(name, args, given) {
+    const made = { key: KEYS[name], title: titleOf(name, args) };
+    if (name === 'space_try') return { ...made, code: String(args.code || ''), lang: 'javascript', ...(options.inProject ? {} : { out: String(given?.content ?? given).split('\n').slice(1).join('\n') }) };
+    if (name === 'space_create') return { ...made, code: String(args.html || ''), lang: 'html', out: wrong.join('\n') };
+    if (name === 'space_edit') return { ...made, code: diffOf(args), lang: 'diff', out: wrong.join('\n') };
+    return made;
+  }
+
   // ----- what is being written, for the pages that are watching
   let draft = null;
   let draftAt = 0;
-  let writing = false;
+  let writing = '';
+  // What the model is at while it thinks: a page takes it minutes, and "Thinking" alone looks as if nothing went on.
+  const aim = (key) => emit({ type: 'aim', label: key ? sandboxText(language, key) : '' });
   /** The arguments of a call as they come. */
   function progress({ name, arguments: raw }) {
     if (!['space_create', 'space_edit'].includes(name) || typeof raw !== 'string') return;
     // (Writing a page takes a while: the step says so from its first word on.)
-    if (!writing) { writing = true; emit({ type: 'prepare', text: sandboxText(language, 'spaceWriting') }); }
+    const label = labelOf(name, { name: wholeString(raw, 'name'), what: wholeString(raw, 'what') });
+    if (writing !== label) { writing = label; emit({ type: 'writing', label, kind: 'skill' }); }
     const at = now();
     if (at - draftAt < DRAFT_MS) return;
     draftAt = at;
@@ -146,6 +175,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   async function report(row, before) {
     const lines = [before];
     const { faults } = pageProblems(row.source);
+    wrong = faults;
     if (faults.length) return `${lines.join('\n')}\nThe page has faults and does not work yet:\n- ${faults.join('\n- ')}\nPut them right now with space_edit.`;
     if (row.job) {
       if (row.needs?.includes('usage') || row.needs?.includes('model')) lines.push(`The background program waits for a key of the user (${row.needs.join(', ')}); the page gives it by itself if the user has one, and it runs then.`);
@@ -160,6 +190,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
     }
     const seen = await check(row);
     if (!seen) return lines.join('\n');
+    wrong = seen.errors.map((error) => `${error.message}${error.line ? ` (${error.line})` : ''}`);
     if (seen.errors.length) lines.push(`The page was run and has errors:\n${seen.errors.map((error) => `- ${error.message}${error.line ? ` (line ${error.line})` : ''}`).join('\n')}\nPut them right with space_edit.`);
     else lines.push('The page was run on the screen of the user and had no errors.');
     const canSee = modelSupportsVision(capture().model.info) && seen.picture && looks < MOST_LOOKS;
@@ -209,7 +240,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   const request = () => { const { model, request: asked, tools } = capture(); return { model, request: asked, tools }; };
 
   async function act(name, args) {
-    if (name === 'space_guide') { const isNew = !guided; guided = true; first.begin(); return isNew ? spaceGuide() : 'You have the guide already: it is above.'; }
+    if (name === 'space_guide') { const isNew = !guided; guided = true; first.begin(); if (isNew) aim('spaceThinking'); return isNew ? spaceGuide() : 'You have the guide already: it is above.'; }
     if (name === 'space_try') {
       tries += 1;
       const { model, request: asked } = capture();
@@ -225,6 +256,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
       const pictures = await addPictures(row, args.pictures);
       note(row, 'create');
       first.made();
+      aim('spaceChecking');
       return report(row, [`The space "${row.name}" was made (id ${row.id}).`, pictures].filter(Boolean).join('\n'));
     }
     const id = await idOf(args);
@@ -244,6 +276,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
       const pictures = await addPictures(row, args.pictures);
       note(row, 'update');
       first.made();
+      aim('spaceChecking');
       return report(row, ['The space was changed.', pictures].filter(Boolean).join('\n'));
     }
     if (name === 'space_undo') {
@@ -269,23 +302,30 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
     handles: (name) => NAMES.has(name),
     noteFor: () => null,
     heldBack: (calls_) => first.heldBack(calls_),
-    stepEvent: (call) => (['space_create', 'space_edit', 'space_undo'].includes(call?.name) ? { type: 'memory', key: 'spaceWriting', label: sandboxText(language, 'spaceWriting') } : call?.name === 'space_try' ? { type: 'memory', key: 'spaceLooking', label: sandboxText(language, 'spaceLooking') } : null),
+    stepEvent: (call) => (KEYS[call?.name] ? { type: 'memory', key: KEYS[call.name], label: labelOf(call.name, call.args) } : null),
+    outcome: () => { const done = step; step = null; return done; },
+    /** The reply begins: a message that asks for a space says from its first word on what it is at. */
+    begin() { if (options.make === true) aim('spaceThinking'); },
     progress,
     answer,
     async run(call) {
       calls += 1;
+      writing = '';
       const args = call?.args && typeof call.args === 'object' ? call.args : {};
       // A page that is longer than the model may write in one go ends in the middle: its call cannot be read.
       if (['space_create', 'space_edit'].includes(call?.name) && !args.html && !args.edits && /"html"\s*:/.test(String(call?.arguments || ''))) {
         return `The page was cut off after ${String(call.arguments).length} characters (the most you can write in one go), and nothing was kept. Make it in steps: space_create with a shorter page that already works, then add the rest with space_edit, a few parts at a time.`;
       }
       try {
-        return await act(call?.name, args);
+        wrong = [];
+        const given = await act(call?.name, args);
+        step = KEYS[call?.name] ? stepOf(call.name, args, given) : null;
+        return given;
       } catch (error) {
         if (error instanceof SpaceError) return `It could not be done, and nothing was changed: ${error.message}`;
         return `It could not be done now: ${String(error?.message || '').slice(0, 200) || 'the spaces cannot be reached'}. Tell the user to try again in a moment.`;
       } finally {
-        if (call?.name !== 'space_guide') { draft = null; writing = false; }
+        if (call?.name !== 'space_guide') { draft = null; writing = ''; }
       }
     }
   };
