@@ -10,8 +10,8 @@ import { slidesForKeyboard } from '../motion/phone-slide.js';
 import { endRoomOf } from '../motion/reader-scroll-guard.js';
 
 /** The way of the finger (px) past the end before the ring shows, and until it is full. */
-export const PULL_FROM = 14;
-export const PULL_FULL = 150;
+export const PULL_FROM = 24;
+export const PULL_FULL = 260;
 const RADIUS = 16;
 const ROUND = 2 * Math.PI * RADIUS;
 /** The ring stands in the middle of the room that opened under the last words, but never far from the message box. */

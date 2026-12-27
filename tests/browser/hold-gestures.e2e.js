@@ -180,19 +180,22 @@ test('on a phone the box is held to speak and the send button is held to choose 
     assert.deepEqual(await ring(), [true, false, '新對話']);
     // (The chat may be given more range at its end under the finger, reader-scroll-guard.js: the ring goes on from where it is.)
     await page.evaluate(() => { const chat = document.getElementById('chat-container'); chat.style.setProperty('--end-room', `${(Number.parseFloat(chat.style.getPropertyValue('--end-room')) || 0) + 30}px`); });
+    // (Not yet full where it was before: the way is long on purpose, so that it is not done by the way.)
     await pullTo(508, 440);
-    assert.deepEqual(await ring(), [true, true, '新對話']);
-    await pullTo(452, 500);
     assert.deepEqual(await ring(), [true, false, '新對話']);
-    await pullTo(488, 440);
+    await pullTo(428, 340);
     assert.deepEqual(await ring(), [true, true, '新對話']);
-    await pullTo(452, 640);
+    await pullTo(352, 460);
+    assert.deepEqual(await ring(), [true, false, '新對話']);
+    await pullTo(448, 340);
+    assert.deepEqual(await ring(), [true, true, '新對話']);
+    await pullTo(352, 640);
     await touch('touchEnd');
     await page.waitForTimeout(500);
     assert.equal(await page.locator('#message-list .model-message').count(), 2);
     await page.evaluate(() => { const chat = document.getElementById('chat-container'); chat.scrollTop = chat.scrollHeight; });
     await touch('touchStart', 200, 620);
-    await pullTo(608, 440);
+    await pullTo(608, 340);
     await touch('touchEnd');
     await page.waitForFunction(() => !document.querySelector('#message-list .model-message') && document.activeElement?.id === 'message-input');
     assert.deepEqual(problems, []);

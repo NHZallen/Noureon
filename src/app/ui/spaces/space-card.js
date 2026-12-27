@@ -115,13 +115,14 @@ export function createSpaceCards({ document, language, client, serve, open, menu
         host.append(frame.element);
         size();
         await whenSettled(frame, { view: win, mostMs: report ? 6000 : 9000 });
-        if (host === shot) show(frame.element, frame.dispose);
+        // (The page is not shown: the picture taken of it draws its words a little otherwise (the fonts of the web are not in it), and going from the one to the other was seen as a jump. Only the picture is shown.)
         if (report) report({ errors, picture: await frame.picture({ waitMs: 4500 }) });
         const top = await frame.picture({ scale: 2, height: SHOWN, waitMs: 6000 });
         if (top) {
           const url = keepPoster(found.opened.space, top);
-          if (host === shot) { const node = image(url); await node.decode?.().catch(() => {}); show(node); layer.url = url; } else frame.dispose();
-        } else { frame.tell('still'); if (host !== shot) frame.dispose(); }
+          if (host === shot) { const node = image(url); await node.decode?.().catch(() => {}); show(node); layer.url = url; }
+          frame.dispose();
+        } else if (host === shot) { frame.tell('still'); show(frame.element, frame.dispose); } else frame.dispose();
         return true;
       },
       take() {

@@ -3,67 +3,14 @@
 
 import { buildConversationMobileContextMenuMarkup, buildFolderMobileContextMenuMarkup, buildAstraMobileContextMenuMarkup } from './mobile-context-menu-markup.js';
 import { askPinNoura } from '../../ui/pins/pins.js';
-
-const CLOSE_DISTANCE = 100;
-const ACTION_DELAY_MS = 300;
+import { openContextSheet } from '../../ui/sheet/context-sheet.js';
 
 export function createMobileContextMenus({
     document, elements: ALL_ELEMENTS, i18n, getUiLanguage, getConversations, getFolders, getAstras, requestAnimationFrame, setTimeout,
     showRenameModal, togglePinChat, archiveChat, deleteChat, moveConversationToFolder, renderBatchMoveModal,
     showFolderSettingsModal, deleteFolder, deleteAstras, openAvatarEditor, editAstras, toggleModal
 }) {
-    const openSheet = (markup, runAction) => {
-        document.getElementById('mobile-context-menu-wrapper')?.remove();
-        const menuWrapper = document.createElement('div');
-        menuWrapper.id = 'mobile-context-menu-wrapper';
-        const overlay = document.createElement('div');
-        overlay.id = 'mobile-context-menu-overlay';
-        const menu = document.createElement('div');
-        menu.id = 'mobile-context-menu';
-        menu.innerHTML = markup;
-        menuWrapper.appendChild(overlay);
-        menuWrapper.appendChild(menu);
-        document.body.appendChild(menuWrapper);
-        requestAnimationFrame(() => {
-            overlay.classList.add('visible');
-            menu.classList.add('visible');
-        });
-        const closeMenu = () => {
-            overlay.classList.remove('visible');
-            menu.classList.remove('visible');
-            menu.addEventListener('transitionend', () => menuWrapper.remove(), { once: true });
-        };
-        overlay.addEventListener('click', closeMenu);
-        let touchStartY = 0;
-        let touchMoveY = 0;
-        menu.addEventListener('touchstart', (e) => {
-            touchStartY = e.touches[0].clientY;
-        }, { passive: true });
-        menu.addEventListener('touchmove', (e) => {
-            touchMoveY = e.touches[0].clientY;
-            const deltaY = touchMoveY - touchStartY;
-            if (deltaY > 0) {
-                menu.style.transform = `translateY(${deltaY}px)`;
-            }
-        }, { passive: true });
-        menu.addEventListener('touchend', () => {
-            const deltaY = touchMoveY - touchStartY;
-            if (deltaY > CLOSE_DISTANCE) {
-                closeMenu();
-            } else {
-                menu.style.transform = '';
-            }
-            touchStartY = 0;
-            touchMoveY = 0;
-        });
-        menu.addEventListener('click', (e) => {
-            const actionTarget = e.target.closest('.menu-item');
-            if (!actionTarget) return;
-            const action = actionTarget.dataset.action;
-            closeMenu();
-            setTimeout(() => runAction(action, e), ACTION_DELAY_MS);
-        });
-    };
+    const openSheet = (markup, run) => openContextSheet({ document, markup, run, requestAnimationFrame, setTimeout });
     const text = () => i18n[getUiLanguage()];
 
     const showMobileContextMenu = (convId) => {

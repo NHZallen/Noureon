@@ -1,7 +1,9 @@
 // What can be done with a space (docs/superpowers/specs/2026-12-27-spaces-design.md, §6), and the small questions that go with it. The same things from three places, with what Allen wanted at each: the card in the
 // chat (pin, share), the side bar (pin, rename, icon, delete), the open space (share, rename, icon, delete, with its icon and name on top on a phone).
 
+import { buildSpaceMobileContextMenuMarkup } from '../../runtime/features/mobile-context-menu-markup.js';
 import { ICONS, isWide, make, openMenu, openSheet } from '../projects/project-parts.js';
+import { openContextSheet } from '../sheet/context-sheet.js';
 import { openEmojiPicker } from '../schedule/schedule-emoji.js';
 import { askQuestion } from '../schedule/schedule-parts.js';
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
@@ -30,10 +32,15 @@ export function spaceItems(space, place, language, act) {
 }
 
 /**
- * Shows them: at the button on a computer and for the card, from below on a phone for the open space (with its icon and name on top). `anchor`: the button, `point`: where it was pressed long or with the right button.
+ * Shows them: at the button on a computer and for the card; from below on a phone for the open space (with its icon and name on top) and for one held in the menu (the sheet a chat has). `anchor`: the button, `point`: where it was pressed long or with the right button.
  */
 export function openSpaceMenu({ document, language, space, place, anchor = null, point = null, act, onClose = () => {} }) {
   const items = spaceItems(space, place, language, act);
+  if (!isWide(document) && place === 'side') {
+    // (In the order of a chat's sheet, with the signs the spaces have everywhere.)
+    const rows = ['rename', 'pin', 'icon', 'remove'].map((name) => items.find((item) => item.name === name)).filter(Boolean);
+    return openContextSheet({ document, markup: buildSpaceMobileContextMenuMarkup({ name: space.name, rows }), run: (name) => rows.find((item) => item.name === name)?.action(), onClose });
+  }
   if (isWide(document) || place !== 'open') {
     const menu = openMenu({ document, root: document.body, anchor, point, align: place === 'side' ? 'start' : 'end', items, onClose });
     // (On a computer only what the person has to do something about is said: it stopped, or a key is missing.)

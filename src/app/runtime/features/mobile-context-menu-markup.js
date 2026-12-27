@@ -1,4 +1,5 @@
 import { pinIcon, unpinIcon } from '../../ui/icons/pin-icons.js';
+import { html, raw } from '../../ui/dom/safe-html.js';
 import { escapeHTML } from '../shell/shell-utilities.js';
 
 const EDIT_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" /></svg>';
@@ -26,6 +27,13 @@ export function buildConversationMobileContextMenuMarkup({ title, folderId, pinn
                     <div class="menu-item delete" data-action="delete">${DELETE_ICON_SVG}<span>${text.delete || '刪除'}</span></div>
                 </div>
             `;
+}
+
+
+/** A space of the menu held: the sheet a chat has, with the spaces' own signs. `rows`: [{ name, label, mark, danger }] (ui/spaces/space-menu.js). */
+export function buildSpaceMobileContextMenuMarkup({ name, rows = [] } = {}) {
+  const list = rows.map((row) => html`<div class="menu-item${raw(row.danger ? ' delete' : '')}" data-action="${row.name}">${raw(row.mark)}<span>${row.label}</span></div>`).join('');
+  return `${html`<div class="menu-header">${name}</div>`}<div class="menu-options">${list}</div>`;
 }
 
 export function buildFolderMobileContextMenuMarkup({ name, text = {} } = {}) {
