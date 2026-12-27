@@ -31,7 +31,12 @@ export function openContextSheet({ document, markup, run, onClose = () => {}, re
     menu.addEventListener('transitionend', () => wrapper.remove(), { once: true });
     if (!closed) { closed = true; onClose(); }
   };
-  overlay.addEventListener('click', close);
+  // The finger that held the row is still down when the sheet comes up under it, and an iPhone can take its lifting for a press: on the dim part that put the sheet away at once, on a row it did
+  // what the row says. Only a press that began on the sheet counts (a click from a key or a screen reader has no press before it: its `detail` is 0).
+  let pressed = false;
+  for (const type of ['pointerdown', 'touchstart']) wrapper.addEventListener(type, () => { pressed = true; }, { capture: true, passive: true });
+  const meant = (event) => pressed || !event.detail;
+  overlay.addEventListener('click', (event) => { if (meant(event)) close(); });
   let touchStartY = 0;
   let touchMoveY = 0;
   menu.addEventListener('touchstart', (event) => { touchStartY = event.touches[0].clientY; }, { passive: true });
@@ -48,7 +53,7 @@ export function openContextSheet({ document, markup, run, onClose = () => {}, re
   });
   menu.addEventListener('click', (event) => {
     const row = event.target.closest('.menu-item');
-    if (!row) return;
+    if (!row || !meant(event)) return;
     const { action } = row.dataset;
     close();
     setTimeout(() => run(action, event), ACTION_DELAY_MS);

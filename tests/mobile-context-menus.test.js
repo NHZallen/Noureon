@@ -97,6 +97,29 @@ test('the sheet closes on the overlay and when pulled down far enough', () => {
   }
 });
 
+test('lifting the finger that held the row is not a press on the sheet that came up under it', () => {
+  const { document, window, cleanup } = createDom();
+  try {
+    const { api, calls, runTimers } = menus(document);
+    api.showMobileContextMenu('c');
+    const menu = () => document.getElementById('mobile-context-menu');
+    const overlay = () => document.getElementById('mobile-context-menu-overlay');
+    // (A tap of a finger or a mouse is a click with a count; no press began on the sheet.)
+    const lifted = (node) => node.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }));
+    lifted(overlay());
+    assert.ok(menu().classList.contains('visible'), 'the dim part does not put it away');
+    lifted(menu().querySelector('[data-action="pin"]'));
+    assert.ok(menu().classList.contains('visible'), 'nor does a row do what it says');
+    runTimers();
+    assert.deepEqual(calls, []);
+    overlay().dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+    lifted(overlay());
+    assert.equal(menu().classList.contains('visible'), false, 'a press of its own does');
+  } finally {
+    cleanup();
+  }
+});
+
 test('a held folder and a held Noura run their own actions', () => {
   const { document, cleanup } = createDom();
   try {

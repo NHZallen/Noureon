@@ -40,8 +40,8 @@ export function createSidebarSpaces({ document, language, spaces, hasAccount = (
     });
     row.addEventListener('pointermove', (event) => { if (timer && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 8) stop(); });
     for (const name_ of ['pointerup', 'pointercancel', 'pointerleave']) row.addEventListener(name_, stop);
-    // (The finger that held it lifts over what came up: that is not a press on it, which would put it away again.)
-    row.addEventListener('touchend', (event) => { if (held) { event.preventDefault(); held = false; } }, { passive: false });
+    // (The finger that held it lifts over what came up: that is not a press on the row. `held` stays until the next press, for a click that comes all the same.)
+    row.addEventListener('touchend', (event) => { if (held) event.preventDefault(); }, { passive: false });
     row.addEventListener('contextmenu', (event) => { event.preventDefault(); if (!isPhone()) void spaces.showMenu(space, 'side', { point: { x: event.clientX, y: event.clientY } }); });
     row.addEventListener('click', () => { if (held) { held = false; return; } void spaces.open(space.id); });
     row.addEventListener('keydown', (event) => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void spaces.open(space.id); } });
