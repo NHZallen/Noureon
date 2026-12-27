@@ -39,7 +39,7 @@
 ## 其他
 
 - 全站有一些 `!important` 會吃掉元件的樣式（`box-shadow: none`、按鈕的 `color`）。元件上的外框、選取環用偽元素或 `outline`，不靠按鈕的 `box-shadow`。
-- 用瀏覽器真的看過：用真正的 `src/styles/main.css` 加自己的樣式，淺色與深色各看一次（Playwright 截圖），不要只靠測試。
+- 用瀏覽器真的看過：用真正的 `src/styles/main.css` 加自己的樣式，淺色與深色各看一次（Playwright 截圖），不要只靠測試。**看打包後的版本**（`npm run build` 再開），不要只看開發模式：樣式檔的載入兩邊不一樣（2026-12-27 排程頁）。
 - 五語文字、`tokens.css` 顏色名稱、共用模組不碰 `window` 等規則照 `AGENTS.md`。
 
 ## 之後補的（2026-10-31）

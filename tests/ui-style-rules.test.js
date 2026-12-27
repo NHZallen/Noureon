@@ -85,3 +85,14 @@ test('a line of explanation is one short sentence: the rest is in the help cente
   assert.ok(told.length > 20);
   assert.deepEqual(told.filter(([, value]) => value.length > 32).map(([key, value]) => `${key}: ${value}`), []);
 });
+
+test('a style asks only for names that are there: one that is not leaves the part without a colour, and nothing says so', () => {
+  const source = new URL('../src/', import.meta.url);
+  const sheets = readdirSync(source, { recursive: true }).filter((file) => file.endsWith('.css')).map((file) => readFileSync(new URL(file, source), 'utf8')).join('\n');
+  const given = new Set([...stripComments(sheets).matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
+  const files = FILES.filter((file) => file.includes('schedule'));
+  for (const file of files) {
+    const asked = [...stripComments(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).matchAll(/var\((--[\w-]+)\s*\)/g)].map((match) => match[1]);
+    assert.deepEqual([...new Set(asked)].filter((name) => !given.has(name)), [], file);
+  }
+});

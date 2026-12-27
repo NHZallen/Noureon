@@ -28,7 +28,7 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   const menu = createMenuNeighbour({ document, name: 'schedules' });
   // The screens and their styles are a separate part, loaded the first time.
   const importParts = load || (async () => {
-    const styles = [import('../../../styles/projects.css'), import('../../../styles/projects-wide.css'), import('../../../styles/project-motion.css'), import('../../../styles/projects-composer.css'), import('../../../styles/schedule.css').then(() => import('../../../styles/schedule-wide.css'))];
+    const styles = [import('../../../styles/projects.css'), import('../../../styles/projects-wide.css'), import('../../../styles/project-motion.css'), import('../../../styles/projects-composer.css'), import('../../../styles/schedule.css'), import('../../../styles/schedule-wide.css')];
     const [page, editor, share, texts, parts] = await Promise.all([import('../../ui/schedule/schedule-page.js'), import('../../ui/schedule/schedule-editor.js'), import('../../ui/schedule/schedule-share.js'), import('../../ui/schedule/schedule-texts.js'), import('../../ui/schedule/schedule-ideas.js'), ...styles.map((style) => style.catch((error) => console.warn('A style of the scheduled tasks did not load.', error)))]);
     return { ...page, ...editor, ...share, ...texts, ...parts };
   });
