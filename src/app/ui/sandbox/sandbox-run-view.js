@@ -85,6 +85,31 @@ function connectorRows(document, run, language) {
   return [...tools, ...(run.connectors || []).map((name) => renderRow(document, { kind: 'connector', label: sandboxText(language, 'connectorUsing', { connector: name }), body: [] }))];
 }
 
+/**
+ * The rows of what the reply did before and between its words: the pages, the skills and memory and the like, the connectors, the pictures.
+ * With stretches of thinking kept one by one (`run.thoughts`), they are put where they happened among those rows (`run.order`), as the live
+ * list had them; each says how long that stretch was.
+ */
+function processRows(document, run, language) {
+  const web = ownSources(run).length ? sourcesRows(document, ownSources(run), language, run.web) : [];
+  const used = connectorRows(document, run, language);
+  const tools = used.slice(0, (run.tools || []).length);
+  const connectors = used.slice(tools.length);
+  const pictures = pictureRows(document, run, language);
+  if (!run.thoughts?.length) return [...web, ...tools, ...connectors, ...pictures];
+  const thoughts = run.thoughts.map((entry, index) => thoughtRow(document, entry.text, language, {
+    label: thinkingLabel({ thoughtKind: run.thoughtKind, thoughtMs: entry.ms, thoughtInterrupted: run.thoughtInterrupted && index === run.thoughts.length - 1 }, language)
+  }));
+  const queues = { t: thoughts, w: web, o: tools, c: connectors, p: pictures };
+  // (The one row of pages of a search made before the model has no place of its own: it comes first.)
+  const rows = run.web?.length ? [] : web.splice(0);
+  for (const letter of run.order || '') {
+    const row = queues[letter]?.shift();
+    if (row) rows.push(row);
+  }
+  return [...rows, ...web, ...tools, ...connectors, ...pictures, ...thoughts];
+}
+
 // The pictures the text model looked at, was asked about and drew: a row each (ui/sandbox/picture-steps-view.js).
 function pictureRows(document, run, language) {
   return (run.pictures || []).map((step) => {
@@ -179,8 +204,7 @@ function councilRunElement(document, container, run, language) {
   const timeline = element(document, 'div', 'council-tl-saved');
   timeline.innerHTML = councilTimelineHTML({ ...run.council, stage: 'completed' }, { language });
   list.append(timeline);
-  if (ownSources(run).length) list.append(...sourcesRows(document, ownSources(run), language, run.web));
-  list.append(...connectorRows(document, run, language));
+  list.append(...processRows(document, run, language));
   run.steps.forEach((step, index) => {
     if (step.thought) list.append(thoughtRow(document, step.thought, language));
     list.append(stepRow(document, step, index, language));
@@ -224,13 +248,13 @@ function createRunBody(document, run, { language = 'zh-TW' } = {}) {
   }
   if (run.council) return councilRunElement(document, container, run, language);
   // (A reply the browser agent worked in is a process too: its line says how long it all took, as the live line did, instead of only how long the model thought.)
-  if (!run.steps.length && (ownSources(run).length || run.connectors?.length || run.tools?.length || run.pictures?.length || run.segment || run.browser) && run.elapsedMs > 0) {
+  if (!run.steps.length && (ownSources(run).length || run.connectors?.length || run.tools?.length || run.pictures?.length || run.thoughts?.length || run.segment || run.browser) && run.elapsedMs > 0) {
     // A reply that searched the web but ran no Python is a process like any other: the one line with how long it took,
     // as the live view had, opening to the pages and the thinking. (Replies saved before the time was kept have no line.)
     const details = element(document, 'details', 'sandbox-run-details');
     const summary = element(document, 'summary', 'sandbox-run-summary', summaryText(run, language));
     const list = element(document, 'div', 'sandbox-run-steps');
-    list.append(...sourcesRows(document, ownSources(run), language, run.web), ...connectorRows(document, run, language), ...pictureRows(document, run, language));
+    list.append(...processRows(document, run, language));
     if (run.thought) list.append(thoughtRow(document, run.thought, language, { interrupted: run.thoughtInterrupted, label: thinkingLabel(run, language) }));
     details.append(summary, list);
     animateDetails(details);
@@ -239,8 +263,7 @@ function createRunBody(document, run, { language = 'zh-TW' } = {}) {
   }
   if (!run.steps.length) {
     // A reply without Python: the pages it searched, and how the model thought before it answered.
-    if (ownSources(run).length) container.append(...sourcesRows(document, ownSources(run), language, run.web));
-    container.append(...connectorRows(document, run, language), ...pictureRows(document, run, language));
+    container.append(...processRows(document, run, language));
     if (run.thought) container.append(renderReplyThinking(document, run, language));
     // Nothing else to say above the answer: only where it was made.
     else if (run.madeHere) container.append(element(document, 'p', 'sandbox-made-here', sandboxText(language, 'madeHere')));
@@ -249,8 +272,7 @@ function createRunBody(document, run, { language = 'zh-TW' } = {}) {
   const details = element(document, 'details', 'sandbox-run-details');
   const summary = element(document, 'summary', 'sandbox-run-summary', summaryText(run, language));
   const list = element(document, 'div', 'sandbox-run-steps');
-  if (ownSources(run).length) list.append(...sourcesRows(document, ownSources(run), language, run.web));
-  list.append(...connectorRows(document, run, language), ...pictureRows(document, run, language));
+  list.append(...processRows(document, run, language));
   run.steps.forEach((step, index) => {
     if (step.thought) list.append(thoughtRow(document, step.thought, language));
     list.append(stepRow(document, step, index, language));

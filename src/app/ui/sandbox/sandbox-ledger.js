@@ -12,6 +12,7 @@ import { createNetAskCards } from './net-ask-card.js';
 import { createSourceChips, mergeSources, putFirstSiteIcon, sourcesRowLabel } from '../../../shared/run-record/run-sources.js';
 import { keepEndInView } from '../motion/collapse-motion.js';
 import { fillThinkingText } from '../thinking/thinking-text.js';
+import { createThinkingBlock } from '../thinking/thinking-block.js';
 import { spaceStepBody } from './space-step.js';
 import { appendMiniRefs, markUsed, referencesLine, viewBody } from './picture-steps-view.js';
 
@@ -28,7 +29,7 @@ const sizeText = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toF
  * opens to the steps (`open`: it starts open). The steps are folded either way, newest too. Without it the steps are the list
  * itself (where this is inside a row of another list, such as the visual check's).
  */
-export function createSandboxLedger({ document, host, before = null, language = 'zh-TW', summary = false, open = false, startedAt: workStartedAt = null, madeHere = false, onNetAnswer = null, onCredentialAnswer = null, onConnectorAnswer = null, onImageAnswer = null, onBrowserCancel = null, onBrowserLive = null, onBrowserAnswer = null }) {
+export function createSandboxLedger({ document, host, before = null, language = 'zh-TW', summary = false, open = false, startedAt: workStartedAt = null, madeHere = false, onNetAnswer = null, onCredentialAnswer = null, onConnectorAnswer = null, onImageAnswer = null, onBrowserCancel = null, onBrowserLive = null, onBrowserAnswer = null, clock = () => Date.now() }) {
   const text = (key, values) => sandboxText(language, key, values);
   const outer = summary ? createLedger({ document, host, before }) : null;
   const line = outer ? outer.addRow(text('processWorking')) : null;
@@ -218,6 +219,11 @@ export function createSandboxLedger({ document, host, before = null, language = 
   const endCurrent = (state = 'done') => {
     const row = list.current;
     if (!row) return;
+    // A stretch of thinking says how long it was.
+    if (row === stretch?.row) {
+      stretch.collapse(null, { keepOpen: true });
+      return;
+    }
     // A row that only said the model was writing (and no step or answer came of it) goes.
     if (row.draft) {
       row.discard();
@@ -242,6 +248,19 @@ export function createSandboxLedger({ document, host, before = null, language = 
     const row = begin(label, kind ? { kind } : { body: true, kind: 'thought' });
     row.draft = true;
     return row;
+  };
+
+  // A stretch of thinking between two things the model did (a reply without Python): a line of its own, in its place among the rows.
+  let stretch = null;
+  const thinking = () => (stretch && stretch.row === list.current ? stretch : null);
+  const addStretch = ({ text: chunk, kind, label }) => {
+    if (!chunk) return;
+    if (!thinking()) {
+      endCurrent();
+      list.foldFinished();
+      stretch = createThinkingBlock({ document, list, language, now: () => eventAt ?? clock(), ...(label ? { label } : {}) });
+    }
+    stretch.add(chunk, kind);
   };
 
   // The model's thinking, as it streams, in the row of the round it belongs to.
@@ -483,8 +502,15 @@ export function createSandboxLedger({ document, host, before = null, language = 
           line.finish('done');
           line.node.classList.add('is-quiet');
         }
+      } else if (event.type === 'stretch') {
+        addStretch(event);
+      } else if (event.type === 'thought-end') {
+        thinking()?.collapse(event.ms ?? null, { keepOpen: true });
+      } else if (event.type === 'aim') {
+        thinking()?.setLabel(event.label);
       } else if (event.type === 'writing') {
         // The thinking is over and the model is writing what it will call: the line says so.
+        if (thinking()) endCurrent();
         if (list.current) list.current.setLabel(event.label);
         else beginDraft(event.label, event.kind);
       } else if (event.type === 'prepare') {

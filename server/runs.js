@@ -32,6 +32,7 @@ const RESTART = Symbol('restart');
 const MAX_WATCHERS_PER_USER = 12;
 // What a page that joins late is told of the steps of a reply with Python (their events, joined where they follow each other).
 const MAX_MIRRORED_STEP_CHARS = 600_000;
+const MAX_MIRRORED_STRETCH_CHARS = 12_000;
 // The same for the visual check: its pictures (small slides and sheets) make it larger.
 const MAX_MIRRORED_VISION_CHARS = 1_500_000;
 // A deep research's activity list, as far back as a page that joins late is told.
@@ -111,7 +112,7 @@ export function createRunManager({
     if (event.r) {
       live.answer = String(event.r.answer || '');
       // (How long it has been thinking already stays counted: a reply taken up after a restart says so, and pages that join are told it.)
-      const thought = { text: String(event.r.thought?.text || ''), kind: event.r.thought?.kind || 'model', ended: Boolean(event.r.thought?.ended), ms: Number(event.r.thought?.ms) || 0 };
+      const thought = { kind: event.r.thought?.kind || 'model', ended: Boolean(event.r.thought?.ended), ms: Number(event.r.thought?.ms) || 0 };
       live.thought = { ...thought, first: !thought.ended && thought.ms > 0 ? now() - thought.ms : null };
       live.sources = Array.isArray(event.r.sources) ? event.r.sources : [];
       live.elapsedFrom = Number(event.r.elapsedMs) || 0;
@@ -123,15 +124,16 @@ export function createRunManager({
     } else if (event.seg) {
       // The reply goes on in a new message: what the mirror holds is the new one's (the pages that join now are given that).
       live.answer = '';
-      live.thought = { text: '', kind: live.thought.kind, ended: false, ms: 0, first: null };
+      live.thought = { kind: live.thought.kind, ended: false, ms: 0, first: null };
       live.steps = { events: [], chars: 0 };
       live.elapsedFrom = 0;
       live.elapsedAt = now();
     } else if (typeof event.a === 'string') live.answer += event.a;
     else if (typeof event.th === 'string') {
-      live.thought.text += event.th;
       live.thought.first ??= now();
       if (event.k) live.thought.kind = event.k;
+      // The thinking is kept with the steps, where it happened among them, so a page that joins late draws it in its place.
+      mirrorStepEvent(live, { type: 'stretch', text: event.th, kind: live.thought.kind, t: Math.max(0, live.elapsedFrom + now() - live.elapsedAt) });
     } else if (typeof event.te === 'number') {
       live.thought.ended = true;
       live.thought.ms = event.te;
@@ -214,6 +216,13 @@ export function createRunManager({
       live.steps.chars += String(event.text || '').length;
       return;
     }
+    // (Of one stretch of a reply's thinking, no more than a page shows.)
+    if (last && event.type === 'stretch' && last.type === 'stretch' && last.kind === event.kind) {
+      const more = String(event.text || '').slice(0, Math.max(0, MAX_MIRRORED_STRETCH_CHARS - last.text.length));
+      last.text += more;
+      live.steps.chars += more.length;
+      return;
+    }
     if (last && event.type === 'output' && last.type === 'output' && last.n === event.n && last.stream === event.stream) {
       last.text = `${last.text || ''}${event.text || ''}`;
       live.steps.chars += String(event.text || '').length;
@@ -231,7 +240,8 @@ export function createRunManager({
       // Which message the reply is being written into (a reply that takes messages can be cut): a page that joins, or joins again, after a cut knows by it that its own message is over.
       ...(live.messageId ? { m: live.messageId } : {}),
       answer: live.answer,
-      thought: { text: live.thought.text, kind: live.thought.kind, ended: live.thought.ended, ms: live.thought.ended ? live.thought.ms : (live.thought.first ? now() - live.thought.first : live.thought.ms) },
+      // (The words of the thinking are among the steps.)
+      thought: { text: '', kind: live.thought.kind, ended: live.thought.ended, ms: live.thought.ended ? live.thought.ms : (live.thought.first ? now() - live.thought.first : live.thought.ms) },
       sources: live.sources,
       // A search the reply is making first (a packet): the source it uses, so a page that joins late shows "Searching with ..." too.
       ...(live.searching ? { ss: live.searching } : {}),
@@ -332,7 +342,7 @@ export function createRunManager({
     // The title of the conversation, when the page may be closed before it makes one (server/conversation-naming.js): the page asks once the reply is taken, it is done
     // a little later or when the reply ends, with the model and the key of this reply. Not for a visual check, a picture or a council (their model or key is not one that writes a title).
     const naming = isVision || isImage || isCouncil || task ? null : createRunNaming({ db, userId, spec, secrets, fetchImpl, setTimer, clearTimer, log });
-    const live = { holding: false, answer: '', thought: { text: '', kind: 'model', ended: false, ms: 0, first: null }, sources: [], elapsedFrom: 0, elapsedAt: now(), steps: { events: [], chars: 0 }, vision: { events: [], chars: 0 }, research: { state: null, activity: [] }, searching: '', documents: '', council: null, councilAt: 0, subscribers: new Set() };
+    const live = { holding: false, answer: '', thought: { kind: 'model', ended: false, ms: 0, first: null }, sources: [], elapsedFrom: 0, elapsedAt: now(), steps: { events: [], chars: 0 }, vision: { events: [], chars: 0 }, research: { state: null, activity: [] }, searching: '', documents: '', council: null, councilAt: 0, subscribers: new Set() };
     // What the person adds while an ordinary reply is made is taken at the next boundary of its loop (reply/steer-queue.js), where the reply is cut (below).
     const steer = isVision || isResearch || isImage || isCouncil || task ? null : createSteerQueue({ now });
     // (Those a restart found still waiting wait again.)

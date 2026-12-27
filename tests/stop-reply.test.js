@@ -63,8 +63,8 @@ test('the step list stops at the press: its line is over, and what still comes i
   document.body.innerHTML = '<div class="message-item"><div class="message-bubble"><div class="message-content"></div></div></div>';
   let clock = 1000;
   const view = createReplyLiveView({ targetElement: document.querySelector('.message-content'), getDocument: () => document, getConfig: () => ({ processOpen: true }), language: 'en', now: () => clock, serverReply: null, serverRun: null, madeHere: false, getRunStartedAt: () => 1000, onStepsShown() {} });
-  view.showThinking('First I look at the numbers.');
   view.event({ type: 'round', label: 'Thinking about it' });
+  view.showThinking('First I look at the numbers.');
   assert.ok(document.querySelector('.is-running'), 'something runs');
   clock += 4000;
   view.freeze();
@@ -75,7 +75,7 @@ test('the step list stops at the press: its line is over, and what still comes i
   view.event({ type: 'round', label: 'Another round' });
   view.freeze();
   assert.equal(document.body.textContent, seen);
-  assert.equal(view.thought.text, 'First I look at the numbers.');
+  assert.equal(view.thoughtRecord().thought, 'First I look at the numbers.');
   view.close();
 });
 

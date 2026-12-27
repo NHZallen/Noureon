@@ -9,7 +9,7 @@ import { createImageAnswerHandler } from '../image-tool/image-answer.js';
 import { createNetAnswerHandler } from '../cli/net-answer.js';
 import { createBrowserLiveHandler } from './browser-live-handler.js';
 import { createSandboxLedger } from '../../ui/sandbox/sandbox-ledger.js';
-import { createThinkingBlock } from '../../ui/thinking/thinking-block.js';
+import { createThoughtTrail } from '../../../shared/run-record/thought-trail.js';
 import { createDrawStage } from '../../ui/sandbox/draw-stage.js';
 import { createFileSkeleton } from '../../ui/files/file-skeleton.js';
 
@@ -18,18 +18,15 @@ import { createFileSkeleton } from '../../ui/files/file-skeleton.js';
  * did not take the reply, and its line says so. `getRunStartedAt`: when the reply began (the server's clock for a reply it makes).
  * `onStepsShown`: the step list is there, so the waiting dot is no longer drawn.
  */
-export function createReplyLiveView({ targetElement, getDocument, getConfig, language, now, serverReply, serverRun, madeHere, getRunStartedAt, onStepsShown }) {
+export function createReplyLiveView({ targetElement, getDocument, getConfig, language, now, serverReply, serverRun, madeHere, getRunStartedAt, onStepsShown, rowsOf = () => ({}) }) {
   // The step list in the message, above the answer: what the model and Python are doing now.
   let liveRun = null;
-  // A reply without Python shows the model's thinking above the answer, as it streams, and folds it when the answer starts.
-  let thinkingBlock = null;
-  // Every block made (more than one when words written before a search were taken for the answer, and work went on).
-  const thinkingBlocks = [];
-  let thought = { text: '', kind: 'raw', startedAt: null, endedAt: null };
+  // What the model thinks, a stretch at a time, each a row of the step list in its place (ui/thinking/thinking-block.js); kept the same way for
+  // the record of a reply made here (the server keeps its own). `rowsOf` says how many other rows the record has so far.
+  const trail = createThoughtTrail({ now });
+  let thought = { kind: 'raw' };
   // What is said while it thinks: that it thinks, or what about (the server tells it for a reply that makes a space).
   let thinkingLabel = sandboxText(language, 'thinkingLive');
-  // It is writing what it will call: it thinks no more until that is done.
-  let writing = false;
   // Whether any of the answer has arrived (stopping before it leaves the thinking interrupted).
   let answered = false;
   let answerStarted = false;
@@ -52,6 +49,7 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
         summary: true,
         open: getConfig().processOpen === true,
         madeHere,
+        clock: now,
         ...(serverRun ? {
           startedAt: getRunStartedAt(),
           onNetAnswer: createNetAnswerHandler({ getRun: () => serverRun }),
@@ -80,39 +78,24 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     serverReply?.notify?.('model-searches', language);
   };
 
-  // `soFarMs`: it has been thinking for this long already (a page that came in late); the server tells it.
-  const showThinking = (chunk, kind, soFarMs = 0) => {
+  const showThinking = (chunk, kind) => {
     if (!chunk || frozen) return;
-    thought.startedAt ??= now() - Math.max(0, Number(soFarMs) || 0);
-    thought = { ...thought, text: (thought.text + chunk).slice(0, 12_000), kind: kind || thought.kind };
-    if (!thinkingBlock && targetElement.parentElement) {
-      // The thinking is a step of the work: its row is under the "Working" line, above the other steps.
-      const steps = stepList();
-      thinkingBlock = steps?.body
-        ? createThinkingBlock({ document: getDocument(), host: steps.body, before: steps.stepsElement, language, now, startOffsetMs: soFarMs, label: thinkingLabel })
-        : createThinkingBlock({ document: getDocument(), host: targetElement.parentElement, before: targetElement, language, now, startOffsetMs: soFarMs, label: thinkingLabel });
-      if (thinkingBlock) thinkingBlocks.push(thinkingBlock);
-    }
-    thinkingBlock?.add(chunk, kind);
-    // (A page that comes in is given the steps first and then all that was thought: what it is at is the writing.)
-    if (writing && soFarMs > 0) { thinkingBlock?.pause(); return; }
-    writing = false;
-    liveRun?.activity(thinkingLabel);
+    thought = { kind: kind || thought.kind };
+    trail.rows(rowsOf());
+    trail.think(chunk);
+    // The thinking is a step of the work: a row of the list, after what was done before it.
+    stepList()?.event({ type: 'stretch', text: chunk, kind, label: thinkingLabel });
   };
 
-  // The answer has started: the thinking is over. `ms`: how long it thought, told by the server for a reply it makes (the same on every page).
-  const endThinking = (ms = null) => {
-    if (thought.startedAt !== null) thought.endedAt ??= Number.isFinite(ms) ? thought.startedAt + ms : now();
-    thinkingBlock?.collapse(ms);
+  // The answer has started: the thinking is over. (Each stretch of a reply the server makes has its time from the server: `thought-end`.)
+  const endThinking = () => {
+    trail.end();
+    liveRun?.event({ type: 'thought-end' });
     liveRun?.activity('');
   };
 
-  // More work after words that were taken for the answer: the line runs again, and what the model thinks next is a block of its own.
-  const workResumed = () => {
-    if (!answerStarted) return;
-    answerStarted = false;
-    thinkingBlock = null;
-  };
+  // More work after words that were taken for the answer: the line runs again.
+  const workResumed = () => { answerStarted = false; };
 
   // Words of the answer arrived: the thinking is over, and (the first time) the "Working" line ends and says how long it took.
   const answering = () => {
@@ -134,13 +117,15 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
       if (frozen) return;
       if (event?.type === 'aim') {
         thinkingLabel = event.label || sandboxText(language, 'thinkingLive');
-        thinkingBlock?.setLabel(thinkingLabel);
-        if (thinkingBlock && !writing && !answered) liveRun?.activity(thinkingLabel);
+        liveRun?.event({ type: 'aim', label: thinkingLabel });
         return;
       }
-      if (event?.type === 'writing') { writing = true; thinkingBlock?.pause(); } else if (['tool-end', 'memory', 'skill'].includes(event?.type)) writing = false;
+      // Something else is done: the stretch of thinking is over.
+      if (event?.type !== 'thought-end') trail.end();
+      trail.rows(rowsOf());
       drawStage.handle(event);
-      stepList()?.event(event);
+      // (A stretch told again to a page that joins late has no words of its own for the line: it says what the reply says now.)
+      stepList()?.event(event?.type === 'stretch' ? { label: thinkingLabel, ...event } : event);
       // The words are done and the files are being kept: a grey card stands where they will be, so they do not appear out of nothing when the
       // reply ends (the reply is drawn again then, which takes the card away; finalizeAssistantResponse takes away any that is left).
       if (event?.type === 'finishing' && !targetElement.querySelector?.('.file-skeleton')) {
@@ -170,22 +155,18 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
       liveRun?.remove();
       liveRun = null;
       drawStage.remove();
-      // The thinking is told again whole with the steps: its rows were in the list that is gone, and what was kept of it would be written twice.
-      thinkingBlocks.forEach((block) => block.remove());
-      thinkingBlocks.length = 0;
-      thinkingBlock = null;
-      thought = { text: '', kind: thought.kind, startedAt: null, endedAt: null };
+      // (The thinking is told again with the steps.)
+      trail.clear();
     },
     setStartedAt: (startedAt) => liveRun?.setStartedAt?.(startedAt),
     get answered() { return answered; },
-    get thought() { return thought; },
-    // The reply is over: the list and the thinking blocks leave (what was thought is kept with the reply, in its run record).
+    /** What was thought, for the record of a reply made here. */
+    thoughtRecord: () => trail.record(thought.kind === 'summary' ? 'summary' : 'model'),
+    // The reply is over: the list leaves (what was thought is kept with the reply, in its run record).
     close: () => {
+      endThinking();
       liveRun?.remove();
       drawStage.remove();
-      endThinking();
-      thinkingBlocks.forEach((block) => block.remove());
-      thinkingBlock?.remove();
     }
   };
 }

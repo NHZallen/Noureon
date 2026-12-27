@@ -429,3 +429,34 @@ test('the left menu is seen on its whole way out, by a press beside it and by a 
     assert.ok(edges.filter((edge) => edge > 5 && edge < 140).length >= 2, `${how}: and seen on the way: ${edges.join(' ')}`);
   }
 });
+
+test('the list of sources of the side panel stays out of the timeline, and the filters of its sheet are the colour of the sheet', { timeout: 60_000 }, async () => {
+  const seen = await page.evaluate(() => {
+    // (The dark theme: there the ground of a chat and of a sheet are two colours.)
+    const root = document.documentElement;
+    const theme = root.getAttribute('data-theme');
+    root.setAttribute('data-theme', 'dark');
+    const panel = document.querySelector('#history-sources-list');
+    const was = panel.hidden;
+    // (As it is left when the timeline is chosen after sources with tabs of their own.)
+    panel.classList.add('is-panel');
+    panel.hidden = true;
+    const away = getComputedStyle(panel).display;
+    const card = document.createElement('div');
+    card.className = 'bs-card source-sheet';
+    const list = Object.assign(document.createElement('div'), { className: 'source-sheet-list is-panel' });
+    const tabs = Object.assign(document.createElement('div'), { className: 'source-panel-tabs' });
+    list.append(tabs);
+    card.append(list);
+    document.body.append(card);
+    const colours = [getComputedStyle(card).backgroundColor, getComputedStyle(tabs).backgroundColor];
+    card.remove();
+    panel.classList.remove('is-panel');
+    panel.hidden = was;
+    if (theme === null) root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', theme);
+    return { away, colours };
+  });
+  assert.equal(seen.away, 'none', 'a list that is put away is not seen');
+  assert.equal(seen.colours[1], seen.colours[0], 'no band of another colour behind the filters');
+});

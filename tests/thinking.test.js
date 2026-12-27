@@ -3,7 +3,8 @@ import test from 'node:test';
 
 import { createSingleModelResponseLifecycle } from '../src/app/runtime/reply/single-model-response-lifecycle.js';
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
-import { liftSandboxRunBlock, summarizeSandboxRunText } from '../src/shared/run-record/sandbox-run-block.js';
+import { formatSandboxRunBlock, liftSandboxRunBlock, summarizeSandboxRunText } from '../src/shared/run-record/sandbox-run-block.js';
+import { createSandboxLedger } from '../src/app/ui/sandbox/sandbox-ledger.js';
 import { createSandboxRunElement } from '../src/app/ui/sandbox/sandbox-run-view.js';
 import { createThinkingBlock } from '../src/app/ui/thinking/thinking-block.js';
 import { fillThinkingText } from '../src/app/ui/thinking/thinking-text.js';
@@ -266,4 +267,47 @@ test('a page that comes in late shows since when it has been thinking, and the l
     assert.equal(row.classList.contains('is-running'), false);
     block.remove();
   } finally { cleanup(); }
+});
+
+test('a saved reply draws each stretch of its thinking where it happened among the searches, each with its own seconds', () => {
+  const { window, cleanup } = createDom('');
+  try {
+    const run = { v: 1, status: 'done', steps: [], elapsedMs: 600_000, thoughtMs: 15_000, thoughts: [{ text: 'Look it up', ms: 12_000 }, { text: 'Now I know', ms: 3000 }], order: 'twt', web: [{ kind: 'search', target: 'weather', ns: [1] }], sources: [{ n: 1, url: 'https://a.example', title: 'A' }] };
+    const saved = liftSandboxRunBlock(formatSandboxRunBlock(run)).run;
+    assert.deepEqual(saved.thoughts, run.thoughts);
+    assert.equal(saved.order, 'twt');
+    const view = createSandboxRunElement(window.document, saved, { language: 'en' });
+    assert.deepEqual([...view.querySelectorAll('.sandbox-run-steps .ledger-label')].map((node) => node.textContent), [
+      sandboxText('en', 'thinkingDoneRaw', { s: 12 }),
+      sandboxText('en', 'webSearched', { query: 'weather', host: 'weather' }),
+      sandboxText('en', 'thinkingDoneRaw', { s: 3 })
+    ]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('the live list gives each stretch of thinking its own line, in its place, with the seconds the server says', () => {
+  const { window, cleanup } = createDom('');
+  try {
+    const { document } = window;
+    const { host, answer } = bubble(document);
+    const list = createSandboxLedger({ document, host, before: answer, language: 'en', summary: true });
+    list.event({ type: 'stretch', text: 'Look it ' });
+    list.event({ type: 'stretch', text: 'up' });
+    list.event({ type: 'thought-end', ms: 12_000 });
+    list.event({ type: 'searching', label: 'Searching', doneLabel: 'Searched weather', kind: 'search', target: 'weather' });
+    list.event({ type: 'sources', sources: [{ n: 1, url: 'https://a.example', title: 'A' }] });
+    list.event({ type: 'stretch', text: 'Now I know' });
+    list.event({ type: 'thought-end', ms: 3000 });
+    list.event({ type: 'answering' });
+    const rows = [...host.querySelectorAll('.ledger .ledger .ledger-row')];
+    assert.deepEqual(rows.map((row) => row.querySelector('.ledger-label').textContent), [
+      sandboxText('en', 'thinkingDoneRaw', { s: 12 }), 'Searched weather', sandboxText('en', 'thinkingDoneRaw', { s: 3 })
+    ]);
+    assert.equal(rows[0].querySelector('.ledger-thought').textContent, 'Look it up');
+    list.remove();
+  } finally {
+    cleanup();
+  }
 });

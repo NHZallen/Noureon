@@ -8,18 +8,18 @@ import { getRuntimeText } from '../i18n/runtime-texts.js';
 import { formatSandboxRunBlock, normalizeTools, normalizeWebSteps } from '../../../shared/run-record/sandbox-run-block.js';
 
 /**
- * The run record of the reply as it ends (called whether it ended well or not). `thought` is the live view's; `aborted`: the person
- * stopped it. Sets reply.sandboxRun.
+ * The run record of the reply as it ends (called whether it ended well or not). `thinking` is what the live view noted of the model's
+ * thinking (shared/run-record/thought-trail.js); `aborted`: the person stopped it. Sets reply.sandboxRun.
  */
-export function recordReplyRun({ reply, thought, answered, advanced, serverRun, madeHere, aborted, elapsedMs }) {
+export function recordReplyRun({ reply, thinking, answered, advanced, serverRun, madeHere, aborted, elapsedMs }) {
   if (reply.searchSources.length) reply.sandboxRun = { status: 'done', steps: [], elapsedMs, ...(reply.sandboxRun || {}), sources: reply.searchSources };
   // The skills the model loaded and the memory it looked up or wrote (the server's reply keeps its own in its run record).
   if (reply.usedTools?.length && !serverRun) reply.sandboxRun = { status: 'done', steps: [], elapsedMs, ...(reply.sandboxRun || {}), tools: normalizeTools(reply.usedTools) };
   // The searches and pages the model opened by itself, one row each (the server's reply keeps its own in its run record).
   if (reply.webSteps?.length && !serverRun) reply.sandboxRun = { status: 'done', steps: [], elapsedMs, ...(reply.sandboxRun || {}), web: normalizeWebSteps(reply.webSteps) };
   // (For a reply the server made, the time it thought is the server's, kept in its run record.)
-  if (thought.text && !advanced && !serverRun) {
-    reply.sandboxRun = { status: 'done', steps: [], ...(reply.sandboxRun || {}), thought: thought.text, thoughtKind: thought.kind, thoughtMs: thought.endedAt - thought.startedAt, ...(aborted && !answered ? { thoughtInterrupted: true } : {}) };
+  if (thinking && !advanced && !serverRun) {
+    reply.sandboxRun = { status: 'done', steps: [], ...(reply.sandboxRun || {}), ...thinking, ...(aborted && !answered ? { thoughtInterrupted: true } : {}) };
   }
   if (madeHere) reply.sandboxRun = { status: 'done', steps: [], ...(reply.sandboxRun || {}), madeHere: true };
 }
@@ -40,7 +40,7 @@ export function composeReplyText({ reply, fullResponse, targetElement, aborted, 
     }
   }
   // Stopped while thinking, with nothing else to show: the reply is the interrupted thinking.
-  if (!String(text || '').trim() && !reply.sandboxRun?.steps?.length && !reply.sandboxRun?.thought && !reply.sandboxRun?.segment) {
+  if (!String(text || '').trim() && !reply.sandboxRun?.steps?.length && !reply.sandboxRun?.thought && !reply.sandboxRun?.thoughts && !reply.sandboxRun?.segment) {
     if (aborted) throw new DOMException('Aborted', 'AbortError');
     throw new Error(reply.finishKind ? noticeText(uiLanguage, reply.finishKind) : getRuntimeText(uiLanguage, 'emptyResponse'));
   }

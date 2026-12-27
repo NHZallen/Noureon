@@ -1,7 +1,7 @@
-// The model's thinking while a reply is written, above the answer: a line that
+// One stretch of the model's thinking while a reply is written: a line that
 // shimmers with "Thinking…" and the time, opening to the thinking as it streams
 // when the reader opens it (folded until then), "Thinking · 12s ›" when the
-// answer starts. Made with the same step
+// model does something else or the answer starts. Made with the same step
 // list the Python runs use (ledger.js). What it collected is kept with the
 // reply by the caller (the run record), so it is still there after a reload.
 
@@ -13,8 +13,9 @@ import { fillThinkingText } from './thinking-text.js';
 const MAX_THOUGHT_CHARS = 12_000;
 
 // `startOffsetMs`: it was thinking already when this page came in (its clock counts from then). `label`: what the line says while it thinks. `collapse(ms)`: the time it thought is told (by the server), not measured here.
-export function createThinkingBlock({ document, host, before = null, language = 'zh-TW', now = () => Date.now(), startOffsetMs = 0, label = sandboxText(language, 'thinkingLive') }) {
-  const ledger = createLedger({ document, host, before });
+// `list`: a step list the line is a row of, in its place among the other rows (else it makes its own in `host`).
+export function createThinkingBlock({ document, host = null, before = null, list = null, language = 'zh-TW', now = () => Date.now(), startOffsetMs = 0, label = sandboxText(language, 'thinkingLive') }) {
+  const ledger = list || createLedger({ document, host, before });
   const row = ledger.addRow(label);
   // Folded while it thinks (the shimmering line says so); opened by the reader when they want to read along.
   row.enableBody(false);
@@ -45,6 +46,7 @@ export function createThinkingBlock({ document, host, before = null, language = 
     row.setLabel(live);
   };
   return {
+    row,
     add(chunk, chunkKind) {
       if (!chunk || endedAt !== null) return;
       if (chunkKind) kind = chunkKind;
@@ -54,12 +56,13 @@ export function createThinkingBlock({ document, host, before = null, language = 
       keepEndInView(pre, () => fillThinkingText(document, pre, text));
     },
     // The answer has started: the line says how long it thought and folds.
-    collapse(ms = null) {
+    // `keepOpen`: the model only went on to something else; one the reader opened to read stays open.
+    collapse(ms = null, { keepOpen = false } = {}) {
       if (endedAt !== null) return;
       endedAt = now();
       if (Number.isFinite(ms)) toldMs = ms;
       say();
-      row.setOpen(false);
+      if (!(keepOpen && row.openedByReader)) row.setOpen(false);
     },
     // It has thought for now and is writing what it will call (a long page, say): the line stands still until it thinks again.
     pause() {
@@ -71,6 +74,6 @@ export function createThinkingBlock({ document, host, before = null, language = 
       live = value;
       if (endedAt === null && !paused) row.setLabel(value);
     },
-    remove() { ledger.remove(); }
+    remove() { if (list) row.discard(); else ledger.remove(); }
   };
 }

@@ -211,17 +211,18 @@ test('every small piece is given to those watching live as it comes: the start, 
   assert.equal(resumed[0].r.answer, 'Half an ans', 'a reply taken up again starts from what it had');
   assert.equal(resumed[0].r.sources.length, 1);
 
-  // Its clocks are the clock's: taken up a minute after it began, it says a minute, and how long it has been thinking, whatever the last round had counted.
+  // Its clocks are the clock's: taken up a minute after it began, it says a minute, and tells the thinking of before again with its time, whatever the last round had counted.
   const later = [];
   await executeReply({
     spec: specFor(),
     secrets,
     now: () => 100_000,
-    resume: { toolTurns: [], text: '', research: null, thought: { text: 'hm', kind: 'model', first: 90_000 }, since: 40_000, elapsedMs: 3 },
+    resume: { toolTurns: [], text: '', research: null, thought: { kind: 'model', stretches: [{ text: 'hm', ms: 10_000 }] }, since: 40_000, elapsedMs: 3 },
     onLive: (event) => later.push(event),
     fetchImpl: async () => streamResponse(sse(content('ok')))
   });
-  assert.deepEqual([later[0].r.elapsedMs, later[0].r.thought.ms], [60_000, 10_000]);
+  assert.equal(later[0].r.elapsedMs, 60_000);
+  assert.deepEqual(later.slice(1, 3).map((event) => event.th ?? [event.ev.type, event.ev.ms]), ['hm', ['thought-end', 10_000]]);
   // (With no note of a round, when it began is told by the run.)
   const bare = [];
   await executeReply({ spec: specFor(), secrets, now: () => 100_000, since: 70_000, onLive: (event) => bare.push(event), fetchImpl: async () => streamResponse(sse(content('ok'))) });
@@ -462,4 +463,46 @@ test('the last picture of the browser goes with the record of the reply, as a sm
   assert.match(result.run.browser.frame, /^data:image\/jpeg;base64,/);
   assert.ok(result.run.browser.frame.length < 60_000);
   assert.match(result.parts[0].text, /"frame":"data:image\/jpeg;base64,/, 'it is in the block of the message');
+});
+
+test('each stretch of thinking is kept with its own time, in its place among what the reply did; the time of a search is not thinking', async () => {
+  let clock = 1_000;
+  let round = 0;
+  const events = [];
+  const reasoning = (text) => ({ choices: [{ delta: { reasoning: text } }] });
+  const encoder = new TextEncoder();
+  // Each piece of a round comes five seconds after the one before.
+  const slowly = (...objects) => {
+    const pieces = [...objects.map((object) => `data: ${JSON.stringify(object)}\n\n`), 'data: [DONE]\n\n'];
+    let at = 0;
+    return new Response(new ReadableStream({ pull(controller) { if (at >= pieces.length) { controller.close(); return; } clock += 5_000; controller.enqueue(encoder.encode(pieces[at])); at += 1; } }, { highWaterMark: 0 }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+  };
+  const result = await executeReply({
+    spec: specFor({ tools: { webSearch: 'research', searchProvider: 'tavily', advanced: false } }),
+    secrets,
+    now: () => clock,
+    onLive: (event) => events.push(event),
+    fetchImpl: async (url) => {
+      if (String(url) === 'https://api.tavily.com/search') {
+        clock += 600_000;
+        return new Response(JSON.stringify({ results: [{ title: 'Weather today', url: 'https://weather.example/today', content: 'Sunny.' }] }), { status: 200 });
+      }
+      round += 1;
+      return round === 1
+        ? slowly(reasoning('I should look it up.'), toolCall('c1', 'web_search', { query: 'weather' }))
+        : slowly(reasoning('Now I know.'), content('Sunny [1].'));
+    }
+  });
+  const { run } = liftSandboxRunBlock(result.parts[0].text);
+  assert.deepEqual(run.thoughts.map((entry) => entry.text), ['I should look it up.', 'Now I know.']);
+  assert.equal(run.order, 'twt', 'thinking, the search, thinking');
+  assert.ok(run.thoughts.every((entry) => entry.ms >= 5_000 && entry.ms <= 20_000), JSON.stringify(run.thoughts));
+  assert.equal(run.thoughtMs, run.thoughts[0].ms + run.thoughts[1].ms);
+  assert.ok(run.elapsedMs > 600_000 && run.thoughtMs < 60_000, 'the ten minutes of the search are the reply\'s time, not its thinking');
+  assert.equal(run.thought, undefined);
+  // The pages watching are told when each stretch ends and how long it was.
+  assert.deepEqual(events.filter((event) => event.ev?.type === 'thought-end').map((event) => event.ev.ms), run.thoughts.map((entry) => entry.ms));
+  const kinds = events.map((event) => (event.th ? 'th' : event.ev?.type || (event.a !== undefined ? 'a' : ''))).filter(Boolean);
+  assert.ok(kinds.indexOf('thought-end') < kinds.indexOf('searching'), 'the stretch is over before the search begins');
+  assert.ok(kinds.lastIndexOf('thought-end') < kinds.indexOf('a'), 'and before the words of the answer');
 });

@@ -489,6 +489,10 @@
       "path": "src/shared/run-record/sandbox-run-block.js"
     },
     {
+      "path": "src/shared/run-record/thought-trail.js",
+      "note": "Reviewed 2026-12-27: no browser globals (the model's thinking kept a stretch at a time, each with its time, in its place among the other rows of the reply)."
+    },
+    {
       "path": "src/shared/sandbox/xlsx-reader.js",
       "note": "Reviewed 2026-10-14: no browser globals (reads a workbook into its sheets; the zip reader and XML parser are passed in)."
     },

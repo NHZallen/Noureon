@@ -267,7 +267,9 @@ export function createSingleModelResponseLifecycle({
       serverRun,
       madeHere,
       getRunStartedAt: () => runStartedAt,
-      onStepsShown: () => { stepsShown = true; }
+      onStepsShown: () => { stepsShown = true; },
+      // How many other rows the record of a reply made here has so far, to keep its thinking in its place among them.
+      rowsOf: () => ({ w: reply.webSteps?.length, o: reply.usedTools?.length })
     });
     // Stopped while it is made: the screen stops at the press. The server is told by `follow`, and what is kept of the reply comes a moment later.
     signal?.addEventListener?.('abort', () => {
@@ -388,7 +390,7 @@ export function createSingleModelResponseLifecycle({
       // 4. What was thought, searched and run is kept with the reply (the run record), so it is still there after a reload.
       recordReplyRun({
         reply,
-        thought: view.thought,
+        thinking: view.thoughtRecord(),
         answered: view.answered,
         advanced: replyMode.advanced,
         serverRun,

@@ -12,6 +12,7 @@
 // summary of it.
 
 import { stripCitationMarkers } from './citation-model.js';
+import { MAX_STRETCHES } from './thought-trail.js';
 import { normalizePictureSteps } from '../../data/picture-steps.js';
 
 const FENCE = '```noureon-run';
@@ -36,6 +37,11 @@ const clip = (value, limit) => {
   const text = String(value ?? '');
   return text.length > limit ? { text: text.slice(0, limit), trimmed: true } : { text, trimmed: false };
 };
+
+// The thinking stretches of a reply, each with its own time (shared/run-record/thought-trail.js).
+const normalizeThoughts = (thoughts) => (Array.isArray(thoughts) ? thoughts : []).slice(0, MAX_STRETCHES)
+  .map((entry) => ({ text: clip(entry?.text, STORED_THOUGHT_CHARS).text, ms: Math.max(0, Math.round(Number(entry?.ms) || 0)) }))
+  .filter((entry) => entry.text);
 
 const cleanStep = (step = {}) => {
   const stdout = clip(step.stdout, STORED_TEXT_CHARS);
@@ -224,6 +230,7 @@ export function normalizeCouncilRecord(council) {
 export function normalizeSandboxRun(run = {}) {
   const steps = (Array.isArray(run.steps) ? run.steps : []).slice(0, MAX_STEPS).map(cleanStep);
   const status = Object.values(RUN_STATUS).includes(run.status) ? run.status : RUN_STATUS.done;
+  const thoughts = normalizeThoughts(run.thoughts);
   return {
     v: 1,
     status,
@@ -241,9 +248,10 @@ export function normalizeSandboxRun(run = {}) {
     ...(normalizePictureSteps(run.pictures).length ? { pictures: normalizePictureSteps(run.pictures) } : {}),
     ...(normalizeBrowserRecord(run.browser) ? { browser: normalizeBrowserRecord(run.browser) } : {}),
     ...(run.thought ? { thought: clip(run.thought, STORED_THOUGHT_CHARS).text } : {}),
-    ...(run.thought && run.thoughtKind === 'summary' ? { thoughtKind: 'summary' } : {}),
-    ...(run.thought && run.thoughtInterrupted ? { thoughtInterrupted: true } : {}),
-    ...(run.thought && Number(run.thoughtMs) > 0 ? { thoughtMs: Math.round(Number(run.thoughtMs)) } : {}),
+    ...(thoughts.length ? { thoughts, ...(/^[twocp]{1,300}$/.test(run.order || '') ? { order: run.order } : {}) } : {}),
+    ...((run.thought || thoughts.length) && run.thoughtKind === 'summary' ? { thoughtKind: 'summary' } : {}),
+    ...((run.thought || thoughts.length) && run.thoughtInterrupted ? { thoughtInterrupted: true } : {}),
+    ...((run.thought || thoughts.length) && Number(run.thoughtMs) > 0 ? { thoughtMs: Math.round(Number(run.thoughtMs)) } : {}),
     ...(run.fallback ? { fallback: String(run.fallback) } : {}),
     // The council that made the reply: its line and timeline (sandbox-run-view.js).
     ...(normalizeCouncilRecord(run.council) ? { council: normalizeCouncilRecord(run.council) } : {}),

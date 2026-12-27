@@ -772,6 +772,34 @@ test('the steps of a reply with Python are kept for a page that joins late, join
   assert.deepEqual(late[1], { ev: { type: 'step-end', n: 1, ok: true, files: [], elapsedMs: 9 } });
 });
 
+test('a page that joins late is given the thinking among the steps, where it happened, one line for each stretch', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const { manager } = managerHarness({
+    execute: async ({ onLive }) => {
+      onLive({ r: { answer: '', thought: { text: '', kind: 'model' }, sources: [], elapsedMs: 0 } });
+      onLive({ th: 'Look ', k: 'model' });
+      onLive({ th: 'it up', k: 'model' });
+      onLive({ ev: { type: 'thought-end', ms: 1200 } });
+      onLive({ ev: { type: 'searching', label: 'Searching' } });
+      onLive({ th: 'Now I know', k: 'model' });
+      await gate;
+      return { parts: [{ text: 'x' }], status: 'done', run: {}, toolCalls: 0 };
+    }
+  });
+  await manager.start({ userId: USER, spec: specOf() });
+  await settle();
+  const late = [];
+  manager.watch({ userId: USER, runId: 'run-1', send: (event) => late.push(event), close() {} });
+  assert.equal(late[0].r.thought.text, '', 'not told a second time beside the steps');
+  assert.deepEqual(late[0].r.events.map((event) => [event.type, event.text ?? event.ms ?? event.label]), [
+    ['stretch', 'Look it up'], ['thought-end', 1200], ['searching', 'Searching'], ['stretch', 'Now I know']
+  ]);
+  assert.ok(late[0].r.events.every((event) => event.type !== 'stretch' || Number.isFinite(event.t)), 'each with when it began');
+  release();
+  await settle();
+});
+
 test('without a sandbox host, or while it does not answer, replies with Python are not taken (the browser makes them)', async () => {
   assert.equal(await managerHarness({ execute: async () => ({}) }).manager.advancedAvailable(), false);
   const down = managerHarness({ execute: async () => ({}), sandbox: { host: { configured: true, ready: async () => ({ ok: false, reason: 'unreachable' }) }, files: {} } });

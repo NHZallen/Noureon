@@ -99,18 +99,18 @@ test('the live view tells once that the model searches by itself, and not for an
   view.showThinking('Let me see', 'raw');
   time += 2000;
   view.answering();
-  assert.equal(view.thought.text, 'Let me see');
-  assert.equal(view.thought.endedAt - view.thought.startedAt, 2000);
+  assert.equal(view.thoughtRecord().thought, 'Let me see');
+  assert.equal(view.thoughtRecord().thoughtMs, 2000);
 });
 
 test('when the steps are told again (the channel was joined again), the thinking is told again whole: it is not kept twice and its rows are not left in the list that is gone', () => {
   const view = createReplyLiveView({ targetElement: {}, getDocument: () => null, getConfig: () => ({}), language: 'en', now: () => 0, serverReply: null, serverRun: null, madeHere: false, getRunStartedAt: () => 0, onStepsShown() {} });
   view.showThinking('Let me see', 'raw');
-  assert.equal(view.thought.text, 'Let me see');
+  assert.equal(view.thoughtRecord().thought, 'Let me see');
   view.resetSteps();
-  assert.equal(view.thought.text, '');
+  assert.equal(view.thoughtRecord(), null);
   view.showThinking('Let me see more', 'raw');
-  assert.equal(view.thought.text, 'Let me see more');
+  assert.equal(view.thoughtRecord().thought, 'Let me see more');
 });
 
 test('made here without Python: the stream of words, after a skill loop the provider refused', async () => {
@@ -138,7 +138,7 @@ test('made here without Python: the stream of words, after a skill loop the prov
 
 test('finish: the run record keeps the thinking, the pages and "made here"; the text gets the run above it; nothing at all is an error', () => {
   const reply = { searchSources: [{ n: 1, url: 'https://a.example', title: 'A' }], sandboxRun: null, sandboxDocuments: '', groundingSupports: [] };
-  recordReplyRun({ reply, thought: { text: 'Hmm', kind: 'raw', startedAt: 10, endedAt: 1510 }, answered: true, advanced: false, serverRun: null, madeHere: true, aborted: false, elapsedMs: 4000 });
+  recordReplyRun({ reply, thinking: { thought: 'Hmm', thoughtKind: 'model', thoughtMs: 1500 }, answered: true, advanced: false, serverRun: null, madeHere: true, aborted: false, elapsedMs: 4000 });
   assert.equal(reply.sandboxRun.thought, 'Hmm');
   assert.equal(reply.sandboxRun.thoughtMs, 1500);
   assert.equal(reply.sandboxRun.madeHere, true);
