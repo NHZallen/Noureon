@@ -144,18 +144,22 @@ export function installKeyboardLift(win, doc) {
   };
 
   // What was written stays in sight meanwhile: a copy stands in for it. (The words that ask are not in the field.)
+  const copy = (box) => {
+    standIn?.remove();
+    standIn = null;
+    if (!box.textContent) return;
+    standIn = box.cloneNode(true);
+    for (const name of ['tabindex', 'role', 'aria-label']) standIn.removeAttribute(name);
+    standIn.setAttribute('contenteditable', 'false');
+    standIn.setAttribute('aria-hidden', 'true');
+    Object.assign(standIn.style, { position: 'absolute', left: `${box.offsetLeft}px`, top: `${box.offsetTop}px`, width: `${box.offsetWidth}px`, height: `${box.offsetHeight}px`, margin: '0', pointerEvents: 'none', transform: '', opacity: '' });
+    box.after(standIn);
+    standIn.scrollTop = box.scrollTop;
+  };
   const hide = (box) => {
     if (away) return;
     away = box;
-    if (box.textContent) {
-      standIn = box.cloneNode(true);
-      for (const name of ['tabindex', 'role', 'aria-label']) standIn.removeAttribute(name);
-      standIn.setAttribute('contenteditable', 'false');
-      standIn.setAttribute('aria-hidden', 'true');
-      Object.assign(standIn.style, { position: 'absolute', left: `${box.offsetLeft}px`, top: `${box.offsetTop}px`, width: `${box.offsetWidth}px`, height: `${box.offsetHeight}px`, margin: '0', pointerEvents: 'none' });
-      box.after(standIn);
-      standIn.scrollTop = box.scrollTop;
-    }
+    copy(box);
     box.style.opacity = '0';
   };
   const comeBack = () => {
@@ -247,8 +251,13 @@ export function installKeyboardLift(win, doc) {
     told = false;
     mark(true);
   };
-  // Something is written already: it has to be seen.
-  const onInput = (event) => { if (event.target === away) comeBack(); };
+  // Something is written already: it has to be seen. (Written by the person. What the page puts in, as the beginning of a sentence, is shown by the copy: the field back on the screen before the keyboard
+  // is up makes the phone slide the page, and the caret is then drawn that much too low: Allen's picture of "Create a space", 2026-12-27.)
+  const onInput = (event) => {
+    if (event.target !== away) return;
+    if (event.isTrusted) comeBack();
+    else copy(away);
+  };
 
   const onResize = () => {
     if (!root.hasAttribute(MARK)) return;

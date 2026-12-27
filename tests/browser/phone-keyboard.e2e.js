@@ -206,6 +206,49 @@ test('what opens from the box with the keyboard up has the screen for itself: th
   assert.deepEqual(problems, []);
 });
 
+test('a sentence the page begins ("Create a space") does not bring the field back before the keyboard is up: the phone would slide the page, and the caret stood too low', { timeout: 60_000 }, async () => {
+  await fill(0);
+  await page.evaluate((high) => {
+    const input = document.querySelector('#message-input');
+    const button = Object.assign(document.createElement('button'), { id: 'begin', textContent: 'Begin', style: 'position: fixed; left: 40px; top: 200px; z-index: 9999; width: 80px; height: 40px' });
+    button.addEventListener('click', async () => {
+      input.focus();
+      await Promise.resolve();
+      input.value = 'A space about ';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const range = document.createRange();
+      range.selectNodeContents(input);
+      range.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      window.early = [];
+      const look = () => {
+        const on = window.kb.top() > high - window.kb.to + 4 || !window.kb.to;
+        if (on) window.early.push([input.style.transform !== '', document.querySelector('.input-wrapper [aria-hidden="true"][contenteditable="false"]')?.textContent || '']);
+        if (on && window.early.length < 200) requestAnimationFrame(look);
+      };
+      look();
+    });
+    document.body.append(button);
+  }, HIGH);
+  await page.touchscreen.tap(80, 220);
+  await page.waitForTimeout(1100);
+  const early = await page.evaluate(() => window.early);
+  assert.ok(early.length > 8, `the way of the keyboard was followed (${early.length} pictures)`);
+  assert.deepEqual([...new Set(early.map(([away]) => away))], [true], 'the field is out of sight all the way');
+  assert.deepEqual([...new Set(early.map(([, words]) => words))], ['A space about '], 'and its words are seen');
+  assert.equal(await field(), 'true||', 'then it is back');
+  assert.deepEqual(await page.evaluate(() => {
+    const at = getSelection().getRangeAt(0);
+    const all = document.createRange();
+    all.selectNodeContents(document.querySelector('#message-input'));
+    return [document.querySelector('.input-wrapper [aria-hidden="true"][contenteditable="false"]'), at.compareBoundaryPoints(Range.END_TO_END, all), document.querySelector('.input-wrapper').getBoundingClientRect().bottom <= window.kb.top()];
+  }), [null, 0, true], 'the copy is gone, the caret is at the end, and the box stands over the keyboard');
+  await page.evaluate(() => { document.querySelector('#begin').remove(); const input = document.querySelector('#message-input'); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); input.blur(); });
+  await page.waitForTimeout(700);
+  await fill(30);
+});
+
 test('a file that is chosen leaves the box where it is until a keyboard comes: it does not go up for nothing', { timeout: 60_000 }, async () => {
   const pick = async () => {
     await page.tap('#add-file-btn');

@@ -236,12 +236,18 @@
 .sp-side-name { flex: 1; min-width: 0; text-align: left; }
 .sp-side-more { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 0.4rem; background: transparent; color: var(--text-secondary); }
 .sp-side-more svg { width: 1.1rem; height: 1.1rem; }
-#spaces-create-btn, #spaces-create-btn svg { color: var(--text-secondary); }
+/* In their own section they stand in the columns of the rows at the top of the menu (Extensions, Projects, Scheduled): the icon under the titles of the sections, the words where the words of those rows begin.
+   (Among the pinned things they keep the place of the other rows there.) */
+#spaces-list .sp-side-row, #spaces-create-btn { gap: 0.7rem; padding-left: 0.5rem; }
+#spaces-list .sp-side-icon, #spaces-create-btn .sp-side-icon { width: 1.125rem; font-size: 0.9rem; }
+#spaces-list .sp-side-icon svg, #spaces-create-btn svg { width: 1.125rem; height: 1.125rem; }
+#spaces-list .sp-side-name, #spaces-create-btn .sp-side-name { font-size: 1rem; }
+#spaces-list .sp-side-row.active::before { left: 0; }
 #spaces-list:not(:empty) + #spaces-create-btn { margin-top: 0.25rem; }
 @media (max-width: 767.98px) { .sp-side-more { display: none; } }
 @media (hover: hover) { .sp-side-more:hover { background: var(--hover-bg); color: var(--text-primary); } }
 .pins-group + .pins-group { margin-top: 0.35rem; }
-.pins-kind { padding: 0.35rem 0.65rem 0.2rem; color: var(--text-tertiary); font-size: 0.75rem; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pins-kind { padding: 0.35rem 0.5rem 0.2rem; color: var(--text-tertiary); font-size: 0.75rem; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pins-item, .pins-group { position: relative; }
 .pins-item { -webkit-touch-callout: none; }
 html.is-arranging-pins #pins-list .pins-item, html.is-arranging-pins #pins-list .pins-group { transition: transform 0.16s var(--ease-out); }

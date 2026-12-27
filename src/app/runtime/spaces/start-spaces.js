@@ -146,7 +146,8 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
     if (!input) return;
     input.value = t('prefill');
     input.dispatchEvent(new win.Event('input', { bubbles: true }));
-    input.focus();
+    // (Not once more when it is typed in already: an iPhone would look anew where it stands and move the page.)
+    if (document.activeElement !== input) input.focus();
     const range = document.createRange();
     range.selectNodeContents(input);
     range.collapse(false);

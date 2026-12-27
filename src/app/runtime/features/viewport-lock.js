@@ -154,7 +154,11 @@ export function installViewportLock(win = window, doc = document) {
       return;
     }
     if (box && heightLost()) {
-      if (lifted(box)) return;
+      if (lifted(box)) {
+        // (The page is not to be slid for it. One the phone slid all the same is put back, or the bar at the top is cut off and the caret stands too low.)
+        if (top) putBack();
+        return;
+      }
       if (!slides) {
         if (top) putBack();
       } else if (motion.inComposer(box)) {

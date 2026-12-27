@@ -64,8 +64,14 @@ test('a press on the box is left to the phone, and what was written stays in sig
   // Written before the keyboard was told of: it has to be seen.
   t.box.focus();
   assert.equal(t.box.style.opacity, '0');
+  // (What the page puts in is shown by the copy, and the field stays away: tests/browser/phone-keyboard.e2e.js.)
+  t.box.textContent = 'put in';
   t.box.dispatchEvent(new t.window.Event('input', { bubbles: true }));
-  assert.equal(t.box.style.opacity, '');
+  assert.deepEqual([t.box.style.opacity, [...t.bar.querySelectorAll('[aria-hidden="true"]')].map((one) => one.textContent)], ['0', ['put in']]);
+  const typed = new t.window.Event('input', { bubbles: true });
+  Object.defineProperty(typed, 'isTrusted', { value: true });
+  t.box.dispatchEvent(typed);
+  assert.deepEqual([t.box.style.opacity, t.bar.querySelectorAll('[aria-hidden="true"]').length], ['', 0]);
   t.dispose();
 });
 
