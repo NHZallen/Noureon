@@ -11,6 +11,9 @@ export const BROWSER_ON_THRESHOLD = 0.35;
 // A space that was asked for and not made is worse than one the model decides against (it may still just answer): half is enough.
 export const SPACE_THRESHOLD = 0.5;
 
+// A message that asks for a space opens the browser only when it is plain that a website has to be worked for it (Allen, 2026-12-27: a space for the storage that is left opened one).
+export const BROWSER_FOR_SPACE_THRESHOLD = 0.85;
+
 const KEEP_MS = 10 * 60 * 1000;
 
 let current = null;

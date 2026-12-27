@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createSubmitInputPreparationLifecycle } from '../src/app/runtime/features/submit-input-preparation-lifecycle.js';
+import { setBrowserOn } from '../src/app/runtime/server-reply/browser-switch.js';
+import { SERVICES, provideService } from '../src/app/runtime/services.js';
 
 const projectFile = (path) => new URL(`../${path}`, import.meta.url);
 const readSource = (path) => readFileSync(projectFile(path), 'utf8');
@@ -329,6 +331,36 @@ test('a message that asks for a space is marked for the reply, by the Decisions 
   assert.equal(await send('幫我做一個空間', async () => ({ search: 0, file: 0, chart: 0, tool: null, space: 0.1 })), false, 'its judgement goes before the words');
   assert.equal(await send('創一個空間讓我看雲端還剩多少', async () => null), true);
   assert.equal(await send('雲端空間還剩多少', async () => null), false);
+});
+
+test('a wish for a space opens the browser only when a website plainly has to be worked for it, or a browser is asked for in words', async () => {
+  const opened = [];
+  const kept = new Map();
+  const before = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); } };
+  provideService(SERVICES.browserAutoOn, (text) => { opened.push(text); return null; });
+  const send = async (messageValue, decisions, isOn = false) => {
+    const conversation = { id: 'space-or-browser', archived: false, isTemporary: false, isWebSearchEnabled: false, messages: [], provider: 'openrouter', unsentMessage: '' };
+    setBrowserOn(conversation.id, isOn);
+    await createHarness({ messageValue, conversation, requestDecisions: async () => decisions }).lifecycle.prepareSubmitResponse();
+    const { makesSpace, browserFirst } = conversation.__astraPendingResponse;
+    return { makesSpace, browserFirst, opened: opened.splice(0).length };
+  };
+  const judged = (browser, space = 0.9) => ({ search: 0.2, file: 0, chart: 0, tool: null, space, browser });
+  const only = { makesSpace: true, browserFirst: false, opened: 0 };
+  try {
+    // (Allen's own message, 2026-12-27: the browser was opened and no space was made.)
+    assert.deepEqual(await send('創一個空間讓我可以看一下我剩餘的雲端儲存空間還有多少', judged(0.7)), only);
+    assert.deepEqual(await send('創一個空間讓我可以看一下我剩餘的雲端儲存空間還有多少', judged(null), true), only, 'nor does it begin with one that is on already');
+    assert.deepEqual(await send('不要開瀏覽器，做一個空間給我', judged(0.5)), only);
+    assert.deepEqual(await send('做一個用瀏覽器就能玩的遊戲空間', judged(0.1)), only);
+    assert.equal((await send('做一個空間整理我推特時間軸上的貼文', judged(0.95))).opened, 1, 'it is not locked: what only a website behind a login has is got there');
+    assert.deepEqual(await send('開瀏覽器登入推特，再做一個空間整理', judged(null), true), { makesSpace: true, browserFirst: true, opened: 1 });
+    assert.deepEqual(await send('打開瀏覽器看推特', judged(0.9, 0.05)), { makesSpace: false, browserFirst: false, opened: 1 });
+  } finally {
+    if (before === undefined) delete globalThis.localStorage; else globalThis.localStorage = before;
+    provideService(SERVICES.browserAutoOn, null);
+  }
 });
 
 test('a judgement of the Decisions model about the message beats the word list for the auto search, and none (null or a failure) leaves the word list in charge', async () => {

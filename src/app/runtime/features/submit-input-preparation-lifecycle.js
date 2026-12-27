@@ -3,11 +3,12 @@ import { sendMarks } from '../reply/send-marks.js';
 import { SERVICES, getService } from '../services.js';
 import { shouldAutoEnableWebSearch } from './auto-web-search.js';
 import { searchHeldBack } from './no-web-search-request.js';
+import { asksForBrowserInWords } from '../browser-agent/browser-intent.js';
 import { extractLinkedUrls } from '../reply/linked-pages.js';
 import { clearCliSelection, getCliSelection } from '../cli/cli-bridge.js';
 import { clearSkillSelection, getSkillSelection } from '../skill/skill-bridge.js';
 import { cliIdsOfParts, connectorIdsOfParts, withCliSegments } from '../cli/cli-state.js';
-import { BROWSER_ON_THRESHOLD, SPACE_THRESHOLD, rememberDecisions, verdictOf } from '../decisions/decision-store.js';
+import { BROWSER_FOR_SPACE_THRESHOLD, BROWSER_ON_THRESHOLD, SPACE_THRESHOLD, rememberDecisions, verdictOf } from '../decisions/decision-store.js';
 import { sendAnchor } from './send-anchor.js';
 import { videoRefusal } from '../messages/video-gate.js';
 import { replySteering } from './reply-steering.js';
@@ -212,14 +213,22 @@ export function createSubmitInputPreparationLifecycle({
     // Except when the address is for a CLI tool the person chose with "@" and the model calls tools: the address is the tool's (a post to
     // download), reading it first is a wait for nothing, and the model has the search and the page reading at hand if the work needs them.
     beginEarly({ conversation, userParts });
+    const intentsPromise = Promise.all([import('../schedule/schedule-intent.js'), import('../spaces/space-intent.js')]).catch(() => null);
     // The loading message is already on the screen, so the wait for the judgements (at most their time limit) is not a blank wait.
     // (Stop pressed meanwhile: it is not waited for, and what it would switch on stays as it is.)
     const decisions = await untilStopped(decisionsPromise, abortController.signal).catch((error) => { if (abortController.signal.aborted) return null; throw error; });
     const stopped = Boolean(abortController.signal?.aborted);
     sendMarks.mark('decisions');
     rememberDecisions(userMessage, decisions);
-    // A message that asks for a browser switches the browser agent on for this conversation: the Decisions model's judgement (the word list when there is none), ui/browser-agent/browser-agent-menu.js.
-    const browserSwitch = stopped ? null : getService(SERVICES.browserAutoOn)?.(userMessage, conversation, decisions);
+    // A message that asks for a space (a page of the person's own, or a change of one) is answered with one: the Decisions model's judgement, the word list when there is none. The reply begins with it
+    // (server/spaces/space-first.js), and no search is switched on for it: the space reads what it needs by itself.
+    const intents = await intentsPromise;
+    const makesSpace = !stopped && Boolean(verdictOf(decisions, 'space', SPACE_THRESHOLD) ?? intents?.[1].wantsSpace(userMessage, conversation));
+    pendingResponse.makesSpace = makesSpace;
+    // A message that asks for a browser switches the browser agent on for this conversation: the Decisions model's judgement (the word list when there is none), ui/browser-agent/browser-agent-menu.js. For a space
+    // only when a website plainly has to be worked for it: most of what one shows needs none.
+    const spaceNeedsBrowser = makesSpace && (asksForBrowserInWords(userMessage, verdictOf(decisions, 'browser')) || verdictOf(decisions, 'browser', BROWSER_FOR_SPACE_THRESHOLD) === true);
+    const browserSwitch = stopped || (makesSpace && !spaceNeedsBrowser) ? null : getService(SERVICES.browserAutoOn)?.(userMessage, conversation, decisions);
     if (browserSwitch) await browserSwitch.catch(() => {});
     // What needs current facts is the Decisions model's judgement when there is one, the word lists when there is not.
     const needsCurrentFacts = verdictOf(decisions, 'search') ?? shouldAutoEnableWebSearch(userMessage);
@@ -229,12 +238,7 @@ export function createSubmitInputPreparationLifecycle({
     // An address the page does not have to be read from (an example, code being discussed) does not turn the search on: the Decisions model's judgement,
     // when there is one; without one, an address always does, as before.
     // A person who says not to search the web is not given a search, and a message for the browser agent (it opens the addresses and does the looking) turns no search on either.
-    const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser', BROWSER_ON_THRESHOLD));
-    // A message that asks for a space (a page of the person's own, or a change of one) is answered with one: the Decisions model's judgement, the word list when there is none. The reply begins with it
-    // (server/spaces/space-first.js), and no search is switched on for it: the space reads what it needs by itself.
-    const intents = await Promise.all([import('../schedule/schedule-intent.js'), import('../spaces/space-intent.js')]).catch(() => null);
-    const makesSpace = !stopped && !held.browserDoesIt && Boolean(verdictOf(decisions, 'space', SPACE_THRESHOLD) ?? intents?.[1].wantsSpace(userMessage, conversation));
-    pendingResponse.makesSpace = makesSpace;
+    const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser', BROWSER_ON_THRESHOLD), makesSpace && !spaceNeedsBrowser ? { isOn: () => false } : {});
     // Gemini's own search cannot stand beside a tool: a message that asks for a scheduled task or a space goes without it, so that the model can make it (it searches when it runs).
     const toMake = conversation.provider === 'gemini' && Boolean(makesSpace || intents?.[0].asksToSchedule(userMessage) || intents?.[1].asksForSpace(userMessage, conversation));
     // (The request of the reply says so to the server: server-reply.js.)

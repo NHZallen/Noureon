@@ -29,7 +29,7 @@ import { withDocumentPrep } from './document-prep.js';
 import { transcribeServerParts } from './transcribe-parts.js';
 import { createConnectorAsk } from './mcp/ask.js';
 import { combineLoaders, createConnectorLoader } from './mcp/tool-loader.js';
-import { createBrowserLoader } from './browser-tools.js';
+import { createBrowserLoader, isBrowserToolName } from './browser-tools.js';
 import { timedStream } from './round-times.js';
 import { withBrowserReading } from './browser-page-fallback.js';
 import { createBrowserAsk } from './browser-ask.js';
@@ -487,6 +487,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     try { inChat = await spaces.forChat(userId, spec.conversationId, spec.tools.spaces); } catch (error) { onProblem('spaces_of_chat_failed', error); }
     spaceLoader = createSpaceLoader({
       service: spaces, userId, conversationId: spec.conversationId, options: spec.tools.spaces, language, changes: spaceOut, inChat, files, signal, now, watching,
+      isNeeded: (name) => spec.tools.browserFirst === true && isBrowserToolName(name),
       capture: () => ({ model: spec.model, request: spec.request, tools: spec.tools, secrets }), messages: { history: spec.request.history, current: spec.request.currentMessage.parts },
       emit: (event) => emitEvent(event)
     });

@@ -22,6 +22,10 @@ test('a message that asks for a space: after a few look-ups the next ones are an
   assert.equal(own.heldBack(Array.from({ length: 9 }, () => ({ name: 'web_search' }))).size, 0);
   own.begin();
   assert.equal(own.heldBack(Array.from({ length: 9 }, () => ({ name: 'web_search' }))).size, 6);
+  // A website that has to be worked for what the space shows is worked first, for as long as it takes.
+  const site = createSpaceFirst({ making: true, isSpaceTool, isNeeded: (name) => name.startsWith('browser_') });
+  assert.equal(site.heldBack(Array.from({ length: 12 }, () => ({ name: 'browser_click' }))).size, 0);
+  assert.equal(site.heldBack(Array.from({ length: 5 }, () => ({ name: 'web_search' }))).size, 2);
   // One that will not hear is let go on in the end.
   for (let index = 0; index < 4; index += 1) own.heldBack([{ name: 'web_search' }]);
   assert.equal(own.heldBack([{ name: 'web_search' }]).size, 0);

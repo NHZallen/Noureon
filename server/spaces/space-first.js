@@ -21,8 +21,8 @@ Make it in this reply. The guide is below; you have it already.
 - What no call gives cannot be had: make the space with the nearest thing that works, and say in one plain sentence what is missing.
 - Should the message on a second reading ask for no space, just answer it.`;
 
-/** `making`: the message asks for a space; `isSpaceTool(name)`. */
-export function createSpaceFirst({ making = false, isSpaceTool }) {
+/** `making`: the message asks for a space; `isSpaceTool(name)`; `isNeeded(name)`: a tool this message plainly needs first (the browser, when a website has to be worked for what the space shows). */
+export function createSpaceFirst({ making = false, isSpaceTool, isNeeded = () => false }) {
   let waiting = Boolean(making);
   let lookups = 0;
   let times = 0;
@@ -36,7 +36,7 @@ export function createSpaceFirst({ making = false, isSpaceTool }) {
       if (!waiting || times >= MOST_TIMES) return new Map();
       const held = new Map();
       for (const call of calls) {
-        if (isSpaceTool(call?.name) || NOT_A_LOOKUP.has(call?.name)) continue;
+        if (isSpaceTool(call?.name) || NOT_A_LOOKUP.has(call?.name) || isNeeded(call?.name)) continue;
         if (lookups < LOOKUPS_BEFORE) lookups += 1;
         else held.set(call, MAKE_IT_NOW);
       }

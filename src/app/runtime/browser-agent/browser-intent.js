@@ -41,6 +41,9 @@ const NOT_THE_BROWSER = /(?:不要|不用|別|别|不需要|不必|勿)[^，,。
 /** True when the text says the browser is not to be used. */
 export const refusesBrowser = (text) => NOT_THE_BROWSER.test(String(text ?? '').slice(0, 2000));
 
+/** True when a message that may also ask for a space asks for the browser in words, and the decision model (`verdict`, null without one) does not say otherwise ("a game I can play in the browser"). */
+export const asksForBrowserInWords = (text, verdict = null) => verdict !== false && asksForBrowser(text) && !refusesBrowser(text);
+
 /** True when the text names a site to open or to look at. */
 export const opensASite = (text) => {
   const value = String(text ?? '').slice(0, 2000);
