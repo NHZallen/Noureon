@@ -47,6 +47,16 @@ export function markApiKeyInputCleared(input) {
   });
 }
 
+/** What was typed (or cleared) is held now: the field is no longer a change that waits, so it follows what arrives later. One that was typed in since stays as it is. */
+export function markApiKeyInputSaved(input, value = '') {
+  if (!input || (input.value?.trim() || '') !== value) return;
+  setApiKeyDataset(input, {
+    apiKeyState: value ? STATE_MASKED : STATE_EMPTY,
+    apiKeyDirty: 'false',
+    apiKeyCleared: 'false'
+  });
+}
+
 export function readApiKeyInputIntent(input) {
   if (!input) return { action: 'unchanged', provider: '' };
   const provider = input.dataset?.apiKeyProvider || '';

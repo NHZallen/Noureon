@@ -1,9 +1,11 @@
 import {
   markApiKeyInputCleared,
   markApiKeyInputDirty,
+  markApiKeyInputSaved,
   prepareApiKeyInput,
   readApiKeyInputIntent
 } from '../security/api-key-input-intent.js';
+import { maskApiKeyForDisplay } from '../security/sensitive-config-redaction.js';
 import { getRuntimeTexts } from '../i18n/runtime-texts.js';
 
 const REQUIRED_DEPENDENCIES = [
@@ -74,6 +76,7 @@ export function createSettingsApiKeyControls(dependencies = {}) {
         mergeSensitiveApiKeys({ [provider]: '' });
       }
       await saveSensitiveConfig();
+      markApiKeyInputSaved(input);
     });
     return button;
   };
@@ -186,6 +189,7 @@ export function createSettingsApiKeyControls(dependencies = {}) {
       getApiKeyInputDescriptors().forEach(({ input }) => markApiKeyInputCleared(input));
       await clearSensitiveApiKeys();
       await saveSensitiveConfig();
+      getApiKeyInputDescriptors().forEach(({ input }) => markApiKeyInputSaved(input));
     });
   };
 
@@ -207,13 +211,29 @@ export function createSettingsApiKeyControls(dependencies = {}) {
     });
   };
 
+  // Keys also arrive after the fields were filled (the cloud sync, "Sync now", the unlock of the sync vault): the fields then show what is held. One that is being
+  // typed in keeps what is in it.
+  const showArrivedApiKeys = () => {
+    getApiKeyInputDescriptors().forEach(({ provider, input }) => {
+      if (input.dataset?.apiKeyIntentBound !== 'true' || document.activeElement === input) return;
+      const rawValue = getApiKeyForProvider(provider) || '';
+      if (hasUnsavedApiKeyChange(input, rawValue) || input.value === rawValue || input.value === maskApiKeyForDisplay(rawValue)) return;
+      prepareApiKeyInput(input, { provider, rawValue });
+      resetApiKeyInputVisibility(input);
+    });
+  };
+  // (After everything that hears of the arrival: the keys are held by then.)
+  document.defaultView?.addEventListener?.('astra:cloud-sensitive-config', () => queueMicrotask(showArrivedApiKeys));
+
   const persistApiKeyInputIntents = async () => {
     const changes = {};
+    const taken = [];
     for (const { provider, input } of getApiKeyInputDescriptors()) {
       const intent = readApiKeyInputIntent(input);
       const targetProvider = intent.provider || provider;
       if (!targetProvider || intent.action === 'unchanged') continue;
       changes[targetProvider] = intent.action === 'clear' ? '' : intent.value;
+      taken.push([input, changes[targetProvider]]);
     }
 
     if (Object.keys(changes).length === 0) return;
@@ -224,6 +244,7 @@ export function createSettingsApiKeyControls(dependencies = {}) {
       mergeSensitiveApiKeys(changes);
     }
     await saveSensitiveConfig();
+    taken.forEach(([input, value]) => markApiKeyInputSaved(input, value));
   };
 
   return {

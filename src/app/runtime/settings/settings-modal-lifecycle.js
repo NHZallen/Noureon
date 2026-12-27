@@ -3,6 +3,7 @@
 
 import { collectSettingsSaveFormValues } from './settings-save-settings-helper.js';
 import { getSearchProvider } from '../kernel/search-provider.js';
+import { normalizeReplyInputMode } from '../features/reply-steering.js';
 import { ensureAutoWebSearchSettingsControl as ensureAutoWebSearchControl, ensureProcessOpenSettingsControl } from './settings-vision-check-control.js';
 
 export function createSettingsModalLifecycle({
@@ -91,6 +92,28 @@ export function createSettingsModalLifecycle({
         settingsStyles = null;
         console.warn('Loading the styles of the settings failed.', error);
     });
+    // The controls show the settings as they are held. Saving reads all of them, so one left with an older value would write it back.
+    const fillSettingsControls = () => {
+        if (ALL_ELEMENTS.tavilySearchDepthSelect) ALL_ELEMENTS.tavilySearchDepthSelect.value = getTavilySearchDepth();
+        if (ALL_ELEMENTS.searchProviderSelect) ALL_ELEMENTS.searchProviderSelect.value = getSearchProvider(config);
+        syncSearchProviderControls();
+        renderTranslatorModelPickers();
+        ALL_ELEMENTS.autoNamingToggleSwitch.checked = config.autoNaming;
+        ALL_ELEMENTS.autoWebSearchToggleSwitch.checked = config.enableAutoWebSearch;
+        if (ALL_ELEMENTS.processToggle) ALL_ELEMENTS.processToggle.checked = config.processOpen === true;
+        if (ALL_ELEMENTS.visionCheckToggleSwitch) ALL_ELEMENTS.visionCheckToggleSwitch.checked = config.visionCheckEnabled !== false;
+        if (ALL_ELEMENTS.replyInputModeSelect) ALL_ELEMENTS.replyInputModeSelect.value = normalizeReplyInputMode(config.replyInputMode);
+        ALL_ELEMENTS.uiLanguageSelect.value = config.uiLanguage;
+        if (ALL_ELEMENTS.colorSchemeSelect) ALL_ELEMENTS.colorSchemeSelect.value = config.colorScheme || 'light';
+        ALL_ELEMENTS.aiLanguageSelect.value = config.aiDefaultLanguage;
+        if (ALL_ELEMENTS.visualRepliesSelect) ALL_ELEMENTS.visualRepliesSelect.value = config.visualReplies === 'concise' ? 'concise' : 'default';
+        ALL_ELEMENTS.enableUpdateNotificationsToggle.checked = config.enableUpdateNotifications;
+        updateThemeButtons();
+        renderUiColorOptions();
+    };
+    let filled = false;
+    // Settings from the cloud ("Sync now", a change on another device) come while the dialog is there. (After the page has taken them.)
+    window?.addEventListener?.('astra:cloud-config', () => queueMicrotask(() => { if (filled) fillSettingsControls(); }));
     // `keepOpen`: the page is only built ahead (when the page is idle), not opened: a section the person has chosen on the phone meanwhile stays open.
     // `loadOnly`: the modules and styles it is built from are loaded, nothing more.
     // `listOnly`: the list of the sections of a phone, which is what is seen first; nothing is to be waited for once the styles are there.
@@ -107,21 +130,9 @@ export function createSettingsModalLifecycle({
         ensureReplyRowsSettingsControl();
         ensureCouncilTranslatorSettingsControls();
         prepareApiKeyInputsForSettings();
-        if (ALL_ELEMENTS.tavilySearchDepthSelect) ALL_ELEMENTS.tavilySearchDepthSelect.value = getTavilySearchDepth();
-        if (ALL_ELEMENTS.searchProviderSelect) ALL_ELEMENTS.searchProviderSelect.value = getSearchProvider(config);
-        syncSearchProviderControls();
-        renderTranslatorModelPickers();
+        fillSettingsControls();
+        filled = true;
         applyLanguage(config.uiLanguage);
-        ALL_ELEMENTS.autoNamingToggleSwitch.checked = config.autoNaming;
-        ALL_ELEMENTS.autoWebSearchToggleSwitch.checked = config.enableAutoWebSearch;
-        if (ALL_ELEMENTS.processToggle) ALL_ELEMENTS.processToggle.checked = config.processOpen === true;
-        ALL_ELEMENTS.uiLanguageSelect.value = config.uiLanguage;
-        if (ALL_ELEMENTS.colorSchemeSelect) ALL_ELEMENTS.colorSchemeSelect.value = config.colorScheme || 'light';
-        ALL_ELEMENTS.aiLanguageSelect.value = config.aiDefaultLanguage;
-        if (ALL_ELEMENTS.visualRepliesSelect) ALL_ELEMENTS.visualRepliesSelect.value = config.visualReplies === 'concise' ? 'concise' : 'default';
-        ALL_ELEMENTS.enableUpdateNotificationsToggle.checked = config.enableUpdateNotifications;
-        updateThemeButtons();
-        renderUiColorOptions();
         renderTrash();
         renderSettingsMobileList();
         const navItems = bindDesktopSettingsSections();

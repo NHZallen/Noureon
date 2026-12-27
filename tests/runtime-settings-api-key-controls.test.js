@@ -255,3 +255,77 @@ test('once a typed key is stored, preparing the page again masks it', async () =
   assert.notEqual(elements.geminiApiKeyInput.value, 'typed-and-saved-key-1234');
   assert.match(elements.geminiApiKeyInput.value, /\*+/);
 });
+
+// A store that keeps what is given, and the event the cloud sync and the unlock of the sync vault raise when keys arrive.
+function createArrivingHarness() {
+  const stored = {};
+  const heard = [];
+  const harness = createHarness({
+    dependencies: {
+      getApiKeyForProvider: (provider) => stored[provider] || '',
+      setApiKeyForProvider: (provider, value) => { stored[provider] = value; }
+    }
+  });
+  harness.document.defaultView = { addEventListener: (name, handler) => { if (name === 'astra:cloud-sensitive-config') heard.push(handler); } };
+  const controls = createSettingsApiKeyControls({
+    document: harness.document,
+    elements: harness.elements,
+    getApiKeyForProvider: (provider) => stored[provider] || '',
+    setApiKeyForProvider: (provider, value) => { stored[provider] = value; },
+    mergeSensitiveApiKeys: () => {},
+    clearSensitiveApiKeys: async () => { for (const provider of Object.keys(stored)) stored[provider] = ''; },
+    saveSensitiveConfig: async () => {}
+  });
+  const arrive = async (keys) => { Object.assign(stored, keys); heard.forEach((handler) => handler()); await null; };
+  return { controls, elements: harness.elements, stored, arrive };
+}
+
+test('keys that arrive after the fields were filled are shown in them', async () => {
+  const { controls, elements, arrive } = createArrivingHarness();
+  controls.prepareApiKeyInputsForSettings();
+  assert.equal(elements.geminiApiKeyInput.value, '');
+
+  await arrive({ gemini: 'from-the-cloud-abcd' });
+
+  assert.match(elements.geminiApiKeyInput.value, /\*+/);
+  assert.equal(elements.geminiApiKeyInput.dataset.apiKeyDirty, 'false');
+});
+
+test('a field that is being typed in is not replaced by keys that arrive', async () => {
+  const { controls, elements, arrive } = createArrivingHarness();
+  controls.prepareApiKeyInputsForSettings();
+  elements.geminiApiKeyInput.value = 'half-typed';
+  elements.geminiApiKeyInput.listeners.input();
+
+  await arrive({ gemini: 'from-the-cloud-abcd' });
+
+  assert.equal(elements.geminiApiKeyInput.value, 'half-typed');
+});
+
+test('a key typed and saved here follows a newer one, and is not written back over it', async () => {
+  const { controls, elements, stored, arrive } = createArrivingHarness();
+  controls.prepareApiKeyInputsForSettings();
+  elements.geminiApiKeyInput.value = 'typed-on-this-device';
+  elements.geminiApiKeyInput.listeners.input();
+  await controls.persistApiKeyInputIntents();
+
+  await arrive({ gemini: 'changed-on-another-device' });
+  await controls.persistApiKeyInputIntents();
+
+  assert.equal(stored.gemini, 'changed-on-another-device');
+  assert.notEqual(elements.geminiApiKeyInput.value, 'typed-on-this-device');
+});
+
+test('a key cleared here does not clear the one that is given again later', async () => {
+  const { controls, elements, stored, arrive } = createArrivingHarness();
+  stored.gemini = 'first-key-abcdefgh';
+  controls.prepareApiKeyInputsForSettings();
+  const clearButton = elements.geminiApiKeyInput.wrapper.children.find((child) => child.className === 'api-key-clear-btn');
+  await clearButton.listeners.click({ preventDefault() {} });
+
+  await arrive({ gemini: 'given-again-elsewhere' });
+  await controls.persistApiKeyInputIntents();
+
+  assert.equal(stored.gemini, 'given-again-elsewhere');
+  assert.match(elements.geminiApiKeyInput.value, /\*+/);
+});
