@@ -53,15 +53,19 @@ export function createSpaceSharing({ store, abilities, shareStore, files, log = 
       const inside = withPrivate ? await abilities.filesOf(row) : [];
       let bytes = 0;
       const chosen = inside.slice(0, limits.files).filter((file) => { bytes += Number(file.size) || 0; return bytes <= limits.bytes; });
-      const copied = await few(chosen, (file) => shareStore.copyUserFile({ userId: file.path.split('/')[0], shareId, hash: hashOf(file.path) }));
-      const kept = chosen.map((file, index) => (copied[index] ? { id: hashOf(file.path), name: file.name || '', type: file.mime || copied[index].mimeType || '', size: Number(file.size) || copied[index].size || 0, at: file.at, source: file.source, note: file.note || '' } : null)).filter(Boolean);
       const code = randomBytes(18).toString('base64url');
+      // (The row first: the files of a folder no row knows are cleared away, supabase: orphan_shared_assets.)
+      await store.share({
+        code, share_id: shareId, user_id: userId, space_id: id, origin_id: row.origin_id || id, owner_name: await store.nameOf(userId), name: row.name, icon: row.icon || '', source: row.source, job: row.job, job_when: row.job_when,
+        uses: row.uses, sites: row.sites, with_private: withPrivate, data: withPrivate ? await store.data(id) : {}, files: []
+      });
+      let kept = [];
       try {
-        await store.share({
-          code, share_id: shareId, user_id: userId, space_id: id, origin_id: row.origin_id || id, owner_name: await store.nameOf(userId), name: row.name, icon: row.icon || '', source: row.source, job: row.job, job_when: row.job_when,
-          uses: row.uses, sites: row.sites, with_private: withPrivate, data: withPrivate ? await store.data(id) : {}, files: kept
-        });
+        const copied = await few(chosen, (file) => shareStore.copyUserFile({ userId: file.path.split('/')[0], shareId, hash: hashOf(file.path) }));
+        kept = chosen.map((file, index) => (copied[index] ? { id: hashOf(file.path), name: file.name || '', type: file.mime || copied[index].mimeType || '', size: Number(file.size) || copied[index].size || 0, at: file.at, source: file.source, note: file.note || '' } : null)).filter(Boolean);
+        if (kept.length) await store.setSharedFiles(code, kept);
       } catch (error) {
+        await store.unshare(userId, code).catch(() => {});
         await drop(shareId);
         throw error;
       }

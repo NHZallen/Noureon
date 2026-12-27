@@ -160,6 +160,11 @@ test('every file of the person is there with what was said about it, and is foun
   assert.deepEqual([seen.data, seen.files, seen.withPrivate, seen.owner], [{}, [], false, 'Ada']);
   assert.doesNotMatch(JSON.stringify(seen), /secret plan|scan01/);
   assert.equal((await ask('GET', `/v1/shared-spaces/${full.code}`, null, null)).data.data.plan, 'secret plan');
+  // The rounds that clear the public bucket leave the files of a shared space alone as long as its link is there.
+  const folder = (await rows('select share_id from public.space_shares where code = $1', [full.code]))[0].share_id;
+  const orphans = async () => (await rows('select name from public.orphan_shared_assets(100)')).map((row) => row.name);
+  await rows("insert into storage.objects (bucket_id, name, metadata) values ('shared-assets', $1, '{\"size\": 10}'::jsonb)", [`${folder}/${'b'.repeat(64)}`]);
+  assert.deepEqual(await orphans(), []);
   assert.equal((await ask('GET', `/v1/shared-spaces/${full.code}`)).data.mine, true);
 
   const added = await ask('POST', `/v1/shared-spaces/${full.code}/add`, { model, request: { language: 'en' }, tools: {}, timeZone: 'Europe/Paris' }, bob);
@@ -173,6 +178,8 @@ test('every file of the person is there with what was said about it, and is foun
   await ask('DELETE', `/v1/shared-spaces/${full.code}`);
   assert.equal((await ask('GET', `/v1/shared-spaces/${full.code}`, null, null)).status, 404);
   assert.equal([...stack.files.keys()].filter((key) => key.startsWith('shared-assets/')).length, 0, 'its copies are gone');
+  assert.deepEqual(await orphans(), [`${folder}/${'b'.repeat(64)}`]);
+  await rows("delete from storage.objects where bucket_id = 'shared-assets'");
   assert.equal((await ask('GET', his, null, bob)).status, 200, 'what he added stays');
 
   // One that comes without the files shows those of its new owner, who is asked first.

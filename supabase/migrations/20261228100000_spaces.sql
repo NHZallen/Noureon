@@ -315,6 +315,25 @@ as $$
   limit 100;
 $$;
 
+-- The files of the public bucket that nothing points to (as in 20261031080000_share_takedown_can_be_undone.sql): the folder of a shared space is in use as long as its link is there.
+create or replace function public.orphan_shared_assets(p_limit integer default 500)
+returns table (name text, size bigint)
+language sql
+stable
+security definer
+set search_path = public, storage, pg_temp
+as $$
+  select o.name::text, (o.metadata->>'size')::bigint
+  from storage.objects o
+  where o.bucket_id = 'shared-assets'
+    and not exists (
+      select 1 from public.conversation_shares s
+      where s.id::text = (storage.foldername(o.name))[1] and s.status in ('active', 'building', 'suspended', 'removed')
+    )
+    and not exists (select 1 from public.space_shares s where s.share_id::text = (storage.foldername(o.name))[1])
+  limit greatest(1, least(p_limit, 5000));
+$$;
+
 -- How many answers each model gave on each day (the days of a time zone), for the last `p_days` days.
 create or replace function public.server_space_replies(p_user_id uuid, p_days integer default 30, p_time_zone text default 'UTC')
 returns table (day date, provider text, model text, replies bigint)

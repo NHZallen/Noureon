@@ -87,7 +87,7 @@
 .sch-question .pj-sheet { padding: 1.25rem; width: min(100% - 3rem, 20rem); }
 .sch-question-words { display: grid; gap: 0.35rem; }
 .sch-question-title { font-size: 1.0625rem; font-weight: 500; }
-.sch-question-body { color: var(--text-secondary); line-height: 1.5; }
+.sch-question-body { color: var(--text-secondary); line-height: 1.5; white-space: pre-line; }
 .sch-question-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 1.1rem; }
 .sch-question-row .pj-button { padding: 0.5rem 0.6rem; }
 

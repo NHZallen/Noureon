@@ -66,6 +66,7 @@ export function createSpaceStore({ db, vault }) {
 
     nameOf: async (userId) => String(await db.rpc('project_person_name', { p_user_id: userId }) || '').replace(/\s+/g, ' ').trim().slice(0, 80),
     share: (row) => db.insert('space_shares', row, { returning: 'code' }),
+    setSharedFiles: (code, files) => db.update('space_shares', { code: `eq.${code}` }, { files }, { returning: 'code' }),
     shared: async (code) => first(await db.select('space_shares', { filters: { code: `eq.${code}` }, select: SHARED, limit: 1 })),
     sharesOf: (userId, spaceId) => list('space_shares', { filters: { user_id: `eq.${userId}`, space_id: `eq.${spaceId}` }, select: 'code,share_id,with_private,created_at', order: 'created_at.desc', limit: 50 }),
     unshare: (userId, code) => db.remove('space_shares', { user_id: `eq.${userId}`, code: `eq.${code}` })

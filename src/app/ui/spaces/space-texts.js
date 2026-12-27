@@ -8,7 +8,7 @@ export const SPACE_TEXTS = {
     making: '正在製作', again: '再試一次', broken: '打不開這個空間',
     every: '每 {n} 分鐘更新', everyHour: '每小時更新', everyHours: '每 {n} 小時更新', at: '{when}更新', needs: '缺少金鑰，還不能自動更新', stopped: '自動更新停了，在對話裡說一聲就能修',
     allowTitle: '允許「{name}」使用你的資料嗎？', allowBody: '這是別人分享給你的空間。它會用到：{uses}。', allowSites: '它會連到：{sites}。', anySite: '任何網站', allow: '允許', notNow: '不要',
-    uses_files: '你的檔案和照片', uses_usage: '用量與額度', uses_chats: '你的對話', uses_projects: '專案', uses_memory: '記憶', uses_tasks: '已排程的任務', uses_connectors: '連接的服務', uses_model: '你的模型額度', uses_search: '搜尋額度',
+    uses_files: '你的檔案與照片', uses_usage: '用量與額度', uses_chats: '你的對話', uses_projects: '專案', uses_memory: '記憶', uses_tasks: '已排程的任務', uses_connectors: '連接的服務', uses_model: '你的模型額度', uses_search: '搜尋額度',
     shareTitle: '分享空間', shareFrame: '對方會拿到這個空間的畫面和功能，裡面沒有你的內容。', shareWith: '附上裡面的內容', shareWhat: '我同意分享{what}。對方拿到的是現在這一刻的樣子，之後的變更不會同步。', whatFiles: ' {n} 個檔案', whatData: '紀錄的內容', and: '和',
     shareName: '拿到連結的人會看到你的帳號名「{name}」。', shareLink: '分享連結', sharePreparing: '正在準備連結', shareReady: '連結好了，再按一次', copied: '已複製連結', shareStop: '停止分享', shareStopped: '已停止分享，之前的連結打不開了', shareLeft: '檔案太多，有 {n} 個沒有附上',
     failed: '沒有成功，請再試一次', offline: '連不到伺服器，請再試一次', gone: '這個空間已經刪除', needAccount: '空間要登入雲端帳號，並讓回答在伺服器執行', tooMany: '空間已經太多了，先刪掉幾個', owned: '你已經有這個空間了'

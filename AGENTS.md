@@ -45,6 +45,7 @@ Read these before changing anything:
 - Phone model picker (手機版模型選擇器：模型和思考程度合成一顆，按下浮出大滑桿、背後局部模糊，按名稱開底部抽屜的清單；照 ChatGPT 的 iPhone 版；手機部分只在手機載入，電腦版不變；同一份文件也記手機訊息框、設定頁和側欄的動態與延遲（第三到第七輪）；2026-12-25，20.5.0 上線): [`docs/superpowers/specs/2026-12-25-phone-model-picker-design.md`](docs/superpowers/specs/2026-12-25-phone-model-picker-design.md)
 - Voice input (語音輸入：輸入欄的麥克風，按下收成一列 ✕、波形、■、↑；照 ChatGPT 的 iPhone 版；轉文字沿用語音轉文字的供應商，簡體字在裝置上換成繁體；2026-12-25，20.5.0 上線): [`docs/superpowers/specs/2026-12-25-voice-input-design.md`](docs/superpowers/specs/2026-12-25-voice-input-design.md)
 - Scheduled tasks (定時任務／已排程：到時間由伺服器自己做，關掉頁面也會跑；在對話裡說或在「已排程」頁設定；`server/schedules/`、`src/app/runtime/schedule/`、`src/app/ui/schedule/`、`src/shared/schedule/`，資料表 `scheduled_tasks`；金鑰只在任務啟用時加密留在伺服器；NOU-266，20.6.0 上線): [`docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md`](docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md)
+- Spaces (空間：在對話裡說一個主題，模型做出一整頁能用的小程式；`server/spaces/`、`src/app/ui/spaces/`、`src/app/runtime/spaces/`、`src/shared/spaces/`，資料表 `spaces` 等五張；跑在隔離頁 `public/space-frame.html`，要改它的安全規則就改 `vercel.json`；側邊欄最上面集中的釘選區在 `src/app/ui/pins/`；NOU-271，2026-12-27，在 `staging` 等 Allen 試): [`docs/superpowers/specs/2026-12-27-spaces-design.md`](docs/superpowers/specs/2026-12-27-spaces-design.md)
 - Releases and deployment: [`RELEASING.md`](RELEASING.md), tests: [`TESTING.md`](TESTING.md)
 
 Working together (two people since 2026-10-13: Allen, the owner, and Sun; the plan is `Noureon_兩人分工建議_v3.2`, work is tracked in Linear, team `Noureon`):

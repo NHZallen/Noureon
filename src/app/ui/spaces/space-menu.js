@@ -34,7 +34,12 @@ export function spaceItems(space, place, language, act) {
  */
 export function openSpaceMenu({ document, language, space, place, anchor = null, point = null, act, onClose = () => {} }) {
   const items = spaceItems(space, place, language, act);
-  if (isWide(document) || place !== 'open') return openMenu({ document, root: document.body, anchor, point, align: place === 'side' ? 'start' : 'end', items, onClose });
+  if (isWide(document) || place !== 'open') {
+    const menu = openMenu({ document, root: document.body, anchor, point, align: place === 'side' ? 'start' : 'end', items, onClose });
+    // (On a computer only what the person has to do something about is said: it stopped, or a key is missing.)
+    if (place === 'open' && (space.job?.stopped || space.needs?.length)) menu.element.prepend(make(document, 'div', 'sp-menu-line', updateLine(space, language)));
+    return menu;
+  }
   const grip = make(document, 'div', 'pj-action-grip');
   const head = make(document, 'div', 'sp-sheet-head');
   head.append(spaceIcon(document, space.icon), make(document, 'div', 'sp-sheet-name', space.name), make(document, 'div', 'sp-sheet-line', updateLine(space, language)));
