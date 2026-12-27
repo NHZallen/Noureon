@@ -312,7 +312,7 @@ export function createRail({ document, storage = null, toggleSidebar, text, plat
     if (settingsOpen()) document.getElementById('close-settings-btn')?.click();
     // The page of a place lies over the app (the Extensions); the home (the chats) is what is under it, so going there lets the page go.
     if (id === 'home' && storePage()) { item.go(); peek(true); return; }
-    // (The page of the scheduled tasks has no arrow back on a computer: the house leaves it.)
+    // (The page of the scheduled tasks lies over the chats too: the house leaves it, as the arrow at its title does.)
     if (id === 'home' && document.querySelector('#app-container > .sch.is-wide')) { document.dispatchEvent(new document.defaultView.CustomEvent(PAGE_OPENS_EVENT, { detail: { name: 'home' } })); peek(true); return; }
     if (id !== 'home') {
       if (current === 'drawer' && isOpen()) toggleSidebar(false);

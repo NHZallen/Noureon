@@ -72,7 +72,7 @@ test('the list of a computer: which tasks and in which order', () => {
 
 test('the dialog of a new task: what to do, when, and the rest folded away; it is made with all of it', () => {
   const t = editor();
-  assert.equal(t.$('.sch-title'), null, 'no name is asked for');
+  assert.equal(t.$('.sch-title').value, '', 'a name may be written, and an icon chosen');
   assert.equal(t.document.activeElement, t.$('.sch-prompt-input'));
   assert.equal(t.$('.sch-foot .sch-save').disabled, true);
   assert.equal(t.$('.sch-advanced').hidden, true);
@@ -93,9 +93,12 @@ test('the dialog of a new task: what to do, when, and the rest folded away; it i
   t.row('Thinking').querySelector('button').click();
   t.choose('HIGH');
   t.type(t.$('.sch-prompt-input'), 'The news of the day');
+  t.type(t.$('.sch-title'), 'My news');
+  t.$('.sch-emoji').click();
+  t.$$('.sch-emoji-choice').find((node) => node.textContent === '📚').click();
   t.$('.sch-foot .sch-save').click();
   const [{ schedule, timeZone, ...input }] = t.saved;
-  assert.deepEqual(input, { title: '', emoji: '', prompt: 'The news of the day', newChat: true, model: 'b', effort: 'high' });
+  assert.deepEqual(input, { title: 'My news', emoji: '📚', prompt: 'The news of the day', newChat: true, model: 'b', effort: 'high' });
   assert.equal(schedule.freq, 'daily');
   assert.equal(timeZone, localTimeZone());
 });
@@ -203,7 +206,8 @@ test('the page of a computer: a greeting without tasks, filtered and sorted with
   assert.equal(empty.$('.sch-suggested'), null, 'what could be scheduled stands right under it');
   assert.equal(empty.$$('.is-idea').length, 1);
   assert.equal(empty.$('.pj-tabs'), null);
-  pageParts.closeSchedulePage();
+  empty.$('.pj-head > .pj-round').click();
+  assert.equal(empty.$('.sch'), null, 'the arrow at the title leaves the page');
   const s = await page([taskOf(1, { status: 'done', nextRunAt: null, lastRunAt: '2026-12-20T00:00:00.000Z' }), taskOf(2), taskOf(3, { status: 'paused' })]);
   const titles = () => s.$$('.sch-card[data-task-id] .sch-card-title').map((node) => node.textContent);
   assert.equal(s.$('.sch-hero').hidden, true);

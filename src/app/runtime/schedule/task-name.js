@@ -1,4 +1,4 @@
-// A name and an icon for a task that was made without one (the dialog of a computer asks only what is to be done, as in the recording Allen gave): a small model reads what the task does. The task is there before that,
+// A name and an icon for a task that was made without one (the person may write a name and choose an icon, and need not): a small model reads what the task does. The task is there before that,
 // under the beginning of its words, and stays so when there is no answer.
 
 import { parseJsonAnswer } from '../shell/current-model-json.js';

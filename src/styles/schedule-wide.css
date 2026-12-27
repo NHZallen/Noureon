@@ -2,10 +2,11 @@
    columns, and the editor as a dialog whose rows are boxes with a line around them. Also the lists things are chosen from (schedule-choices.js), which a phone has too. A phone keeps what schedule.css gives it. */
 
 /* ----- the page */
-.pj.sch.is-wide.is-list .pj-head { grid-template-columns: auto minmax(0, 1fr); gap: 1.5rem; padding: 2.5rem clamp(1.5rem, 4vw, 2.75rem) 1.75rem; border-bottom: 0; }
-.pj.sch.is-wide.is-list .pj-head > .pj-round:first-child { display: none; }
+.pj.sch.is-wide.is-list .pj-head { grid-template-columns: auto auto minmax(0, 1fr); gap: 0.4rem; padding: 2.5rem clamp(1.5rem, 4vw, 2.75rem) 1.75rem; border-bottom: 0; }
+/* (The arrow itself, not the button around it, stands on the line of the page.) */
+.pj.sch.is-wide.is-list .pj-head > .pj-round:first-child { margin-left: -0.6rem; }
 .pj.sch.is-wide .pj-title { font-size: 1.5rem; white-space: nowrap; }
-.sch.is-wide .pj-head-actions { justify-content: flex-end; min-width: 0; }
+.sch.is-wide .pj-head-actions { justify-content: flex-end; min-width: 0; margin-left: 1.1rem; }
 .sch.is-wide .pj-head-actions .pj-search { flex: 0 1 15rem; min-width: 7rem; width: auto; height: 2.25rem; box-sizing: border-box; padding: 0 0.85rem; border: 1px solid var(--border-color); background: transparent; }
 .sch.is-wide .pj-head-actions .pj-search:focus-within { border-color: var(--text-secondary); }
 .pj.sch.is-wide .pj-round.has-label { border-radius: 9999px; }

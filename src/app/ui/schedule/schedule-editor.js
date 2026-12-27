@@ -114,8 +114,6 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   const t = (key, values) => scheduleText(language, key, values);
   const timeZone = localTimeZone();
   const wide = isWide(document);
-  // A new task on a computer has no field for a name: it gets one from what it does (runtime/schedule/task-name.js), unless it came with one.
-  const named = !wide || Boolean(task) || Boolean(draft?.title);
   let unfolded = false;
   let shown = task;
   let zone = timeZone;
@@ -315,7 +313,7 @@ export function openScheduleEditor({ document, root, language, task = null, draf
     zone = written?.timeZone || shown?.timeZone || timeZone;
     start = valuesOf(given);
     state = valuesOf({ ...given, ...written });
-    panel.body.replaceChildren(...(note ? [make(document, 'p', 'sch-note is-first', note)] : []), ...(named ? [nameOf(state)] : []), promptOf(), ...timesOf(), ...howOf());
+    panel.body.replaceChildren(...(note ? [make(document, 'p', 'sch-note is-first', note)] : []), nameOf(state), promptOf(), ...timesOf(), ...howOf());
     refresh();
   };
   if (!wide) panel.sheet.append(chatButton);
