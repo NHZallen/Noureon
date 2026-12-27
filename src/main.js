@@ -27,6 +27,7 @@ import { detectSystemLanguage, readLastUiLanguage, readLoginLanguage } from './a
 import { isPasswordRecoveryRoute } from './app/auth/password-recovery-route.js';
 import { handShareToApp, isAdminRoute, isShareRoute } from './app/share-page/share-route.js';
 import { sharedTaskCodeOf } from './app/ui/schedule/schedule-path.js';
+import { sharedSpaceCodeOf } from './app/ui/spaces/space-events.js';
 import { isChatLinkRoute, isJoinRoute, rememberChatLink, rememberJoinCode } from './app/runtime/project-sharing/join-route.js';
 import { rememberInviteCode } from './app/runtime/browser-agent/browser-invite-link.js';
 import { loadArchiveVendor } from './app/vendors/archive-vendor.js';
@@ -89,6 +90,14 @@ async function bootstrap() {
     await import('./styles/schedule-share.css');
     const { initializeScheduleSharePage } = await import('./app/share-page/schedule-share-page.js');
     await initializeScheduleSharePage({ window, document });
+    return;
+  }
+
+  // A space someone shared (noureon.com/spaces/<code>): the same way, a page of its own.
+  if (sharedSpaceCodeOf(window.location.pathname)) {
+    await Promise.all([import('./styles/schedule-share.css'), import('./styles/space-share.css')]);
+    const { initializeSpaceSharePage } = await import('./app/share-page/space-share-page.js');
+    await initializeSpaceSharePage({ window, document });
     return;
   }
 

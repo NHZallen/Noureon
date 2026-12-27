@@ -40,7 +40,7 @@ export function parseUsage(body) {
  * `invalid-key` (401), `no-plan` (403) or `unavailable` (anything else: the last answer for the same key is kept and given, marked stale).
  * The way the answer is kept (a minute, for one key; a second ask waits; a tap; the last answer when the service is silent) is usage-cache.js.
  */
-export function createOpencodeUsage({ fetchImpl = (...args) => globalThis.fetch(...args), now = () => Date.now(), urls = OPENCODE_USAGE_URLS, cacheMs = USAGE_CACHE_MS, timeoutMs = TIMEOUT_MS } = {}) {
+export function createOpencodeUsage({ fetchImpl = (input, init) => globalThis.fetch(input, init), now = () => Date.now(), urls = OPENCODE_USAGE_URLS, cacheMs = USAGE_CACHE_MS, timeoutMs = TIMEOUT_MS } = {}) {
   const ask = async (key) => {
     for (const url of urls) {
       const controller = new AbortController();

@@ -185,7 +185,7 @@ export function createServerReply({
 } = {}) {
   // The runs the person stopped on this page, and when.
   const stoppedHere = new Map();
-  const request = async (method, path, { body, signal, timeoutMs = START_TIMEOUT_MS } = {}) => {
+  const request = async (method, path, { body, signal, timeoutMs = START_TIMEOUT_MS, bytes = false } = {}) => {
     const token = await getAccessToken();
     if (!token) return { ok: false, status: 401, code: 'unauthorized' };
     const controller = new AbortController();
@@ -199,6 +199,8 @@ export function createServerReply({
         body,
         signal: controller.signal
       });
+      // (`bytes`: a file is asked for, not words.)
+      if (bytes && response.ok) return { ok: true, status: response.status, code: null, data: await response.arrayBuffer(), type: response.headers.get('X-File-Type') || response.headers.get('Content-Type') || '' };
       const data = await response.json().catch(() => ({}));
       return { ok: response.ok, status: response.status, code: data?.error?.code || null, data };
     } catch {
@@ -263,7 +265,7 @@ export function createServerReply({
    * Hands a reply to the server. Resolves { ok: true, run } when it was accepted (the server has it now) or { ok: false, reason,
    * notify } when it was not and the reply is to be made here ('notify' is true when the person should be told).
    */
-  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, panels = null, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, schedules = null, collect = false, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [], signal = null }) => {
+  const begin = async (path, { conversation, modelInfo, requestParts, webSearch = 'off', advanced = false, designs = null, inputs = [], cli = [], cliChosen = [], skills = [], connectors = false, panels = null, memory = null, projectFiles = null, transcription = null, visionCheck = null, documents = null, schedules = null, spaces = null, collect = false, research = null, vision = null, assistantMessageId, sequence, uiLanguage, config = {}, requestOptions = {}, getHistorySourceIds = () => [], signal = null }) => {
     const providerKey = getApiKeyForProvider(modelInfo?.provider);
     if (!providerKey) return { ok: false, reason: 'no-key', notify: false };
     // The key for the question of a search by meaning goes in `secrets`, not in the memory part of the request.
@@ -284,6 +286,8 @@ export function createServerReply({
     }
     // (A task the reply makes may search when it runs, though the reply does not.)
     if (schedules?.webSearch === 'research') search ||= searchKeyFor(config);
+    // (And a space it makes may search, though the reply does not.)
+    if (spaces) search ||= searchKeyFor(config);
     // The model that writes down the documents the reply's model cannot read: with the key of its own provider when that is not the reply's.
     const translator = documents?.translator || null;
     const translatorKey = translator && translator.provider !== modelInfo?.provider ? getApiKeyForProvider(translator.provider) : '';
@@ -347,6 +351,8 @@ export function createServerReply({
         ...(panels ? { panels } : {}),
         // The scheduled tasks: the model may keep tasks for the person (server/schedules/tool.js).
         ...(schedules ? { schedules } : {}),
+        // The spaces: the model may make small apps for the person (server/spaces/tool.js).
+        ...(spaces ? { spaces } : {}),
         // The browser (a temporary switch for the test site; the server decides who may use it).
         ...(browserAsked(modelInfo, conversation.id) ? { browser: true, ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
         // The memory of notes: the server gives the model search_memory and memory_write (it reads the notes from the table, checks a write and saves it there).
@@ -725,7 +731,7 @@ export function createServerReply({
           notice: normalizeNotice(row.metadata?.replyNotice),
           steersLeft: (Array.isArray(row.metadata?.steersLeft) ? row.metadata.steersLeft : []).map((entry) => ({ id: String(entry?.id || ''), text: String(entry?.text ?? '').trim(), ...(Array.isArray(entry?.parts) ? { parts: entry.parts } : {}) })).filter((entry) => entry.text || entry.parts),
           // What the memory did on the server for this reply (the notes looked up, the changes it made, the conversations looked into): the message the page saves keeps it.
-          memory: Object.fromEntries([['used', 'memoryUsed'], ['events', 'memoryUpdated'], ['history', 'memoryHistory'], ['files', 'projectFilesUsed'], ['schedules', 'scheduleUpdates']].map(([key, name]) => [key, Array.isArray(row.metadata?.[name]) ? row.metadata[name] : []])) };
+          memory: Object.fromEntries([['used', 'memoryUsed'], ['events', 'memoryUpdated'], ['history', 'memoryHistory'], ['files', 'projectFilesUsed'], ['schedules', 'scheduleUpdates'], ['spaces', 'spaceUpdates']].map(([key, name]) => [key, Array.isArray(row.metadata?.[name]) ? row.metadata[name] : []])) };
       }
     }
   });

@@ -9,6 +9,10 @@ import { createAvatarFileStore } from './avatar-files.js';
 import { createCredentialStore } from './cli-credentials.js';
 import { createConnectorService, createDbClientStore } from './mcp/connections.js';
 import { createSchedules } from './schedules/service.js';
+import { createAbilities } from './spaces/abilities.js';
+import { createSpaces } from './spaces/service.js';
+import { createSpaceSharing } from './spaces/share.js';
+import { createSpaceStore } from './spaces/store.js';
 import { createMailer } from './mailer.js';
 import { createKeyVault } from './key-vault.js';
 import { createLogger } from './log.js';
@@ -68,6 +72,7 @@ let credentials = null;
 let connectors = null;
 let browser = null;
 let schedules = null;
+let spaceParts = {};
 let memoryRebuild = null;
 let shares = null;
 let projectReader = null;
@@ -111,7 +116,11 @@ if (config.runsConfigured) {
     browser = createBrowserService({ config: config.browser, db, vault, url: config.supabaseUrl, serviceKey: config.serviceKey, log, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), alertTo: config.reportTo });
     // The scheduled tasks (server/schedules/): their runs are ordinary replies, so the manager of the replies is given them and they are given it.
     schedules = createSchedules({ db, vault, log });
-    runs = createRunManager({ schedules, store: createRunStore({ db, limits: LIMITS }), db, vault, sandbox, files, credentials, connectors, browser, skills: createServerSkills({ db, bundles: skillBundles }), memory: Object.assign(createMemoryRecords({ db }), { history: createHistorySearch({ db }), projectVectors: createProjectVectorSearch({ db }) }), vision: { available: canDrawSlides, execute: executeVisionCheck, getKit: getFontKit }, limits: LIMITS, log });
+    // The spaces (server/spaces/): what one can ask for is the same for its page and for its background program.
+    const spaceStore = createSpaceStore({ db, vault });
+    const abilities = createAbilities({ store: spaceStore, db, files, connectors, memory: createMemoryRecords({ db }), history: createHistorySearch({ db }), schedules });
+    spaceParts = { spaces: createSpaces({ store: spaceStore, abilities, log }), abilities, sharing: createSpaceSharing({ store: spaceStore, abilities, shareStore: createShareStore({ url: config.supabaseUrl, serviceKey: config.serviceKey }), files, log }) };
+    runs = createRunManager({ schedules, spaces: spaceParts.spaces, store: createRunStore({ db, limits: LIMITS }), db, vault, sandbox, files, credentials, connectors, browser, skills: createServerSkills({ db, bundles: skillBundles }), memory: Object.assign(createMemoryRecords({ db }), { history: createHistorySearch({ db }), projectVectors: createProjectVectorSearch({ db }) }), vision: { available: canDrawSlides, execute: executeVisionCheck, getKit: getFontKit }, limits: LIMITS, log });
     schedules.attach(runs);
     // The rebuild of the memory from the past conversations, which goes on when the page is closed (server/memory-rebuild.js).
     memoryRebuild = createRebuildJobs({ memory: createMemoryRecords({ db }), db, log });
@@ -126,7 +135,7 @@ if (config.runsConfigured) {
 }
 
 const sessionKeys = createSessionKeys({ supabaseUrl: config.supabaseUrl, log });
-const server = createServer(createApp({ sessionKeys, config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser, schedules }));
+const server = createServer(createApp({ sessionKeys, config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser, schedules, spaceParts }));
 // A long request (a reply that streams) is never cut by these; the replies themselves run apart from the request.
 server.requestTimeout = 60_000;
 server.headersTimeout = 30_000;
@@ -141,6 +150,7 @@ server.listen(config.port, () => {
   void browser?.check();
   runs?.startSweeping();
   schedules?.start();
+  spaceParts.spaces?.start();
   sweeper?.start();
   shares?.start();
 });
@@ -151,6 +161,7 @@ const stop = async (signal) => {
   sessionKeys.stop();
   sweeper?.stop();
   schedules?.stop();
+  spaceParts.spaces?.stop();
   shares?.stop();
   // The replies that are running are put down where they are and handed over for the next process to take up.
   await browser?.stop().catch(() => {});

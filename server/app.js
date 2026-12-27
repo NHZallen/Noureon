@@ -23,6 +23,7 @@ import { createBrowserLiveRoutes } from './browser-live-routes.js';
 import { createBrowserLoginRoutes } from './browser-login-routes.js';
 import { createBrowserAccountRoutes } from './browser-account-routes.js';
 import { createScheduleRoutes } from './schedules/routes.js';
+import { createSpaceRoutes } from './spaces/routes.js';
 
 const STATUS_FOR = {
   [ERROR_CODES.unauthorized]: 401,
@@ -110,7 +111,7 @@ export function clientAddress(request) {
 }
 
 /** Returns the function that answers one request: `(request, response) => Promise<void>`. */
-export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null, schedules = null, sessionKeys = null } = {}) {
+export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null, schedules = null, spaceParts = {}, sessionKeys = null } = {}) {
   const verify = createTokenVerifier({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetchImpl, now, sessionKeys });
   const startLimiter = createRateLimiter({ limit: LIMITS.createPerMinute, windowMs: 60_000, now });
   const credentialLimiter = createRateLimiter({ limit: 30, windowMs: 60_000, now });
@@ -122,6 +123,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const startedAt = now();
   const browserLive = createBrowserLiveRoutes({ browser, log, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }) });
   const browserAccount = createBrowserAccountRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
+  const spaceRoutes = createSpaceRoutes({ ...spaceParts, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }), calls: createRateLimiter({ limit: 900, windowMs: 60_000, now }), visitors: createRateLimiter({ limit: 120, windowMs: 60_000, now }), addressOf: clientAddress });
   const scheduleRoutes = createScheduleRoutes({ schedules, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }), visitors: createRateLimiter({ limit: 60, windowMs: 60_000, now }), addressOf: clientAddress });
   const browserLogins = createBrowserLoginRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
 
@@ -129,7 +131,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const pictures = createPictures({ secrets: (config.encryptionKeys || []).map((one) => one.key), allowedOrigins: config.allowedOrigins, now });
 
   const corsHeaders = (origin) => (origin && config.allowedOrigins.includes(origin)
-    ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, x-opencode-session', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '600' }
+    ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, x-opencode-session', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'X-File-Type', 'Access-Control-Max-Age': '600' }
     : { Vary: 'Origin' });
 
   const send = (response, status, body, origin) => {
@@ -181,8 +183,8 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
       const passing = { url, address: clientAddress(request), origin, corsHeaders: corsHeaders(origin), securityHeaders: SECURITY_HEADERS };
       status = await relay(request, response, passing) || await pictures(request, response, passing);
       if (status) return;
-      const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); } };
-      if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext) || await scheduleRoutes(request, browserContext)) return;
+      const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, raw: (code, headers, bytes) => { status = code; response.writeHead(code, { ...SECURITY_HEADERS, ...corsHeaders(origin), ...headers }); response.end(bytes); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); } };
+      if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext) || await scheduleRoutes(request, browserContext) || await spaceRoutes(request, browserContext)) return;
       if (route === 'GET /metricsz' && config.metricsToken) {
         const given = Buffer.from(String(request.headers.authorization || '').replace(/^Bearer\s+/i, ''));
         const expected = Buffer.from(config.metricsToken);
@@ -232,7 +234,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         status = 200;
         return;
       }
-      const runPath = /^\/v1\/runs\/([0-9a-f-]{36})(\/stop|\/stream|\/start|\/hold|\/release|\/plan|\/steer|\/pause|\/resume|\/net|\/credential|\/connector|\/image|\/browser|\/naming|\/member)?$/i.exec(url.pathname);
+      const runPath = /^\/v1\/runs\/([0-9a-f-]{36})(\/stop|\/stream|\/start|\/hold|\/release|\/plan|\/steer|\/pause|\/resume|\/net|\/credential|\/connector|\/image|\/browser|\/space|\/naming|\/member)?$/i.exec(url.pathname);
       if (route === 'POST /v1/runs' || route === 'POST /v1/research') {
         const deep = route === 'POST /v1/research';
         const { user, confirmed } = await authenticateQuick(request);
@@ -356,6 +358,18 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
         const body = take(BODIES.permissionAnswer, await readJson(request, 4096), 'That is not an answer.');
         const result = await runs.answerConnector({ userId: user.id, runId: runPath[1], askId: body.askId, decision: body.decision });
+        if (!result.ok) throw new RequestError(ERROR_CODES.notFound, 'No such reply is running here.');
+        send(response, 200, { ok: true, answered: result.answered }, origin);
+        status = 200;
+        return;
+      }
+      if (runPath && request.method === 'POST' && runPath[2] === '/space') {
+        // The page ran a space the reply has just made and says how it went: { checkId, report: { errors, picture } }.
+        const user = await authenticate(request);
+        if (!runs) throw new RequestError(ERROR_CODES.runsUnavailable, 'Replies on the server are not set up yet.');
+        const body = await readJson(request, 1024 * 1024);
+        if (!/^[0-9a-f-]{36}$/.test(String(body?.checkId || ''))) throw new RequestError(ERROR_CODES.badRequest, 'That is not an answer.');
+        const result = await runs.answerSpace({ userId: user.id, runId: runPath[1], checkId: body.checkId, report: body.report });
         if (!result.ok) throw new RequestError(ERROR_CODES.notFound, 'No such reply is running here.');
         send(response, 200, { ok: true, answered: result.answered }, origin);
         status = 200;

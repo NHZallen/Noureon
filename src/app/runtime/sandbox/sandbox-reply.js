@@ -325,6 +325,7 @@ export async function runSandboxReply({
         onEvent({ type: 'thinking', text: chunk, kind });
       },
       onToolArguments: ({ name, arguments: raw }) => {
+        /** @type {any} */ (requestOptions).onToolArguments?.({ name, arguments: raw });
         if (!isRunTool(name) && !research?.handles(name)) return;
         if (isRunTool(name)) {
           stopWatching();

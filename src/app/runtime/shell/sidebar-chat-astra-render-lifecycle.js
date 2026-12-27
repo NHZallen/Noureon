@@ -4,6 +4,7 @@ import { createMessageListLifecycle } from '../messages/message-list-lifecycle.j
 import { escapeHTML as escapeMarkup } from './shell-utilities.js';
 import { shareMarkHtml, shareTagsHtml } from '../share/share-ref.js';
 import { afterPicture } from '../../ui/motion/after-picture.js';
+import { keepPinnedNouras, pinNouraItem } from '../../ui/pins/pins.js';
 import { isHighRiskCustomNouras } from '../nouras/nouras-policy.js';
 import { createTemporaryChatLifecycle } from '../features/temporary-chat-lifecycle.js';
 import { visionRetryOffered } from '../features/vision-retry-state.js';
@@ -376,6 +377,7 @@ export function createSidebarChatAstraRenderLifecycle(dependencies = {}) {
     runtimeDialogCoordinator.showNotification(i18n[getConfig().uiLanguage].astrasDeleted || 'Noura 已刪除');
   };
 
+  keepPinnedNouras({ document, getAstras, saveAppData, render: () => renderAstras() });
   const createAstrasMenu = (astrasId, targetButton) => {
     const existingPopover = document.getElementById('history-popover');
     if (existingPopover) {
@@ -411,6 +413,7 @@ export function createSidebarChatAstraRenderLifecycle(dependencies = {}) {
                 `;
     }
     popover.innerHTML = menuHTML;
+    popover.prepend(pinNouraItem(document, i18n[getConfig().uiLanguage], astra, () => popover.remove()));
     document.body.appendChild(popover);
     requestAnimationFrame(() => popover.classList.add('visible'));
     const editBtn = popover.querySelector('.edit-astras-btn');

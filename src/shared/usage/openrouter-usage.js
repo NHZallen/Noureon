@@ -37,7 +37,7 @@ export function parseKeyLimit(body) {
 }
 
 /** The reader: `get(key)` gives { ok: true, ...limit, fetchedAt, stale } or { ok: false, reason }, reason `no-key`, `invalid-key` (401), `no-limit` or `unavailable`. */
-export function createOpenrouterUsage({ fetchImpl = (...args) => globalThis.fetch(...args), now = () => Date.now(), url = OPENROUTER_KEY_URL, cacheMs = USAGE_CACHE_MS, timeoutMs = TIMEOUT_MS } = {}) {
+export function createOpenrouterUsage({ fetchImpl = (input, init) => globalThis.fetch(input, init), now = () => Date.now(), url = OPENROUTER_KEY_URL, cacheMs = USAGE_CACHE_MS, timeoutMs = TIMEOUT_MS } = {}) {
   const ask = async (key) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

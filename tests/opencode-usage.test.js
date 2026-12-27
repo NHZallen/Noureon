@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { OPENCODE_USAGE_URLS, createOpencodeUsage, parseUsage, parseUsageWindow } from '../src/app/runtime/shell/opencode-usage.js';
+import { OPENCODE_USAGE_URLS, createOpencodeUsage, parseUsage, parseUsageWindow } from '../src/shared/usage/opencode-usage.js';
 
 const BODY = { usage: { rolling: { status: 'ok', percent: 0, resetsAt: '2026-10-27T10:00:00Z' }, weekly: { status: 'ok', percent: 0, resetsAt: '2026-11-02T00:00:00Z' }, monthly: { status: 'ok', percent: 21, resetsAt: '2026-11-20T00:00:00Z' } } };
 const answer = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });

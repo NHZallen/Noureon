@@ -4,6 +4,7 @@
 // there. It draws itself again whenever the history is drawn again (that is when a chat or a project changed). Names and titles are put in with textContent.
 
 import { FOLDER_SVGS } from '../../runtime/features/folder-metadata.js';
+import { drawPins, registerPins } from '../pins/pins.js';
 import { ICONS, colorOf, make, openMenu } from './project-parts.js';
 
 const SHOWN = 5;
@@ -199,8 +200,12 @@ export function createSidebarProjects({ document, text, actions, openProject, op
     return item;
   };
 
+  // (The pinned ones stand with everything else that is pinned, on a phone too, where the section is not: a press there opens the project.)
+  registerPins('project', { items: () => actions.list().filter((project) => project.pinned), row: projectRow });
+
   function render() {
     const found = ensureSection();
+    drawPins(document);
     if (!found) return;
     found.hidden = !wide();
     // The words of the section that the page made are put in the language of the page now (the page translates its own texts a little later, from the part that is loaded with it).
@@ -210,15 +215,16 @@ export function createSidebarProjects({ document, text, actions, openProject, op
     if (add) { add.title = text('pjNew'); add.setAttribute('aria-label', text('pjNew')); }
     ensureMoreButton(found);
     if (!wide()) return;
-    const projects = sortProjects(actions.list(), sort);
+    const all = actions.list();
+    const projects = sortProjects(all.filter((project) => !project.pinned), sort);
     const rows = projects.map(projectRow);
-    if (projects.length) {
-      const all = make(document, 'button', 'sidebar-item w-full text-left rounded-lg p-2 text-sm text-[var(--text-secondary)]');
-      all.type = 'button';
-      all.dataset.projectsAll = 'true';
-      all.textContent = text('pjSidebarAll');
-      all.addEventListener('click', () => openList());
-      rows.push(all);
+    if (all.length) {
+      const toAll = make(document, 'button', 'sidebar-item w-full text-left rounded-lg p-2 text-sm text-[var(--text-secondary)]');
+      toAll.type = 'button';
+      toAll.dataset.projectsAll = 'true';
+      toAll.textContent = text('pjSidebarAll');
+      toAll.addEventListener('click', () => openList());
+      rows.push(toAll);
     }
     list.replaceChildren(...rows);
   }

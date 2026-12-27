@@ -3,7 +3,7 @@
 // (Allen's decision, 2026-10-27); so it is when there is no key or the service does not answer. It asks when the page comes back into view, when the key is
 // changed, and when it is tapped (a tap also opens the panel beside the rings with the words, a second tap closes it; a minute is kept, see openrouter-usage.js). Styles: styles/opencode-quota.css.
 
-import { createOpenrouterUsage } from '../../runtime/shell/openrouter-usage.js';
+import { createOpenrouterUsage } from '../../../shared/usage/openrouter-usage.js';
 import { quotaText } from '../opencode-quota/quota-texts.js';
 import { openrouterText } from './openrouter-texts.js';
 import { getQuotaPanel, getQuotaRow } from './quota-row.js';

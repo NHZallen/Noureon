@@ -40,6 +40,7 @@ import { createServerTidy } from './memory-tidy.js';
 import { scopedMemory } from './memory-scope.js';
 import { sharedProjectMemory } from './shared-project-memory.js';
 import { createScheduleLoader } from './schedules/tool.js';
+import { createSpaceLoader } from './spaces/tool.js';
 import { createServerMediaViewer } from './project-media-view.js';
 import { CHAT_VIDEO_PREFIX } from '../src/data/project-piece-id.js';
 import { createProjectFilesLoader } from '../src/data/project-files-tool.js';
@@ -110,7 +111,7 @@ export class ReplyError extends Error {
  * With CLI tools, `credentials` (server/cli-credentials.js) gives the person's secure credentials for them, and `netControl` is what the run manager
  * answers the person's questions about sites with (it is given the function that does so once the sandbox is there).
  */
-export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
+export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], spaces = null, spaceOut = [], spaceControl = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
   const resume = spec.tools.advanced ? null : resumeFrom;
   const mode = spec.tools.webSearch;
   const language = spec.request.language;
@@ -479,13 +480,28 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const scheduleLoader = schedules && spec.tools.schedules && !unattended && mode !== 'grounding' && userId
     ? createScheduleLoader({ service: schedules, userId, conversationId: spec.conversationId, options: spec.tools.schedules, language, changes: scheduleOut, now, capture: () => ({ clientVersion: spec.clientVersion, model: spec.model, request: spec.request, tools: spec.tools, secrets }) })
     : null;
+  // The spaces of the person (server/spaces/tool.js). A task makes no spaces, and Gemini's own search refuses tools beside it.
+  let spaceLoader = null;
+  if (spaces && spec.tools.spaces && !unattended && mode !== 'grounding' && userId) {
+    let inChat = [];
+    try { inChat = await spaces.forChat(userId, spec.conversationId, spec.tools.spaces); } catch (error) { onProblem('spaces_of_chat_failed', error); }
+    spaceLoader = createSpaceLoader({
+      service: spaces, userId, conversationId: spec.conversationId, options: spec.tools.spaces, language, changes: spaceOut, inChat, files, signal, now, watching,
+      capture: () => ({ model: spec.model, request: spec.request, tools: spec.tools, secrets }), messages: { history: spec.request.history, current: spec.request.currentMessage.parts },
+      emit: (event) => emitEvent(event)
+    });
+    if (spaceControl) spaceControl.answer = spaceLoader.answer;
+    // What the model writes into a call is seen as it comes: the page of a space grows before the eyes of the person.
+    const heard = /** @type {any} */ (requestOptions).onToolArguments;
+    Object.assign(requestOptions, { onToolArguments: (call) => { heard?.(call); spaceLoader.progress(call); } });
+  }
   // What the reply's loops are given: the skills, the connectors, the pictures, the memory and the files of the project as one loader (any may be missing).
   // (`loops`: the reply has a loop of its own whatever its loaders are. One that has none is one request, and nothing can be added to it.)
   /** @param {{ loops?: boolean, lookup?: any }} [options] */
   const makeSkillLoader = ({ loops = false, ...options } = {}) => {
     // (The guide of the interactive panels, for a model that asks for it. Not with Gemini's own search: its instructions hold the guide.)
     const panelLoader = spec.tools.panels && mode !== 'grounding' ? createPanelLoader(spec.tools.panels) : null;
-    const loaders = [panelLoader, makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, scheduleLoader, lateFiles ? null : projectFilesLoader];
+    const loaders = [panelLoader, makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, scheduleLoader, spaceLoader, lateFiles ? null : projectFilesLoader];
     return combineLoaders(...loaders, lateFiles && (loops || loaders.some(Boolean)) ? projectFilesLoader : null);
   };
   // A skill being loaded is a row of the step list the pages show (the other steps of a reply without Python are not).

@@ -9,7 +9,7 @@ test('the files looked into are kept by name, once each, at most twenty, and tak
   resetTrace('c1');
   recordFiles('c1', ['plan.pdf', 'plan.pdf', '', 'notes.md']);
   recordUsed('c1', ['n1']);
-  assert.deepEqual(takeTrace('c1'), { used: ['n1'], events: [], history: [], files: ['plan.pdf', 'notes.md'], schedules: [] });
+  assert.deepEqual(takeTrace('c1'), { used: ['n1'], events: [], history: [], files: ['plan.pdf', 'notes.md'], schedules: [], spaces: [] });
   assert.deepEqual(takeTrace('c1').files, [], 'taken once');
   recordFiles('c2', Array.from({ length: 30 }, (_, index) => `f${index}`));
   assert.equal(takeTrace('c2').files.length, 20);

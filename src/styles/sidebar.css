@@ -228,3 +228,24 @@
         pointer-events: none;
     }
 }
+
+/* The spaces of the menu (ui/spaces/sidebar-spaces.js), with the row that makes one, and the place at the top where everything pinned stands together (ui/pins/). */
+.sp-side-row { gap: 0.75rem; border: 0; background: transparent; color: var(--text-primary); -webkit-touch-callout: none; }
+.sp-side-icon { flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; font-size: 1.15rem; line-height: 1; }
+.sp-side-icon svg { width: 1.2rem; height: 1.2rem; }
+.sp-side-name { flex: 1; min-width: 0; text-align: left; }
+.sp-side-more { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 0.4rem; background: transparent; color: var(--text-secondary); }
+.sp-side-more svg { width: 1.1rem; height: 1.1rem; }
+#spaces-create-btn, #spaces-create-btn svg { color: var(--text-secondary); }
+#spaces-list:not(:empty) + #spaces-create-btn { margin-top: 0.25rem; }
+@media (max-width: 767.98px) { .sp-side-more { display: none; } }
+@media (hover: hover) { .sp-side-more:hover { background: var(--hover-bg); color: var(--text-primary); } }
+.pins-group + .pins-group { margin-top: 0.35rem; }
+.pins-kind { padding: 0.35rem 0.65rem 0.2rem; color: var(--text-tertiary); font-size: 0.75rem; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pins-item, .pins-group { position: relative; }
+.pins-item { -webkit-touch-callout: none; }
+html.is-arranging-pins #pins-list .pins-item, html.is-arranging-pins #pins-list .pins-group { transition: transform 0.16s var(--ease-out); }
+html.is-arranging-pins #pins-list .is-held { z-index: 3; border-radius: 0.75rem; background: var(--sidebar-bg); box-shadow: var(--shadow-md); transition: none; }
+html.is-arranging-pins, html.is-arranging-pins * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+/* (Everything there is pinned: the mark says nothing.) */
+.pins-item .pinned-icon { display: none; }

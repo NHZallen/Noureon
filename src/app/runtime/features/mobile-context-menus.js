@@ -2,6 +2,7 @@
 // overlay, closed by a tap outside or by pulling it down, whose item runs its action once the sheet has slid away.
 
 import { buildConversationMobileContextMenuMarkup, buildFolderMobileContextMenuMarkup, buildAstraMobileContextMenuMarkup } from './mobile-context-menu-markup.js';
+import { askPinNoura } from '../../ui/pins/pins.js';
 
 const CLOSE_DISTANCE = 100;
 const ACTION_DELAY_MS = 300;
@@ -106,8 +107,9 @@ export function createMobileContextMenus({
             document.getElementById('mobile-context-menu-wrapper')?.remove();
             return;
         }
-        openSheet(buildAstraMobileContextMenuMarkup({ name: astra.name, officialId: astra.officialId, text: text() }), (action) => {
+        openSheet(buildAstraMobileContextMenuMarkup({ name: astra.name, officialId: astra.officialId, pinned: astra.pinned, text: text() }), (action) => {
             switch (action) {
+                case 'pin-astras': askPinNoura(document, astrasId); break;
                 case 'edit-astras': editAstras(astrasId); break;
                 case 'edit-avatar': openAvatarEditor(astrasId); break;
                 case 'delete-astras': deleteAstras(astrasId); break;

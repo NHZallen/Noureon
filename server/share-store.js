@@ -61,6 +61,21 @@ export function createShareStore({ url, serviceKey, fetchImpl = fetch, timeoutMs
     return info;
   }
 
+  /** Copies a file of the folder of a share into the person's own folder (a shared space that was added). Resolves true, or false when it is not there or the person's space is full. `files`: the file store. */
+  async function copyToUser({ shareId, userId, hash, files }) {
+    const sourceKey = `${shareId}/${hash}`;
+    const destinationKey = `${userId}/${hash}`;
+    if (!SAFE_NAME.test(sourceKey) || !SAFE_USER_PATH.test(destinationKey)) throw new ShareStoreError('That is not the name of a file.');
+    if (await infoOfUserFile(destinationKey)) return true;
+    const info = await call(`object/info/${SHARED_BUCKET}/${encodePath(sourceKey)}`);
+    if (!info.ok) return false;
+    const details = await info.json().catch(() => ({}));
+    const used = await files.usage(userId);
+    if (used !== null && used + (Number(details?.size ?? details?.metadata?.size) || 0) > files.quotaBytes) return false;
+    const response = await call('object/copy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bucketId: SHARED_BUCKET, sourceKey, destinationBucket: USER_BUCKET, destinationKey }) });
+    return response.ok || response.status === 409 || (response.status === 400 && /already exists|duplicate/i.test(await response.text().catch(() => '')));
+  }
+
   /** Keeps bytes (a file of a message that was never moved to the person's folder) in the folder of the share. Resolves { hash, size }. */
   async function putBytes({ shareId, bytes, mimeType = 'application/octet-stream' }) {
     const hash = createHash('sha256').update(bytes).digest('hex');
@@ -90,5 +105,5 @@ export function createShareStore({ url, serviceKey, fetchImpl = fetch, timeoutMs
     return prefixes.length;
   }
 
-  return { copyUserFile, putBytes, list, removeAll };
+  return { copyUserFile, copyToUser, putBytes, list, removeAll };
 }

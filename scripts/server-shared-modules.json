@@ -787,6 +787,30 @@
     {
       "path": "src/shared/schedule/schedule-words.js",
       "note": "Reviewed 2026-12-26: no browser globals (how the times of a scheduled task are said in the five languages)."
+    },
+    {
+      "path": "src/shared/spaces/job-times.js",
+      "note": "Reviewed 2026-12-27: no browser globals (when the background program of a space runs next; docs/superpowers/specs/2026-12-27-spaces-design.md)."
+    },
+    {
+      "path": "src/shared/spaces/space-client.js",
+      "note": "Reviewed 2026-12-27: no browser globals (the text of what a space can call, for its page and for its background program; nothing of it runs in the server itself)."
+    },
+    {
+      "path": "src/shared/usage/usage-cache.js",
+      "note": "Reviewed 2026-12-27: no browser globals (how the answer about a key is kept for a minute)."
+    },
+    {
+      "path": "src/shared/usage/opencode-usage.js",
+      "note": "Reviewed 2026-12-27: no browser globals (what is left of an OpenCode Go plan; the server asks it for a space)."
+    },
+    {
+      "path": "src/shared/usage/openrouter-usage.js",
+      "note": "Reviewed 2026-12-27: no browser globals (what is left of the credit of an OpenRouter key; the server asks it for a space)."
+    },
+    {
+      "path": "src/shared/pins/pin-order.js",
+      "note": "Reviewed 2026-12-27: no browser globals (the order of the pinned things in the settings)."
     }
   ]
 }

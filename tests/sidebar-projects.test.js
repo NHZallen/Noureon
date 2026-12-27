@@ -7,7 +7,7 @@ import { createProjectActions } from '../src/app/runtime/projects/project-action
 import { createSidebarProjects, readSort } from '../src/app/ui/projects/sidebar-projects.js';
 import i18nParts from '../src/data/i18n/parts/projects.js';
 
-// The projects in the left menu on a computer: one row for each project (pinned first), folding out to its newest chats, a menu with pin, settings and delete, and nothing on a phone.
+// The projects in the left menu on a computer: one row for each project (the newest chat first; the pinned ones stand with everything else that is pinned, ui/pins/pins.js), folding out to its newest chats, a menu with pin, settings and delete, and nothing on a phone.
 
 const texts = i18nParts.en;
 const text = (key, values = {}) => String(texts[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -21,7 +21,7 @@ const setup = ({ wide = true } = {}) => {
   const state = {
     folders: [
       { id: 'a', name: 'Alpha <b>x</b>', icon: 'book', color: 'blue', conversationIds: [] },
-      { id: 'b', name: 'Beta', icon: 'globe', color: 'green', conversationIds: [], pinned: true }
+      { id: 'b', name: 'Beta', icon: 'globe', color: 'green', conversationIds: [] }
     ],
     conversations: Array.from({ length: 7 }, (_, n) => ({ id: `c${n}`, title: `Chat ${n}`, folderId: 'b', lastUpdatedAt: `2026-10-${10 + n}T00:00:00.000Z`, messages: [] })),
     opened: [], settings: [], deletes: [], chats: [], lists: 0
@@ -40,11 +40,11 @@ const setup = ({ wide = true } = {}) => {
   return { window, document, state, actions, sidebar, store, $: (selector) => document.querySelector(selector), $$: (selector) => [...document.querySelectorAll(selector)] };
 };
 
-test('the section is above the history with the pinned project first; a name is text, and the newest chats are under the project', () => {
+test('the section is above the history with the newest project first; a name is text, and the newest chats are under the project', () => {
   const t = setup();
   t.sidebar.render();
   assert.equal(t.$('.sidebar-section[data-section="projects"]').nextElementSibling.dataset.section, 'history');
-  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['b', 'a'], 'pinned first');
+  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['b', 'a'], 'the newest chat first');
   assert.equal(t.$$('.folder-summary')[1].textContent.includes('Alpha <b>x</b>'), true, 'the name is plain text');
   assert.equal(t.$('.folder-item b'), null);
   const chats = t.$$('.folder-item[data-id="b"] .folder-content-container [data-chat-id]').map((row) => row.dataset.chatId);
@@ -176,11 +176,11 @@ test('the templates have the entry and the section from the first paint, with te
   assert.ok(side.indexOf('data-section=\\"projects\\"') < side.indexOf('data-section=\\"history\\"'), 'the section is above the history');
 });
 
-test('the ⋯ of the title: all the projects, and the order of the list (latest chat or name; the pinned stay first; the choice is kept on the device)', async () => {
+test('the ⋯ of the title: all the projects, and the order of the list (latest chat or name; the choice is kept on the device)', async () => {
   const t = setup();
   t.state.folders = [
     { id: 'a', name: 'Zebra', icon: 'book', color: 'blue', conversationIds: [] },
-    { id: 'b', name: 'Mango', icon: 'globe', color: 'green', conversationIds: [], pinned: true },
+    { id: 'b', name: 'Mango', icon: 'globe', color: 'green', conversationIds: [] },
     { id: 'c', name: 'Apple', icon: 'globe', color: 'green', conversationIds: [] }
   ];
   t.state.conversations = [{ id: 'k1', title: 'x', folderId: 'a', lastUpdatedAt: '2026-10-20T00:00:00.000Z', messages: [] }];
@@ -192,7 +192,7 @@ test('the ⋯ of the title: all the projects, and the order of the list (latest 
   assert.equal(t.$$('#sidebar-projects-more-btn').length, 1, 'drawn again it is not made twice');
   t.sidebar.render();
   assert.equal(t.$$('#sidebar-projects-more-btn').length, 1);
-  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['b', 'a', 'c'], 'the pinned first, then the newest chat');
+  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['a', 'c', 'b'], 'the newest chat first');
   more().click();
   await tick();
   assert.deepEqual(t.$$('.pj-menu-item').map((entry) => entry.textContent.trim()), ['All projects', 'Sort by latest chat', 'Sort by name']);
@@ -200,7 +200,7 @@ test('the ⋯ of the title: all the projects, and the order of the list (latest 
   assert.equal(t.$$('.pj-menu-item')[2].querySelector('svg'), null);
   t.$$('.pj-menu-item')[2].click();
   await tick();
-  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['b', 'c', 'a'], 'by name, the pinned still first');
+  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['c', 'b', 'a'], 'by name');
   assert.equal(t.store.get('noureon.sidebarProjects.sort.v1'), 'name');
   more().click();
   await tick();
@@ -212,10 +212,25 @@ test('the ⋯ of the title: all the projects, and the order of the list (latest 
   await tick();
   t.$$('.pj-menu-item')[1].click();
   await tick();
-  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['b', 'a', 'c'], 'back to the latest chat');
+  assert.deepEqual(t.$$('.folder-item').map((item) => item.dataset.id), ['a', 'c', 'b'], 'back to the latest chat');
   const again = setup();
   again.store.set('noureon.sidebarProjects.sort.v1', 'name');
   assert.equal(readSort({ getItem: (key) => again.store.get(key) ?? null }), 'name');
   assert.equal(readSort(null), 'recent');
   assert.equal(readSort({ getItem() { throw new Error('blocked'); } }), 'recent');
+});
+
+test('a pinned project is not in the list of the projects any more: it stands with everything pinned, on a phone too, and goes back when it is let go of', async () => {
+  for (const wide of [true, false]) {
+    const t = setup({ wide });
+    t.$('#sidebar').insertAdjacentHTML('afterbegin', '<div class="sidebar-section" data-section="astras"><header class="sidebar-section-header"></header></div>');
+    await t.actions.togglePinProject('a');
+    t.sidebar.render();
+    assert.deepEqual(t.$$('#pins-list .pins-group[data-kind="project"] .folder-item').map((item) => item.dataset.id), ['a']);
+    if (wide) assert.deepEqual(t.$$('#sidebar-projects-list .folder-item').map((item) => item.dataset.id), ['b']);
+    await t.actions.togglePinProject('a');
+    t.sidebar.render();
+    assert.equal(t.$('#pins-section'), null, 'nothing is pinned: the place is gone');
+    if (wide) assert.equal(t.$$('#sidebar-projects-list .folder-item').length, 2);
+  }
 });

@@ -12,7 +12,7 @@ import { serveDist } from '../helpers/browser/serve-dist.js';
 
 const dist = new URL('../../dist/', import.meta.url).pathname;
 const vercel = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
-const enforced = vercel.headers.find((rule) => rule.source === '/(.*)' && rule.missing?.some((condition) => condition.value === 'run.noureon.com'))
+const enforced = vercel.headers.find((rule) => rule.source === '/((?!space-frame\\.html).*)' && rule.missing?.some((condition) => condition.value === 'run.noureon.com'))
   .headers.find((header) => header.key === 'Content-Security-Policy').value;
 
 let browser;

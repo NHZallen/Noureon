@@ -30,7 +30,7 @@ const folderIcon = '<svg class="cli-sidebar-icon" viewBox="0 0 24 24" width="18"
  */
 export function startProjects({
   document, configAccess, dataStore, i18n, getDefaultFolder, saveAppData, renderSidebar, showNotification = () => {}, deleteFolderFromCloud, deferConversationFolderSync,
-  startNewChat, loadChat, archiveChat, deleteChat, getCurrentConversationId, getMessageInput = () => null, submitChatForm = () => {}, load = null, loadSchedules = () => import('../schedule/start-schedules.js')
+  startNewChat, loadChat, archiveChat, deleteChat, getCurrentConversationId, getMessageInput = () => null, submitChatForm = () => {}, load = null, loadSchedules = () => import('../schedule/start-schedules.js'), loadSpaces = () => import('../spaces/start-spaces.js')
 }) {
   const win = document.defaultView || globalThis;
   const text = (key, values = {}) => {
@@ -243,5 +243,7 @@ export function startProjects({
   }
   // The scheduled tasks start here because they need the same hands (opening a chat, the model of the open one, telling the person) and the shell has no room for another line (check:sizes).
   void loadSchedules().then(({ startSchedules }) => startSchedules({ document, configAccess, dataStore, showNotification, loadChat, getCurrentConversationId })).catch((error) => console.warn('The scheduled tasks did not start.', error));
+  // The spaces too, and the place where what is pinned stands (ui/pins/), for the same reason.
+  void loadSpaces().then(({ startSpaces }) => startSpaces({ document, configAccess, dataStore, showNotification, loadChat, startNewChat, getCurrentConversationId, getMessageInput })).catch((error) => console.warn('The spaces did not start.', error));
   return { open, actions, ensureEntry, sidebarProjects };
 }

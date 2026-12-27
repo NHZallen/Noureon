@@ -81,11 +81,11 @@ test('builds Astra mobile menu markup for official and user-created Astras', () 
   });
 
   assert.match(officialMarkup, /^\n\s*<div class="menu-header">Official Astra<\/div>/);
-  assert.deepEqual(getActions(officialMarkup), ['edit-avatar', 'delete-astras']);
+  assert.deepEqual(getActions(officialMarkup), ['pin-astras', 'edit-avatar', 'delete-astras']);
   assert.doesNotMatch(officialMarkup, /data-action="edit-astras"/);
 
   assert.match(userMarkup, /^\n\s*<div class="menu-header">My Astra<\/div>/);
-  assert.deepEqual(getActions(userMarkup), ['edit-astras', 'edit-avatar', 'delete-astras']);
+  assert.deepEqual(getActions(userMarkup), ['pin-astras', 'edit-astras', 'edit-avatar', 'delete-astras']);
   assert.match(userMarkup, /<span>Edit Astra<\/span>/);
 });
 

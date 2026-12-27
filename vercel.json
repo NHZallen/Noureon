@@ -25,11 +25,11 @@
       ]
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!space-frame\\.html).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://apis.google.com https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.hf.co https://api.noureon.com https://api-staging.noureon.com https://generativelanguage.googleapis.com https://openrouter.ai https://opencode.ai https://api.openai.com https://clctveoosifoapbafhrl.supabase.co wss://clctveoosifoapbafhrl.supabase.co https://nnousccvghbkucloewrs.supabase.co wss://nnousccvghbkucloewrs.supabase.co https://0.peerjs.com wss://0.peerjs.com wss://live.noureon.com wss://live-staging.noureon.com https://live.noureon.com https://live-staging.noureon.com https://challenges.cloudflare.com https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://challenges.cloudflare.com https://run.noureon.com https://docs.google.com https://accounts.google.com/gsi/; worker-src 'self' blob:; manifest-src 'self'; report-uri /api/csp-report; report-to csp"
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://apis.google.com https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://huggingface.co https://*.hf.co https://api.noureon.com https://api-staging.noureon.com https://generativelanguage.googleapis.com https://openrouter.ai https://opencode.ai https://api.openai.com https://clctveoosifoapbafhrl.supabase.co wss://clctveoosifoapbafhrl.supabase.co https://nnousccvghbkucloewrs.supabase.co wss://nnousccvghbkucloewrs.supabase.co https://0.peerjs.com wss://0.peerjs.com wss://live.noureon.com wss://live-staging.noureon.com https://live.noureon.com https://live-staging.noureon.com https://challenges.cloudflare.com https://www.googleapis.com https://accounts.google.com/gsi/; frame-src 'self' https://challenges.cloudflare.com https://run.noureon.com https://docs.google.com https://accounts.google.com/gsi/; worker-src 'self' blob:; manifest-src 'self'; report-uri /api/csp-report; report-to csp"
         },
         {
           "key": "Reporting-Endpoints",
@@ -60,6 +60,45 @@
         {
           "type": "host",
           "value": "run.noureon.com"
+        }
+      ]
+    },
+    {
+      "source": "/space-frame.html",
+      "missing": [
+        {
+          "type": "host",
+          "value": "run.noureon.com"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "sandbox allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; img-src data: blob:; media-src data: blob:; font-src data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; connect-src data: blob: https://fonts.googleapis.com https://fonts.gstatic.com; worker-src blob:; frame-ancestors 'self' https://noureon.com https://www.noureon.com https://staging.noureon.com; base-uri 'none'; form-action 'none'"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=600, stale-while-revalidate=86400"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=()"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
         }
       ]
     },
@@ -156,6 +195,19 @@
     },
     {
       "source": "/schedules/:code",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/spaces/:code",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -270,6 +322,10 @@
     },
     {
       "source": "/schedules/:code",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/spaces/:code",
       "destination": "/index.html"
     },
     {

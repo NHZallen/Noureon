@@ -5,7 +5,7 @@ import test from 'node:test';
 const vercelConfig = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
 
 const getGlobalHeaders = () => {
-  const globalRule = vercelConfig.headers?.find((rule) => rule.source === '/(.*)');
+  const globalRule = vercelConfig.headers?.find((rule) => rule.source === '/((?!space-frame\\.html).*)');
   return Object.fromEntries((globalRule?.headers || []).map(({ key, value }) => [key, value]));
 };
 

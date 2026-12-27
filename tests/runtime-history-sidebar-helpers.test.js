@@ -212,7 +212,7 @@ test('history message content preserves the empty state for absent and empty con
   }
 });
 
-test('conversation history rendering preserves filtering, pinned ordering, naming state, and source order', () => {
+test('conversation history rendering preserves filtering, naming state and source order, and leaves the pinned ones to their own place', () => {
   const conversations = [
     { id: 'newest', createdAt: '2026-06-03T00:00:00.000Z' },
     {
@@ -237,14 +237,14 @@ test('conversation history rendering preserves filtering, pinned ordering, namin
     harness.helpers.renderHistorySidebar();
 
     const historyList = harness.document.getElementById('history-list');
-    assert.deepEqual(harness.renderedConversations.map((conversation) => conversation.id), ['pinned', 'newest', 'orphan', 'restored-old'], 'a chat of a project is listed under the project, not in the history; one whose project is gone is in the history');
+    assert.deepEqual(harness.renderedConversations.map((conversation) => conversation.id), ['newest', 'orphan', 'restored-old'], 'a chat of a project is listed under the project, not in the history; one whose project is gone is in the history');
     assert.deepEqual(conversations.map((conversation) => conversation.id), originalOrder);
-    assert.equal(historyList.children.length, 5);
-    assert.equal(historyList.children[0].dataset.conversationId, 'pinned');
-    assert.equal(historyList.children[1].dataset.conversationId, 'newest');
-    assert.match(historyList.children[2].textContent, /Naming\.\.\./);
-    assert.equal(historyList.children[3].dataset.conversationId, 'orphan');
-    assert.equal(historyList.children[4].dataset.conversationId, 'restored-old');
+    assert.equal(historyList.children.length, 4);
+    assert.equal(historyList.querySelector('[data-conversation-id="pinned"]'), null, 'it stands with everything pinned (ui/pins/pins.js)');
+    assert.equal(historyList.children[0].dataset.conversationId, 'newest');
+    assert.match(historyList.children[1].textContent, /Naming\.\.\./);
+    assert.equal(historyList.children[2].dataset.conversationId, 'orphan');
+    assert.equal(historyList.children[3].dataset.conversationId, 'restored-old');
     assert.equal(historyList.querySelector('[data-conversation-id="temporary"]'), null);
     assert.equal(historyList.querySelector('[data-conversation-id="foldered"]'), null);
   } finally {

@@ -15,6 +15,7 @@ const audited = {
   'src/app/runtime/projects/project-pieces.js': 'conversations with a video (flag) are brought in before the cuts',
   'src/app/runtime/schedule/schedule-suggestions.js': 'of a stub only the name is told to the small model; nothing is read whole for a suggestion',
   'src/app/runtime/schedule/start-schedules.js': 'reads the messages of the shown conversation only (a stub has none yet: its messages tell when they are drawn)',
+  'src/app/runtime/spaces/start-spaces.js': 'reads the messages of the shown conversation only (a stub has none yet: its messages tell when they are drawn); of the others only whether they are there',
   'src/app/runtime/share/shared-view.js': 'reads the messages of the shared chat it made itself (never kept as a stub); of the list it reads only ids',
   'src/app/runtime/share/start-shares.js': 'the conversation is read whole before the dialog opens',
   'src/app/runtime/shell/history-sidebar-helpers.js': 'the timeline reads the shown conversation only; the list reads no messages',

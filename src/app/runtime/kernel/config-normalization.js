@@ -11,6 +11,7 @@ import { normalizeSearchProvider } from './search-provider.js';
 import { normalizeLocalKeyPolicy } from '../security/local-key-policy.js';
 import { normalizeDecisionModel } from '../decisions/decision-models.js';
 import { normalizeVisualReplies } from '../../../shared/apps/visual-replies.js';
+import { normalizePins } from '../../../shared/pins/pin-order.js';
 
 // The keyboard shortcuts the person changed: { id: { combo?: string, enabled?: false } }. Only the shape is checked here (the server shares this file and knows no shortcut);
 // ui/shortcuts/shortcut-config.js checks the ids and the combinations when the shortcuts read them.
@@ -202,6 +203,7 @@ export function normalizeLoadedLegacyConfig({
   normalizedConfig.netMode = normalizeNetMode(normalizedConfig.netMode);
   normalizedConfig.sandboxNetwork = normalizedConfig.sandboxNetwork === 'off' ? 'off' : 'on';
   normalizedConfig.keyboardShortcuts = normalizeKeyboardShortcutItems(normalizedConfig.keyboardShortcuts);
+  normalizedConfig.sidebarPins = normalizePins(normalizedConfig.sidebarPins);
   normalizedConfig.visualReplies = normalizeVisualReplies(normalizedConfig.visualReplies);
   normalizedConfig.browserKeepLogin = normalizedConfig.browserKeepLogin !== false;
   normalizedConfig.localKeyProtection = normalizeLocalKeyPolicy(normalizedConfig.localKeyProtection);

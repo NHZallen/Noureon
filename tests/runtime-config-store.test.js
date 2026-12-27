@@ -20,6 +20,7 @@ const expectedConfig = (defaultModelId) => ({
   sandboxNetwork: 'on',
   replyInputMode: 'steer',
   keyboardShortcuts: {},
+  sidebarPins: {},
   visualReplies: 'default',
   browserKeepLogin: true,
   localKeyProtection: null,

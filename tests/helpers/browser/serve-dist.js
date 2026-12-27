@@ -10,7 +10,7 @@ const TYPES = {
 };
 
 // The built site (`dist/`) as a static host serves it: a path, the same with `.html` or `/index.html`, and the app page for anything else. `headers`
-// are sent with every file (the security headers of vercel.json, for instance).
+// are sent with every file (the security headers of vercel.json, for instance); a function gives the ones of one address.
 export const serveDist = (root, { headers = {} } = {}) => new Promise((resolve, reject) => {
   const fileFor = (pathname) => {
     const clean = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
@@ -21,8 +21,9 @@ export const serveDist = (root, { headers = {} } = {}) => new Promise((resolve, 
     return join(root, 'index.html');
   };
   const server = createServer((request, response) => {
-    const file = fileFor(new URL(request.url, 'http://localhost').pathname);
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store', ...headers });
+    const { pathname } = new URL(request.url, 'http://localhost');
+    const file = fileFor(pathname);
+    response.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store', ...(typeof headers === 'function' ? headers(pathname) : headers) });
     createReadStream(file).pipe(response);
   });
   server.once('error', reject);

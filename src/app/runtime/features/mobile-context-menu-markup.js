@@ -52,13 +52,16 @@ export function buildFolderMobileContextMenuMarkup({ name, text = {} } = {}) {
             `;
 }
 
-export function buildAstraMobileContextMenuMarkup({ name, officialId, text = {} } = {}) {
+export function buildAstraMobileContextMenuMarkup({ name, officialId, pinned, text = {} } = {}) {
+  const pin = `<div class="menu-item" data-action="pin-astras">${PIN_ICON_SVG}<span>${pinned ? (text.unpin || '取消釘選') : (text.pin || '釘選')}</span></div>`;
   const menuOptions = officialId
     ? `
+                    ${pin}
                     <div class="menu-item" data-action="edit-avatar">${AVATAR_ICON_SVG}<span>${text.editAvatar || '編輯頭像'}</span></div>
                     <div class="menu-item delete" data-action="delete-astras">${DELETE_ICON_SVG}<span>${text.delete || '刪除'}</span></div>
                 `
     : `
+                    ${pin}
                     <div class="menu-item" data-action="edit-astras">${EDIT_ICON_SVG}<span>${text.edit || '編輯'}</span></div>
                     <div class="menu-item" data-action="edit-avatar">${AVATAR_ICON_SVG}<span>${text.editAvatar || '編輯頭像'}</span></div>
                     <div class="menu-item delete" data-action="delete-astras">${DELETE_ICON_SVG}<span>${text.delete || '刪除'}</span></div>

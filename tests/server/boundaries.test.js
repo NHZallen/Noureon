@@ -38,7 +38,8 @@ test('the container image holds what the server needs: its modules load from a c
   const ignored = readFileSync(join(process.cwd(), '.dockerignore'), 'utf8').split('\n').map((line) => line.trim()).filter(Boolean);
   assert.equal(ignored.includes('src'), false, 'the shared modules must not be left out of the image');
   assert.ok(ignored.includes('!src/assets/fonts'), 'the fonts embedded in files are in the image');
-  assert.match(dockerfile, /npm install[^\n]*jszip@[\d.]+ harfbuzzjs@[\d.]+/, 'with the tools that embed them');
+  assert.match(dockerfile, /npm install[^\n]*jszip@[\d.]+[^\n]* harfbuzzjs@[\d.]+/, 'with the tools that embed them');
+  assert.match(dockerfile, /npm install[^\n]*quickjs-emscripten-core@[\d.]+ @jitl\/quickjs-wasmfile-release-sync@[\d.]+/, 'and the engine the background programs of the spaces run in');
   assert.match(dockerfile, /npm install[^\n]*@resvg\/resvg-js@[\d.]+[^\n]*\|\| echo/, 'and, tolerated if they cannot be had, the tools that draw slides');
   const copy = mkdtempSync(join(tmpdir(), 'noureon-image-'));
   try {

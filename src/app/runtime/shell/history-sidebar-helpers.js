@@ -10,6 +10,7 @@ import { trackPointedRow } from '../../ui/scroll/pointed-row.js';
 import { projectIdOf } from '../projects/project-instructions.js';
 import { attachDragDismiss } from '../../ui/motion/drag-dismiss.js';
 import { drawWaitingMessages } from '../messages/waiting-messages.js';
+import { drawPins, registerPins } from '../../ui/pins/pins.js';
 
 // A message as the timeline names it: the start of what it says. The record of what the model did (and the markers that
 // cite sources) are kept in the message's text but are not what it says.
@@ -332,20 +333,20 @@ export function createHistorySidebarHelpers({
   let historyDrawn = 0;
   let historyMoreObserver = null;
 
+  const newestFirst = (a, b) => new Date(b.lastUpdatedAt || b.createdAt) - new Date(a.lastUpdatedAt || a.createdAt);
+  registerPins('chat', { items: () => getConversations().filter((conversation) => conversation.pinned && !conversation.isTemporary && isVisibleConversation(conversation)).sort(newestFirst), row: (conversation) => createConversationElement(conversation) });
+
   function renderHistorySidebar(conversations = getConversations()) {
     const historyList = getRequiredElement('historyList');
     historyList.innerHTML = '';
+    drawPins(document, { getLanguage: language });
     const sortedConversations = conversations
       .filter(isVisibleConversation)
+      // The pinned ones stand with everything else that is pinned (ui/pins/pins.js).
+      .filter((conversation) => !conversation.pinned)
       // The chats of a project are listed under that project (ui/projects/sidebar-projects.js), not in the history.
       .filter((conversation) => !projectIdOf(conversation))
-      .sort((a, b) => {
-        if (a.pinned && !b.pinned) return -1;
-        if (!a.pinned && b.pinned) return 1;
-        const dateB = b.lastUpdatedAt || b.createdAt;
-        const dateA = a.lastUpdatedAt || a.createdAt;
-        return new Date(dateB) - new Date(dateA);
-      });
+      .sort(newestFirst);
 
     const rows = sortedConversations.filter((conversation) => !conversation.isTemporary);
     const drawRow = (conversation) => {

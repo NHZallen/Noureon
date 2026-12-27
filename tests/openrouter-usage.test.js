@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createOpenrouterUsage, OPENROUTER_KEY_URL, parseKeyLimit } from '../src/app/runtime/shell/openrouter-usage.js';
+import { createOpenrouterUsage, OPENROUTER_KEY_URL, parseKeyLimit } from '../src/shared/usage/openrouter-usage.js';
 
 const LIMITED = { data: { label: 'sk-or-v1-abc...xyz', limit: 20, limit_remaining: 5, limit_reset: 'monthly', usage: 31.5, usage_daily: 0.4, usage_weekly: 2.1, usage_monthly: 15, is_free_tier: false } };
 const answer = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });

@@ -170,6 +170,17 @@
       "table": "default"
     },
     {
+      "path": "src/data/i18n/parts/spaces.js",
+      "table": "default"
+    },
+    {
+      "path": "src/app/ui/spaces/space-texts.js",
+      "table": "SPACE_TEXTS",
+      "testOnlyExports": [
+        "SPACE_TEXT_KEYS"
+      ]
+    },
+    {
       "path": "src/app/ui/schedule/schedule-texts.js",
       "table": "SCHEDULE_TEXTS",
       "testOnlyExports": [

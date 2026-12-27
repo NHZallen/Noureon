@@ -24,6 +24,7 @@ import browserAgent from './browser-agent.js';
 import projectSharing from './project-sharing.js';
 import keyguard from './keyguard.js';
 import voiceInput from './voice-input.js';
+import spaces from './spaces.js';
 
 const parts = [
     login,
@@ -50,7 +51,8 @@ const parts = [
     browserAgent,
     projectSharing,
     keyguard,
-    voiceInput
+    voiceInput,
+    spaces
 ];
 
 const mergeLocale = (locale) => Object.assign({}, ...parts.map((part) => part[locale]));

@@ -170,6 +170,11 @@ export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, li
     }
     if (url.pathname.startsWith('/storage/v1/')) {
       const key = url.pathname.replace(/^\/storage\/v1\/object\/(?:authenticated\/|public\/|info\/)?/, '');
+      const given = () => JSON.parse(raw.toString() || '{}');
+      if (url.pathname.includes('/object/info/')) { const file = files.get(key); send(file ? 200 : 404, file ? { size: file.bytes.length, content_type: file.type } : { message: 'not found' }); return; }
+      if (url.pathname.endsWith('/object/copy')) { const { bucketId, sourceKey, destinationBucket = bucketId, destinationKey } = given(); const file = files.get(`${bucketId}/${sourceKey}`); if (file) files.set(`${destinationBucket}/${destinationKey}`, file); send(file ? 200 : 404, { Key: destinationKey }); return; }
+      if (url.pathname.includes('/object/list/')) { const folder = `${url.pathname.split('/list/')[1]}/${given().prefix}/`; send(200, [...files.keys()].filter((name) => name.startsWith(folder)).map((name) => ({ name: name.slice(folder.length) }))); return; }
+      if (request.method === 'DELETE') { for (const name of given().prefixes || []) files.delete(`${key}/${name}`); send(200, []); return; }
       if (request.method === 'GET') { const file = files.get(key); send(file ? 200 : 404, file?.bytes || { message: 'not found' }, file ? { 'content-type': file.type } : {}); return; }
       if (['POST', 'PUT'].includes(request.method) && !url.pathname.includes('/list')) { files.set(key, { bytes: raw, type: request.headers['content-type'] || 'application/octet-stream' }); send(200, { Key: key, Id: randomUUID() }); return; }
       send(200, []);
@@ -198,7 +203,9 @@ export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, li
     const { url, body } = JSON.parse(Buffer.concat(chunks).toString() || '{}');
     const made = await answer(url, body);
     response.writeHead(made.status, { 'content-type': made.type });
-    response.end(made.body);
+    // (`every`: a model that takes its time, one event after the other.)
+    if (made.every) for (const event of made.body.split(/(?<=\n\n)/)) { response.write(event); await new Promise((resolve) => setTimeout(resolve, made.every)); }
+    response.end(made.every ? '' : made.body);
   });
   async function answer(url, body) {
     if (!/chat\/completions/.test(url || '')) return { status: 503, type: 'application/json', body: '{"error":"not here"}' };
@@ -208,7 +215,7 @@ export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, li
     if (said?.status) return { status: said.status, type: 'application/json', body: JSON.stringify(said.body || {}) };
     const events = typeof said === 'string' ? [{ choices: [{ delta: { content: said } }] }] : said;
     if (parsed.stream === false) return { status: 200, type: 'application/json', body: JSON.stringify({ choices: [{ message: { content: events.map((event) => event.choices?.[0]?.delta?.content || '').join('') } }] }) };
-    return { status: 200, type: 'text/event-stream', body: `${[...events, { choices: [{ delta: {}, finish_reason: events.some((event) => event.choices?.[0]?.delta?.tool_calls) ? 'tool_calls' : 'stop' }] }].map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')}data: [DONE]\n\n` };
+    return { status: 200, type: 'text/event-stream', every: said.every || 0, body: `${[...events, { choices: [{ delta: {}, finish_reason: events.some((event) => event.choices?.[0]?.delta?.tool_calls) ? 'tool_calls' : 'stop' }] }].map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')}data: [DONE]\n\n` };
   }
 
   const lines = [];
@@ -227,7 +234,7 @@ export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, li
   const isUp = async () => { for (let tries = 0; tries < 100; tries += 1) { if (await fetch(`${apiUrl}/healthz`).then((response) => response.ok, () => false)) return; await new Promise((resolve) => setTimeout(resolve, 100)); } throw new Error(`The server did not start:\n${lines.slice(-10).join('\n')}`); };
   await isUp();
   return {
-    supabaseUrl, apiUrl, database, problems, lines, asked, answer,
+    supabaseUrl, apiUrl, database, files, problems, lines, asked, answer,
     /** A person with an account: { id, email, session } (`session` as the browser keeps it). */
     async addPerson({ email = `p${people.size + 1}@example.test`, fullName = '' } = {}) {
       const id = await database.createUser(email);

@@ -240,7 +240,8 @@ self.addEventListener('fetch', (event) => {
 
   if (isNetworkOnlyRequest(request, url)) return;
 
-  if (request.mode === 'navigate' && isPublicPageRequest(url)) return;
+  // (The empty page the spaces run in has a policy of its own, and is no page of the app.)
+  if (request.mode === 'navigate' && (isPublicPageRequest(url) || url.pathname === '/space-frame.html')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstNavigation(event));

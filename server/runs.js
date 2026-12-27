@@ -63,6 +63,8 @@ export function createRunManager({
   memory = null,
   // The scheduled tasks (server/schedules/service.js), or null: their runs are ordinary replies with `spec.schedule`, and a reply may be given the tool that keeps them.
   schedules = null,
+  // The spaces (server/spaces/service.js), or null: a reply may be given the tools that make them.
+  spaces = null,
   // Where the pictures an image run makes are kept (server/file-store.js), or null: then images are not made here.
   files = null,
   // The visual check that follows a reply with a presentation (server/vision-check.js): whether the server can draw slides, and how.
@@ -189,6 +191,16 @@ export function createRunManager({
   const mirrorStepEvent = (live, event) => {
     const events = live.steps.events;
     const last = events[events.length - 1];
+    // The page of a space as it is being written (server/spaces/tool.js): its pieces are one, and what was written before the last call is not needed any more.
+    if (event.type === 'space' && event.event === 'draft') {
+      const draft = events.find((entry) => entry.type === 'space' && entry.event === 'draft');
+      if (draft && draft.id === event.id) Object.assign(draft, { add: `${draft.add}${event.add}`, name: event.name || draft.name, icon: event.icon || draft.icon });
+      else if (draft) events.splice(events.indexOf(draft), 1, { ...event });
+      else events.push({ ...event });
+      return;
+    }
+    // (A page that comes later was not there to be asked.)
+    if (event.type === 'space' && event.event === 'check') return;
     if (event.type === 'code' && last?.type === 'code') {
       live.steps.chars += String(event.text || '').length - String(last.text || '').length;
       events[events.length - 1] = event;
@@ -290,6 +302,7 @@ export function createRunManager({
     // then), and not at all when there is nothing to tell.
     const task = spec.schedule || null;
     const scheduleOut = [];
+    const spaceOut = [];
     const taskEnd = { status: 'failed', code: '' };
     if (task) schedules?.runBegan?.(task.id);
     // How a person's requests reach a deep research that is running (start, pause, stop and the rest).
@@ -304,6 +317,7 @@ export function createRunManager({
     const credentialControl = { answer: null };
     // And for the question about whether a tool of a connector may run (server/mcp/ask.js).
     const connectorControl = { answer: null };
+    const spaceControl = { answer: null };
     const memoryOut = { used: [], events: [] };
     // And for the question a text model's picture tool asks (whether it may draw): server/image-ask.js.
     const imageControl = { answer: null };
@@ -318,7 +332,7 @@ export function createRunManager({
     const steer = isVision || isResearch || isImage || isCouncil || task ? null : createSteerQueue({ now });
     // The record says that the run is under way, and holds the request. Nothing waits for that but what is written into the record after it (it would be written over).
     const opened = Promise.all([saved, store.markRunning(runId).catch((error) => log('mark_running_failed', { runId, message: String(error?.message || '').slice(0, 160) }))]);
-    active.set(runId, { opened, steer, controller, userId, live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, councilControl, naming });
+    active.set(runId, { opened, steer, controller, userId, live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, spaceControl, councilControl, naming });
     let finalStatus = 'error';
     // The message the reply is being written into now. A reply that takes messages of the person is cut at the boundary that took them: the message so far is finished,
     // the person's messages are written after it, and the rest of the reply goes into a new message (`cut`). Writes into the new message wait until the cut is whole.
@@ -505,6 +519,9 @@ export function createRunManager({
         memoryOut,
         schedules,
         scheduleOut,
+        spaces,
+        spaceOut,
+        spaceControl,
         netControl,
         credentialControl,
         connectorControl,
@@ -563,7 +580,7 @@ export function createRunManager({
         await close(runId, { status: 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, quiet: true } });
         return;
       }
-      const extras = { ...(scheduleOut.length ? { scheduleUpdates: scheduleOut.slice(0, 10) } : {}), ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
+      const extras = { ...(scheduleOut.length ? { scheduleUpdates: scheduleOut.slice(0, 10) } : {}), ...(spaceOut.length ? { spaceUpdates: spaceOut.slice(0, 10) } : {}), ...(result.notice ? { replyNotice: result.notice } : {}), ...(steer?.left().length ? { steersLeft: steer.left() } : {}), ...(memoryOut.used.length ? { memoryUsed: memoryOut.used.slice(0, 20) } : {}), ...(memoryOut.events.length ? { memoryUpdated: memoryOut.events.slice(0, 20) } : {}), ...(memoryOut.history?.length ? { memoryHistory: memoryOut.history.slice(0, 5) } : {}), ...(memoryOut.files?.length ? { projectFilesUsed: memoryOut.files.slice(0, 20) } : {}) };
       // (`shown`: the person's own Stop ends an ordinary reply at the last word they saw.)
       const parts = steer && result.status === 'stopped' ? cutToShown(result.parts, live.answer, entry?.shown) : result.parts;
       await writer.finish(parts, 'complete', Object.keys(extras).length ? extras : null);
@@ -842,6 +859,12 @@ export function createRunManager({
      * A person's answer ('once', 'always' or 'deny') to the question whether a tool of a connector may run, in a reply of theirs that is running here.
      * Resolves { ok: true, answered } or { ok: false, reason: 'not_running' }.
      */
+    /** What a page that is watching says of the space it has just run ({ errors, picture }, server/spaces/tool.js). */
+    async answerSpace({ userId, runId, checkId, report }) {
+      const entry = active.get(runId);
+      if (!entry || entry.userId !== userId || !entry.spaceControl?.answer) return { ok: false, reason: 'not_running' };
+      return { ok: true, answered: Boolean(entry.spaceControl.answer(checkId, report)?.answered) };
+    },
     async answerConnector({ userId, runId, askId, decision }) {
       const entry = active.get(runId);
       if (!entry || entry.userId !== userId || !entry.connectorControl?.answer) return { ok: false, reason: 'not_running' };

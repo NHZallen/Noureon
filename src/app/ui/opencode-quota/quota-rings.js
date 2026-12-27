@@ -3,7 +3,7 @@
 // otherwise it is not there. It asks again when the page comes back into view, when the key is changed, and when it is tapped (a tap also opens the panel beside the
 // rings with the words, a second tap closes it; a minute is kept, see opencode-usage.js). Words: quota-texts.js; styles: styles/opencode-quota.css.
 
-import { createOpencodeUsage } from '../../runtime/shell/opencode-usage.js';
+import { createOpencodeUsage } from '../../../shared/usage/opencode-usage.js';
 import { getQuotaPanel, getQuotaRow } from '../provider-quota/quota-row.js';
 import { quotaText } from './quota-texts.js';
 

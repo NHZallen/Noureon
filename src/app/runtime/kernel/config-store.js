@@ -53,6 +53,8 @@ export function createRuntimeConfigStore({ defaultModelId } = {}) {
     sandboxNetwork: 'on',
     // The keyboard shortcuts the person turned off or gave other keys: { id: { combo?, enabled? } } (ui/shortcuts/); goes to the cloud with the other settings.
     keyboardShortcuts: {},
+    // The order of the pinned things in the left menu (ui/pins/pins.js): { kinds: [...], order: { chat: [ids], … } }; goes to the cloud with the other settings.
+    sidebarPins: {},
     // How much an answer shows besides text (charts, cards, small apps): 'default', the model decides, or 'concise', text first (Settings → Personalization, shared/apps/); goes to the cloud with the other settings.
     visualReplies: 'default',
     // Whether the browser agent keeps the login state of its browser between replies (Settings → Browser agent); goes to the cloud with the other settings.

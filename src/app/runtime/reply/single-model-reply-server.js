@@ -7,7 +7,8 @@ import { getRuntimeText } from '../i18n/runtime-texts.js';
 import { cliIdsForReply } from '../cli/cli-state.js';
 import { connectorProblem } from '../connector/connector-chosen.js';
 import { registerSandboxFileParts } from '../../../shared/sandbox/sandbox-files.js';
-import { recordEvent, recordFiles, recordHistory, recordSchedules, recordUsed } from '../memory-store/memory-trace.js';
+import { recordEvent, recordFiles, recordHistory, recordSchedules, recordSpaces, recordUsed } from '../memory-store/memory-trace.js';
+import { announceSpaceEvent, spaceRequest } from '../../ui/spaces/space-events.js';
 
 // What the server says it is doing with the message's files and addresses, as the stage the wait row draws (the page's own names for them).
 const DOCUMENT_STAGES = { reading: 'fileReading', pdf: 'makingPdf', translating: 'documentTranslation', links: 'linkedPages' };
@@ -55,6 +56,8 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
     panels: panels || null,
     // The scheduled tasks: a model that calls tools may make them. How it searches when a task runs, and whether it has Python then.
     schedules: canCallTools && !ownSearchReply ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, webSearch: prep.searchesByTool ? 'research' : modelInfo?.provider === 'gemini' ? 'grounding' : 'off', advanced: replyMode.advanced } : null,
+    // The spaces: a model that calls tools may make and change them. (Which one is open beside the chat goes along.)
+    spaces: canCallTools && !ownSearchReply ? spaceRequest() : null,
     collect: request.collect,
     // The memory of notes: whether the reply may write to it and what the person said in this conversation (the server reads the notes from the person's table).
     memory: memoryAccess ? memoryAccess.snapshot({ curator: !memoryTools }) : null,
@@ -129,6 +132,8 @@ export async function followServerReply({ serverReply, now, setRunStartedAt, get
           view.resetSteps();
           return;
         }
+        // (The page of a space as it is being written, and the question how it looks: the card under the reply takes them.)
+        if (event.type === 'space' && event.event) { announceSpaceEvent(targetElement, { ...event, runId: serverRun.runId, conversationId }); return; }
         const at = Number.isFinite(event.t) ? getRunStartedAt() + event.t : null;
         view.noteOwnSearch(event, { at });
         view.event(at !== null ? { ...event, at } : event);
@@ -151,6 +156,7 @@ export async function followServerReply({ serverReply, now, setRunStartedAt, get
       recordHistory(conversationId, outcome.memory.history);
       recordFiles(conversationId, outcome.memory.files);
       recordSchedules(conversationId, outcome.memory.schedules);
+      recordSpaces(conversationId, outcome.memory.spaces);
     }
     reply.cut = outcome.segment || null;
     if (outcome.rewritten && targetElement?.dataset) targetElement.dataset.streamRendered = 'false';

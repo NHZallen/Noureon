@@ -230,13 +230,13 @@ export function createSubmitInputPreparationLifecycle({
     // when there is one; without one, an address always does, as before.
     // A person who says not to search the web is not given a search, and a message for the browser agent (it opens the addresses and does the looking) turns no search on either.
     const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser', BROWSER_ON_THRESHOLD));
-    // Gemini's own search cannot stand beside a tool: a message that asks for a scheduled task goes without it, so that the model can make the task (which searches when it runs).
-    const toSchedule = conversation.provider === 'gemini' && await import('../schedule/schedule-intent.js').then(({ asksToSchedule }) => asksToSchedule(userMessage), () => false);
+    // Gemini's own search cannot stand beside a tool: a message that asks for a scheduled task or a space goes without it, so that the model can make it (it searches when it runs).
+    const toMake = conversation.provider === 'gemini' && await Promise.all([import('../schedule/schedule-intent.js'), import('../spaces/space-intent.js')]).then(([task, space]) => task.asksToSchedule(userMessage) || space.asksForSpace(userMessage, conversation), () => false);
     // (The request of the reply says so to the server: server-reply.js.)
     pendingResponse.browserFirst = held.browserDoesIt;
     const addressNeedsReading = hasAddress && !addressIsForTool && !held.browserDoesIt && (verdictOf(decisions, 'url') ?? true);
     // (A model that searches by its provider's own search cannot use a connector beside it: one that was chosen comes first.)
-    const autoWebSearchEnabled = !stopped && !toSchedule && !conversation.isWebSearchEnabled
+    const autoWebSearchEnabled = !stopped && !toMake && !conversation.isWebSearchEnabled
       && canAutoEnableWebSearch(conversation)
       && (!connectorChosen || canModelDecideWebSearch(conversation))
       && (addressNeedsReading
@@ -271,7 +271,7 @@ export function createSubmitInputPreparationLifecycle({
       loadingMessageDiv,
       responseUsesCouncil,
       shouldContinue: true,
-      webSearchEnabled: !toSchedule && Boolean(conversation.isWebSearchEnabled || autoWebSearchEnabled || searchOfferedToModel),
+      webSearchEnabled: !toMake && Boolean(conversation.isWebSearchEnabled || autoWebSearchEnabled || searchOfferedToModel),
       userMessage,
       userMessageObject,
       userParts
