@@ -25,7 +25,9 @@ const taskOf = (n, extra = {}) => ({ id: ID(n), title: `Task ${n}`, emoji: '🌤
 const levels = { a: ['low', 'high'], b: ['medium', 'high'], c: [] };
 const choices = {
   first: { model: 'a', effort: 'low' },
-  groups: () => [{ label: 'One', models: [{ id: 'a', name: 'Model A' }, { id: 'b', name: 'Model B' }] }, { label: 'Two', models: [{ id: 'c', name: 'Model C' }] }],
+  groups: () => [{ label: 'One', models: [{ id: 'a', name: 'Model A', provider: 'OpenRouter', find: ['Model A', 'x/a', 'Acme OpenRouter'] }, { id: 'b', name: 'Model B', provider: 'OpenRouter', find: ['Model B', 'x/b', 'Acme OpenRouter'] }] }, { label: 'Two', models: [{ id: 'c', name: 'Model C', provider: 'NVIDIA', find: ['Model C', 'y/c', 'Other NVIDIA'] }] }],
+  providerOf: (id) => (id === 'c' ? 'NVIDIA' : 'OpenRouter'),
+  search: { label: 'Search models', none: 'No models found' },
   nameOf: (id) => `Model ${id.toUpperCase()}`,
   levels: (id) => levels[id].map((value) => ({ value, label: value.toUpperCase() })),
   effortFor: (id, effort) => (levels[id].includes(effort) ? effort : levels[id][0] || '')
@@ -42,7 +44,7 @@ function screen({ wide = true } = {}) {
   const press = (node, key) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   const type = (node, value) => { node.value = value; node.dispatchEvent(new window.Event('input', { bubbles: true })); };
   /** Chooses in the list that is open. */
-  const choose = (label) => { const option = $$('.sch-option').findLast((node) => node.textContent === label); assert.ok(option, `no "${label}" in the list`); option.click(); };
+  const choose = (label) => { const option = $$('.sch-option').findLast((node) => node.querySelector('.sch-option-label').textContent === label); assert.ok(option, `no "${label}" in the list`); option.click(); };
   return { window, document, $, $$, row, press, type, choose };
 }
 function editor(options = {}) {
@@ -84,7 +86,7 @@ test('the dialog of a new task: what to do, when, and the rest folded away; it i
   // Another model: the depth goes to one it has, and is gone with a model that has none.
   t.row('Model').querySelector('button').click();
   assert.deepEqual(t.$$('.sch-options-label').map((node) => node.textContent), ['One', 'Two']);
-  assert.equal(t.$('.sch-option.is-on').textContent, 'Model A');
+  assert.equal(t.$('.sch-option.is-on').textContent, 'Model AOpenRouter', 'with who gives it');
   t.choose('Model C');
   assert.deepEqual(t.$$('.sch-advanced .sch-row-label').map((node) => node.textContent), ['Open a new chat for each run', 'Model']);
   t.row('Model').querySelector('button').click();
@@ -101,6 +103,36 @@ test('the dialog of a new task: what to do, when, and the rest folded away; it i
   assert.deepEqual(input, { title: 'My news', emoji: '📚', prompt: 'The news of the day', newChat: true, model: 'b', effort: 'high' });
   assert.equal(schedule.freq, 'daily');
   assert.equal(timeZone, localTimeZone());
+});
+
+test('the models are looked through as in the picker of a chat: the name, the provider, one letter wrong; the keys stay in the field', () => {
+  const t = editor();
+  t.$('.sch-fold').click();
+  assert.match(t.row('Model').querySelector('button').textContent, /^Model A · OpenRouter$/);
+  t.row('Model').querySelector('button').click();
+  const field = t.$('.sch-options-field');
+  assert.equal(t.document.activeElement, field, 'one writes at once');
+  const shown = () => t.$$('.sch-option').map((node) => node.querySelector('.sch-option-label').textContent);
+  t.type(field, 'nvidia');
+  assert.deepEqual(shown(), ['Model C']);
+  assert.equal(t.$$('.sch-options-label').length, 0, 'what fits is one list');
+  t.type(field, 'openruter');
+  assert.deepEqual(shown(), ['Model A', 'Model B']);
+  t.type(field, 'zzz');
+  assert.equal(t.$('.sch-options-none').textContent, 'No models found');
+  t.press(field, 'Enter');
+  assert.ok(t.$('.sch-options-field'), 'nothing is chosen where nothing fits');
+  t.type(field, '');
+  assert.deepEqual(shown(), ['Model A', 'Model B', 'Model C']);
+  t.type(field, 'model b');
+  t.press(field, ' ');
+  t.press(field, 'Enter');
+  assert.match(t.row('Model').querySelector('button').textContent, /^Model B · OpenRouter$/);
+  // Two of one name are two, and one that stands among the last used too is found once.
+  const twice = editor({ choices: { ...choices, groups: () => [{ label: 'Recent', models: [{ id: 'a', name: 'Same', provider: 'OpenRouter' }] }, { label: 'All', models: [{ id: 'a', name: 'Same', provider: 'OpenRouter' }, { id: 'b', name: 'Same', provider: 'OpenCode Go' }] }] } });
+  twice.row('Model').querySelector('button').click();
+  twice.type(twice.$('.sch-options-field'), 'same');
+  assert.deepEqual(twice.$$('.sch-option-note').map((node) => node.textContent), ['OpenRouter', 'OpenCode Go']);
 });
 
 test('of a task that is there only what changed is told, and nothing can be saved before', () => {
@@ -153,7 +185,9 @@ test('on a phone the three stand in a group of their own, the models in a sheet 
   assert.ok(t.$('.sch-title'), 'the name is asked for');
   t.row('Model').click();
   await tick(30);
-  assert.ok(t.$('.bs-root .sch-options'));
+  assert.ok(t.$('.bs-root .sch-options-field'), 'with the search at its top');
+  assert.notEqual(t.document.activeElement, t.$('.sch-options-field'), 'the keyboard does not come by itself');
+  assert.equal(t.row('Model').querySelector('.sch-value-note').textContent, 'OpenRouter');
   t.choose('Model B');
   assert.match(t.row('Model').textContent, /Model B/);
   t.row('Open a new chat for each run').click();
@@ -271,6 +305,7 @@ test('the models to choose from: those of the picker that write text and whose k
   const ids = (options) => modelGroups({ config, ...options }).flatMap((group) => group.models.map((model) => model.id));
   const all = ids({ hasKey: (provider) => provider === 'gemini' });
   assert.ok(all.length > 0);
+  assert.ok(modelGroups({ config, hasKey: (provider) => provider === 'gemini' }).every((group) => group.models.every((model) => model.provider === 'Gemini' && model.find.length === 3)));
   for (const id of all) { const model = MODELS.find((entry) => entry.id === id); assert.equal(model.provider, 'gemini'); assert.notEqual(model.category, 'image_generation'); }
   const mine = MODELS.find((model) => model.provider === 'openrouter' && levelsOf(model.id, 'en').length);
   assert.ok(ids({ hasKey: (provider) => provider === 'gemini', current: mine.id }).includes(mine.id));

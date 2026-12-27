@@ -133,11 +133,11 @@ export function startSchedules({ document, configAccess, dataStore, showNotifica
   const choicesOf = async (texts) => {
     const service = getService(SERVICES.replyParts);
     if (!service) return undefined;
-    const { effortFor, firstChoice, levelsOf, modelGroups, modelNameOf } = await import('./task-choice.js');
+    const [{ effortFor, firstChoice, levelsOf, modelGroups, modelNameOf, modelProviderOf }, { modelPickerText }] = await Promise.all([import('./task-choice.js'), import('../../ui/model-picker/model-picker-texts.js')]);
     const config = service.getConfig();
     const hasKey = (provider) => Boolean(service.getApiKeyForProvider(provider));
     const words = { recentLabel: texts.scheduleText(language(), 'recent'), betaLabel: texts.scheduleText(language(), 'beta') };
-    return { first: firstChoice({ chat: activeChat(), config, hasKey }), groups: (current) => modelGroups({ config, hasKey, current, ...words }), nameOf: modelNameOf, levels: (id) => levelsOf(id, language()), effortFor };
+    return { first: firstChoice({ chat: activeChat(), config, hasKey }), groups: (current) => modelGroups({ config, hasKey, current, ...words }), nameOf: modelNameOf, providerOf: modelProviderOf, search: { label: modelPickerText(language(), 'searchModels'), none: modelPickerText(language(), 'noResults') }, levels: (id) => levelsOf(id, language()), effortFor };
   };
   /** What of a change stands in the list before the server has answered. */
   const shownAs = ({ model, effort, ...words }, task = null) => ({ ...words, ...(model || effort !== undefined ? { model: { ...task?.model, ...(model ? { id: model } : {}), ...(effort === undefined ? {} : { effort }) } } : {}) });

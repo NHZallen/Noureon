@@ -611,7 +611,7 @@ export function createRunManager({
       if (beat) clearRepeating(beat);
       if (limit) clearTimer(limit);
       active.delete(runId);
-      if (task && controller.signal.reason !== RESTART) void schedules?.runEnded({ userId, taskId: task.id, ...taskEnd });
+      if (task && controller.signal.reason !== RESTART) void schedules?.runEnded({ userId, taskId: task.id, due: task.due, ...taskEnd });
       if (naming && controller.signal.reason !== RESTART) void naming.flush();
       if (!ended && controller.signal.reason !== RESTART && !controller.signal.aborted) log('run_left_open', { runId });
       if (visionNext && controller.signal.reason !== RESTART) void run(visionNext);
@@ -939,7 +939,7 @@ export function createRunManager({
           log('resume_failed', { runId: claimed.id, message: String(error?.message || '').slice(0, 160) });
           try {
             await store.finish(claimed.id, { status: 'failed', errorCode: ERROR_CODES.serverRestarted });
-            if (spec?.schedule) void schedules?.runEnded({ userId: claimed.user_id, taskId: spec.schedule.id, status: 'failed', code: ERROR_CODES.serverRestarted });
+            if (spec?.schedule) void schedules?.runEnded({ userId: claimed.user_id, taskId: spec.schedule.id, due: spec.schedule.due, status: 'failed', code: ERROR_CODES.serverRestarted });
           } catch {
             // The next sweep tries again.
           }

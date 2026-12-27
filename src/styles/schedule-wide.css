@@ -39,13 +39,34 @@
 .pj-menu.sch-options { display: block; min-width: 10.5rem; max-width: min(24rem, calc(100vw - 1rem)); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; outline: none; scrollbar-width: thin; }
 .sch-option { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.1rem; box-sizing: border-box; padding: 0.3rem 0.7rem; border-radius: 0.6rem; font-variant-numeric: tabular-nums; cursor: pointer; }
 .sch-option.is-on, .sch-option.is-active { background: var(--hover-bg); }
+/* (The check says what holds; the ground, while the keys or the mouse are on another, says which that is.) */
+.pj-menu.sch-options:has(.sch-option.is-active:not(.is-on)) .sch-option.is-on { background: transparent; }
 .sch-option svg { flex: none; }
 .sch-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* who gives the model, beside its name */
+.sch-option-note { flex: none; margin-left: auto; color: var(--text-secondary); font-size: 0.8125rem; }
+/* the search at the top: it stays while the rows go by */
+.pj-menu.sch-options:has(> .sch-options-search) { display: flex; flex-direction: column; min-width: 19rem; max-width: min(30rem, calc(100vw - 1rem)); overflow: hidden; }
+.sch-options-rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+.sch-options-search { flex: none; display: flex; align-items: center; gap: 0.5rem; height: 2.1rem; margin-bottom: 0.25rem; padding: 0 0.7rem; border-bottom: 1px solid var(--border-color); color: var(--text-secondary); }
+.sch-options-search svg { flex: none; }
+.sch-options-field { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); }
+.sch-options-field::placeholder { color: var(--text-secondary); }
+.sch-options-field::-webkit-search-cancel-button { display: none; }
+.sch-options-none { padding: 1.5rem 0.7rem; color: var(--text-secondary); text-align: center; }
 .sch-options-label { padding: 0.45rem 0.7rem 0.2rem; color: var(--text-secondary); font-size: 0.8125rem; }
 .sch-options.is-sheet { padding: 0.4rem 0.6rem calc(1rem + var(--safe-bottom, 0px)); outline: none; }
+.sch-options.is-sheet .sch-option-label { white-space: normal; }
 .sch-options.is-sheet .sch-option { min-height: 3rem; padding: 0.4rem 0.9rem; border-radius: 0.9rem; font-size: 1rem; }
 .sch-options.is-sheet .sch-option.is-active:not(.is-on) { background: transparent; }
 .sch-options.is-sheet .sch-options-label { padding: 0.9rem 0.9rem 0.3rem; }
+.sch-options.is-sheet .sch-options-rows { overflow: visible; }
+/* (The field stays at the top and hides what goes by under it: its ground is as wide as the sheet, the line around it is drawn in it.) */
+.sch-options.is-sheet:has(> .sch-options-search) { padding-top: 0; }
+.sch-options.is-sheet .sch-options-search { position: sticky; top: 0; z-index: 1; height: 3.75rem; box-sizing: border-box; margin: 0 -0.6rem; padding: 0.5rem 1.8rem; border: 0; background: var(--modal-bg); }
+.sch-options.is-sheet .sch-options-search::before { content: ""; position: absolute; inset: 0.5rem 0.9rem; border: 1px solid var(--border-color); border-radius: 9999px; pointer-events: none; }
+/* (16 px at least: an iPhone enlarges the page for a field with smaller letters.) */
+.sch-options.is-sheet .sch-options-field { font-size: 1rem; }
 .pj-menu.sch-nested { min-width: 12rem; }
 .sch-nested .pj-menu-item { justify-content: space-between; }
 .sch-nested .pj-menu-item svg { flex: none; }

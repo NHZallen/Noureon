@@ -272,6 +272,24 @@ test('the server was away: what was missed runs once, not once for each time', a
   assert.equal(world.row().next_run_at, '2026-12-31T00:00:00.000Z');
 });
 
+test('the server or the database goes right after a run was started: the next time is set when it ends, and the same time does not run twice', async () => {
+  for (const schedule of [{ freq: 'daily', time: '08:00' }, { freq: 'once', date: '2026-12-27', time: '08:00' }]) {
+    const world = setup();
+    await world.schedules.create(USER, daily({ schedule }), given());
+    const { update } = world.db;
+    // (What the clock writes once the run is under way does not arrive.)
+    world.db.update = async (table, filters, values) => { if (values.run_id) throw new Error('gone'); return update(table, filters, values); };
+    world.at('2026-12-27T00:00:05Z');
+    await world.tick();
+    world.db.update = update;
+    assert.equal(world.db.messages.length, 1);
+    assert.deepEqual([world.row().status, world.row().next_run_at], schedule.freq === 'once' ? ['done', null] : ['active', '2026-12-28T00:00:00.000Z']);
+    world.at('2026-12-27T00:05:00Z');
+    assert.equal(await world.tick(), 0);
+    assert.equal(world.db.messages.length, 1);
+  }
+});
+
 test('nobody is there: a tool that asks first runs, one the person refuses does not', async () => {
   const done = [];
   const connectors = {

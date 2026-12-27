@@ -60,6 +60,8 @@
 .sch-row + .sch-row { border-top: 1px solid var(--border-color); }
 .sch-row.is-quiet .sch-row-label { color: var(--text-secondary); }
 .sch-row-label { display: grid; min-width: 0; }
+.sch-value-words { display: grid; min-width: 0; justify-items: end; line-height: 1.3; }
+.sch-value-note { font-size: 0.8125rem; }
 .sch-value { display: inline-flex; flex: none; align-items: center; gap: 0.3rem; color: var(--text-secondary); }
 .sch-when, .sch-every { flex: none; box-sizing: border-box; height: 2.25rem; padding: 0 0.85rem; border: 0; outline: 0; border-radius: 9999px; background: var(--active-bg); color: var(--text-primary); text-align: center; font-variant-numeric: tabular-nums; }
 .sch-when { min-width: 6rem; -webkit-appearance: none; appearance: none; }

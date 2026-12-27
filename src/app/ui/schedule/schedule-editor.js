@@ -101,11 +101,11 @@ function openCustom({ document, root, language, schedule, timeZone, onDone }) {
 
 // What of a task the editor shows.
 const told = ({ title, emoji, prompt, schedule, timeZone, newChat, model }) => [title, emoji, prompt, schedule, timeZone, Boolean(newChat), model?.id, model?.effort];
-const NO_CHOICES = Object.freeze({ first: { model: '', effort: '' }, groups: () => [], nameOf: () => '', levels: () => [], effortFor: () => '' });
+const NO_CHOICES = Object.freeze({ first: { model: '', effort: '' }, groups: () => [], nameOf: () => '', providerOf: () => '', search: null, levels: () => [], effortFor: () => '' });
 
 /**
  * Opens the editor. `task`: the one to change ({ loading: true } with what is known of it, its id, name and icon, when the rest is still on its way: `update` brings it), or null for a new one, which may
- * begin with `draft` ({ emoji, title, prompt, schedule }). `choices` (runtime/schedule/task-choice.js): { first: { model, effort } (what a new task begins with), groups(current) (the models), nameOf(id), levels(id),
+ * begin with `draft` ({ emoji, title, prompt, schedule }). `choices` (runtime/schedule/task-choice.js): { first: { model, effort } (what a new task begins with), groups(current) (the models), nameOf(id), providerOf(id), search ({ label, none }: the words of the search), levels(id),
  * effortFor(id, effort) }. `changes`: what the person had written already (a save that did not work comes back with it). `save(input)` is told what to keep and the editor
  * goes at once: whoever saves says how it ended. `menuItems(task)` are the items of the "⋯"; `openChat(task, leave)` goes to its chat (`leave` closes the panel, when there is one to go to); `notify(message, tone)` tells the person.
  * Returns { close, update(task) }.
@@ -266,8 +266,13 @@ export function openScheduleEditor({ document, root, language, task = null, draf
   const howOf = () => {
     const box = make(document, 'div', wide ? 'sch-advanced' : 'sch-group');
     const choose = (label, words, open) => {
-      if (wide) return rowOf(document, label, pickButton(document, words, label, open));
-      const value = make(document, 'span', 'sch-value', words);
+      if (wide) return rowOf(document, label, pickButton(document, [words].flat().filter(Boolean).join(' · '), label, open));
+      // (A phone has the provider under the name: beside it there is no room.)
+      const [name, ...note] = [words].flat().filter(Boolean);
+      const value = make(document, 'span', 'sch-value', null);
+      const told = make(document, 'span', 'sch-value-words', name || '');
+      if (note.length) told.append(make(document, 'span', 'sch-value-note', note.join(' · ')));
+      value.append(told);
       value.insertAdjacentHTML('beforeend', MARKS.updown);
       const row = rowOf(document, label, value, { button: true });
       row.setAttribute('aria-haspopup', 'listbox');
@@ -278,8 +283,9 @@ export function openScheduleEditor({ document, root, language, task = null, draf
       const groups = choices.groups(state.model);
       const levels = choices.levels(state.model);
       const chat = switchOf(document, t('newChat'), state.newChat, (newChat) => changed({ newChat }));
-      const model = choose(t('model'), choices.nameOf(state.model) || shown?.model?.name || '', (anchor, onClose) => openChoices({
-        document, root: over, anchor, onClose, phone: !wide, title: t('model'), current: state.model, groups: groups.map((group) => ({ label: group.label, items: group.models.map(({ id, name }) => ({ value: id, label: name })) })),
+      const model = choose(t('model'), [choices.nameOf(state.model) || shown?.model?.name || '', choices.providerOf(state.model)], (anchor, onClose) => openChoices({
+        document, root: over, anchor, onClose, phone: !wide, title: t('model'), current: state.model, search: choices.search,
+        groups: groups.map((group) => ({ label: group.label, items: group.models.map(({ id, name, provider, find }) => ({ value: id, label: name, note: provider, find })) })),
         onPick: (id) => { changed({ model: id, effort: choices.effortFor(id, state.effort) }); draw(); }
       }));
       const effort = choose(t('effort'), levels.find((level) => level.value === state.effort)?.label || '', (anchor, onClose) => openChoices({

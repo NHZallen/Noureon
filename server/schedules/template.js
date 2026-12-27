@@ -114,7 +114,7 @@ function shortHistory(messages) {
 // The guides in the instructions say what day it is ("Today is Saturday 26 December 2026."); they were written when the task was made.
 const withToday = (instruction, day) => String(instruction || '').replace(/\bToday is (?:[A-Z][a-z]+,? )?\d{1,2} [A-Z][a-z]+ \d{4}\b/g, `Today is ${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`);
 
-/** The request of a run, checked: { ok, spec } as `validateRunSpec` gives it, with the mark of the task on it. */
+/** The request of a run, checked: { ok, spec } as `validateRunSpec` gives it, with the mark of the task on it (`due`: the time it was started for, when the clock did). */
 export function runSpecOf({ task, secrets, conversationId, messages = [], now, manual = false, apart = false }) {
   const template = task.template;
   const checked = validateRunSpec(requestOf({
@@ -127,5 +127,5 @@ export function runSpecOf({ task, secrets, conversationId, messages = [], now, m
     metadata: { scheduledTask: { id: task.id, title: String(task.title).slice(0, 200), at: new Date(now).toISOString() } }
   }));
   if (!checked.ok) return checked;
-  return { ok: true, spec: { ...checked.spec, sequence: null, schedule: { id: task.id, ...(manual ? { manual: true } : {}) } } };
+  return { ok: true, spec: { ...checked.spec, sequence: null, schedule: { id: task.id, ...(manual ? { manual: true } : { due: task.next_run_at }) } } };
 }

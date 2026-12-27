@@ -1,6 +1,7 @@
 // The lists things are chosen from on the screens of the scheduled tasks (docs/superpowers/specs/2026-12-26-scheduled-tasks-design.md, §13), after the recording Allen gave: a list at its button with a check at
 // what is chosen (the time, the model, the depth), on a phone a sheet from below for a long one; and the menu of the page that filters and sorts, whose two entries open a second list beside them.
 
+import { analyseFields, rankEntries } from '../model-picker/model-search.js';
 import { leaving } from '../motion/leave-ghost.js';
 import { ICONS, make } from '../projects/project-parts.js';
 import { createBottomSheet } from '../sheet/bottom-sheet.js';
@@ -32,38 +33,48 @@ function place(win, list, anchor, { beside = false } = {}) {
   list.style.transformOrigin = `right ${down ? 'top' : 'bottom'}`;
 }
 
-const optionOf = (document, { value, label }, chosen) => {
+const optionOf = (document, { value, label, note = '' }, chosen) => {
   const option = make(document, 'div', `sch-option${chosen ? ' is-on' : ''}`);
   option.setAttribute('role', 'option');
   option.setAttribute('aria-selected', String(chosen));
   option.dataset.value = value;
   option.append(make(document, 'span', 'sch-option-label', label));
+  if (note) option.append(make(document, 'span', 'sch-option-note', note));
   if (chosen) option.insertAdjacentHTML('beforeend', ICONS.check(16));
   return option;
 };
 
 /**
- * Opens a list of choices. `groups`: [{ label, items: [{ value, label }] }] (a group without a label has none); `current`: the value that holds; `onPick(value)`. `phone`: as a sheet from below with `title`.
- * `typed`: a field stays in use while the list is there (it keeps the focus and gives the list its keys with `onKey`). Returns { close, onKey(event), show(value) }.
+ * Opens a list of choices. `groups`: [{ label, items: [{ value, label, note, find }] }] (a group without a label has none; `note`: a word at the right that tells two of one name apart); `current`: the value that holds; `onPick(value)`. `phone`: as a sheet from below with `title`.
+ * `typed`: a field stays in use while the list is there (it keeps the focus and gives the list its keys with `onKey`). `search`: { label, none }: a field at the top that looks through the list as the one of
+ * the model picker does (`find` of an item: what can be found of it, model-search.js); `none` is said when nothing fits. Returns { close, onKey(event), show(value) }.
  */
-export function openChoices({ document, root, anchor, title = '', groups, current = '', phone = false, typed = false, onPick, onClose = () => {} }) {
+export function openChoices({ document, root, anchor, title = '', groups, current = '', phone = false, typed = false, search = null, onPick, onClose = () => {} }) {
   const win = document.defaultView;
   const list = make(document, 'div', phone ? 'sch-options is-sheet' : 'pj-menu sch-options');
-  list.setAttribute('role', 'listbox');
-  if (title) list.setAttribute('aria-label', title);
+  // (With a search the rows are a list of their own under its field.)
+  const rows = search ? make(document, 'div', 'sch-options-rows') : list;
+  rows.setAttribute('role', 'listbox');
+  if (title) rows.setAttribute('aria-label', title);
   list.tabIndex = -1;
-  let first = true;
-  for (const group of groups) {
-    if (group.label) list.append(make(document, 'div', 'sch-options-label', group.label));
-    for (const item of group.items) {
-      // (One that stands in two groups, among the last used too, is marked once.)
-      const chosen = first && item.value === current;
-      if (chosen) first = false;
-      list.append(optionOf(document, item, chosen));
+  let options = [];
+  let active = -1;
+  const fill = (shown) => {
+    let first = true;
+    rows.replaceChildren();
+    for (const group of shown) {
+      if (group.label) rows.append(make(document, 'div', 'sch-options-label', group.label));
+      for (const item of group.items) {
+        // (One that stands in two groups, among the last used too, is marked once.)
+        const chosen = first && item.value === current;
+        if (chosen) first = false;
+        rows.append(optionOf(document, item, chosen));
+      }
     }
-  }
-  const options = [...list.querySelectorAll('.sch-option')];
-  let active = options.findIndex((option) => option.classList.contains('is-on'));
+    options = [...rows.querySelectorAll('.sch-option')];
+    active = options.findIndex((option) => option.classList.contains('is-on'));
+  };
+  fill(groups);
   const mark = (index, scroll = true) => {
     options[active]?.classList.remove('is-active');
     active = index;
@@ -79,19 +90,46 @@ export function openChoices({ document, root, anchor, title = '', groups, curren
   const onKey = (event) => {
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key];
     if (step) mark(Math.max(0, Math.min(options.length - 1, active + step)));
-    else if (!typed && (event.key === 'Home' || event.key === 'End')) mark(event.key === 'Home' ? 0 : options.length - 1);
-    else if (event.key === 'Enter' || (!typed && event.key === ' ')) pick(options[active]);
+    else if (!inField && (event.key === 'Home' || event.key === 'End')) mark(event.key === 'Home' ? 0 : options.length - 1);
+    else if (event.key === 'Enter' || (!inField && event.key === ' ')) pick(options[active]);
     else if (event.key === 'Escape' || event.key === 'Tab') close();
     else return false;
     if (event.key !== 'Tab') { event.preventDefault(); event.stopPropagation(); }
     return true;
   };
   list.addEventListener('click', (event) => pick(event.target.closest?.('.sch-option')));
-  list.addEventListener('keydown', onKey);
+  let field = null;
+  if (search) {
+    const box = make(document, 'label', 'sch-options-search');
+    box.innerHTML = ICONS.search(16);
+    field = make(document, 'input', 'sch-options-field');
+    field.type = 'search';
+    field.autocomplete = 'off';
+    field.spellcheck = false;
+    field.enterKeyHint = 'done';
+    field.placeholder = search.label;
+    field.setAttribute('aria-label', search.label);
+    box.append(field);
+    list.append(box, rows);
+    // Every one once, though it stands in two groups; what fits best comes first.
+    const all = [...new Map(groups.flatMap((group) => group.items).map((item) => [item.value, item])).values()];
+    const fields = all.map((item) => analyseFields(item.find || [item.label, item.value, item.note || '']));
+    field.addEventListener('input', () => {
+      const words = field.value.trim();
+      const found = words ? rankEntries(words, fields).map((index) => all[index]) : null;
+      fill(found ? [{ items: found }] : groups);
+      if (found && !found.length) rows.append(make(document, 'div', 'sch-options-none', search.none));
+      if (found) { mark(0, false); rows.scrollTop = 0; } else options[active]?.scrollIntoView?.({ block: 'center' });
+    });
+    field.addEventListener('keydown', onKey);
+  } else list.addEventListener('keydown', onKey);
+  // While a field is written in, the keys that move in it are its own.
+  const inField = typed || Boolean(field);
   if (phone) {
     const grip = make(document, 'div', 'pj-action-grip');
     const heading = make(document, 'div', 'pj-action-title', title);
-    sheet = createBottomSheet({ document, parts: [grip, heading, list], handles: [grip, heading], body: list, label: title, zIndex: 1300, onClose: gone });
+    // (With a search it comes at its large height: the field is at the top then, and the keyboard leaves the rows under it to be seen.)
+    sheet = createBottomSheet({ document, parts: [grip, heading, list], handles: [grip, heading], body: list, label: title, zIndex: 1300, initial: search ? 'large' : 'medium', onClose: gone });
     sheet.card.classList.add('pj-action-sheet');
     sheet.refit();
     options[active]?.scrollIntoView?.({ block: 'center' });
@@ -105,7 +143,9 @@ export function openChoices({ document, root, anchor, title = '', groups, curren
     options[active]?.scrollIntoView?.({ block: 'center' });
     if (active >= 0) mark(active, false);
     win.addEventListener('pointerdown', onOutside, true);
-    if (!typed) list.focus({ preventScroll: true });
+    // (It keeps its height and its width while one searches: a list over its button would leave it.)
+    if (field) { list.style.height = `${list.offsetHeight}px`; list.style.width = `${list.offsetWidth}px`; }
+    if (!typed) (field || list).focus({ preventScroll: true });
   }
   return { close, onKey, show: (value) => { const at = options.findIndex((option) => option.dataset.value >= value); if (at >= 0) { mark(at, false); options[at].scrollIntoView?.({ block: 'center' }); } } };
 }

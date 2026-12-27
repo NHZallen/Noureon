@@ -212,8 +212,11 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     }
   }
 
-  /** What is written down when a run is over. */
-  async function settle({ userId, taskId, status, code = '' }) {
+  /**
+   * What is written down when a run is over. `due`: the time it was started for. A task that still stands at that time never got its next one (the server went, or the database did, right after the run was
+   * started): it gets it now, or it would run once more for the same time.
+   */
+  async function settle({ userId, taskId, status, code = '', due = null }) {
     const row = await store.get(userId, taskId);
     if (!row) return;
     const failures = status === 'failed' ? (row.failures || 0) + 1 : 0;
@@ -221,7 +224,9 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     // The chat that was opened for it is the one of the task from now on, when something was written into it.
     const opened = row.run_conversation_id;
     const stays = Boolean(opened) && await store.closeChat(userId, opened).catch(() => true);
+    const stood = Boolean(due) && row.status === 'active' && Date.parse(row.next_run_at) === Date.parse(due);
     await store.update(userId, taskId, {
+      ...(stood ? { ...afterRun(row), claimed_until: null } : {}),
       ...(opened ? { run_conversation_id: null, ...(stays ? { conversation_id: opened } : {}) } : {}),
       last_run_at: new Date(now()).toISOString(), last_status: status, last_error: status === 'failed' ? String(code || 'unknown').slice(0, 200) : null, failures,
       ...(givenUp ? { status: 'paused', next_run_at: null, key_envelope: null, key_version: null } : {})
@@ -358,10 +363,10 @@ export function createSchedules({ db, vault, log = noop, now = Date.now, setRepe
     /** The run manager says that a run of a task is being made here (also one taken up again after a restart). */
     runBegan(taskId) { running.add(taskId); },
     /** The run manager says that a run of a task is over (`status`: 'done', 'quiet' or 'failed'). Never throws. */
-    async runEnded({ userId, taskId, status, code = '' }) {
+    async runEnded({ userId, taskId, status, code = '', due = null }) {
       running.delete(taskId);
       try {
-        await settle({ userId, taskId, status, code });
+        await settle({ userId, taskId, status, code, due });
       } catch (error) {
         log('schedule_settle_failed', { taskId, message: String(error?.message || '').slice(0, 160) });
       }
