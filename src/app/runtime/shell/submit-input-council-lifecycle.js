@@ -610,7 +610,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
   };
 
   // A reply the server is still making is shown when the page opens (reattach.js).
-  replyCut.configure({ document, addMessageToUI });
+  replyCut.setUp({ document, addMessageToUI, getUiLanguage });
   const { reattachServerReply, continueReply } = createServerReplyReattach({
     getActiveConversation,
     getAbortController,

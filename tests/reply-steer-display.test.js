@@ -93,7 +93,7 @@ test('after a cut the person\'s messages become messages of the conversation (on
     assert.deepEqual(conversation.messages[2].metadata, { steer: true });
     assert.deepEqual(followed, [[conversation, { forMessage: 'r2' }, 'controller']]);
     assert.deepEqual(followedOptions, [{ scroll: false }], 'the reply that goes on stays where the person is');
-    assert.deepEqual(anchored, [['s1', { scroll: false }]], 'the chat is held at the message the waiting one became, without moving');
+    assert.deepEqual(anchored, [], 'the chat is not moved for it, and no room is opened under it');
     sendAnchor.anchorTo = anchorTo;
     assert.equal(replyCut.pending.has('s1'), false, 'the bubble of the message that was taken is gone');
     assert.equal(replyCut.pending.has('s2'), true, 'the one that was not stays');
@@ -178,6 +178,41 @@ test('a message the reply took without being cut stays under it as an ordinary b
     assert.equal(list.querySelector('[data-steer-id="a"]'), null, 'the bubble gives way to the message');
     replyCut.keepSettled({ conversation });
     assert.equal(added.length, 1, 'once');
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('under the last message that waits stands a button that sends now what waits', () => {
+  const { window, document, list, reply } = setup();
+  try {
+    const sent = [];
+    const pending = createPendingSteers({ document, place: () => reply, words: () => ({ sendNow: '立即傳送' }), onSendNow: (items) => sent.push(items) });
+    const first = pending.add({ id: 'a', text: 'one' });
+    assert.equal(first.querySelector('.steer-wait').textContent, '立即傳送');
+    const second = pending.add({ id: 'b', text: 'two' });
+    assert.equal(first.querySelector('.steer-wait'), null, 'one row, under the last of them');
+    assert.equal(second.lastElementChild.className, 'steer-wait');
+    second.querySelector('button.steer-now').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    assert.deepEqual(sent, [[{ id: 'a', text: 'one', parts: null }, { id: 'b', text: 'two', parts: null }]]);
+    pending.remove(['b']);
+    assert.ok(first.querySelector('.steer-wait'), 'it goes back under the one that still waits');
+    pending.settle(['a']);
+    assert.equal(list.querySelector('.steer-wait'), null, 'nothing waits any more');
+  } finally {
+    window.happyDOM.abort();
+  }
+});
+
+test('what the reply never took is told with its id (so what "Send now" is sending is known again)', async () => {
+  const { window, document, list, reply } = setup();
+  try {
+    replyCut.configure({ document, addMessageToUI: () => null });
+    replyCut.pending.setPlace(() => reply);
+    replyCut.pending.add({ id: 'k', text: 'one' });
+    assert.deepEqual(await replyCut.leftWithFiles([{ id: 'k', text: 'one' }]), [{ id: 'k', text: 'one', parts: [{ text: 'one' }], isMine: true }]);
+    replyCut.pending.remove();
+    assert.equal(list.children.length, 1);
   } finally {
     window.happyDOM.abort();
   }

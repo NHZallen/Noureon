@@ -3,9 +3,10 @@
 // into messages of the conversation, and the new message is followed like a reply the page comes back to (server-reply/reattach.js). One object for the page, set up once with `configure`.
 
 import { createPendingSteers } from '../../ui/sandbox/steer-bubbles.js';
-import { sendAnchor } from '../features/send-anchor.js';
+import { replySteering } from '../features/reply-steering.js';
+import { replySteeringText } from '../features/reply-steering-texts.js';
 
-const state = { document: null, addMessageToUI: null, hydrateParts: null, now: () => new Date().toISOString() };
+const state = { document: null, addMessageToUI: null, hydrateParts: null, words: null, sendNow: null, now: () => new Date().toISOString() };
 const pendingSteers = createPendingSteers({
   document: { createElement: (...args) => state.document.createElement(...args) },
   // One with files is drawn as the chat draws it; it is not a message of the conversation yet, so it has no place among them.
@@ -13,7 +14,9 @@ const pendingSteers = createPendingSteers({
     const element = state.addMessageToUI?.({ id, role: 'user', parts, createdAt: state.now() }, 0, false, false, {}) || null;
     if (element) delete element.dataset.messageIndex;
     return element;
-  }
+  },
+  words: () => (state.sendNow ? state.words?.() : null),
+  onSendNow: (items) => state.sendNow?.(items)
 });
 // The message as the conversation keeps it: with the files as they were written on this page, else as the server names them (they are brought here from the cloud).
 const partsFor = async ({ id, text, parts }) => {
@@ -37,16 +40,29 @@ export const replyCut = {
       state.addMessageToUI({ id: user.id, role: 'user', parts: user.parts || [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation });
     }
   },
-  /** The message with this id, with its files: [{ text, parts, isMine }] of what the reply never took (`left`: what the server says of them; `isMine`: written on this page), before the bubbles go. */
-  leftWithFiles: (left) => Promise.all(left.map(async (item) => ({ text: item.text, parts: await partsFor(item), isMine: pendingSteers.has(item.id) }))),
+  /** The message with this id, with its files: [{ id, text, parts, isMine }] of what the reply never took (`left`: what the server says of them; `isMine`: written on this page), before the bubbles go. */
+  leftWithFiles: (left) => Promise.all(left.map(async (item) => ({ id: item.id, text: item.text, parts: await partsFor(item), isMine: pendingSteers.has(item.id) }))),
   /**
-   * `document`; `addMessageToUI(message, index, shouldSave, shouldScroll, { conversation })` draws a message (and keeps it in the conversation when `shouldSave`).
+   * `document`; `addMessageToUI(message, index, shouldSave, shouldScroll, { conversation })` draws a message (and keeps it in the conversation when `shouldSave`). `words()`: { sendNow } of the button
+   * under a message that waits, and `sendNow(items)` what its button does.
    */
-  configure({ document, addMessageToUI, now }) {
+  configure({ document, addMessageToUI, now, words = null, sendNow = null }) {
     state.document = document;
     state.addMessageToUI = addMessageToUI;
+    state.words = words;
+    state.sendNow = sendNow;
     if (now) state.now = now;
     pendingSteers.remove();
+  },
+  /** The page's own: with the button under a message that waits, and what it does. */
+  setUp({ document, addMessageToUI, getUiLanguage }) {
+    replyCut.configure({
+      document,
+      addMessageToUI,
+      words: () => ({ sendNow: replySteeringText(getUiLanguage(), 'sendThisNow') }),
+      // (The way a message is sent that is not written in the box: it leaves what is being written there.)
+      sendNow: (items) => void replySteering.sendWaitingNow(items, (detail) => document.dispatchEvent(new document.defaultView.CustomEvent('noureon:send-message', { detail })))
+    });
   },
   /** `hydrateParts(parts)` brings the files a message names from the person's cloud (a message that was written on another page). */
   bringFilesWith(hydrateParts) {
@@ -66,13 +82,10 @@ export const replyCut = {
     pendingSteers.remove(cut.users.map((user) => user.id));
     // What the reply has not taken yet waits under the message it goes on in, not between the messages that are made now.
     const waiting = pendingSteers.detach();
-    let latest = null;
     for (const user of cut.users) {
       if (conversation.messages.some((message) => message.id === user.id)) continue;
-      latest = state.addMessageToUI({ id: user.id, role: 'user', parts: known.get(user.id) || [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation }) || latest;
+      state.addMessageToUI({ id: user.id, role: 'user', parts: known.get(user.id) || [{ text: user.text }], createdAt: state.now(), metadata: { steer: true } }, conversation.messages.length, true, true, { conversation });
     }
-    // The chat was held at the bubble of the message that was waiting; the message it became takes over without the chat moving.
-    if (latest) sendAnchor.anchorTo(latest, { scroll: false });
     // (The follower draws the message the reply goes on in before it first waits, and says where it is.)
     const following = continueReply(conversation, serverRun.inMessage(cut.next), abortController, { scroll: false });
     pendingSteers.setPlace(() => conversation.__astraPendingResponse?.loadingMessageDiv || null);

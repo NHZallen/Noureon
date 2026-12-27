@@ -361,3 +361,41 @@ test('a message that was written on another device goes from there; this page se
   await tick(40);
   assert.deepEqual(gone.log, ['fill:and Paris?', 'submit'], 'nobody did (the same words from before the reply do not count)');
 });
+
+test('send now under the waiting messages: the reply is stopped, they go at once as one message with their files, and what is said to be left is not put back nor sent again', async () => {
+  const { log, finishReply } = setup({ mode: 'steer' });
+  const sent = [];
+  replySteering.setDraft(true);
+  const going = replySteering.sendWaitingNow([{ id: 'a', text: 'one' }, { id: 'b', text: 'two', parts: [{ text: 'two' }, { inlineData: { mimeType: 'image/png', name: 'p.png', data: 'AA' } }] }], (message) => sent.push(message));
+  // The reply ends as a stopped one does: the server says it took neither.
+  replySteering.hold([{ id: 'a', text: 'one' }, { id: 'b', text: 'two' }], { stopped: true });
+  replySteering.onReplyEnded();
+  finishReply();
+  await going;
+  assert.deepEqual(log, ['abort'], 'nothing put into the box, nothing of the box sent');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].userMessage, 'one\n\ntwo');
+  assert.equal(sent[0].keepDraft, true, 'what is being written stays');
+  assert.deepEqual(sent[0].uploadedFiles.map((file) => file.name), ['p.png']);
+});
+
+test('send now does not send again what the reply took just before it stopped', async () => {
+  const { finishReply } = setup({ mode: 'steer' });
+  const chat = { messages: [] };
+  replySteering.configure({ getConfig: () => ({}), getAbortController: (() => { let live = { abort: () => { live = null; chat.messages.push({ id: 'a' }); } }; return () => live; })(), submitChatForm: () => {}, isSteerable: () => true, onChange: () => {}, fillDraft: () => {}, getActiveConversation: () => chat });
+  const sent = [];
+  await replySteering.sendWaitingNow([{ id: 'a', text: 'one' }], (message) => sent.push(message));
+  finishReply();
+  assert.deepEqual(sent, []);
+});
+
+test('send now on the line of a queued message stops the reply and sends what is in the box', async () => {
+  const { log } = setup({ mode: 'queue' });
+  replySteering.setDraft(true);
+  replySteering.press();
+  assert.equal(replySteering.isQueued(), true);
+  replySteering.sendQueuedNow();
+  assert.equal(replySteering.isQueued(), false);
+  await tick(120);
+  assert.deepEqual(log, ['change', 'change', 'abort', 'submit']);
+});

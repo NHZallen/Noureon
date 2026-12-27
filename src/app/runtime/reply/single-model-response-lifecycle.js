@@ -22,7 +22,6 @@ import { composeReplyText, recordReplyRun } from './single-model-reply-finish.js
 import { replySteering } from '../features/reply-steering.js';
 import { untilStopped } from './until-stopped.js';
 import { replyCut } from './reply-cut.js';
-import { sendAnchor } from '../features/send-anchor.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { SERVICES, provideService } from '../services.js';
 import { projectOf } from '../projects/project-instructions.js';
@@ -314,8 +313,8 @@ export function createSingleModelResponseLifecycle({
       show: (message) => {
         message.id ||= crypto.randomUUID();
         replyCut.pending.setPlace(() => targetElement.closest?.('.message-item') || null);
-        // Like any message the person sends, its bubble goes to the top of the chat.
-        sendAnchor.anchorTo(replyCut.pending.add(message));
+        // It waits at the end of the chat, seen; the reply being written is not pushed away for it, and no room is opened under it.
+        replyCut.pending.add(message)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
       },
       push: async (message) => {
         if (!message.id) steerSink.show(message);

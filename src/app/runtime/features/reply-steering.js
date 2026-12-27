@@ -9,11 +9,12 @@
 // A message that is written somewhere else than in the box (under a picture that is looked at: messages/ask-about-picture.js) follows the same choice (`offer`).
 
 import { replyUnderWay, stopReplyAndWait } from './reply-stop.js';
+import { filesOfParts } from '../messages/files-of-parts.js';
 
 export const REPLY_INPUT_MODES = Object.freeze(['steer', 'queue', 'send-now']);
 export const normalizeReplyInputMode = (value) => (REPLY_INPUT_MODES.includes(value) ? value : 'steer');
 
-const state = { deps: null, composer: null, draft: false, queued: false, waiting: [], sink: null, pushing: Promise.resolve(), takenAt: 0, left: [], leftStopped: false, elsewhere: null, sending: false };
+const state = { deps: null, composer: null, draft: false, queued: false, waiting: [], sink: null, pushing: Promise.resolve(), takenAt: 0, left: [], leftStopped: false, elsewhere: null, sending: false, going: new Set() };
 
 // A second press right after the first (a double tap) finds an empty box: it is not a wish to stop the reply.
 const DOUBLE_PRESS_MS = 600;
@@ -40,6 +41,8 @@ const steerOrSendNow = (message, sink) => {
       message.taken?.();
       return;
     }
+    // ("Send now" was pressed on it meanwhile: it is on its way already.)
+    if (state.going.has(message.id)) return;
     // (Its chat is not the one that is open any more: it stays the draft of that chat.)
     if (message.isOpen?.() === false) return;
     putInBox([message]);
@@ -79,6 +82,7 @@ export const replySteering = {
     state.leftStopped = false;
     state.elsewhere = null;
     state.sending = false;
+    state.going.clear();
   },
   /**
    * What makes a message out of what the person wrote (features/submit-input-preparation-lifecycle.js): `take()` takes the message out of the box ({ text, parts, taken(), isOpen() }; null when it cannot go to
@@ -107,6 +111,42 @@ export const replySteering = {
     }
   },
   isQueued: () => state.queued || state.waiting.length > 0,
+  /**
+   * "Send now" under the messages that wait for the reply ([{ id, text, parts }]): the reply is stopped (what was written stays) and they go at once, as one message, with `send({ userMessage,
+   * uploadedFiles, quoteReference, keepDraft })`. What is being written in the box stays there.
+   */
+  async sendWaitingNow(items, send) {
+    const deps = state.deps;
+    if (!deps || state.sending || !items.length) return;
+    state.sending = true;
+    // (Said before the reply ends: what the server says it never took is not put back in the box, and not sent a second time.)
+    for (const item of items) state.going.add(item.id);
+    const conversation = deps.getActiveConversation?.();
+    await stopReplyAndWait({ getAbortController: deps.getAbortController });
+    state.sending = false;
+    if (deps.getActiveConversation?.() !== conversation) return;
+    // (The reply may have taken one just before it stopped: it is in the conversation already.)
+    const unsent = items.filter((item) => !conversation?.messages?.some((message) => message.id === item.id));
+    if (!unsent.length) return;
+    const parts = unsent.flatMap((item) => item.parts || [{ text: item.text }]);
+    send({
+      userMessage: unsent.map((item) => String(item.text ?? '').trim()).filter(Boolean).join('\n\n'),
+      uploadedFiles: filesOfParts(parts),
+      quoteReference: parts.find((part) => part?.quoteReference)?.quoteReference || null,
+      keepDraft: true
+    });
+  },
+  /** "Send now" on the line of a queued message: the reply is stopped and the message goes (the one in the box, else the next of those written elsewhere). */
+  sendQueuedNow() {
+    if (!replySteering.isQueued() || !replyUnderWay(state.deps?.getAbortController())) return;
+    if (!state.queued) {
+      void stopReplyAndWait({ getAbortController: state.deps.getAbortController });
+      return;
+    }
+    state.queued = false;
+    state.deps.onChange?.();
+    sendNow();
+  },
   /** Takes the message out of the queue (it stays in the box; one that was written somewhere else is put there). */
   cancelQueue() {
     if (!replySteering.isQueued()) return;
@@ -174,7 +214,7 @@ export const replySteering = {
    */
   hold(messages, { stopped = false, elsewhere = [], conversation = null } = {}) {
     state.elsewhere = elsewhere.length && !stopped && conversation ? { messages: elsewhere, id: conversation.id, from: Math.max(0, (conversation.messages?.length || 0) - 1) } : null;
-    state.left = (Array.isArray(messages) ? messages : []).filter((message) => String(message?.text ?? '').trim() || message?.parts?.length);
+    state.left = (Array.isArray(messages) ? messages : []).filter((message) => !state.going.has(message?.id) && (String(message?.text ?? '').trim() || message?.parts?.length));
     state.leftStopped = Boolean(stopped);
   },
   /**

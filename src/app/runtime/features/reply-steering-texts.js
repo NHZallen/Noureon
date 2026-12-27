@@ -8,7 +8,8 @@ const TEXTS = Object.freeze({
     queue: '排隊',
     sendNow: '立刻送出',
     queued: '回覆結束後送出',
-    cancelQueue: '取消排隊'
+    cancelQueue: '取消排隊',
+    sendThisNow: '立即傳送'
   }),
   en: Object.freeze({
     setting: 'When you press Send while a reply is running',
@@ -17,7 +18,8 @@ const TEXTS = Object.freeze({
     queue: 'Queue',
     sendNow: 'Send now',
     queued: 'Sends when the reply ends',
-    cancelQueue: 'Cancel'
+    cancelQueue: 'Cancel',
+    sendThisNow: 'Send now'
   }),
   fr: Object.freeze({
     setting: 'Quand vous appuyez sur Envoyer pendant une réponse',
@@ -26,7 +28,8 @@ const TEXTS = Object.freeze({
     queue: 'File d’attente',
     sendNow: 'Envoyer maintenant',
     queued: 'Envoi à la fin de la réponse',
-    cancelQueue: 'Annuler'
+    cancelQueue: 'Annuler',
+    sendThisNow: 'Envoyer'
   }),
   ru: Object.freeze({
     setting: 'Когда вы нажимаете «Отправить» во время ответа',
@@ -35,7 +38,8 @@ const TEXTS = Object.freeze({
     queue: 'В очередь',
     sendNow: 'Отправить сейчас',
     queued: 'Отправится после ответа',
-    cancelQueue: 'Отменить'
+    cancelQueue: 'Отменить',
+    sendThisNow: 'Отправить'
   }),
   es: Object.freeze({
     setting: 'Al pulsar Enviar mientras responde',
@@ -44,7 +48,8 @@ const TEXTS = Object.freeze({
     queue: 'En cola',
     sendNow: 'Enviar ya',
     queued: 'Se enviará al terminar la respuesta',
-    cancelQueue: 'Cancelar'
+    cancelQueue: 'Cancelar',
+    sendThisNow: 'Enviar ya'
   })
 });
 

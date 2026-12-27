@@ -211,10 +211,14 @@ export function createSubmitInputComposer({
         html: `
                         <span class="input-indicator-content flex items-center gap-2">
                             <span>${escapeHTML(replySteeringText(config.uiLanguage, 'queued'))}</span>
+                            <button type="button" id="send-queued-now-btn" class="steer-now">${escapeHTML(replySteeringText(config.uiLanguage, 'sendThisNow'))}</button>
                         </span>
                         ${chipCloseButton('close-queued-send-btn-input', replySteeringText(config.uiLanguage, 'cancelQueue'))}
                     `,
-        eventListener: (el) => el.querySelector('#close-queued-send-btn-input').addEventListener('click', () => replySteering.cancelQueue())
+        eventListener: (el) => {
+          el.querySelector('#send-queued-now-btn').addEventListener('click', () => replySteering.sendQueuedNow());
+          el.querySelector('#close-queued-send-btn-input').addEventListener('click', () => replySteering.cancelQueue());
+        }
       });
     }
     if (conv.isWebSearchEnabled) {
