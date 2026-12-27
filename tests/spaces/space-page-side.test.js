@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import { spaceShareText, SPACE_SHARE_TEXTS } from '../../src/app/share-page/space-share-texts.js';
 import { serveShared } from '../../src/app/share-page/space-share-page.js';
-import { asksForSpace } from '../../src/app/runtime/spaces/space-intent.js';
+import { asksForSpace, wantsSpace } from '../../src/app/runtime/spaces/space-intent.js';
 import { createSpaceClient } from '../../src/app/runtime/spaces/space-client.js';
 import { createSpaceKeys } from '../../src/app/runtime/spaces/space-keys.js';
 import { spaceDocument } from '../../src/app/ui/spaces/space-bridge.js';
@@ -197,4 +197,23 @@ test('a visitor: what they do stays in the page, the web is read by the server, 
   assert.equal((await serve('files.picture', { id: 'pot.jpg' })).name, 'pot.jpg', 'one that was put into the space, by its name');
   await assert.rejects(serve('files.picture', { id: 'Tea.png' }), /noFile/);
   for (const name of ['ask', 'chats.list', 'connectors.call', 'constructor']) await assert.rejects(serve(name, {}), /addFirst/, name);
+});
+
+test('the words that ask for a space: how people really say it, and what only means room', () => {
+  // (The first two are Allen's own, 2026-12-27: the first was answered with two minutes of searching.)
+  for (const text of ['創一個空間讓我可以看一下我剩餘的雲端儲存空間還有多少', '一個有我上傳的所有附加的空間 要分類照片跟檔案', '來一個記錄喝水的空間', '想要一個看股票的空間']) assert.equal(wantsSpace(text), true, text);
+  for (const text of ['我的雲端空間還剩多少', '儲存空間不足怎麼辦', '這個房間的空間裡放得下沙發嗎', 'how do I free disk space', '改一下這段文字']) assert.equal(wantsSpace(text), false, text);
+  const asked = { messages: [{ role: 'user', parts: [{ text: '創一個空間讓我可以看一下我剩餘的雲端儲存空間還有多少' }] }, { role: 'model', parts: [{ text: '' }] }] };
+  assert.equal(wantsSpace('我是說noureon的空間', asked), true, 'a short message goes on with the wish before it');
+  assert.equal(wantsSpace('我是說noureon的空間'), false);
+  const made = { messages: [{ role: 'user', parts: [{ text: '創一個空間' }] }, { role: 'model', metadata: { spaceUpdates: [{ id: 'x', name: 'x' }] } }] };
+  assert.equal(wantsSpace('改成深色', made), true);
+  assert.equal(wantsSpace('謝謝', made), false, 'not everything in a chat with a space is about it');
+});
+
+test('what is left of the OpenCode Go plan is asked with the key as it is really kept', async () => {
+  const sent = [];
+  const client = createSpaceClient({ request: async (method, path, options) => { sent.push(JSON.parse(options.body || '{}')); return { ok: true, status: 200, data: { value: null } }; }, getKey: (provider) => ({ 'opencode-go': 'key-go', openrouter: 'key-or' })[provider] || '' });
+  await client.serve('00000000-0000-4000-8000-000000000001', 'usage', {}, {});
+  assert.deepEqual(sent.at(-1).secrets.usageKeys, { opencode: 'key-go', openrouter: 'key-or' });
 });

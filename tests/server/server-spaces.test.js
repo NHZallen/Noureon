@@ -35,12 +35,12 @@ const newChat = async (person = ada) => {
   return id;
 };
 /** Says something in a chat and waits for the whole answer: { text, metadata }. */
-const say = async (conversationId, text, parts = []) => {
+const say = async (conversationId, text, parts = [], { spaces = {}, tools = {}, secrets = {} } = {}) => {
   const assistantMessageId = randomUUID();
   const started = await ask('POST', '/v1/runs', {
     protocol: PROTOCOL_VERSION, clientVersion: '20.7.0', conversationId, assistantMessageId, sequence: 10, model,
     request: { systemInstruction: 'Be brief.', language: 'en', history: [], currentMessage: { parts: [...parts, { text }] } },
-    tools: { webSearch: 'off', advanced: false, spaces: { timeZone: 'Asia/Taipei' } }, secrets: { providerKey: 'sk-secret-1' }
+    tools: { webSearch: 'off', advanced: false, spaces: { timeZone: 'Asia/Taipei', ...spaces }, ...tools }, secrets: { providerKey: 'sk-secret-1', ...secrets }
   });
   assert.ok([200, 201, 202].includes(started.status), JSON.stringify(started));
   return until('the answer', async () => (await rows("select parts->0->>'text' as text, metadata, status from public.workspace_messages where id = $1 and status in ('complete', 'error')", [assistantMessageId]))[0]);
@@ -104,6 +104,8 @@ test('the clock runs the background program; what fails again and again is stopp
   const due = () => rows("update public.spaces set next_run_at = now(), claimed_until = null where id = $1", [id]);
   await due();
   await until('the second run', async () => (await rows("select 1 from public.space_data where space_id = $1 and key = 'n' and jsonb_array_length(value) = 2", [id]))[0]);
+  // (How it went is written down a moment after what it kept: before that, what is set below would be written over.)
+  await until('what was written down of it', async () => (await rows('select 1 from public.spaces where id = $1 and next_run_at > now() and claimed_until is null', [id]))[0]);
   await ask('POST', `/v1/spaces/${id}/call`, { name: 'save', args: { key: 'stop', value: true } });
   await rows('update public.spaces set failures = 4 where id = $1', [id]);
   await due();
@@ -189,4 +191,79 @@ test('every file of the person is there with what was said about it, and is foun
   assert.match((await ask('POST', `/v1/spaces/${theirs.id}/call`, { name: 'files.list', args: {} }, cleo)).data.error.message, /has not allowed/);
   await ask('POST', `/v1/spaces/${theirs.id}/grant`, null, cleo);
   assert.deepEqual((await ask('POST', `/v1/spaces/${theirs.id}/call`, { name: 'files.list', args: {} }, cleo)).data.value, []);
+}, { timeout: 60_000 });
+
+test('"make me a space to see how much of my cloud storage is left" (Allen, 2026-12-27): the guide is there from the first word, real things are looked at, and searching about ends in a space', async () => {
+  const chat = await newChat();
+  await stack.database.db.query("insert into storage.objects (bucket_id, name, metadata) values ('user-assets', $1, '{\"size\": 125000000}'::jsonb)", [`${ada.id}/${'c'.repeat(64)}`]);
+  const heard = [];
+  const looks = () => calls(['scheduled_tasks', { action: 'list' }]);
+  script = [
+    (body) => { heard.push(JSON.stringify(body.messages[0]), body.tools.map((tool) => tool.function.name).join(' ')); return looks(); },
+    looks, looks, looks,
+    (body) => { heard.push(toolAnswers(body).at(-1)); return calls(['space_try', { code: 'const s = await space.storage(); return { used: s.used, total: s.total, left: s.remaining };' }]); },
+    (body) => { heard.push(toolAnswers(body).at(-1)); return calls(['space_try', { code: "await space.save('a', 1);" }], ['space_try', { code: 'return (await space.nothing()).x;' }]); },
+    (body) => { heard.push(...toolAnswers(body).slice(-2)); return calls(['space_create', { name: '雲端空間', icon: '☁️', html: PAGE.replace('space.load("cups", 0)', '(space.storage(), 1)') }]); },
+    () => 'It shows what is left.'
+  ];
+  const answer = await say(chat, '創一個空間讓我可以看一下我剩餘的雲端儲存空間還有多少', [], { spaces: { make: true }, tools: { schedules: { timeZone: 'Asia/Taipei', webSearch: 'off', advanced: false } } });
+  assert.equal(answer.status, 'complete');
+  assert.match(heard[0], /This message asks for a space.*HOW TO MAKE A SPACE.*space\.storage\(\)/s);
+  assert.doesNotMatch(heard[1], /space_guide/);
+  assert.match(heard[1], /space_try/);
+  assert.match(heard[2], /enough was looked up\. Make the space now/);
+  assert.match(heard[3], /It gave:/);
+  assert.equal(JSON.parse(heard[3].slice(heard[3].indexOf('{'))).left, JSON.parse(heard[3].slice(heard[3].indexOf('{'))).total - 125_000_000 - (await rows("select coalesce(sum((metadata->>'size')::bigint), 0)::int as rest from storage.objects where bucket_id = 'user-assets' and name like $1 and name not like '%/ccc%'", [`${ada.id}/%`]))[0].rest);
+  assert.match(heard[4], /Nothing is kept in a try/);
+  assert.match(heard[5], /It failed: .*not a function/);
+  const { space } = (await ask('GET', `/v1/spaces/${answer.metadata.spaceUpdates[0].id}`)).data;
+  assert.deepEqual(space.uses, ['storage'], 'what it calls is what it uses, said or not');
+  assert.equal((await rows("select count(*)::int as n from public.space_data where space_id = $1", [space.id]))[0].n, 0);
+}, { timeout: 60_000 });
+
+test('everything the person has in Noureon is in reach of their space, and of nobody else\'s', async () => {
+  const project = randomUUID();
+  const noura = randomUUID();
+  const hash = createHash('sha256').update('plan').digest('hex');
+  stack.files.set(`user-assets/${ada.id}/${hash}`, { bytes: Buffer.from('the plan'), type: 'text/plain' });
+  await rows("insert into public.workspace_folders (id, user_id, name, instructions, sources) values ($1, $2, 'Kyoto', 'Be exact.', $3::jsonb)", [project, ada.id, JSON.stringify([{ id: 's1', kind: 'file', title: 'plan.txt', mime: 'text/plain', size: 8, text: 'the plan', file: { name: 'plan.txt', mimeType: 'text/plain', size: 8, hash }, addedAt: '2026-12-01T00:00:00.000Z' }, { id: 's2', kind: 'url', title: 'A page', url: 'https://example.org/a' }])]);
+  await rows("insert into public.workspace_astras (id, user_id, name, description, instructions, metadata) values ($1, $2, 'Guide', 'Plans trips', 'You plan trips.', '{\"category\": \"travel\"}')", [noura, ada.id]);
+  await rows("insert into public.user_skills (user_id, name, description, body) values ($1, 'weekly-report', 'A report each week', 'Write it short.')", [ada.id]);
+  await rows("insert into public.user_workspaces (user_id, config, sensitive_config) values ($1, '{\"uiLanguage\": \"zh-TW\", \"openaiSafetyIdentifier\": \"hidden-1\", \"apiKeys\": {\"gemini\": \"hidden-2\"}}', '{\"x\": \"hidden-3\"}') on conflict (user_id) do update set config = excluded.config, sensitive_config = excluded.sensitive_config", [ada.id]);
+  const { id, chat } = await makeSpace({ uses: ['files', 'storage', 'account', 'chats', 'projects', 'memory', 'tasks'] });
+  const call = async (name, args) => { const { data } = await ask('POST', `/v1/spaces/${id}/call`, { name, args }); assert.equal(data.error, undefined, `${name}: ${data.error?.message}`); return data.value; };
+  await rows('update public.workspace_conversations set folder_id = $1 where id = $2', [project, chat]);
+
+  const account = await call('account');
+  assert.deepEqual([account.name, account.counts.projects, account.counts.nouras, account.counts.skills], ['Ada', 1, 1, 1]);
+  assert.ok(account.counts.chats > 1 && account.counts.spaces >= 1);
+  assert.deepEqual(await call('settings'), { uiLanguage: 'zh-TW' }, 'the settings one by one, and nothing that is a key');
+  assert.deepEqual((await call('nouras')).map((one) => [one.name, one.instructions, one.category]), [['Guide', 'You plan trips.', 'travel']]);
+  assert.deepEqual((await call('skills')).map((one) => [one.name, one.text]), [['weekly-report', 'Write it short.']]);
+  const answers = await call('answers', { limit: 5 });
+  assert.deepEqual([answers[0].model, answers[0].status, answers[0].chatId], ['test/model', 'done', chat]);
+  assert.equal((await call('answers', { since: '2100-01-01' })).length, 0);
+  const read = await call('projects.read', { id: project });
+  assert.deepEqual([read.name, read.instructions, read.chats.map((one) => one.id), read.sources.map((one) => [one.kind, one.title, one.fileId, one.url])], ['Kyoto', 'Be exact.', [chat], [['file', 'plan.txt', hash, ''], ['url', 'A page', '', 'https://example.org/a']]]);
+  assert.deepEqual((await call('chats.list', { project })).map((one) => [one.id, one.model]), [[chat, 'test/model']]);
+  const file = (await call('files.list', { source: 'project' }))[0];
+  assert.deepEqual([file.id, file.name, file.chat], [hash, 'plan.txt', 'Kyoto']);
+  assert.equal(await call('files.text', { id: hash }), 'the plan');
+  const note = await call('memory.add', { text: 'Likes trains.' });
+  assert.deepEqual((await call('memory')).filter((one) => one.id === note.id).map((one) => one.text), ['Likes trains.']);
+  assert.ok((await call('spaces.list')).some((one) => one.self && one.id === id));
+  await call('save', { key: 'k', value: 1 });
+  assert.deepEqual(await call('spaces.data', { id }), { k: 1 });
+  assert.ok((await call('shares')).every((one) => one.path.startsWith('/')));
+  assert.doesNotMatch(JSON.stringify([account, await call('settings'), await call('shares')]), /hidden-/);
+
+  // Bob's space reaches Bob's things.
+  const bobs = randomUUID();
+  await rows("insert into public.spaces (id, user_id, name, source, uses) values ($1, $2, 'B', '<p></p>', '{account,projects,files}')", [bobs, bob.id]);
+  const byBob = async (name, args) => (await ask('POST', `/v1/spaces/${bobs}/call`, { name, args }, bob)).data;
+  assert.equal((await byBob('account')).value.name, 'Bob');
+  assert.deepEqual((await byBob('nouras')).value, []);
+  assert.match((await byBob('projects.read', { id: project })).error.message, /no such project/);
+  assert.match((await byBob('spaces.data', { id })).error.message, /no such space/);
+  assert.match((await byBob('files.text', { id: hash })).error.message, /no such file/);
 }, { timeout: 60_000 });

@@ -96,13 +96,13 @@ export function decodedBody(response) {
 }
 
 /**
- * A GET to the address that was checked, never to one the name resolves to later: the name is not looked up again (a name that answers a
+ * A request (a GET unless said otherwise) to the address that was checked, never to one the name resolves to later: the name is not looked up again (a name that answers a
  * public address to the check and an inside one to the connection is the trick this stops). The name still goes in the Host header and
  * in the TLS server name, so the site and its certificate are the same. Answers like fetch with redirect 'manual'.
  * @param {string | URL} url
- * @param {{ pinned?: { address: string, family?: number }, headers?: Record<string, string>, signal?: AbortSignal }} [options]
+ * @param {{ pinned?: { address: string, family?: number }, headers?: Record<string, string>, signal?: AbortSignal, method?: string, body?: string | null }} [options]
  */
-export function fetchPinned(url, { pinned, headers = {}, signal } = {}) {
+export function fetchPinned(url, { pinned, headers = {}, signal, method = 'GET', body = null } = {}) {
   const target = new URL(url);
   if (!pinned?.address) return Promise.reject(new Error('address'));
   const family = pinned.family || net.isIP(pinned.address);
@@ -113,8 +113,8 @@ export function fetchPinned(url, { pinned, headers = {}, signal } = {}) {
   };
   const client = target.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
-    const request = client.request(target, { method: 'GET', headers, signal, lookup: pinnedLookup, agent: false }, (response) => {
-      const body = decodedBody(response);
+    const request = client.request(target, { method, headers, signal, lookup: pinnedLookup, agent: false }, (response) => {
+      const unpacked = decodedBody(response);
       const status = response.statusCode || 502;
       const bodyless = status === 204 || status === 304 || (status >= 300 && status < 400);
       if (bodyless) response.resume();
@@ -123,14 +123,14 @@ export function fetchPinned(url, { pinned, headers = {}, signal } = {}) {
         if (name === 'content-encoding' || name === 'content-length') continue;
         for (const one of [].concat(value)) answerHeaders.append(name, String(one));
       }
-      resolve(new Response(bodyless ? null : /** @type {any} */ (Readable.toWeb(body)), { status, headers: answerHeaders }));
+      resolve(new Response(bodyless ? null : /** @type {any} */ (Readable.toWeb(unpacked)), { status, headers: answerHeaders }));
     });
     // What was connected to is checked once more: nothing but the checked address is ever spoken to.
     request.on('socket', (socket) => socket.once('connect', () => {
       if (isPrivateAddress(socket.remoteAddress)) request.destroy(new Error('private'));
     }));
     request.on('error', reject);
-    request.end();
+    request.end(body ?? undefined);
   });
 }
 
@@ -140,8 +140,13 @@ const OURSELVES = 'NoureonBot/1.0 (+https://noureon.com)';
 const WIKIMEDIA = /(?:^|\.)(?:wikipedia|wikimedia|wiktionary|wikivoyage|wikidata|wikisource|mediawiki)\.org$/i;
 export const isWikimedia = (address) => { try { return WIKIMEDIA.test(new URL(address).hostname); } catch { return false; } };
 
-/** One fetch that follows redirects itself, so every stop is checked: a public site cannot send this server inward. */
-export async function fetchPublic(url, { accept, maxBytes, signal }) {
+/**
+ * One fetch that follows redirects itself, so every stop is checked: a public site cannot send this server inward. `method`, `headers`, `body`: another request than a plain GET (server/spaces/abilities.js); what
+ * goes with it is for the site that was named, so another site it is sent on to gets a GET without them. `anyStatus`: the answer is given whatever its status.
+ * @param {string | URL} url
+ * @param {{ accept: string, maxBytes: number, signal?: AbortSignal, method?: string, headers?: Record<string, string>, body?: string | null, anyStatus?: boolean }} options
+ */
+export async function fetchPublic(url, { accept, maxBytes, signal, method = 'GET', headers = {}, body = null, anyStatus = false }) {
   let current = new URL(url);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (!/^https?:$/.test(current.protocol) || (current.port && current.port !== '80' && current.port !== '443')) throw new Error('address');
@@ -151,13 +156,18 @@ export async function fetchPublic(url, { accept, maxBytes, signal }) {
       pinned,
       redirect: 'manual',
       signal,
-      headers: { Accept: accept, 'User-Agent': isWikimedia(current) ? OURSELVES : BROWSER, ...(accept.startsWith('image/') ? {} : { 'Accept-Encoding': 'gzip, br' }) }
+      ...(method === 'GET' ? {} : { method, body }),
+      headers: { Accept: accept, 'User-Agent': isWikimedia(current) ? OURSELVES : BROWSER, ...(accept.startsWith('image/') ? {} : { 'Accept-Encoding': 'gzip, br' }), ...headers }
     });
     if (response.status >= 300 && response.status < 400 && response.headers.get('location')) {
-      current = new URL(response.headers.get('location'), current);
+      const next = new URL(response.headers.get('location'), current);
+      if (next.host !== current.host) { headers = {}; method = 'GET'; body = null; } else if (response.status < 307 && method !== 'GET') { method = 'GET'; body = null; }
+      current = next;
       continue;
     }
-    if (!response.ok || !response.body) throw new Error('status');
+    if ((!response.ok && !anyStatus) || (!response.body && !anyStatus)) throw new Error('status');
+    const type = response.headers.get('content-type') || '';
+    if (!response.body) return { url: current, bytes: Buffer.alloc(0), status: response.status, type };
     const reader = response.body.getReader();
     const chunks = [];
     let size = 0;
@@ -173,7 +183,7 @@ export async function fetchPublic(url, { accept, maxBytes, signal }) {
         break;
       }
     }
-    return { url: current, bytes: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))) };
+    return { url: current, bytes: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))), status: response.status, type };
   }
   throw new Error('redirects');
 }

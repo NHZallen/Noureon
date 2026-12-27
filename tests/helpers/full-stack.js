@@ -146,7 +146,7 @@ const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
  * the page), lines (the log of the server), problems (what the database refused) }.
  */
 export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, live = false, reply = () => 'Hello.' }) {
-  const database = await createDatabase();
+  const database = await createDatabase({ strict: true });
   const people = new Map();
   const files = new Map();
   const problems = [];

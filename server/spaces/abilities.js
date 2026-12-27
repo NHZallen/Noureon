@@ -8,6 +8,7 @@ import { createModelAccess } from '../model-access.js';
 import { makeThumbnail } from '../picture-thumb.js';
 import { getErrorMessage, readErrorBody } from '../executor.js';
 import { createUpstreamFetch } from '../upstream-fetch.js';
+import { usageNameOf } from '../../src/shared/spaces/usage-keys.js';
 import { fetchPublic } from '../../src/shared/net/public-fetch.js';
 import { NOURAS_REQUEST_PURPOSE } from '../../src/app/runtime/nouras/nouras-policy.js';
 import { normalizePageReads, normalizeTinyfishSearch } from '../../src/app/runtime/reply/model-request-formatting.js';
@@ -16,18 +17,22 @@ import { createOpencodeUsage } from '../../src/shared/usage/opencode-usage.js';
 import { createOpenrouterUsage } from '../../src/shared/usage/openrouter-usage.js';
 import { modelSupportsVision } from '../../src/app/runtime/shell/model-registry.js';
 import { liftSandboxRunBlock } from '../../src/shared/run-record/sandbox-run-block.js';
+import { createOwnThings } from './own-things.js';
 
 /** What of the person's a space may say it uses. */
-export const USES = Object.freeze(['files', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search']);
+export const USES = Object.freeze(['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search']);
 /** Those that show it something the person has (a space that came from somebody else asks for them first). */
-export const PERSONAL_USES = Object.freeze(['files', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors']);
+export const PERSONAL_USES = Object.freeze(['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors']);
 
 const FETCH_BYTES = 3_000_000;
+const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
+/** Headers a request has of its own. */
+const NOT_THEIRS = /^(?:host|connection|content-length|transfer-encoding|upgrade|te|trailer|expect|accept-encoding|proxy-.*)$/i;
 const IMAGE_BYTES = 8_000_000;
 const FETCH_MS = 15_000;
 const ASK_MS = 120_000;
 const FILE_TEXT_CHARS = 120_000;
-const FILES_LISTED = 1000;
+const FILES_LISTED = 3000;
 const FILES_RANKED = 400;
 const HASH = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,21 +67,31 @@ export function createAbilities({ store, db, files, connectors = null, memory = 
   const opencode = createOpencodeUsage({ fetchImpl });
   const openrouter = createOpenrouterUsage({ fetchImpl });
   const uses = (space, name) => space.uses.includes(name) || refuse(`This space did not say that it uses "${name}" (its \`uses\`).`);
+  const ownThings = createOwnThings({ db, store, memory, schedules, uses, now });
   const timed = (signal, ms) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms));
 
   // ----- the web
-  async function read({ space, url, accept, maxBytes, signal }) {
+  async function read({ space, url, accept, maxBytes, signal, ...rest }) {
     if (!/^https?:\/\//i.test(url) || url.length > 4000) refuse('That is not a web address.');
     if (!mayRead(space.sites, url)) refuse(`This space did not name the site of ${url.slice(0, 120)} (its \`sites\`).`);
     try {
-      return await load(url, { accept, maxBytes, signal: timed(signal, FETCH_MS) });
+      return await load(url, { accept, maxBytes, signal: timed(signal, FETCH_MS), ...rest });
     } catch (error) {
       return refuse({ status: 'The site answered with an error.', private: 'That address is not on the public web.', address: 'That address cannot be read.', size: 'It is too large.' }[error?.message] || 'The site could not be reached.');
     }
   }
   async function fetchText({ space, args, signal }) {
-    const got = await read({ space, url: text(args.url, 4001), accept: 'application/json, text/*;q=0.9, */*;q=0.5', maxBytes: FETCH_BYTES, signal });
-    return { url: String(got.url), at: now(), text: new TextDecoder('utf-8').decode(got.bytes) };
+    // (More than a plain GET, as fetch() has it: the answer is then given whatever its status.)
+    const asked = args.method || args.headers || (args.body !== undefined && args.body !== null);
+    const method = asked ? String(args.method || (args.body === undefined || args.body === null ? 'GET' : 'POST')).toUpperCase() : 'GET';
+    if (!METHODS.has(method)) refuse(`"${text(method, 20)}" is not a method.`);
+    const headers = Object.fromEntries(Object.entries(asked && args.headers && typeof args.headers === 'object' ? args.headers : {}).slice(0, 40)
+      .filter(([name, value]) => /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,80}$/.test(name) && !NOT_THEIRS.test(name) && ['string', 'number', 'boolean'].includes(typeof value) && !/[\r\n\0]/.test(String(value))).map(([name, value]) => [name, text(value, 8000)]));
+    const body = method === 'GET' || method === 'HEAD' || args.body === undefined || args.body === null ? null : typeof args.body === 'string' ? args.body : JSON.stringify(args.body);
+    if (body && body.length > FETCH_BYTES) refuse('What is sent is too large.');
+    if (body && typeof args.body !== 'string' && !Object.keys(headers).some((name) => name.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
+    const got = await read({ space, url: text(args.url, 4001), accept: 'application/json, text/*;q=0.9, */*;q=0.5', maxBytes: FETCH_BYTES, signal, ...(asked ? { method, headers, body, anyStatus: true } : {}) });
+    return { url: String(got.url), at: now(), text: new TextDecoder('utf-8').decode(got.bytes), status: got.status || 200, type: got.type || '' };
   }
   async function fetchImage({ space, args, signal }) {
     const got = await read({ space, url: text(args.url, 4001), accept: 'image/*', maxBytes: IMAGE_BYTES, signal });
@@ -145,10 +160,11 @@ export function createAbilities({ store, db, files, connectors = null, memory = 
   async function filesOf(space) {
     const kept = known.get(space.id);
     if (kept && now() - kept.at < 20_000) return kept.list;
-    const [own, inChats] = await Promise.all([store.filesOfSpace(space.id), space.uses.includes('files') && !space.own_files ? store.filesOfPerson(space.user_id, FILES_LISTED) : []]);
+    const theirs = space.uses.includes('files') && !space.own_files;
+    const [own, inChats, inProjects] = await Promise.all([store.filesOfSpace(space.id), theirs ? store.filesOfPerson(space.user_id, FILES_LISTED) : [], theirs ? ownThings.projectFiles(space.user_id) : []]);
     const put = own.map((row) => ({ ...row, at: row.created_at, source: 'space' }));
-    const seen = new Set(put.map((row) => row.path));
-    const list = [...put, ...inChats.filter((row) => !seen.has(row.path))].sort((left, right) => String(right.at).localeCompare(String(left.at)));
+    const seen = new Set();
+    const list = [...put, ...inChats, ...inProjects].filter((row) => !seen.has(row.path) && seen.add(row.path)).sort((left, right) => String(right.at).localeCompare(String(left.at)));
     known.set(space.id, { at: now(), list });
     if (known.size > 200) known.delete(known.keys().next().value);
     return list;
@@ -205,8 +221,8 @@ export function createAbilities({ store, db, files, connectors = null, memory = 
   async function usage({ space, args, secrets }) {
     uses(space, 'usage');
     const keys = secrets?.usageKeys || {};
-    const provider = space.template?.model?.provider;
-    const keyOf = (name) => keys[name] || (provider === name ? secrets?.providerKey : '') || '';
+    const mine = usageNameOf(space.template?.model?.provider);
+    const keyOf = (name) => keys[name] || (mine === name ? secrets?.providerKey : '') || '';
     const [go, router, replies] = await Promise.all([opencode.get(keyOf('opencode')), openrouter.get(keyOf('openrouter')), db.rpc('server_space_replies', { p_user_id: space.user_id, p_days: count(args.days, 30, 366), p_time_zone: space.time_zone })]);
     const missing = go.reason === 'no-key' && router.reason === 'no-key';
     return {
@@ -215,6 +231,27 @@ export function createAbilities({ store, db, files, connectors = null, memory = 
       replies: (replies || []).map((row) => ({ day: row.day, provider: row.provider, model: row.model, count: Number(row.replies) || 0 })),
       ...(go.ok || router.ok ? {} : { reason: missing ? 'no-key' : go.reason === 'no-key' ? router.reason : go.reason })
     };
+  }
+
+  // ----- how full the storage of the person in the cloud is
+  async function storage({ space }) {
+    uses(space, 'storage');
+    const [used, inChats, inProjects] = await Promise.all([files.usage(space.user_id), store.filesOfPerson(space.user_id, FILES_LISTED), ownThings.projectFiles(space.user_id)]);
+    if (used === null) refuse('How full the storage is cannot be read now.');
+    const total = files.quotaBytes;
+    const seen = new Set();
+    const all = [...inChats, ...inProjects].filter((file) => !seen.has(file.path) && seen.add(file.path));
+    const kinds = {};
+    for (const file of all) {
+      const kind = kinds[kindOf(file.mime)] ||= { count: 0, bytes: 0 };
+      kind.count += 1;
+      kind.bytes += Number(file.size) || 0;
+    }
+    // (What is in no chat and no project: the files of spaces, and what nothing uses any more.)
+    const rest = used - Object.values(kinds).reduce((sum, kind) => sum + kind.bytes, 0);
+    if (rest > 0) kinds.other = { count: null, bytes: rest };
+    const largest = [...all].sort((left, right) => (Number(right.size) || 0) - (Number(left.size) || 0)).slice(0, 10).map((file) => ({ name: file.name, kind: kindOf(file.mime), size: Number(file.size) || 0, at: file.at, chat: file.chat || '' }));
+    return { used, total, remaining: Math.max(0, total - used), usedPercent: Math.round((used / total) * 1000) / 10, kinds, largest };
   }
 
   // ----- chats, projects, notes, tasks
@@ -244,20 +281,19 @@ export function createAbilities({ store, db, files, connectors = null, memory = 
       known.delete(space.id);
       return true;
     },
+    ...ownThings.calls,
+    storage,
     usage,
-    'chats.list': async ({ space, args }) => { uses(space, 'chats'); return ((await db.rpc('server_space_chats', { p_user_id: space.user_id, p_limit: count(args.limit, 100, 500) })) || []).map((chat) => ({ id: chat.id, title: chat.title, project: chat.project, messages: Number(chat.messages) || 0, createdAt: chat.created_at, at: chat.updated_at })); },
     'chats.find': async ({ space, args, signal }) => { uses(space, 'chats'); return history ? history.forReply({ userId: space.user_id, signal })(text(args.words, 500), count(args.limit, 10, 40)) : []; },
     'chats.read': async ({ space, args }) => {
       uses(space, 'chats');
-      const chat = UUID.test(String(args.id)) ? await db.rpc('server_space_chat', { p_user_id: space.user_id, p_conversation_id: args.id, p_max_messages: 200 }) : null;
+      const chat = UUID.test(String(args.id)) ? await db.rpc('server_space_chat', { p_user_id: space.user_id, p_conversation_id: args.id, p_max_messages: count(args.limit, 200, 500) }) : null;
       if (!chat) refuse('There is no such chat.');
-      return { ...chat, messages: chat.messages.map((message) => ({ role: message.role === 'user' ? 'user' : 'assistant', at: message.at, text: liftSandboxRunBlock(message.text).text.trim().slice(0, 8000) })) };
+      return { ...chat, messages: chat.messages.map((message) => ({ role: message.role === 'user' ? 'user' : 'assistant', at: message.at, text: liftSandboxRunBlock(message.text).text.trim().slice(0, 12_000) })) };
     },
     projects: async ({ space }) => { uses(space, 'projects'); return ((await db.rpc('server_space_projects', { p_user_id: space.user_id })) || []).map((one) => ({ id: one.id, name: one.name, instructions: one.instructions, chats: Number(one.chats) || 0, at: one.updated_at })); },
-    memory: async ({ space }) => { uses(space, 'memory'); return memory ? (await memory.load(space.user_id)).notes.filter((note) => note.text).slice(0, 300).map((note) => ({ text: note.text, kind: note.kind, at: note.updatedAt })) : []; },
-    tasks: async ({ space }) => { uses(space, 'tasks'); return schedules ? (await schedules.list(space.user_id)).map(({ id, title, emoji, prompt, status, schedule, nextRunAt, lastRunAt, lastStatus }) => ({ id, title, emoji, prompt, status, schedule, nextRunAt, lastRunAt, lastStatus })) : []; },
     'connectors.list': async ({ space }) => { uses(space, 'connectors'); return (connectors ? await connectors.forRun(space.user_id) : []).map(({ id, name }) => ({ id, name })); },
-    'connectors.tools': async ({ space, args }) => (await connectorOf(space, args.id)).tools.filter((tool) => tool.state === 'allow').map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+    'connectors.tools': async ({ space, args }) => (await connectorOf(space, args.id)).tools.map(({ name, description, inputSchema, state }) => ({ name, description, inputSchema, allowed: state === 'allow' })),
     'connectors.call': async ({ space, args, signal }) => {
       const connector = await connectorOf(space, args.id);
       const tool = connector.tools.find((one) => one.name === args.tool) || refuse('The service has no such tool.');

@@ -9,6 +9,7 @@
 //   verbatim (same) ... and copied back word for word?
 //   app     (only when the person has chosen short answers) would something to use or to play with inside the answer serve them best?
 //   browser (only when the browser agent could be switched on for the chat) does the person ask for a real web browser to be used for them (browser-agent-menu.js turns it on for the chat)?
+//   space   (only when one could be made in the chat) does the person want a space: a page or small app of their own that stays, made or changed (runtime/spaces/space-intent.js)?
 //   svg     does the person want a vector picture drawn (the model of the chat then writes it as an SVG, shown as a picture: images/svg-chat-route.js)?
 // What each answer is used for is in decision-use.js. Nothing here may stop a message: a missing key, a slow or failed call, an unexpected
 // reply all give `null`, and the page then does what it did before this existed (the word lists of auto-web-search.js and file-intent.js).
@@ -45,6 +46,7 @@ export const DECISION_QUESTIONS = Object.freeze({
   verbatim: 'The person wants a text from an earlier conversation copied back word for word, in its original wording, with nothing rewritten.',
   browser: 'The person wants something done on a live website, the way a person does it in a browser: log in, look at a feed, timeline, profile or the posts of a person on a social network (X or Twitter, Instagram, Facebook, Threads, Reddit, YouTube), use a page that is behind a login, work a web app, fill in a form, book, buy, compare offers, or collect results from several sites. Looking at what a person or a site has posted lately normally needs the real page, because a search engine does not show the real feed. Read the whole conversation, not only the latest message: a short message such as "look at it on Twitter", "use the browser", "open it so I can watch", "do it", "try again" counts when the earlier messages show that they want a site opened and worked, for example they just asked to log in or to see a page on the screen, or the assistant only searched and they ask for it again. Opening a named site or app and looking at what is there always counts, also when what they want to see there is news (open Twitter and see what is new, 打開推特看看有啥新聞, 去 YouTube 看看). It always does when they say to use or open a browser or the browser agent (瀏覽器, 瀏覽器代理, navigateur, браузер, navegador), even if the message holds an address to open. It does not if they only mention or ask about a browser, ask something that needs no website, only want facts that a web search or one page at an address gives (news, prices, a definition) without naming a site to open, or want a page at an address read, summarised, translated or checked.',
   app: 'The person wants, or would clearly be served best by, something to use inside the answer instead of text to read: a calculator, a timer, a quiz or flash cards, a game, a planner or tracker to fill in, a simulation or an interactive picture of how something works.',
+  space: 'The person wants a page or a small app of their own made for them, one that stays and is opened again; here it is called a space (空間, 空间, espace, пространство, espacio): "make me a space / an app / a dashboard / a tracker / a page for ...", "創一個空間讓我看...", "一個...的空間". Or they want one that was made in this conversation changed, added to, put right or taken back. Or the latest message only says more about such a wish from just before that was not carried out yet. It does not when the word means room (a disk that is full, a flat, the universe), when they ask what spaces are, or when they want a file, a text or code to copy.',
   svg: 'The person asks for a vector picture to be drawn: an SVG, a vector graphic, an icon, a logo or an illustration drawn in scalable lines and shapes (向量圖, 矢量圖, SVG, une image vectorielle, векторная графика, un gráfico vectorial), or to redraw an attached picture as one. A chart, a diagram of code, or a question about SVG does not count.'
 });
 
@@ -65,7 +67,7 @@ const textOf = (message) => (message?.parts || [])
  * ([{ name, description }]); the tool question is only asked when there are some, the address question only when the message holds an address, and the
  * two about earlier conversations only when `historyRecall` is on.
  */
-export function buildDecisionRequest({ message, history = [], tools = [], hasAttachment = false, conversationHasFile = false, historyRecall = false, browserCandidate = false, appCandidate = false, model = DECISION_MODEL } = {}) {
+export function buildDecisionRequest({ message, history = [], tools = [], hasAttachment = false, conversationHasFile = false, historyRecall = false, browserCandidate = false, appCandidate = false, spaceCandidate = false, spaces = [], model = DECISION_MODEL } = {}) {
   const latest = clip(message, MESSAGE_CHARS);
   if (!latest) return null;
   const state = [`Latest message: ${latest}`];
@@ -80,6 +82,10 @@ export function buildDecisionRequest({ message, history = [], tools = [], hasAtt
     chart: { type: 'noul', instructions: DECISION_QUESTIONS.chart },
     svg: { type: 'noul', instructions: DECISION_QUESTIONS.svg }
   };
+  if (spaceCandidate) {
+    if (spaces.length) state.push(`Spaces made in this conversation: ${spaces.slice(-5).map((name) => `"${clip(name, 60)}"`).join(', ')}.`);
+    questions.space = { type: 'noul', instructions: DECISION_QUESTIONS.space };
+  }
   if (appCandidate) questions.app = { type: 'noul', instructions: DECISION_QUESTIONS.app };
   if (browserCandidate) questions.browser = { type: 'noul', instructions: DECISION_QUESTIONS.browser };
   if (HAS_ADDRESS.test(latest)) questions.url = { type: 'noul', instructions: DECISION_QUESTIONS.url };
@@ -100,13 +106,13 @@ const probability = (answer) => {
   return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
 };
 
-/** The answers of a reply as { search, file, chart, tool, url, exact, verbatim, svg, app, browser } (a number from 0 to 1, or null for a question not asked or not answered), or null when there are none. */
+/** The answers of a reply as { search, file, chart, tool, url, exact, verbatim, svg, app, browser, space } (a number from 0 to 1, or null for a question not asked or not answered), or null when there are none. */
 export function parseDecisionResponse(body) {
   const answers = body?.answers;
   if (!answers || typeof answers !== 'object') return null;
   const result = {
     search: probability(answers.search), file: probability(answers.file), chart: probability(answers.chart), tool: probability(answers.tool),
-    url: probability(answers.url), exact: probability(answers.exact), verbatim: probability(answers.verbatim), svg: probability(answers.svg), app: probability(answers.app), browser: probability(answers.browser)
+    url: probability(answers.url), exact: probability(answers.exact), verbatim: probability(answers.verbatim), svg: probability(answers.svg), app: probability(answers.app), browser: probability(answers.browser), space: probability(answers.space)
   };
   return Object.values(result).some((value) => value !== null) ? result : null;
 }

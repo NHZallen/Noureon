@@ -14,7 +14,7 @@ const WARM_MS = 2500;
 const KEYS_MS = 20_000;
 const LIST_MS = 5 * 60_000;
 const PENDING_MAX_MS = 60 * 60 * 1000;
-const PERSONAL = ['files', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search'];
+const PERSONAL = ['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search'];
 
 const isMarked = (message) => Boolean(message?.metadata?.spaceUpdates?.length);
 

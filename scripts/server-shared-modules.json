@@ -2,6 +2,10 @@
   "comment": "Modules of src/ the server may use, with everything they import. Read a module for browser use (window, document, storage, import.meta.env) before adding it; the check fails when the server starts using a module that is not here, or when one here is no longer used.",
   "modules": [
     {
+      "path": "src/app/runtime/memory-notes/manage.js",
+      "note": "Reviewed 2026-12-27: no browser globals (a space adds a note, server/spaces/own-things.js; docs/superpowers/specs/2026-12-27-spaces-design.md)."
+    },
+    {
       "path": "src/app/runtime/memory-notes/records.js",
       "note": "Reviewed 2026-10-30: no browser globals (the rows of the memory: a row into a note, two versions of a note into one; docs/superpowers/specs/2026-10-30-memory-redesign-design.md)."
     },
@@ -791,6 +795,10 @@
     {
       "path": "src/shared/spaces/job-times.js",
       "note": "Reviewed 2026-12-27: no browser globals (when the background program of a space runs next; docs/superpowers/specs/2026-12-27-spaces-design.md)."
+    },
+    {
+      "path": "src/shared/spaces/usage-keys.js",
+      "note": "Reviewed 2026-12-27: no browser globals (the providers that tell what is left of a credit, and the name of their key; docs/superpowers/specs/2026-12-27-spaces-design.md)."
     },
     {
       "path": "src/shared/spaces/space-client.js",

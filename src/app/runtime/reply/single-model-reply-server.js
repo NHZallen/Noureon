@@ -57,7 +57,7 @@ export async function handOverToServer({ serverReply, getConfig, supportsVision 
     // The scheduled tasks: a model that calls tools may make them. How it searches when a task runs, and whether it has Python then.
     schedules: canCallTools && !ownSearchReply ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, webSearch: prep.searchesByTool ? 'research' : modelInfo?.provider === 'gemini' ? 'grounding' : 'off', advanced: replyMode.advanced } : null,
     // The spaces: a model that calls tools may make and change them. (Which one is open beside the chat goes along.)
-    spaces: canCallTools && !ownSearchReply ? spaceRequest() : null,
+    spaces: canCallTools && !ownSearchReply ? spaceRequest({ make: conversation?.__astraPendingResponse?.makesSpace === true }) : null,
     collect: request.collect,
     // The memory of notes: whether the reply may write to it and what the person said in this conversation (the server reads the notes from the person's table).
     memory: memoryAccess ? memoryAccess.snapshot({ curator: !memoryTools }) : null,

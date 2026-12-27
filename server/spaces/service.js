@@ -7,11 +7,14 @@ import { isTimeZone } from '../../src/shared/schedule/recurrence.js';
 import { nextJobTime, normalizeJobTimes } from '../../src/shared/spaces/job-times.js';
 import { oneEmoji } from '../schedules/service.js';
 import { MAX_JOB, applyEdits, pageProblems, sitesIn, sitesOf, usesIn, usesOf } from './check.js';
-import { PERSONAL_USES } from './abilities.js';
+import { usageNameOf } from '../../src/shared/spaces/usage-keys.js';
+import { PERSONAL_USES, USES } from './abilities.js';
 import { createJobRoom } from './job-room.js';
 import { MAX_SPACES } from './store.js';
 
 const TICK_MS = 15_000;
+/** What changes something: not for a try (`tryOut`). */
+const KEEPS = new Set(['save', 'remove', 'append', 'files.add', 'files.remove', 'memory.add', 'tasks.run', 'tasks.pause', 'tell']);
 const LEASE_SECONDS = 180;
 const CLAIM_LIMIT = 12;
 /** A background program that failed this many times in a row is not run any more, until the space is changed. */
@@ -79,7 +82,8 @@ export function createSpaces({ store, abilities, log = noop, now = Date.now, run
     /** @type {Record<string, any>} */
     const given = { ...before, ...Object.fromEntries(Object.entries(secrets || {}).filter(([, value]) => value)), usageKeys: { ...before.usageKeys, ...secrets?.usageKeys } };
     const provider = row.template?.model?.provider;
-    if (['opencode', 'openrouter'].includes(provider) && secrets?.providerKey && !given.usageKeys[provider]) given.usageKeys[provider] = secrets.providerKey;
+    const mine = usageNameOf(provider);
+    if (mine && secrets?.providerKey && !given.usageKeys[mine]) given.usageKeys[mine] = secrets.providerKey;
     const kept = {
       ...(wanted.includes('model') && given.providerKey ? { providerKey: given.providerKey } : {}),
       ...(wanted.includes('search') && given.searchKey ? { searchKey: given.searchKey } : {}),
@@ -127,6 +131,24 @@ export function createSpaces({ store, abilities, log = noop, now = Date.now, run
     } finally {
       running.delete(row.id);
     }
+  }
+  /**
+   * Runs a few lines of the model with everything a space can call, for it to look at what there really is before it writes a page (the tool space_try). Nothing is kept. Resolves { ok, error, lines, value }.
+   */
+  async function tryOut({ userId, code, template, timeZone, secrets, signal = null }) {
+    const row = { id: randomUUID(), user_id: userId, uses: [...USES], sites: ['*'], granted: true, own_files: false, template, time_zone: timeZone };
+    let value;
+    const result = await runJob({
+      program: `const $made = await (async () => { ${code}\n})(); await $call('$made', JSON.stringify({ value: $made === undefined ? null : $made }));`,
+      boot: { id: row.id, name: 'try', language: template?.language || 'en', timeZone, data: {} },
+      signal,
+      call: (name, args) => {
+        if (name === '$made') { value = args.value; return true; }
+        if (KEEPS.has(name)) throw new Error('Nothing is kept in a try: do this in the space.');
+        return abilities.call({ space: row, name, args, secrets, signal });
+      }
+    });
+    return { ...result, value };
   }
   async function settle(row, result) {
     const failures = result.ok ? 0 : (row.failures || 0) + 1;
@@ -266,6 +288,7 @@ export function createSpaces({ store, abilities, log = noop, now = Date.now, run
       return abilities.call({ space: await found(userId, id, { whole: true }), name, args, secrets, signal });
     },
     runJobNow: runNow,
+    tryOut,
     settleJob: settle,
     whole: (userId, id) => found(userId, id, { whole: true }),
     keysOf: (id) => store.keysOf(id),

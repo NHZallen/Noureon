@@ -22,6 +22,9 @@ export function createAsk({ getApiKeyForProvider, getConfig, logger } = {}) {
       historyRecall: config.historyRecallEnabled === true,
       // Asked only when the person has chosen text first: with the other choice the model always knows how to make an app, and decides itself.
       appCandidate: config.visualReplies === 'concise',
+      // Asked only where a space can be made: not in a temporary chat. (The names of the ones made here say what "make it dark" is about.)
+      spaceCandidate: Boolean(conversation?.id) && conversation.retentionMode !== 'ephemeral',
+      spaces: messages.flatMap((message) => message?.metadata?.spaceUpdates || []).filter((one) => one?.name && one.action !== 'delete').map((one) => one.name),
       // Asked only where the browser agent could still be switched on for this chat (it is not on, and the chat is not a temporary one).
       browserCandidate: Boolean(conversation?.id) && conversation.retentionMode !== 'ephemeral' && !isBrowserOn(conversation.id)
     }, { signal });

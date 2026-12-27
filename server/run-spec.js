@@ -2,6 +2,7 @@
 // together everything the reply needs; this checks its shape and size before anything is done with it. Errors name a place in the
 // request and say what is wrong, and never repeat a value: a key must not end up in an error message or a log.
 
+import { USAGE_NAMES } from '../src/shared/spaces/usage-keys.js';
 import { normalizeSourceUrl } from '../src/data/project-source-url.js';
 import { SPEECH_LANGUAGES, WHISPER_SIZES } from '../src/app/runtime/transcription/whisper-audio.js';
 import { GEMINI_STT_MODELS } from '../src/data/speech-settings.js';
@@ -683,7 +684,9 @@ export function validateRunSpec(input) {
     const needsSttKey = isObject(tools?.transcription) && tools.transcription.provider !== 'whisper';
     if (secrets.sttKey !== undefined && (!text(secrets.sttKey, 600) || !needsSttKey)) fail('secrets.sttKey', 'must be a key, and only with tools.transcription of a provider');
     if (needsSttKey && !text(secrets.sttKey, 600)) fail('secrets.sttKey', 'is needed for speech to text');
-    for (const name of Object.keys(secrets)) if (!['providerKey', 'searchKey', 'searchKeyAlt', 'translatorKey', 'imageKey', 'embeddingKey', 'sttKey'].includes(name)) fail(`secrets.${name}`, 'is not a known field');
+    for (const name of Object.keys(secrets)) if (!['providerKey', 'searchKey', 'searchKeyAlt', 'translatorKey', 'imageKey', 'embeddingKey', 'sttKey', 'usageKeys'].includes(name)) fail(`secrets.${name}`, 'is not a known field');
+    // The keys that tell what is left of a credit, for a reply that makes a space (server/spaces/tool.js tries its calls out).
+    if (secrets.usageKeys !== undefined && (!isObject(secrets.usageKeys) || Object.entries(secrets.usageKeys).some(([name, key]) => !USAGE_NAMES.includes(name) || !text(key, 600)))) fail('secrets.usageKeys', 'must be keys by their names');
   }
 
   if (errors.length) return { ok: false, errors: errors.slice(0, 20) };
@@ -722,7 +725,7 @@ export function validateRunSpec(input) {
         ...(Array.isArray(tools.skills) && listedSkills(tools.skills).length ? { skills: listedSkills(tools.skills) } : {}),
         ...(tools.connectors === true ? { connectors: true } : {}),
         ...(tools.panels ? { panels: { mode: tools.panels.mode, pictures: tools.panels.pictures === true } } : {}),
-        ...(tools.spaces ? { spaces: { timeZone: tools.spaces.timeZone, ...(tools.spaces.open ? { open: tools.spaces.open, ...(tools.spaces.here === true ? { here: true } : {}) } : {}) } } : {}),
+        ...(tools.spaces ? { spaces: { timeZone: tools.spaces.timeZone, ...(tools.spaces.open ? { open: tools.spaces.open, ...(tools.spaces.here === true ? { here: true } : {}) } : {}), ...(tools.spaces.make === true ? { make: true } : {}) } } : {}),
         ...(tools.schedules ? { schedules: { timeZone: tools.schedules.timeZone, webSearch: tools.schedules.webSearch, advanced: tools.schedules.advanced } } : {}),
         ...(tools.browser === true ? { browser: true } : {}),
         ...(tools.browser === true && tools.browserFirst === true ? { browserFirst: true } : {}),
@@ -734,7 +737,7 @@ export function validateRunSpec(input) {
         ...(tools.inputs?.length ? { inputs: tools.inputs.map((file) => ({ name: file.name, mimeType: file.mimeType || '', data: file.data })) } : {})
       },
       ...(input.documents ? { documents: { linkedPages: input.documents.linkedPages === true, ...(translator ? { translator } : {}) } } : {}),
-      secrets: { providerKey: secrets.providerKey, ...(secrets.searchKey ? { searchKey: secrets.searchKey } : {}), ...(secrets.searchKeyAlt ? { searchKeyAlt: secrets.searchKeyAlt } : {}), ...(secrets.translatorKey ? { translatorKey: secrets.translatorKey } : {}), ...(secrets.sttKey ? { sttKey: secrets.sttKey } : {}), ...(secrets.imageKey ? { imageKey: secrets.imageKey } : {}), ...(secrets.embeddingKey ? { embeddingKey: secrets.embeddingKey } : {}) }
+      secrets: { providerKey: secrets.providerKey, ...(secrets.searchKey ? { searchKey: secrets.searchKey } : {}), ...(secrets.searchKeyAlt ? { searchKeyAlt: secrets.searchKeyAlt } : {}), ...(secrets.translatorKey ? { translatorKey: secrets.translatorKey } : {}), ...(secrets.sttKey ? { sttKey: secrets.sttKey } : {}), ...(secrets.imageKey ? { imageKey: secrets.imageKey } : {}), ...(secrets.embeddingKey ? { embeddingKey: secrets.embeddingKey } : {}), ...(tools.spaces && secrets.usageKeys ? { usageKeys: { ...secrets.usageKeys } } : {}) }
     }
   };
 }

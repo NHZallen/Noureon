@@ -16,7 +16,7 @@ create role authenticator noinherit login;
 create schema auth;
 create schema storage;
 create schema extensions;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false, raw_user_meta_data jsonb not null default '{}'::jsonb);
+create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false, created_at timestamptz not null default now(), raw_user_meta_data jsonb not null default '{}'::jsonb);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'anon') $$;
 -- The claims of the token of a request (as Supabase has them: aal is aal1 after a sign-in and aal2 once the code of the authenticator app was confirmed), and the factors of the sign-in service (the role of a person cannot read them).
@@ -44,10 +44,12 @@ function withoutPgvector(sql) {
   return `set check_function_bodies = off;\n${sql.replace(/create extension if not exists vector[^;]*;/i, '').replaceAll('extensions.vector(768)', 'text').replaceAll('extensions.vector', 'text')}`;
 }
 
+const SERVER_KEPT_OUT = ['project_live_marks', 'sync_profiles', 'user_vault_recovery', 'user_workspaces', 'workspace_assets', 'workspace_astras', 'workspace_conversations', 'workspace_folders', 'workspace_memories', 'workspace_messages', 'workspace_tombstones'];
+
 const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
 
-/** A database with all the migrations applied. `files` says which ones (all by default). */
-export async function createDatabase({ upTo = null } = {}) {
+/** A database with all the migrations applied. `files` says which ones (all by default). `strict`: the server is kept out of the tables it is kept out of in the real projects (for a test that runs the server). */
+export async function createDatabase({ upTo = null, strict = false } = {}) {
   const db = new PGlite();
   await db.exec(SUPABASE_STAND_IN);
   const files = readdirSync(MIGRATIONS).filter((name) => name.endsWith('.sql')).sort().filter((name) => !upTo || name <= upTo);
@@ -58,6 +60,8 @@ export async function createDatabase({ upTo = null } = {}) {
       throw new Error(`${file}: ${error.message}`);
     }
   }
+  // As the real projects are (looked up on 2026-12-27): the server may not touch these tables itself, only through the functions of the database. Without this a direct read works here and fails there.
+  if (strict) await db.exec(SERVER_KEPT_OUT.map((table) => `do $$ begin if to_regclass('public.${table}') is not null then execute 'revoke all on table public.${table} from service_role'; end if; end $$;`).join('\n'));
 
   /** The database as one role sees it: a request of that role (with that person for `authenticated`), one transaction for each call. */
   const as = (role, userId = null, headers = null, claims = null) => ({

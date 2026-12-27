@@ -70,12 +70,14 @@ Allen：「我只是要讓你知道我想要的有多麼自由萬用」。這份
 | 呼叫 | 做什麼 |
 |---|---|
 | `space.load / save / remove / append` | 資料。`append` 是給紀錄用的清單，會自己丟掉太舊的 |
-| `space.fetch(url)` | 讀公開網址（JSON、文字、圖片） |
+| `space.fetch(url, { method, headers, body })` | 公開網址；也能送 POST 這類請求，用使用者自己給的金鑰接別的服務 |
 | `space.search(words)` | 搜尋網路，用使用者的搜尋金鑰 |
 | `space.ask(question, { json, web, files })` | 問模型，用做這個空間的那個模型 |
 | `space.files.*` | 使用者上傳過的附件：清單、縮圖、內容、用一句話找 |
+| `space.storage()` | 雲端空間用了多少、剩多少、哪一類最多 |
 | `space.usage()` | 供應商額度與用量 |
-| `space.chats.* / projects / memory / tasks` | 對話、專案、記憶、定時任務 |
+| `space.account() / settings() / nouras() / skills() / shares() / answers() / spaces.*` | 帳號、設定、Nouras、技能、分享的連結、每則回答（模型、秒數）、其他空間記下的資料 |
+| `space.chats.* / projects / memory / tasks` | 對話、專案（`projects.read` 連來源一起）、記憶（可新增）、定時任務（可執行、暫停） |
 | `space.connector(...)` | 使用者登入過的連接器 |
 | `space.tell(text, data)` | 送一則訊息到對話（只有網頁） |
 
@@ -137,3 +139,12 @@ Allen：「我只是要讓你知道我想要的有多麼自由萬用」。這份
 - 真的瀏覽器：隔離頁連不出去、讀不到上層、換不了網址；表單、本地資料、圖片都能用。
 - 整套（真的伺服器、記憶體裡的真資料庫、假的模型）手機和電腦各走一遍：建立、寫的時候長出來、試跑出錯自己修、打開、改、改名、換圖示、釘選、拖曳、分享、別人看、別人加入、刪除、重新整理後卡片還在、別人的空間先問；淺色和深色都看過。
 - **還沒測**：真的模型寫出來的品質、真的 iPhone（Safari 裡自己拍的那張圖、長按和拖曳）。
+
+## 12. 權限放寬與觸發（2026-12-27，Allen 第一次真的試之後）
+
+Allen 說「創一個空間讓我可以看一下我剩餘的雲端儲存空間還有多少」，模型想了兩分鐘、又查了 25 次（舊對話、Google、GitHub、網路），什麼都沒做出來。Allen：「就是你開放給模型的權限太少」。看下來有四個原因：
+
+1. **拿不到**：空間沒有「雲端空間剩多少」這個呼叫，模型找的東西不存在。現在使用者在 Noureon 裡有的東西都拿得到（§4 的表；`server/spaces/own-things.js`）。金鑰、密碼、登入憑證永遠不在內；設定一項一項列名放行，不是整包給。
+2. **不能先看**：模型不知道呼叫會給什麼，只能猜。新工具 `space_try`：跑幾行程式，在真的資料上，看結果（什麼都不會存）。
+3. **沒有人叫它動手**：判斷模型多一題 `space`（`decision-client.js`；沒有金鑰時用詞表 `wantsSpace`）。是的話，回答一開始就帶完整說明，互動面板不給，其他工具最多查 3 次，再查就回「現在就做」（`space-first.js`，跟瀏覽器代理的 `browser-first.js` 同一套）。模型自己先拿說明的也一樣。
+4. **OpenCode 的金鑰名字錯了**：金鑰存在 `opencode-go`，空間用 `opencode` 去拿，永遠是空的，§1 的第一個驗收例子做不出來。名字集中在 `src/shared/spaces/usage-keys.js`。之前的測試沒抓到，是因為拿不到時補了假的數字。

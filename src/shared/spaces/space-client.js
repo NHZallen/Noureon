@@ -12,7 +12,8 @@ function makeSpace(boot, call) {
   var list = function (value) { return Array.isArray(value) ? value : [value]; };
   var words = function (value) { return String(value === undefined || value === null ? '' : value); };
   var answer = function (got) {
-    return { ok: true, url: got.url, type: got.type || '', at: new Date(got.at), text: function () { return Promise.resolve(got.text || ''); }, json: function () { return new Promise(function (done) { done(JSON.parse(got.text)); }); } };
+    var status = got.status || 200;
+    return { ok: status >= 200 && status < 300, status: status, url: got.url, type: got.type || '', at: new Date(got.at), text: function () { return Promise.resolve(got.text || ''); }, json: function () { return new Promise(function (done) { done(JSON.parse(got.text)); }); } };
   };
   var file = function (got) { return boot.address ? boot.address(got) : got; };
   var space = {
@@ -28,7 +29,7 @@ function makeSpace(boot, call) {
     },
     keys: function () { return Object.keys(data); },
     fetch: function (url, options) {
-      if (!Array.isArray(url)) return call('fetch', { url: words(url), as: options && options.as }).then(answer);
+      if (!Array.isArray(url)) return call('fetch', Object.assign({ url: words(url) }, options ? copy({ method: options.method, headers: options.headers, body: options.body }) : {})).then(answer);
       return Promise.all(url.slice(0, 20).map(function (one) { return call('fetch', { url: words(one) }).then(answer, function () { return null; }); }));
     },
     image: function (url) { return call('image', { url: words(url) }).then(file); },
@@ -43,15 +44,23 @@ function makeSpace(boot, call) {
       add: function (one) { return call('files.add', one); },
       remove: function (id) { return call('files.remove', { id: words(id) }); }
     },
+    storage: function () { return call('storage', {}); },
     usage: function (options) { return call('usage', { days: options && options.days }); },
     chats: {
       list: function (options) { return call('chats.list', copy(options || {})); },
       find: function (query, options) { return call('chats.find', { words: words(query), limit: options && options.limit }); },
-      read: function (id) { return call('chats.read', { id: words(id) }); }
+      read: function (id, options) { return call('chats.read', { id: words(id), limit: options && options.limit }); }
     },
-    projects: function () { return call('projects', {}); },
-    memory: function () { return call('memory', {}); },
-    tasks: function () { return call('tasks', {}); },
+    projects: Object.assign(function () { return call('projects', {}); }, { read: function (id) { return call('projects.read', { id: words(id) }); } }),
+    memory: Object.assign(function () { return call('memory', {}); }, { add: function (text) { return call('memory.add', { text: words(text) }); } }),
+    tasks: Object.assign(function () { return call('tasks', {}); }, { run: function (id) { return call('tasks.run', { id: words(id) }); }, pause: function (id) { return call('tasks.pause', { id: words(id) }); } }),
+    account: function () { return call('account', {}); },
+    settings: function () { return call('settings', {}); },
+    nouras: function () { return call('nouras', {}); },
+    skills: function () { return call('skills', {}); },
+    shares: function () { return call('shares', {}); },
+    answers: function (options) { return call('answers', copy(options || {})); },
+    spaces: { list: function () { return call('spaces.list', {}); }, data: function (id) { return call('spaces.data', { id: words(id) }); } },
     connectors: {
       list: function () { return call('connectors.list', {}); },
       tools: function (id) { return call('connectors.tools', { id: words(id) }); },

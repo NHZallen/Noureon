@@ -47,9 +47,15 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
     const calls = roundCalls.take(response?.toolCalls, { knows: (name) => loader.handles(name), wrote: roundStarted });
     if (signal?.aborted || !canCall || calls.length === 0) break;
 
+    // (What one of the loaders does not want done now is answered with why: server/spaces/space-first.js.)
+    const heldBack = loader.heldBack?.(calls) || new Map();
     loader.startRound?.(calls);
     const results = [];
     for (const call of calls) {
+      if (heldBack.has(call)) {
+        results.push(keepToolResult(call, heldBack.get(call)));
+        continue;
+      }
       if (!loader.handles(call.name)) {
         results.push(roundCalls.answer(call, tools));
         continue;

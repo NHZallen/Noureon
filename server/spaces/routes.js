@@ -18,6 +18,7 @@
 //   DELETE /v1/shared-spaces/:code           -> { ok }
 import { ERROR_CODES } from '../protocol.js';
 import { makeThumbnail } from '../picture-thumb.js';
+import { USAGE_NAMES } from '../../src/shared/spaces/usage-keys.js';
 import { SpaceError } from './service.js';
 
 const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
@@ -35,7 +36,7 @@ const words = (value, most) => (typeof value === 'string' && value.length <= mos
 function secretsOf(value) {
   if (!isObject(value)) return {};
   const keys = Object.fromEntries(['providerKey', 'searchKey', 'searchKeyAlt'].map((name) => [name, words(value[name], 4000)]).filter(([, key]) => key));
-  const usageKeys = isObject(value.usageKeys) ? Object.fromEntries(['opencode', 'openrouter'].map((name) => [name, words(value.usageKeys[name], 4000)]).filter(([, key]) => key)) : {};
+  const usageKeys = isObject(value.usageKeys) ? Object.fromEntries(USAGE_NAMES.map((name) => [name, words(value.usageKeys[name], 4000)]).filter(([, key]) => key)) : {};
   return { ...keys, usageKeys };
 }
 const modelOf = (body) => (isObject(body?.model) && isObject(body.model.info) && words(body.model.provider, 60) && words(body.model.id, 200) && JSON.stringify(body.model).length < 20_000 ? { model: body.model, request: { language: words(body.request?.language, 20) }, tools: { searchProvider: words(body.tools?.searchProvider, 20), searchDepth: words(body.tools?.searchDepth, 20) } } : null);
@@ -58,8 +59,9 @@ export function createSpaceRoutes({ spaces = null, sharing = null, abilities = n
     {
       method: 'POST', re: shared('/call'), open: true, body: SMALL_BYTES,
       run: async ({ id, body, signal }) => {
-        if (!['fetch', 'image'].includes(body?.name)) throw new SpaceError('bad_space', 'That works once the space is added.');
-        return [200, { value: await abilities.call({ space: await sharing.sitesOfShared(id), name: body.name, args: body.args, signal }) }];
+        // (A visitor's page only reads: a request of another kind through this server is for the person's own spaces.)
+        if (!['fetch', 'image'].includes(body?.name) || body?.args?.method || body?.args?.body || body?.args?.headers) throw new SpaceError('bad_space', 'That works once the space is added.');
+        return [200, { value: await abilities.call({ space: await sharing.sitesOfShared(id), name: body.name, args: { url: body.args?.url }, signal }) }];
       }
     },
     {

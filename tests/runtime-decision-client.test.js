@@ -48,7 +48,7 @@ test('the judge reads six earlier messages, so a short "use the browser" is unde
 });
 
 test('the answers are probabilities, anything else is no answer', () => {
-  assert.deepEqual(parseDecisionResponse({ answers }), { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, app: null, browser: null });
+  assert.deepEqual(parseDecisionResponse({ answers }), { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, app: null, browser: null, space: null });
   assert.equal(parseDecisionResponse({ answers: { search: { type: 'noul', noul: 7 }, file: { noul: 'x' } } }), null);
   assert.equal(parseDecisionResponse({}), null);
   assert.equal(parseDecisionResponse(null), null);
@@ -71,7 +71,7 @@ test('the service calls OpenRouter with the key and returns the decisions', asyn
     fetchImpl: async (url, init) => { calls.push({ url, init }); return ok(answers); }
   });
   const decisions = await service.decide({ message: '今天台北天氣' });
-  assert.deepEqual(decisions, { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, app: null, browser: null });
+  assert.deepEqual(decisions, { search: 0.9, file: 0.1, chart: 0.65, tool: null, url: null, exact: null, verbatim: null, svg: null, app: null, browser: null, space: null });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, DECISION_URL);
   assert.equal(calls[0].url, 'https://openrouter.ai/api/alpha/decisions');
@@ -180,7 +180,7 @@ test('the address question is asked only when the message has an address, the tw
   assert.deepEqual(names({ message: 'summarise https://example.com/post for me' }), ['search', 'file', 'chart', 'svg', 'url']);
   assert.deepEqual(names({ message: 'give me the recipe again', historyRecall: true }), ['search', 'file', 'chart', 'svg', 'exact', 'verbatim']);
   const all = parseDecisionResponse({ answers: { url: { noul: 0.9 }, exact: { noul: 0.2 }, verbatim: { noul: 0.1 } } });
-  assert.deepEqual(all, { search: null, file: null, chart: null, tool: null, url: 0.9, exact: 0.2, verbatim: 0.1, svg: null, app: null, browser: null });
+  assert.deepEqual(all, { search: null, file: null, chart: null, tool: null, url: 0.9, exact: 0.2, verbatim: 0.1, svg: null, app: null, browser: null, space: null });
 });
 
 test('the decision model chosen in the settings is the one asked, with the key of its provider; a choice that is not offered is the default one', async () => {
@@ -273,4 +273,12 @@ test('whether an app may be wanted is asked only for a person who has chosen tex
   assert.equal(asked(true), true);
   assert.equal(asked(false), false);
   assert.equal(parseDecisionResponse({ answers: { app: { noul: 0.8 } } }).app, 0.8);
+});
+
+test('whether a space is wanted is asked only where one can be made, with the names of the ones the chat has', () => {
+  assert.equal(buildDecisionRequest({ message: '創一個空間讓我看雲端還剩多少' }).questions.space, undefined);
+  const asked = buildDecisionRequest({ message: '改成深色', spaceCandidate: true, spaces: ['Go 額度'] });
+  assert.equal(asked.questions.space.type, 'noul');
+  assert.match(asked.state.join('\n'), /Spaces made in this conversation: "Go 額度"/);
+  assert.equal(parseDecisionResponse({ answers: { space: { noul: 0.7 } } }).space, 0.7);
 });

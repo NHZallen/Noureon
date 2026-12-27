@@ -7,7 +7,7 @@ import { extractLinkedUrls } from '../reply/linked-pages.js';
 import { clearCliSelection, getCliSelection } from '../cli/cli-bridge.js';
 import { clearSkillSelection, getSkillSelection } from '../skill/skill-bridge.js';
 import { cliIdsOfParts, connectorIdsOfParts, withCliSegments } from '../cli/cli-state.js';
-import { BROWSER_ON_THRESHOLD, rememberDecisions, verdictOf } from '../decisions/decision-store.js';
+import { BROWSER_ON_THRESHOLD, SPACE_THRESHOLD, rememberDecisions, verdictOf } from '../decisions/decision-store.js';
 import { sendAnchor } from './send-anchor.js';
 import { videoRefusal } from '../messages/video-gate.js';
 import { replySteering } from './reply-steering.js';
@@ -230,13 +230,18 @@ export function createSubmitInputPreparationLifecycle({
     // when there is one; without one, an address always does, as before.
     // A person who says not to search the web is not given a search, and a message for the browser agent (it opens the addresses and does the looking) turns no search on either.
     const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser', BROWSER_ON_THRESHOLD));
+    // A message that asks for a space (a page of the person's own, or a change of one) is answered with one: the Decisions model's judgement, the word list when there is none. The reply begins with it
+    // (server/spaces/space-first.js), and no search is switched on for it: the space reads what it needs by itself.
+    const intents = await Promise.all([import('../schedule/schedule-intent.js'), import('../spaces/space-intent.js')]).catch(() => null);
+    const makesSpace = !stopped && !held.browserDoesIt && Boolean(verdictOf(decisions, 'space', SPACE_THRESHOLD) ?? intents?.[1].wantsSpace(userMessage, conversation));
+    pendingResponse.makesSpace = makesSpace;
     // Gemini's own search cannot stand beside a tool: a message that asks for a scheduled task or a space goes without it, so that the model can make it (it searches when it runs).
-    const toMake = conversation.provider === 'gemini' && await Promise.all([import('../schedule/schedule-intent.js'), import('../spaces/space-intent.js')]).then(([task, space]) => task.asksToSchedule(userMessage) || space.asksForSpace(userMessage, conversation), () => false);
+    const toMake = conversation.provider === 'gemini' && Boolean(makesSpace || intents?.[0].asksToSchedule(userMessage) || intents?.[1].asksForSpace(userMessage, conversation));
     // (The request of the reply says so to the server: server-reply.js.)
     pendingResponse.browserFirst = held.browserDoesIt;
     const addressNeedsReading = hasAddress && !addressIsForTool && !held.browserDoesIt && (verdictOf(decisions, 'url') ?? true);
     // (A model that searches by its provider's own search cannot use a connector beside it: one that was chosen comes first.)
-    const autoWebSearchEnabled = !stopped && !toMake && !conversation.isWebSearchEnabled
+    const autoWebSearchEnabled = !stopped && !toMake && !(makesSpace && canModelDecideWebSearch(conversation)) && !conversation.isWebSearchEnabled
       && canAutoEnableWebSearch(conversation)
       && (!connectorChosen || canModelDecideWebSearch(conversation))
       && (addressNeedsReading

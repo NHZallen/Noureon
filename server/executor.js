@@ -500,7 +500,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   /** @param {{ loops?: boolean, lookup?: any }} [options] */
   const makeSkillLoader = ({ loops = false, ...options } = {}) => {
     // (The guide of the interactive panels, for a model that asks for it. Not with Gemini's own search: its instructions hold the guide.)
-    const panelLoader = spec.tools.panels && mode !== 'grounding' ? createPanelLoader(spec.tools.panels) : null;
+    // (Nor for a message that asks for a space: a panel lives in one answer, and is not what was asked for.)
+    const panelLoader = spec.tools.panels && mode !== 'grounding' && !(spaceLoader && spec.tools.spaces.make) ? createPanelLoader(spec.tools.panels) : null;
     const loaders = [panelLoader, makeSkillsOnly(options), connectorLoader, browserLoader, imageLoader, memoryLoader, scheduleLoader, spaceLoader, lateFiles ? null : projectFilesLoader];
     return combineLoaders(...loaders, lateFiles && (loops || loaders.some(Boolean)) ? projectFilesLoader : null);
   };

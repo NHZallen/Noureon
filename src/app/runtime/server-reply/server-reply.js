@@ -2,6 +2,7 @@
 // request together (history, system instruction, model, tools, keys) and hands it to the server, which makes the reply and writes it
 // into the same message the app already syncs. This file is that hand-over and the following of the reply until it is done.
 
+import { USAGE_NAMES, USAGE_PROVIDERS } from '../../../shared/spaces/usage-keys.js';
 import { compactAppsForApi } from '../../../shared/apps/app-history.js';
 import { normalizeNotice } from '../../../shared/run-record/reply-notice.js';
 import { sendMarks } from '../reply/send-marks.js';
@@ -288,6 +289,9 @@ export function createServerReply({
     if (schedules?.webSearch === 'research') search ||= searchKeyFor(config);
     // (And a space it makes may search, though the reply does not.)
     if (spaces) search ||= searchKeyFor(config);
+    // (A space that is about to be made may be about what is left of a credit: the calls are tried out in the reply.)
+    const usage = spaces?.make ? USAGE_NAMES.map((name) => [name, getApiKeyForProvider(USAGE_PROVIDERS[name])]).filter(([, key]) => key) : [];
+    const usageKeys = usage.length ? Object.fromEntries(usage) : null;
     // The model that writes down the documents the reply's model cannot read: with the key of its own provider when that is not the reply's.
     const translator = documents?.translator || null;
     const translatorKey = translator && translator.provider !== modelInfo?.provider ? getApiKeyForProvider(translator.provider) : '';
@@ -364,7 +368,7 @@ export function createServerReply({
         ...(visionCheck ? { visionCheck } : {}),
         ...(drawing ? { imageGeneration: drawing.imageGeneration } : {})
       },
-      secrets: { providerKey, ...(embeddingKey ? { embeddingKey } : {}), ...(sttKey ? { sttKey } : {}), ...(search ? { searchKey: search.searchKey, ...(search.searchKeyAlt ? { searchKeyAlt: search.searchKeyAlt } : {}) } : {}), ...(translatorKey ? { translatorKey } : {}), ...(drawing ? { imageKey: drawing.imageKey } : {}) }
+      secrets: { providerKey, ...(usageKeys ? { usageKeys } : {}), ...(embeddingKey ? { embeddingKey } : {}), ...(sttKey ? { sttKey } : {}), ...(search ? { searchKey: search.searchKey, ...(search.searchKeyAlt ? { searchKeyAlt: search.searchKeyAlt } : {}) } : {}), ...(translatorKey ? { translatorKey } : {}), ...(drawing ? { imageKey: drawing.imageKey } : {}) }
     };
     // Only what the request would be (a scheduled task keeps it): nothing is sent.
     if (collect) return { ok: true, spec };

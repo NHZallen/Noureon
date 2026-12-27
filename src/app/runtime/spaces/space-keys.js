@@ -1,7 +1,9 @@
 // The keys of the background programs of the spaces (docs/superpowers/specs/2026-12-27-spaces-design.md, §4): a program that asks a model, searches or reads what is left of a credit runs on the server with a key
 // that was given to it. When the person changes their keys, the programs get the new ones; one that was taken away here is let go of there too. Nothing waits for any of it.
 
-const OWNERS = ['opencode', 'openrouter', 'tavily', 'tinyfish'];
+import { USAGE_PROVIDERS } from '../../../shared/spaces/usage-keys.js';
+
+const OWNERS = [...Object.values(USAGE_PROVIDERS), 'tavily', 'tinyfish'];
 const USES = ['model', 'search', 'usage'];
 
 /** deps: client, getKey(provider), userId(), isLocked(), storage, crypto. Returns { check() }. */

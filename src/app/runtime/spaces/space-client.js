@@ -1,6 +1,7 @@
 // The page's side of the spaces (docs/superpowers/specs/2026-12-27-spaces-design.md): every question goes to the server, which keeps them. The functions that change something resolve { ok: true, … } or
 // { ok: false, reason } and never throw; the reasons are the names of the words the person is told (ui/spaces/space-texts.js). `serve` answers what the page of a space asks for, and throws with the words its page is told.
 
+import { USAGE_NAMES, USAGE_PROVIDERS } from '../../../shared/spaces/usage-keys.js';
 import { serverRequest } from '../cli/cli-server-bridge.js';
 
 const REASONS = { not_found: 'gone', busy: 'busy', too_many: 'tooMany', owned: 'owned' };
@@ -50,7 +51,7 @@ export function createSpaceClient({ request = serverRequest, getKey = () => '', 
       ...(wanted.includes('model') && provider && getKey(provider) ? { providerKey: getKey(provider) } : {}),
       ...(first ? { searchKey: first } : {}),
       ...(second ? { searchKeyAlt: second } : {}),
-      ...(wanted.includes('usage') ? { usageKeys: Object.fromEntries(['opencode', 'openrouter'].map((name) => [name, getKey(name)]).filter(([, key]) => key)) } : {})
+      ...(wanted.includes('usage') ? { usageKeys: Object.fromEntries(USAGE_NAMES.map((name) => [name, getKey(USAGE_PROVIDERS[name])]).filter(([, key]) => key)) } : {})
     };
   };
 

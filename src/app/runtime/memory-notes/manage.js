@@ -24,6 +24,8 @@ export function addByUser(notes, { text, kind = 'fact', categories = null, creat
   const note = createNote({
     id: createId(),
     text: clean,
+    keywords: undefined,
+    observedAt: undefined,
     kind: categories ? resolveKind(kind, categories) : NOTE_KINDS.includes(kind) ? kind : 'fact',
     source: { conversationId: '', messageIds: [], quote: clean },
     now
@@ -46,6 +48,7 @@ export function editByUser(notes, id, { text, now = () => new Date().toISOString
 }
 
 /** Moves a note to another category (`kind` is the id of one of `categories`, or `none` for uncategorized). It is the person's doing, so the note is locked against the curator rewriting it. */
+/** @param {any[]} notes @param {string} id @param {string} kind @param {{ categories?: any, now?: () => string }} [options] */
 export function setKindByUser(notes, id, kind, { categories, now = () => new Date().toISOString() } = {}) {
   const target = find(notes, id);
   if (!target || !isActive(target)) return fail('missing');

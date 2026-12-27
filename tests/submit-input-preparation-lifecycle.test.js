@@ -319,6 +319,18 @@ test('a message with a web address enables the search whatever the auto search s
   assert.equal((await noAccess.lifecycle.prepareSubmitResponse()).webSearchEnabled, false, 'and not where search cannot work');
 });
 
+test('a message that asks for a space is marked for the reply, by the Decisions model or else by its words, and turns no search on by itself', async () => {
+  const send = async (messageValue, requestDecisions) => {
+    const conversation = { archived: false, isTemporary: false, isWebSearchEnabled: false, messages: [], provider: 'openrouter', unsentMessage: '' };
+    await createHarness({ messageValue, conversation, requestDecisions }).lifecycle.prepareSubmitResponse();
+    return conversation.__astraPendingResponse.makesSpace;
+  };
+  assert.equal(await send('讓我看雲端還剩多少的那種頁面', async () => ({ search: 0, file: 0, chart: 0, tool: null, space: 0.55 })), true);
+  assert.equal(await send('幫我做一個空間', async () => ({ search: 0, file: 0, chart: 0, tool: null, space: 0.1 })), false, 'its judgement goes before the words');
+  assert.equal(await send('創一個空間讓我看雲端還剩多少', async () => null), true);
+  assert.equal(await send('雲端空間還剩多少', async () => null), false);
+});
+
 test('a judgement of the Decisions model about the message beats the word list for the auto search, and none (null or a failure) leaves the word list in charge', async () => {
   const conversation = () => ({ archived: false, isTemporary: false, isWebSearchEnabled: false, messages: [], provider: 'openrouter', unsentMessage: '' });
   const asked = [];

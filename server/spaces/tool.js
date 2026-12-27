@@ -9,7 +9,9 @@ import { sandboxText } from '../../src/app/runtime/sandbox/sandbox-texts.js';
 import { listPictures, pictureData } from '../../src/data/conversation-pictures.js';
 import { MAX_RESULT_IMAGE_CHARS } from '../../src/data/tool-result.js';
 import { modelSupportsVision } from '../../src/app/runtime/shell/model-registry.js';
+import { usageNameOf } from '../../src/shared/spaces/usage-keys.js';
 import { spaceGuide, spaceHint } from './guide.js';
+import { MAKE_A_SPACE, createSpaceFirst } from './space-first.js';
 import { pageProblems } from './check.js';
 import { SpaceError } from './service.js';
 
@@ -18,7 +20,7 @@ const PARTS = {
   job: { type: 'string', maxLength: 60000, description: 'The background program (see the guide), or left out when nothing has to happen while nobody looks.' },
   job_every_minutes: { type: 'integer', minimum: 5, maximum: 10080, description: 'How often the background program runs: 60 is every hour, on the hour.' },
   job_daily_at: { type: 'string', maxLength: 5, description: 'HH:MM in the time zone of the user, in place of job_every_minutes: once a day.' },
-  uses: { type: 'array', items: { type: 'string', enum: ['files', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search'] }, description: 'What of the user\'s, and which services, it calls.' },
+  uses: { type: 'array', items: { type: 'string', enum: ['files', 'storage', 'account', 'usage', 'chats', 'projects', 'memory', 'tasks', 'connectors', 'model', 'search'] }, description: 'What of the user\'s, and which services, it calls.' },
   sites: { type: 'array', items: { type: 'string', maxLength: 200 }, description: 'The hosts it reads.' },
   data_json: { type: 'string', maxLength: 200000, description: 'What it remembers from the start, as one JSON object {"key": value}: everything that belongs to the user.' },
   pictures: {
@@ -31,6 +33,7 @@ const PARTS = {
 
 export const SPACE_TOOLS = Object.freeze([
   { name: 'space_guide', description: 'How to make a space (a full page of its own for the user: an app, a dashboard, a tracker, a game, a page made after a picture). Call it once before space_create. It answers at once.', parameters: { type: 'object', properties: { idea: { type: 'string', maxLength: 300, description: 'In a few words, what the space will be.' } } } },
+  { name: 'space_try', description: 'Runs a few lines of JavaScript with `space` (every call of the guide, on the real things of this user) and shows you what they give, so that you know the form and the figures before you write the page, or can look why something fails. The body of an async function: end it with `return …`. Example: return await space.storage(). Nothing is kept.', parameters: { type: 'object', properties: { code: { type: 'string', maxLength: 20000, description: 'The lines.' } }, required: ['code'] } },
   { name: 'space_create', description: 'Makes a new space. Read space_guide first.', parameters: { type: 'object', properties: { name: { type: 'string', maxLength: 60, description: 'A short name in the language of the user, 2 to 6 characters in Chinese.' }, icon: { type: 'string', maxLength: 16, description: 'One emoji that fits.' }, ...PARTS, html: { type: 'string', maxLength: 400000, description: 'The complete HTML document.' } }, required: ['name', 'icon', 'html'] } },
   { name: 'space_edit', description: 'Changes a space: only what is given changes. For the page give `edits` (each `find` is copied exactly from the page and occurs in it once), or `html` with the whole new page when most of it is new.', parameters: { type: 'object', properties: { id: ID, what: { type: 'string', maxLength: 300, description: 'In a few words, what is changed.' }, name: { type: 'string', maxLength: 60 }, icon: { type: 'string', maxLength: 16 }, ...PARTS, remove_job: { type: 'boolean', description: 'true: it has no background program any more.' }, edits: { type: 'array', maxItems: 60, items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'] } }, html: { type: 'string', maxLength: 400000 } } } },
   { name: 'space_read', description: 'The source of a space as it is now (its page and its background program), what it remembers, and how the background program went.', parameters: { type: 'object', properties: { id: ID, data_key: { type: 'string', maxLength: 120, description: 'To see one thing it remembers in place of the source.' } } } },
@@ -45,17 +48,36 @@ const CHECK_MS = 14_000;
 /** How long between two looks at what is written so far, and how many times in a reply the model is shown its page. */
 const DRAFT_MS = 700;
 const MOST_LOOKS = 4;
+/** So many times in a reply may the model look at real things with a few lines of its own. */
+const MOST_TRIES = 8;
+const TRY_CHARS = 14_000;
+
+/** What a try gave, for the model: JSON with long texts and long lists cut (and said so), and no bytes of files. */
+function shortJson(value) {
+  const cut = (one, depth) => {
+    if (typeof one === 'string') return one.length > 600 ? `${one.slice(0, 400)}… (${one.length} characters)` : one;
+    if (!one || typeof one !== 'object') return one;
+    if (depth > 6) return '…';
+    if (Array.isArray(one)) return one.length > 12 ? [...one.slice(0, 12).map((item) => cut(item, depth + 1)), `… (${one.length} in all)`] : one.map((item) => cut(item, depth + 1));
+    return Object.fromEntries(Object.entries(one).slice(0, 80).map(([key, item]) => [key, key === 'base64' ? '(the bytes)' : cut(item, depth + 1)]));
+  };
+  const said = JSON.stringify(cut(value, 0), null, 1) ?? 'null';
+  return said.length > TRY_CHARS ? `${said.slice(0, TRY_CHARS)}\n… (cut here)` : said;
+}
 
 /**
- * `service`: createSpaces(...); `options`: { timeZone } (tools.spaces of the request); `capture()`: { model, request, tools, secrets } of the reply; `messages`: { history, current } (for the pictures);
+ * `service`: createSpaces(...); `options`: { timeZone, make } (tools.spaces of the request; `make`: the message asks for a space, space-first.js); `capture()`: { model, request, tools, secrets } of the reply; `messages`: { history, current } (for the pictures);
  * `changes`: a list that is told each space that was made or changed ({ id, name, icon, action }), for the cards under the reply; `emit(event)` tells the pages that are watching; `watching()` whether there is
  * one; `inChat`: what service.forChat gave. Returns the loader, with `answer(checkId, report)` for what the page says of a check.
  */
 export function createSpaceLoader({ service, userId, conversationId, options, language, capture, messages = {}, changes, emit = (_event) => {}, watching = () => false, inChat = [], files = null, signal = null, now = Date.now, checkMs = CHECK_MS }) {
   const { timeZone } = options;
+  const first = createSpaceFirst({ making: options.make === true, isSpaceTool: (name) => NAMES.has(name) });
   let calls = 0;
-  let guided = false;
+  // (A message that asks for a space comes with the guide.)
+  let guided = options.make === true;
   let looks = 0;
+  let tries = 0;
   const checks = new Map();
   // The spaces of this chat, the last changed first: what "the space" means.
   const here = inChat.map(({ row }) => row.id);
@@ -148,7 +170,8 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   }
   const jobSecrets = () => {
     const { model, secrets } = capture();
-    return { ...secrets, usageKeys: ['opencode', 'openrouter'].includes(model.provider) && secrets.providerKey ? { [model.provider]: secrets.providerKey } : {} };
+    const mine = usageNameOf(model.provider);
+    return { ...secrets, usageKeys: { ...secrets.usageKeys, ...(mine && secrets.providerKey ? { [mine]: secrets.providerKey } : {}) } };
   };
 
   /** The parts of a call as the service takes them. */
@@ -186,7 +209,13 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   const request = () => { const { model, request: asked, tools } = capture(); return { model, request: asked, tools }; };
 
   async function act(name, args) {
-    if (name === 'space_guide') { const first = !guided; guided = true; return first ? spaceGuide() : 'You have the guide already: it is above.'; }
+    if (name === 'space_guide') { const isNew = !guided; guided = true; first.begin(); return isNew ? spaceGuide() : 'You have the guide already: it is above.'; }
+    if (name === 'space_try') {
+      tries += 1;
+      const { model, request: asked } = capture();
+      const tried = await service.tryOut({ userId, code: String(args.code || '').slice(0, 20_000), template: { model, language: asked?.language || language }, timeZone, secrets: jobSecrets(), signal });
+      return [tried.ok ? `It gave:\n${shortJson(tried.value)}` : `It failed: ${tried.error}`, tried.lines.length ? `The console:\n${tried.lines.join('\n').slice(0, 4000)}` : ''].filter(Boolean).join('\n');
+    }
     if (name === 'space_list') {
       const all = await service.list(userId);
       return all.length ? `The spaces of the user:\n${all.map((one) => `- id ${one.id}: "${one.name}" ${one.icon}; last changed ${String(one.updatedAt).slice(0, 16)}${one.job ? `; background program: ${one.job.stopped ? 'stopped after failing' : one.job.lastStatus || 'not run yet'}` : ''}`).join('\n')}` : 'The user has no spaces.';
@@ -195,6 +224,7 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
       const row = await service.create(userId, partsOf(args), { request: request(), secrets: jobSecrets(), timeZone, conversationId });
       const pictures = await addPictures(row, args.pictures);
       note(row, 'create');
+      first.made();
       return report(row, [`The space "${row.name}" was made (id ${row.id}).`, pictures].filter(Boolean).join('\n'));
     }
     const id = await idOf(args);
@@ -213,11 +243,13 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
       const row = await service.change(userId, id, partsOf(args), { request: request(), secrets: jobSecrets(), timeZone, note: args.what });
       const pictures = await addPictures(row, args.pictures);
       note(row, 'update');
+      first.made();
       return report(row, ['The space was changed.', pictures].filter(Boolean).join('\n'));
     }
     if (name === 'space_undo') {
       const row = await service.undo(userId, id, args.steps || 1);
       note(row, 'update');
+      first.made();
       return report(row, 'The space is as it was.');
     }
     if (name === 'space_delete') {
@@ -232,11 +264,12 @@ export function createSpaceLoader({ service, userId, conversationId, options, la
   return {
     list: [],
     get used() { return calls; },
-    instruction: spaceHint(inChat),
-    get tools() { return calls < MAX_CALLS ? SPACE_TOOLS.filter((tool) => tool.name !== 'space_guide' || !guided) : []; },
+    instruction: options.make === true ? [spaceHint(inChat), MAKE_A_SPACE, spaceGuide()].join('\n\n') : spaceHint(inChat),
+    get tools() { return calls < MAX_CALLS ? SPACE_TOOLS.filter((tool) => (tool.name !== 'space_guide' || !guided) && (tool.name !== 'space_try' || tries < MOST_TRIES)) : []; },
     handles: (name) => NAMES.has(name),
     noteFor: () => null,
-    stepEvent: (call) => (['space_create', 'space_edit', 'space_undo'].includes(call?.name) ? { type: 'memory', key: 'spaceWriting', label: sandboxText(language, 'spaceWriting') } : null),
+    heldBack: (calls_) => first.heldBack(calls_),
+    stepEvent: (call) => (['space_create', 'space_edit', 'space_undo'].includes(call?.name) ? { type: 'memory', key: 'spaceWriting', label: sandboxText(language, 'spaceWriting') } : call?.name === 'space_try' ? { type: 'memory', key: 'spaceLooking', label: sandboxText(language, 'spaceLooking') } : null),
     progress,
     answer,
     async run(call) {

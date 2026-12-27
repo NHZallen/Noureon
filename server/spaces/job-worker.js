@@ -86,7 +86,7 @@ const run = (code, name) => {
   return true;
 };
 const ready = run(`${SPACE_CLIENT}
-const space = makeSpace(${JSON.stringify(boot)}, (name, args) => $call(name, JSON.stringify(args)).then(JSON.parse));
+const space = makeSpace(${JSON.stringify(boot)}, (name, args) => $call(name, JSON.stringify(args === undefined ? {} : args)).then(JSON.parse));
 const console = Object.fromEntries(['log', 'info', 'warn', 'error', 'debug'].map((kind) => [kind, (...all) => $log(all.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).join(' '))]));
 0`, '<room>');
 if (ready && run(`(async () => {\n${program}\n})().then(() => $over(undefined), (error) => $over(error instanceof Error ? error : new Error(String(error))));0`, '<program>')) goOn();

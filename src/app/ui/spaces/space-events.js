@@ -20,8 +20,8 @@ export function announceSpaceEvent(element, detail) {
 let openSpace = () => null;
 /** `find()` resolves to the space that is open beside or over the chat: { id, here } (`here`: it has no chat of its own any more), or null. */
 export const setOpenSpace = (find) => { openSpace = typeof find === 'function' ? find : () => null; };
-/** What a reply is told, so that it may make and change spaces (`tools.spaces` of the request). */
-export function spaceRequest() {
+/** What a reply is told, so that it may make and change spaces (`tools.spaces` of the request). `make`: the message asks for one, and the reply begins with it (server/spaces/space-first.js). */
+export function spaceRequest({ make = false } = {}) {
   const shown = openSpace();
-  return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(shown?.id ? { open: shown.id, ...(shown.here ? { here: true } : {}) } : {}) };
+  return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(shown?.id ? { open: shown.id, ...(shown.here ? { here: true } : {}) } : {}), ...(make ? { make: true } : {}) };
 }
