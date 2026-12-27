@@ -7,6 +7,7 @@ import { i18n } from '../../../data/i18n/index.js';
 import { typeInComposer } from '../composer/type-again.js';
 import { html, raw } from '../dom/safe-html.js';
 import { slidesForKeyboard } from '../motion/phone-slide.js';
+import { endRoomOf } from '../motion/reader-scroll-guard.js';
 
 /** The way of the finger (px) past the end before the ring shows, and until it is full. */
 export const PULL_FROM = 14;
@@ -66,7 +67,8 @@ export function startPullNewChat({ window, document, container, list, box, canPu
     if (was.at.moves) { list.style.transition = 'translate 0.32s cubic-bezier(0.23, 1, 0.32, 1)'; list.style.translate = ''; }
   };
 
-  const atEnd = () => container.scrollHeight - container.clientHeight - container.scrollTop <= 1;
+  // (The spare range at the end is no part of the chat: it is given when the end is reached, also under a finger that is pulling.)
+  const atEnd = () => container.scrollHeight - container.clientHeight - container.scrollTop <= endRoomOf(container) + 1;
   const start = (event) => {
     leave();
     const [touch] = event.touches;
@@ -84,7 +86,8 @@ export function startPullNewChat({ window, document, container, list, box, canPu
       if (x > y) { pull = null; return; }
       pull.known = true;
     }
-    if (!atEnd()) { pull.from = null; if (pull.at) draw(0); return; }
+    // A pull that has begun follows the finger alone, until the finger is back where it began: where the page does not give way at its end, a finger that goes back scrolls the chat at once.
+    if (!atEnd() && !(pull.at && pull.from > touch.clientY)) { pull.from = null; if (pull.at) draw(0); return; }
     pull.from = Math.max(pull.from ?? touch.clientY, touch.clientY);
     draw(pull.from - touch.clientY);
   };

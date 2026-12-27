@@ -169,22 +169,30 @@ test('on a phone the box is held to speak and the send button is held to choose 
     // The chat pulled on at its end: a ring, full a disc. A finger that goes back leaves the chat as it is; let go when it is full, a new chat is open and is typed in.
     await page.waitForFunction(() => !document.querySelector('.ledger-row.is-running') && document.querySelectorAll('#message-list .model-message').length === 2);
     await page.waitForTimeout(1500);
-    await page.evaluate(() => { document.activeElement?.blur(); const chat = document.getElementById('chat-container'); chat.scrollTop = chat.scrollHeight; });
+    // (The message box goes back to one line first: the room under the last question grows with it, so the end is only then where it stays.)
+    await page.evaluate(() => { document.activeElement?.blur(); });
     await page.waitForTimeout(400);
+    await page.evaluate(() => { const chat = document.getElementById('chat-container'); chat.scrollTop = chat.scrollHeight; });
     const pullTo = async (from, till) => { for (let y = from; from > till ? y >= till : y <= till; y += from > till ? -12 : 12) { await touch('touchMove', 200, y); await page.waitForTimeout(12); } };
     const ring = () => page.evaluate(() => { const node = document.querySelector('.pn'); return [Number(node.style.opacity) > 0.9, node.classList.contains('is-full'), node.innerText]; });
     await touch('touchStart', 200, 620);
-    await pullTo(608, 540);
+    await pullTo(608, 520);
     assert.deepEqual(await ring(), [true, false, '新對話']);
-    await pullTo(528, 420);
+    // (The chat may be given more range at its end under the finger, reader-scroll-guard.js: the ring goes on from where it is.)
+    await page.evaluate(() => { const chat = document.getElementById('chat-container'); chat.style.setProperty('--end-room', `${(Number.parseFloat(chat.style.getPropertyValue('--end-room')) || 0) + 30}px`); });
+    await pullTo(508, 440);
     assert.deepEqual(await ring(), [true, true, '新對話']);
-    await pullTo(432, 640);
+    await pullTo(452, 500);
+    assert.deepEqual(await ring(), [true, false, '新對話']);
+    await pullTo(488, 440);
+    assert.deepEqual(await ring(), [true, true, '新對話']);
+    await pullTo(452, 640);
     await touch('touchEnd');
     await page.waitForTimeout(500);
     assert.equal(await page.locator('#message-list .model-message').count(), 2);
     await page.evaluate(() => { const chat = document.getElementById('chat-container'); chat.scrollTop = chat.scrollHeight; });
     await touch('touchStart', 200, 620);
-    await pullTo(608, 420);
+    await pullTo(608, 440);
     await touch('touchEnd');
     await page.waitForFunction(() => !document.querySelector('#message-list .model-message') && document.activeElement?.id === 'message-input');
     assert.deepEqual(problems, []);

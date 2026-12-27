@@ -42,7 +42,8 @@ const ROOM_SETTLED_MAX = 60;
 // Further than this from the content's end, the room is given back.
 const ROOM_AWAY = 8;
 
-const readRoom = (box) => Number.parseFloat(box.style?.getPropertyValue?.(END_ROOM)) || 0;
+/** The spare range the box has at its end now (px): at rest it stands this much short of the end, though all that is in it is seen. */
+export const endRoomOf = (box) => Number.parseFloat(box.style?.getPropertyValue?.(END_ROOM)) || 0;
 const setRoom = (box, px) => {
   if (!box.style) return;
   if (px > 0) box.style.setProperty(END_ROOM, `${px}px`);
@@ -60,7 +61,7 @@ export function giveEndRoom(box, step = ROOM_STEP, cap = ROOM_MAX) {
   const top = box.scrollTop;
   // Only when resting on the end: past it (still bouncing) is left alone.
   if (!(top <= max && top > max - 1)) return false;
-  const room = readRoom(box);
+  const room = endRoomOf(box);
   if (room >= cap) return false;
   setRoom(box, Math.min(room + step, cap));
   return true;
@@ -68,7 +69,7 @@ export function giveEndRoom(box, step = ROOM_STEP, cap = ROOM_MAX) {
 
 /** Far from the end, the room is given back (nothing moves: the box is nowhere near the end it shortens). */
 export function takeBackEndRoom(box) {
-  const room = box ? readRoom(box) : 0;
+  const room = box ? endRoomOf(box) : 0;
   if (!room) return false;
   const max = box.scrollHeight - box.clientHeight;
   if (max - box.scrollTop - room <= ROOM_AWAY) return false;

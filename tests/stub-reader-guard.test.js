@@ -19,7 +19,8 @@ const audited = {
   'src/app/runtime/share/shared-view.js': 'reads the messages of the shared chat it made itself (never kept as a stub); of the list it reads only ids',
   'src/app/runtime/share/start-shares.js': 'the conversation is read whole before the dialog opens',
   'src/app/runtime/shell/history-sidebar-helpers.js': 'the timeline reads the shown conversation only; the list reads no messages',
-  'src/app/runtime/shell/sidebar-chat-astra-render-lifecycle.js': 'council marks use the stub flag; the pictures of a reply are of the conversation being written'
+  'src/app/runtime/shell/sidebar-chat-astra-render-lifecycle.js': 'council marks use the stub flag; the pictures of a reply are of the conversation being written',
+  'src/app/ui/pull-new/pull-new-chat.js': 'asks who said the last thing in the shown conversation only (a stub has nothing yet: then nothing can be pulled)'
 };
 
 function sources(dir) {
