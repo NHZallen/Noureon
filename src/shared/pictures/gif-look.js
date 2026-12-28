@@ -3,7 +3,7 @@
 // carry). The tool view_project_file enlarges a part of them. One module for the page and the server: no window, no document, no browser storage; the canvas is given.
 
 import { gifFramesOf, gifTimes } from '../../app/runtime/images/gif-frames.js';
-import { LOOK_FRAMES_MAX, SHEET_FRAMES_MAX, createLookPainter, timesOnSheet } from '../../data/media-look.js';
+import { LOOK_FRAMES_MAX, createLookPainter, framesPerSheet, timesOnSheet } from '../../data/media-look.js';
 
 export const isGif = (mimeType) => /^image\/gif\b/i.test(String(mimeType || ''));
 
@@ -41,7 +41,7 @@ function cut({ rgba, width, height }, area) {
 export async function lookAtGif({ bytes, painter, look = {}, times = gifTimes(bytes), ...options }) {
   if (!times) return null;
   const numbers = gifFrameNumbers(times, look);
-  const size = Math.ceil(numbers.length / Math.ceil(numbers.length / SHEET_FRAMES_MAX));
+  const size = framesPerSheet(numbers.length, look.perSheet);
   const made = [];
   let sheet = null;
   let seconds = [];

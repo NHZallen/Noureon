@@ -9,7 +9,7 @@ import test from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 import { createServerMediaViewer } from '../server/project-media-view.js';
-import { SHEET_FRAMES_MAX, areaOf, clockOf, framesAt, lookKey, lookOf, sheetLayout } from '../src/data/media-look.js';
+import { SHEET_FRAMES_MAX, areaOf, clockOf, framesAt, framesPerSheet, lookKey, lookOf, sheetLayout } from '../src/data/media-look.js';
 import { PROJECT_VIEW_CHARS_MAX, createProjectFilesLoader } from '../src/data/project-files-tool.js';
 
 let has = true;
@@ -42,6 +42,17 @@ test('the frames of a sheet are laid out large, with few empty places, wide or t
   assert.ok(sheetLayout(9, 1920, 1080).cellWidth * 3 <= 1536);
 });
 
+test('the model chooses how many frames go on a sheet: fewer are each larger, and the sheets are as alike as can be', () => {
+  assert.deepEqual(['6', 0, 100, undefined].map((value) => lookOf({ per_sheet: value }).perSheet), [6, 1, SHEET_FRAMES_MAX, null]);
+  assert.notEqual(lookKey(lookOf({ frames: 12 })), lookKey(lookOf({ frames: 12, per_sheet: 6 })), 'another layout of the same frames is another look');
+  assert.deepEqual([framesPerSheet(16, 6), framesPerSheet(24), framesPerSheet(30, null), framesPerSheet(7, 6)], [6, 24, 15, 4]);
+  // Six frames of a wide recording: two across and three down, each nearly as wide as half the sheet.
+  const six = sheetLayout(6, 768, 432);
+  assert.deepEqual([six.columns, six.rows], [2, 3]);
+  assert.ok(six.cellWidth > 750);
+  assert.ok(sheetLayout(24, 768, 432).cellWidth < 400);
+});
+
 const decode = async (picture) => {
   const image = await loadImage(Buffer.from(picture.data, 'base64'));
   const canvas = createCanvas(image.width, image.height);
@@ -67,6 +78,9 @@ test('a video of three colours: a sheet shows them in order, one second is one l
     assert.deepEqual(colours, ['blue', 'yellow', 'red']);
     // Nothing is written on a frame: its lower left corner, where the second used to stand, is the picture too.
     assert.deepEqual(sheet.times.map((_, index) => seen.at(((index % columns) + 0.02) / columns, (Math.floor(index / columns) + 0.96) / rows)), ['blue', 'yellow', 'red']);
+    const chosen = await view(entry, lookOf({ frames: 12, per_sheet: 6 }));
+    assert.deepEqual(chosen.map((item) => [item.times.length, item.columns]), [[6, 2], [6, 2]]);
+    assert.ok((await decode(chosen[0])).width > 1500, 'two frames across the whole of the sheet');
     const [one] = await view(entry, lookOf({ times: [3] }));
     const large = await decode(one);
     assert.deepEqual([large.width, large.height, large.at(0.5, 0.5), large.at(0.955, 0.08)], [1280, 720, 'yellow', 'red']);

@@ -54,7 +54,8 @@ export function areaOf(value) {
 }
 
 /**
- * What the arguments of a call ask for: { times: number[] | null, from, to, frames, page, area }. For a video: `times` (the very seconds), or a range (`start`/`at` and `end`) and how many (`frames`).
+ * What the arguments of a call ask for: { times: number[] | null, from, to, frames, perSheet, page, area }. For a video: `times` (the very seconds), or a range (`start`/`at` and `end`) and how many (`frames`),
+ * and how many of them go on one sheet (`per_sheet`: fewer are each larger; null: as many as a sheet holds).
  */
 export function lookOf(args = {}) {
   const times = Array.isArray(args.times) ? args.times.map(numberOf).filter((value) => value !== null && value >= 0).slice(0, LOOK_FRAMES_MAX) : [];
@@ -62,17 +63,19 @@ export function lookOf(args = {}) {
   const end = numberOf(args.end);
   const page = numberOf(args.page);
   const frames = numberOf(args.frames);
+  const perSheet = numberOf(args.per_sheet);
   return {
     times: times.length ? times : null,
     from: start === null ? null : Math.max(0, start),
     to: end === null ? null : Math.max(0, end),
     frames: frames === null ? null : Math.min(LOOK_FRAMES_MAX, Math.max(1, Math.round(frames))),
+    perSheet: perSheet === null ? null : Math.min(SHEET_FRAMES_MAX, Math.max(1, Math.round(perSheet))),
     page: Number.isInteger(page) && page >= 1 ? page : null,
     area: areaOf(args.area)
   };
 }
 /** Two looks with the same key show the same. */
-export const lookKey = (look) => JSON.stringify([look.times, look.from, look.to, look.frames, look.page, look.area]);
+export const lookKey = (look) => JSON.stringify([look.times, look.from, look.to, look.frames, look.perSheet, look.page, look.area]);
 
 /** The seconds at which frames of a video that lasts `duration` are taken: in order, each once, none past the end. */
 export function framesAt(duration, look = {}) {
@@ -91,6 +94,9 @@ export function framesAt(duration, look = {}) {
   const count = Math.min(look.frames ?? usual, Math.max(1, Math.floor(span * 10)));
   return [...new Set(Array.from({ length: count }, (_, index) => tenth(Math.min(last || from, from + (span * (index + 0.5)) / count))))];
 }
+
+/** How many of `count` frames go on each sheet: as alike as can be, none with more than was asked for (`most`) or than a sheet holds. */
+export const framesPerSheet = (count, most = null) => Math.ceil(count / Math.ceil(count / (most || SHEET_FRAMES_MAX)));
 
 /** How `count` pictures of `width` by `height` are laid out on one sheet: large, and with few empty places. { columns, rows, cellWidth, cellHeight } */
 export function sheetLayout(count, width, height, side = SHEET_SIDE) {
@@ -211,14 +217,15 @@ export function createLooker({ painter, openMedia, openPdf, toBase64, parallel =
       if (!media) return null;
       try {
         const times = framesAt(entry.duration || (await media.probe()).duration, asked);
-        const alone = times.length === 1;
+        // (Drawn large when a sheet has few of them: two on a sheet are each as wide as it is.)
+        const large = times.length <= 4 || (asked.perSheet !== null && asked.perSheet !== undefined && asked.perSheet <= 2);
         const frames = new Array(times.length).fill(null);
         let next = 0;
         await Promise.all(Array.from({ length: Math.min(parallel, times.length) }, async () => {
           while (next < times.length) {
             const index = next;
             next += 1;
-            const frame = await media.frame(times[index], { side: alone || times.length <= 4 ? PICTURE_SIDE : FRAME_SIDE, area: asked.area });
+            const frame = await media.frame(times[index], { side: large ? PICTURE_SIDE : FRAME_SIDE, area: asked.area });
             if (frame) frames[index] = { ...frame, at: times[index] };
           }
         }));
@@ -229,11 +236,10 @@ export function createLooker({ painter, openMedia, openPdf, toBase64, parallel =
           return made ? [{ ...made, times: [taken[0].at] }] : null;
         }
         const sheets = [];
-        const count = Math.ceil(taken.length / SHEET_FRAMES_MAX);
-        const size = Math.ceil(taken.length / count);
+        const size = framesPerSheet(taken.length, asked.perSheet);
         for (let index = 0; index < taken.length; index += size) {
           const group = taken.slice(index, index + size);
-          const made = await painter.sheet(group);
+          const made = group.length === 1 ? await painter.picture(group[0].data, group[0].mimeType) : await painter.sheet(group);
           if (made) sheets.push({ ...made, times: group.map((frame) => frame.at) });
         }
         return sheets.length ? sheets : null;

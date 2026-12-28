@@ -47,7 +47,7 @@ export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
   name: 'view_project_file',
   description: [
     'Look at pictures, videos and scanned documents (of this project or of this conversation): what you ask for is shown to you with the answer. Use it when the question is about what such a file shows.',
-    `A video (or a GIF): you decide where and how closely. With only its name you see frames over the whole of it, about one a second (24 at most). "start" and "end" (seconds) choose a part, "frames" how many (as many as the question needs: 16 to 48 are mostly enough, more when every movement counts), or "times" the very seconds. The frames come together on sheets, side by side (24 on each at most), and you are told the second of each, so many frames cost little.`,
+    `A video (or a GIF): you decide where and how closely. With only its name you see frames over the whole of it, about one a second (24 at most). "start" and "end" (seconds) choose a part, "frames" how many (as many as the question needs: 16 to 48 are mostly enough, more when every movement counts), or "times" the very seconds. The frames come together on sheets, side by side (24 on each at most), and you are told the second of each, so many frames cost little. How they are laid out is yours to choose with "per_sheet": the fewer on a sheet, the larger each one. Take 4 to 6 when you must read text or small things (a screen recording, a slide, a page on screen), 24 (the default) when the movement is what matters.`,
     'For a long video, or to find when something appears, look coarsely first (the whole video, 16 to 32 frames), then closely where it matters (a short part with many frames). When the user asks for more detail or names a time, take more frames there.',
     '"area" shows only a part of the picture, cut from the original and much clearer: use it for small print, faces, numbers or anything you cannot make out. It works for a video (with "times"), a picture (also one that is already in front of you) and a page of a scan.',
     'A scanned document: give the "page". Give one name in "file", or up to 4 pictures in "files". What you were shown stays in front of you: do not ask for the same twice, and do not say that you looked unless the user asked.'
@@ -61,6 +61,7 @@ export const VIEW_PROJECT_FILE_TOOL = Object.freeze({
       end: { type: 'number', minimum: 0, description: 'A video: the second to look to.' },
       frames: { type: 'integer', minimum: 1, description: 'A video: how many frames, spread evenly over the part (about one a second, 24 at most, when you do not say).' },
       times: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'A video: the very seconds to look at, instead of "start", "end" and "frames". One second gives one large picture.' },
+      per_sheet: { type: 'integer', minimum: 1, maximum: 24, description: 'A video: how many frames at most on one sheet (24 when you do not say). Fewer are each larger and take more sheets; 6 of a wide recording stand two across and three down.' },
       page: { type: 'integer', minimum: 1, description: 'A scanned document: the page to look at.' },
       area: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number', minimum: 0, maximum: 100 }, description: 'Only this part of the picture, enlarged from the original: [left, top, right, bottom] in percent of its width and height, for example [50, 0, 100, 40] for the upper right.' }
     }
@@ -352,10 +353,10 @@ export function createProjectFilesLoader({ entries, linkEntries = [], readLink =
       const entry = resolvePicture(name);
       if (!entry) { notes.push(`There is no such file as "${clean(name, 80)}" among the pictures, videos and scans.`); continue; }
       if (entry.kind === 'audio') { notes.push(`"${entry.name}" is a recording: you cannot listen to it. Say where in it the match is (the time), so that the person can listen there.`); continue; }
-      const closer = moves(entry) && (look.times || look.from !== null || look.to !== null || look.frames !== null);
+      const closer = moves(entry) && (look.times || look.from !== null || look.to !== null || look.frames !== null || look.perSheet !== null);
       if (entry.attached === true && !area && !closer) { notes.push(`"${entry.name}" came with the message: it is already in front of you. Give "area" to see a part of it enlarged${moves(entry) ? ', or "start" and "end" or "times" for more of its frames' : ''}.`); continue; }
       if (entry.kind === 'scan' && page === null) { notes.push(`"${entry.name}" is a scanned document${entry.pages ? ` of ${entry.pages} pages` : ''}: say which page in "page".`); continue; }
-      const wanted = moves(entry) ? { ...look, page: null } : { ...look, times: null, from: null, to: null, frames: null, page: entry.kind === 'scan' ? page : null };
+      const wanted = moves(entry) ? { ...look, page: null } : { ...look, times: null, from: null, to: null, frames: null, perSheet: null, page: entry.kind === 'scan' ? page : null };
       const key = `${entry.id}|${lookKey(wanted)}`;
       if (viewed.has(key)) { notes.push(`"${entry.name}"${entry.kind === 'scan' ? ` page ${page}` : ''}${part} was shown to you earlier in this reply.`); continue; }
       let shown = null;

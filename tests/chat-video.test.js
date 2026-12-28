@@ -78,7 +78,7 @@ test('a chat that is not in a project has the tools for the videos of the messag
   const loader = access.make('en');
   assert.deepEqual(loader.tools.map((tool) => tool.name), ['search_project_files', 'view_project_file']);
   const shown = await loader.run({ name: 'view_project_file', args: { file: 'talk.mp4', at: 40 } });
-  assert.deepEqual(asked, [[null, 'talk.mp4', { times: null, from: 40, to: null, frames: null, page: null, area: null }]]);
+  assert.deepEqual(asked, [[null, 'talk.mp4', { times: null, from: 40, to: null, frames: null, perSheet: null, page: null, area: null }]]);
   assert.equal(shown.images.length, 1);
   assert.equal(shown.images[0].label, 'talk.mp4 @0:40');
   const snapshot = access.snapshot();
