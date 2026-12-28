@@ -119,6 +119,7 @@ export function createLedger({ document, host, before = null }) {
       draw,
       get state() { return state; },
       get label() { return text.textContent; },
+      get isOpen() { return open; },
       // The reader opened this row and has not closed it again.
       get openedByReader() { return openedByReader; },
       // A small button at the end of the row (stopping the work).

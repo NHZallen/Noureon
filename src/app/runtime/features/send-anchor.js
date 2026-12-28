@@ -3,7 +3,11 @@
 // list (--send-room, styles/chat-reply-layout.css); it shrinks as the reply fills it, and is nothing once the reply is taller than the chat. While there is room the chat is not "at
 // its end", so the streaming does not follow the reply down (chat-scroll-position.js): the person scrolls down, or taps the button that goes to the end.
 
+import { isReaderScrolling } from '../../ui/motion/reader-scroll-guard.js';
+
 const ROOM = '--send-room';
+// Once the chat has stood still this long after a scroll, it is looked at again (ms).
+const STILL_MS = 400;
 
 // Always this much more while the bubble is held at the top: with none, a reply that has just filled the chat would rest at the chat's end, which the streaming follows (chat-scroll-position.js
 // takes anything within 16 px of the end for "at the end"), and the bubble would be carried off the top. The person is at the end again only by scrolling down to it.
@@ -12,7 +16,7 @@ export const MIN_ROOM = 48;
 /** The room to keep: what the chat shows, less the space above the bubble that the chat keeps clear, less what the bubble and everything after it already take (and MIN_ROOM more). */
 export const roomFor = ({ viewport, topPad = 0, span = 0 }) => Math.max(0, Math.round(viewport - topPad - span)) + MIN_ROOM;
 
-const state = { elements: null, ResizeObserver: null, requestFrame: (callback) => callback(), anchor: null, observer: null, shown: 0 };
+const state = { elements: null, ResizeObserver: null, requestFrame: (callback) => callback(), anchor: null, observer: null, shown: 0, last: null, box: null, queued: false, still: 0 };
 
 const list = () => state.elements?.messageList || null;
 const chat = () => state.elements?.chatContainer || null;
@@ -25,21 +29,60 @@ const setRoom = (px) => {
   else list().style.removeProperty(ROOM);
 };
 
+// The last of the messages that takes room on the page. One that is put away has no place (all its numbers are nothing): taken for the end of the chat it made the room as large as the chat.
+const lastShown = (messages) => {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const box = messages[index].getBoundingClientRect();
+    if (box.height !== 0 || box.width !== 0) return { element: messages[index], box };
+  }
+  return null;
+};
+
 const update = () => {
   const anchor = state.anchor;
   const messages = list()?.children;
-  if (!anchor?.isConnected || !messages?.length) {
+  const last = messages?.length ? lastShown(messages) : null;
+  if (!anchor?.isConnected || !last) {
     release();
     return;
   }
-  const span = messages[messages.length - 1].getBoundingClientRect().bottom - anchor.getBoundingClientRect().top;
-  setRoom(roomFor({ viewport: chat().clientHeight, topPad: pad(), span }));
+  // (The reply is watched too: the list does not change its size while what is in it is lower than the chat.)
+  if (state.observer && state.last !== last.element) {
+    state.last = last.element;
+    state.observer.observe(last.element);
+  }
+  setRoom(roomFor({ viewport: chat().clientHeight, topPad: pad(), span: last.box.bottom - anchor.getBoundingClientRect().top }));
+};
+
+// A chat that stands past its end, with nobody moving it, is put back on it: an iPhone leaves it there when what it showed got lower under a finger or a flick, and a screen of nothing is left to be seen.
+const backToEnd = () => {
+  const box = chat();
+  if (!box || isReaderScrolling(box)) return;
+  const max = box.scrollHeight - box.clientHeight;
+  if (box.scrollTop > max + 1) box.scrollTop = Math.max(0, max);
+};
+
+// The room is counted again as the person scrolls, so that what has gone stale is put right before they are far into it, and once more when the chat stands still.
+const onScroll = () => {
+  const win = globalThis;
+  win.clearTimeout(state.still);
+  state.still = win.setTimeout(() => { if (state.anchor) { update(); backToEnd(); } }, STILL_MS);
+  if (state.queued) return;
+  state.queued = true;
+  state.requestFrame(() => {
+    state.queued = false;
+    if (state.anchor) update();
+  });
 };
 
 function release() {
   state.anchor = null;
   state.observer?.disconnect();
   state.observer = null;
+  state.last = null;
+  state.box?.removeEventListener?.('scroll', onScroll);
+  state.box = null;
+  globalThis.clearTimeout(state.still);
   setRoom(0);
 }
 
@@ -62,12 +105,14 @@ export const sendAnchor = {
     if (!element || !chat() || !list()) return;
     release();
     state.anchor = element;
-    update();
     if (typeof state.ResizeObserver === 'function') {
-      state.observer = new state.ResizeObserver(update);
+      state.observer = new state.ResizeObserver(() => { update(); if (state.anchor) backToEnd(); });
       state.observer.observe(list());
       state.observer.observe(chat());
     }
+    state.box = chat();
+    state.box.addEventListener?.('scroll', onScroll, { passive: true });
+    update();
     if (!scroll) return;
     state.requestFrame(() => {
       if (state.anchor !== element || !element.isConnected) return;

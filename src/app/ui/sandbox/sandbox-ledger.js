@@ -440,7 +440,24 @@ export function createSandboxLedger({ document, host, before = null, language = 
   // Words the model wrote before a call (it was asked to put that in the call's note) were taken for the answer, and the
   // line said the work was over. When more work follows, the line goes back to running.
   let answered = false;
+  // The line was folded because the answer is being written. Words that turn out to have been a line between steps (the model wrote them as text, not in its
+  // call) open it again, and it is then left open until the reply ends: a list that opens and shuts at every step is worse than one that stays open.
+  let foldedForAnswer = false;
+  let wroteBetween = false;
   const handle = (event) => {
+      if (event.type === 'answer-words') {
+        if (!wroteBetween && line && line.state === 'running' && line.isOpen) {
+          line.setOpen(false);
+          foldedForAnswer = true;
+        }
+        return;
+      }
+      // (A line said in a call has no letters to take out of the answer.)
+      if (event.type === 'note' && event.chars > 0 && foldedForAnswer) {
+        foldedForAnswer = false;
+        wroteBetween = true;
+        line?.setOpen(true);
+      }
       if (answered && ['round', 'searching', 'step', 'skill', 'connector', 'browser', 'image', 'memory'].includes(event.type)) {
         answered = false;
         if (line && line.state !== 'running') {

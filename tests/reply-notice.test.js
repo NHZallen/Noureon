@@ -79,7 +79,7 @@ test('Gemini: an answer cut at the limit, one that is blocked, and a question th
 test('a reply made on this device keeps what was written when the provider breaks off, and fails when nothing was', async () => {
   const make = async (streamApiCall) => {
     const reply = { requestParts: [], usedTools: [], notice: null };
-    const view = { answering() {}, showThinking() {}, event() {}, noteOwnSearch() {}, workResumed() {} };
+    const view = { answering() {}, wrote() {}, showThinking() {}, event() {}, noteOwnSearch() {}, workResumed() {} };
     const local = createLocalReply({ streamApiCall, getConfig: () => ({}), now: Date.now }, {
       request: { modelInfo: {}, conversation: {}, userParts: [], uiLanguage: 'en' }, prep: { researchByModel: false, invokedSkills: [], makeSkillLoader: () => null }, reply, view, streamOptions: {}
     });

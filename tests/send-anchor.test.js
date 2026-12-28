@@ -92,3 +92,34 @@ test('the keyboard of a phone takes part of what the chat shows without a change
     else delete globalThis.getComputedStyle;
   }
 });
+
+test('the room is counted again while the person scrolls, and a message with no place on the page is not taken for the end of the chat', async () => {
+  const { state, anchor, messageList, chatContainer, frames } = setup();
+  const listeners = new Map();
+  chatContainer.addEventListener = (type, listener) => listeners.set(type, listener);
+  chatContainer.removeEventListener = (type) => listeners.delete(type);
+  // (One that is put away stands last: all its numbers are nothing.)
+  messageList.children.push({ getBoundingClientRect: () => ({ top: 0, bottom: 0, width: 0, height: 0 }) });
+  sendAnchor.anchorTo(anchor, { scroll: false });
+  assert.equal(messageList.style.values.get('--send-room'), `${700 + MIN_ROOM}px`);
+  // The reply grew and nothing told of it: the next scroll finds it out.
+  state.listBottom = 1700;
+  listeners.get('scroll')();
+  frames.shift()();
+  assert.equal(messageList.style.values.get('--send-room'), `${MIN_ROOM}px`);
+  sendAnchor.release();
+  assert.equal(listeners.has('scroll'), false);
+});
+
+test('a chat left past its end, with nobody moving it, is put back on it', async () => {
+  const { anchor, chatContainer, observers } = setup();
+  chatContainer.scrollHeight = 1500;
+  sendAnchor.anchorTo(anchor, { scroll: false });
+  chatContainer.scrollTop = 1100;
+  observers.at(-1).callback();
+  assert.equal(chatContainer.scrollTop, 700, 'the end: what there is less what is seen');
+  chatContainer.scrollTop = 300;
+  observers.at(-1).callback();
+  assert.equal(chatContainer.scrollTop, 300, 'one that stands within it is left where it is');
+  sendAnchor.release();
+});

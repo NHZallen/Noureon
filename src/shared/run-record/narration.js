@@ -11,7 +11,7 @@ const SILENT_TOOLS = new Set(['memory_write']);
 
 export const NARRATION_GUIDANCE = [
   'Tell the user what you are doing as you work: before your first calls, what you are going to do; and when what you found changes what you do next, or you move on to another part, say so briefly. One or two short sentences, in the language of the user.',
-  'Put it in the `say` field of a call when the tool has one; otherwise write it just before the calls, in the same reply. Never end a reply on a sentence that says what you are about to do.',
+  'Say it in the `say` field of a call, which every tool has, and never as text of your reply: whatever you write as text is shown at once as your final answer. Write text only when you are answering.',
   'The user sees these sentences between the steps of your work, not as part of the answer: plain words, no headings, lists, links, citations or code. Do not repeat them in your final answer.'
 ].join('\n');
 
@@ -26,6 +26,17 @@ export const withSay = (tool) => ({
   ...tool,
   parameters: { ...tool.parameters, properties: { say: SAY_PROPERTY, ...tool.parameters?.properties }, required: ['say', ...(tool.parameters?.required || [])] }
 });
+
+/**
+ * The call as its tool is given it: without the words said with it (a tool of a connector would send them on to its service). `offered`: the tools before the field
+ * was added; one that has a `say` of its own keeps it.
+ */
+export function unsaid(call, offered = []) {
+  if (typeof call?.args?.say !== 'string' || offered.some((tool) => tool.name === call.name && tool.parameters?.properties?.say)) return call;
+  const args = { ...call.args };
+  delete args.say;
+  return { ...call, args };
+}
 
 /**
  * What a round that goes on with calls said before them: { type: 'note', text, chars }, or null. `words`: what the round wrote; `chars`: how many

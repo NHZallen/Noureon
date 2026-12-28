@@ -69,7 +69,7 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
     const result = await keepWhatWasDone(runSandboxReply({
       streamApiCall,
       requestParts: advancedParts,
-      onChunk,
+      onChunk: passing((chunk) => { view.wrote(chunk); onChunk(chunk); }, onChunk),
       signal,
       requestOptions: advancedOptions,
       getSandbox: (options) => skillFolders.attach(getPythonSandbox({ ...options, language: getConfig().aiDefaultLanguage || uiLanguage })),
@@ -130,6 +130,7 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
     // `more`: the words may be followed by calls (a line between steps), so the step list does not say the work is over.
     const words = (more) => passing((chunk) => {
       view.answering(more);
+      view.wrote(chunk);
       onChunk(chunk);
     }, onChunk);
     const onAnswer = words(narrate);

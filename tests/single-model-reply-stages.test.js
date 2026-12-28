@@ -183,3 +183,20 @@ test('what the memory did on the server (notes looked up, changes made, conversa
   assert.deepEqual(takeTrace('conv-x'), { used: ['n1'], events: ['e1'], history: [{ id: 'c1', title: 'Scooter commute', at: '2026-10-21T00:00:00.000Z' }, { id: 'c2', title: '' }], files: [], schedules: [], spaces: [] });
   setHistoryTitle(null);
 });
+
+test('the step list is told at the first words written as text, however short, and again after the next step', () => {
+  const { document } = new Window();
+  const bubble = document.createElement('div');
+  const target = document.createElement('div');
+  bubble.append(target);
+  document.body.append(bubble);
+  const view = createReplyLiveView({ targetElement: target, getDocument: () => document, getConfig: () => ({}), language: 'en', now: () => 0, serverReply: null, serverRun: null, madeHere: false, getRunStartedAt: () => 0, onStepsShown() {} });
+  const open = () => bubble.querySelector('.ledger-row-head').getAttribute('aria-expanded');
+  view.event({ type: 'note', text: 'I will look.', chars: 0 });
+  assert.equal(open(), 'true');
+  view.serverText('\n\n');
+  assert.equal(open(), 'true', 'blank lines are not words');
+  view.serverText('Yes.');
+  assert.equal(open(), 'false');
+  view.close();
+});

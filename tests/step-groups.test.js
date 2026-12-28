@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Window } from 'happy-dom';
 
-import { MAX_NOTE_CHARS, createReplyTimeline, narrationOf, withSay, withoutNote } from '../src/shared/run-record/narration.js';
+import { MAX_NOTE_CHARS, createReplyTimeline, narrationOf, unsaid, withSay, withoutNote } from '../src/shared/run-record/narration.js';
+import { runSkillsReply } from '../src/app/runtime/reply/skills-reply.js';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { runWebResearchReply } from '../src/app/runtime/features/web-research-reply.js';
 import { runSandboxReply } from '../src/app/runtime/sandbox/sandbox-reply.js';
@@ -273,4 +274,44 @@ test('the two texts of a group are there in every language', () => {
     assert.ok(sandboxText(language, 'listJoin'));
     assert.match(sandboxText(language, 'groupSteps', { n: 4 }), /4/);
   }
+});
+
+test('once words are written as text the list folds into its line; words that were a line between steps after all open it again, and it then stays open', () => {
+  const { host, ledger, window } = live();
+  const head = () => host.querySelector('.ledger-row.is-grouped > .ledger-row-head');
+  ledger.event({ type: 'note', text: 'I will look.', chars: 0 });
+  ledger.event(searched('a'));
+  ledger.event(found('a.example'));
+  ledger.event({ type: 'answer-words' });
+  assert.equal(head().getAttribute('aria-expanded'), 'false');
+  // (The model wrote a line between steps as text after all: its letters are taken out of the answer.)
+  ledger.event({ type: 'note', text: 'And the price.', chars: 14 });
+  assert.equal(head().getAttribute('aria-expanded'), 'true');
+  ledger.event(searched('b'));
+  ledger.event({ type: 'answer-words' });
+  assert.equal(head().getAttribute('aria-expanded'), 'true', 'it does not open and shut at every step');
+  ledger.event({ type: 'answered' });
+  assert.equal(head().getAttribute('aria-expanded'), 'false');
+  ledger.remove();
+  window.close();
+});
+
+test('the field for what is said is not given on to a tool, one that has a say of its own keeps it, and tools of skills and connectors get it too', async () => {
+  const own = { name: 'speak', parameters: { type: 'object', properties: { say: { type: 'string' } } } };
+  const plain = { name: 'lookup', parameters: { type: 'object', properties: { q: { type: 'string' } } } };
+  assert.deepEqual(unsaid({ id: '1', name: 'lookup', args: { say: 'I will look.', q: 'a' } }, [plain, own]).args, { q: 'a' });
+  assert.deepEqual(unsaid({ id: '2', name: 'speak', args: { say: 'Hello' } }, [plain, own]).args, { say: 'Hello' });
+  const given = [];
+  const offered = [];
+  const rounds = [{ calls: [{ id: 'c1', name: 'lookup', args: { say: 'I will look.', q: 'a' } }] }, { text: 'Done.' }];
+  const model = scriptedModel(rounds);
+  const loader = { tools: [plain], handles: (name) => name === 'lookup', stepEvent: () => ({ type: 'skill', name: 'lookup', label: 'Looking up' }), run: async (call) => { given.push(call.args); return 'ok'; } };
+  const notes = [];
+  await runSkillsReply({
+    streamApiCall: (parts, onChunk, signal, forced, options) => { offered.push(Object.keys(options.tools[0].parameters.properties)); return model.streamApiCall(parts, onChunk, signal, forced, options); },
+    requestParts: [{ text: 'q' }], loader, narrate: true, onEvent: (event) => notes.push(event)
+  });
+  assert.deepEqual(offered[0], ['say', 'q']);
+  assert.deepEqual(given, [{ q: 'a' }]);
+  assert.deepEqual(notes.filter((event) => event.type === 'note').map((event) => event.text), ['I will look.']);
 });

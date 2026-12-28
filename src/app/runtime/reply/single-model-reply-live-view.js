@@ -30,6 +30,8 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   const timeline = createReplyTimeline();
   // How many letters of words have come since the last step: past what a line between steps may hold, they are the answer.
   let wordsSinceStep = 0;
+  // Whether words have come since the last step (the step list was told, once).
+  let writing = false;
   // What is said while it thinks: that it thinks, or what about (the server tells it for a reply that makes a space).
   let thinkingLabel = sandboxText(language, 'thinkingLive');
   // Whether any of the answer has arrived (stopping before it leaves the thinking interrupted).
@@ -104,6 +106,14 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   // More work after words that were taken for the answer: the line runs again.
   const workResumed = () => { answerStarted = false; };
 
+  // Words written as text are the answer: what a model says between its calls goes in the calls (shared/run-record/narration.js). So the step list folds at the first
+  // of them, however short the answer and however long it thought; one that wrote a line between steps all the same is told by the note that follows.
+  const wrote = (chunk = '') => {
+    if (frozen || writing || !String(chunk).trim()) return;
+    writing = true;
+    liveRun?.event({ type: 'answer-words' });
+  };
+
   // Words of the answer arrived: the thinking is over, and (the first time) the "Working" line ends and says how long it took.
   const answering = (more = false) => {
     answered = true;
@@ -123,7 +133,10 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     event: (event) => {
       if (frozen) return;
       timeline.event(event);
-      if (event?.type !== 'sources' && event?.type !== 'answering') wordsSinceStep = 0;
+      if (event?.type !== 'sources' && event?.type !== 'answering') {
+        wordsSinceStep = 0;
+        writing = false;
+      }
       if (event?.type === 'aim') {
         thinkingLabel = event.label || sandboxText(language, 'thinkingLive');
         liveRun?.event({ type: 'aim', label: thinkingLabel });
@@ -154,10 +167,13 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     endThinking,
     workResumed,
     answering,
+    // Words of the answer as they come (a reply made here; the server's come through `serverText`).
+    wrote,
     // The server's answer arrived (its step list is the server's: no "answering" step of the page's own).
     serverText: (chunk = '') => {
       if (!answered) endThinking();
       answered = true;
+      wrote(chunk);
       // Words too long to be a line between steps are the answer: the work in the browser is over, and its card says so.
       const before = wordsSinceStep;
       wordsSinceStep += chunk.length;

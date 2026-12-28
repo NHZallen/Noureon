@@ -7,7 +7,7 @@ import { MAX_RUNS_PER_REPLY, MAX_RUNS_WITH_CLI, RUN_COMMAND_TOOL, RUN_PYTHON_TOO
 import { loaderEndEvent, loaderStepEvent, sandboxText } from './sandbox-texts.js';
 import { RUN_STATUS, applyToolEnd, noteWebStep, toolOfEvent } from '../../../shared/run-record/sandbox-run-block.js';
 import { saysSomething } from '../../../shared/run-record/thought-trail.js';
-import { NARRATION_GUIDANCE, narrationOf, withSay } from '../../../shared/run-record/narration.js';
+import { NARRATION_GUIDANCE, narrationOf, unsaid, withSay } from '../../../shared/run-record/narration.js';
 import { partialJsonString } from '../features/tool-call-formats.js';
 import { RESEARCH_TOOLS, createResearchCalls, researchGuidance } from '../features/web-research-reply.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
@@ -278,7 +278,7 @@ export async function runSandboxReply({
     }
   };
 
-  const guidance = [getSandboxGuidance({ inputFiles, designs, host, network: host === 'server' && network, narrate }), useCli ? getCliGuidance(cliTools.map((tool) => ({ ...tool, file: tool.program?.file || tool.pip?.command || tool.image?.command })), { canAsk: typeof askCredentials === 'function' }) : '', researchTools ? researchGuidance(undefined, { narrate }) : '', skillLoader ? loaderInstruction(skillLoader) : '', narrate ? NARRATION_GUIDANCE : ''].filter(Boolean).join('\n\n');
+  const guidance = [getSandboxGuidance({ inputFiles, designs, host, network: host === 'server' && network }), useCli ? getCliGuidance(cliTools.map((tool) => ({ ...tool, file: tool.program?.file || tool.pip?.command || tool.image?.command })), { canAsk: typeof askCredentials === 'function' }) : '', researchTools ? researchGuidance() : '', skillLoader ? loaderInstruction(skillLoader) : '', narrate ? NARRATION_GUIDANCE : ''].filter(Boolean).join('\n\n');
   const research = researchTools
     ? createResearchCalls({ ...researchTools, language, signal, onEvent: (event) => { noteWebStep((run.web ||= []), event); onEvent(event); } })
     : null;
@@ -289,8 +289,9 @@ export async function runSandboxReply({
     const canResearch = Boolean(research && research.left > 0);
     const skillTools = skillLoader ? skillLoader.tools : [];
     const canSkill = skillTools.length > 0;
-    const saying = (tools) => (narrate ? tools.map(withSay) : tools);
-    const offered = roundCalls.givenUp ? [] : [...(canRun ? [...saying([host === 'server' ? (network ? RUN_PYTHON_TOOL_SERVER_NET : RUN_PYTHON_TOOL_SERVER) : RUN_PYTHON_TOOL, ...(useCli ? [RUN_COMMAND_TOOL] : [])]), ...(canAskCredentials ? [REQUEST_CREDENTIALS_TOOL] : [])] : []), ...(canResearch ? saying(RESEARCH_TOOLS) : []), ...(canSkill ? skillTools : [])];
+    const plain = roundCalls.givenUp ? [] : [...(canRun ? [host === 'server' ? (network ? RUN_PYTHON_TOOL_SERVER_NET : RUN_PYTHON_TOOL_SERVER) : RUN_PYTHON_TOOL, ...(useCli ? [RUN_COMMAND_TOOL] : []), ...(canAskCredentials ? [REQUEST_CREDENTIALS_TOOL] : [])] : []), ...(canResearch ? RESEARCH_TOOLS : []), ...(canSkill ? skillTools : [])];
+    // (With narration every tool has the field for what is said between the calls: what is written as text is then the answer and nothing else.)
+    const offered = narrate ? plain.map(withSay) : plain;
     const canCall = !roundCalls.givenUp && (canRun || canResearch || canSkill);
     let response = null;
     deliver.continuing = false;
@@ -448,7 +449,7 @@ export async function runSandboxReply({
         // Kept with the saved reply (the rows of the step list that are not Python).
         const tool = toolOfEvent(step);
         if (tool) (run.tools ||= []).push(tool);
-        results.push(keepToolResult(call, await skillLoader.run(call)));
+        results.push(keepToolResult(call, await skillLoader.run(unsaid(call, plain))));
         if (step) {
           const ended = loaderEndEvent(skillLoader, call, language);
           applyToolEnd(tool, ended);

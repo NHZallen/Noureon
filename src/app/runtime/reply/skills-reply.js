@@ -7,7 +7,7 @@ import { loaderInstruction } from '../../../data/skill-tool.js';
 import { createRoundCalls, keepToolResult, letGoOfOldPictures } from '../../../data/tool-result.js';
 import { loaderEndEvent, loaderStepEvent } from '../sandbox/sandbox-texts.js';
 import { steerTurnFields } from './steer-queue.js';
-import { NARRATION_GUIDANCE, narrationOf } from '../../../shared/run-record/narration.js';
+import { NARRATION_GUIDANCE, narrationOf, unsaid, withSay } from '../../../shared/run-record/narration.js';
 import { noop } from '../utils/noop.js';
 
 /**
@@ -23,7 +23,8 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
   const roundCalls = createRoundCalls();
 
   for (;;) {
-    const tools = roundCalls.givenUp ? [] : loader.tools;
+    const offered = roundCalls.givenUp ? [] : loader.tools;
+    const tools = narrate ? offered.map(withSay) : offered;
     const canCall = tools.length > 0;
     let response = null;
     let roundStarted = false;
@@ -71,7 +72,7 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
       }
       const step = loaderStepEvent(loader, call, language);
       if (step) onEvent(step);
-      results.push(keepToolResult(call, await loader.run(call)));
+      results.push(keepToolResult(call, await loader.run(unsaid(call, offered))));
       if (step) onEvent(loaderEndEvent(loader, call, language));
       if (signal?.aborted) break;
     }
