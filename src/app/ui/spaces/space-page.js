@@ -36,11 +36,13 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
   let stage = null;
   let bar = null;
   let chatButton = null;
+  let panelButton = null;
   let moreButton = null;
   // Over a space that is being changed: { element, mark, name, bar, icon }.
   let cover = null;
   let current = null;
-  let sideBySide = true;
+  // (On a computer a space opens over the whole page; its chat is asked for, and comes from the left.)
+  let sideBySide = false;
   let timer = null;
   let covered = false;
 
@@ -72,13 +74,29 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     root.classList.toggle('is-side', beside);
     // (Over the chat: the menu marks the space, not the chat behind it.)
     html.toggleAttribute('data-space-over', !beside);
-    chatButton.hidden = !wideChat() ? false : taken;
+    // (A computer has the button at the top left in its place; a narrower screen goes to the chat.)
+    chatButton.hidden = wideChat();
+    panelButton.hidden = !wideChat() || taken;
     // (A space being made has nothing to rename or share yet.)
     moreButton.hidden = Boolean(current?.making);
     const label = t(beside ? 'hideChat' : 'chat');
-    chatButton.title = label;
-    chatButton.setAttribute('aria-label', label);
-    chatButton.classList.toggle('is-on', beside);
+    panelButton.title = label;
+    panelButton.setAttribute('aria-label', label);
+    panelButton.setAttribute('aria-pressed', String(beside));
+  };
+  /** Shows or puts away the chat beside the space: its left edge goes to its new place, and the chat is there behind it. */
+  const showChat = (show) => {
+    if (!shown || !wideChat()) return false;
+    const from = root.getBoundingClientRect().left;
+    sideBySide = show;
+    if (show) toChat(current.space);
+    place();
+    onOpen(api);
+    const to = root.getBoundingClientRect().left;
+    if (from !== to && !html.classList.contains('is-instant') && !win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      root.animate([{ left: `${from}px`, width: 'auto' }, { left: `${to}px`, width: 'auto' }], { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    }
+    return isDocked();
   };
   const onSide = (event) => {
     if (!isDocked()) return;
@@ -94,14 +112,14 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     stage = make(document, 'div', 'sp-stage');
     bar = make(document, 'div', 'sp-bar');
     const left = make(document, 'div', 'sp-bar-left');
-    left.append(spaceButton(document, 'menu', t('menu'), () => { if (!backOut()) close(); }));
+    panelButton = spaceButton(document, 'panel', t('chat'), () => { if (current) showChat(!isDocked()); });
+    left.append(spaceButton(document, 'menu', t('menu'), () => { if (!backOut()) close(); }, 'sp-round sp-menu-button'), panelButton);
     const right = make(document, 'div', 'sp-bar-right');
     chatButton = spaceButton(document, 'chat', t('chat'), () => {
       if (!current) return;
-      if (!wideChat()) { const { space } = current; close(); toChat(space); return; }
-      sideBySide = !sideBySide;
-      if (sideBySide) toChat(current.space);
-      place();
+      const { space } = current;
+      close();
+      toChat(space);
     });
     const more = spaceButton(document, 'dots', t('more'), () => { if (current) menu(current.space, more); });
     more.setAttribute('aria-haspopup', 'menu');
@@ -208,6 +226,7 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     if (!root) build();
     if (fresh) {
       shown = true;
+      sideBySide = false;
       going?.cancel();
       going = null;
       root.classList.add('pj');
@@ -338,6 +357,8 @@ export function createSpacePage({ document, language, client, serve, menu, toCha
     get view() { return current ? (current.making ? { runId: current.runId } : { id: current.id }) : null; },
     get current() { return current?.space || null; },
     get isBeside() { return isDocked(); },
+    /** Brings the chat beside the space, on a computer. False when there is no room for both: the caller goes to the chat some other way. */
+    showChat: () => isDocked() || showChat(true),
     get element() { return shown ? root : null; },
     /** Its name or its icon is another one now. */
     changed(space) { const one = pool.find((kept) => kept.id === space.id); if (one) { one.space = space; if (one.version) one.version = space.updatedAt; } if (one && one === current) root.setAttribute('aria-label', space.name); },

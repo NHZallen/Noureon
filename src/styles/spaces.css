@@ -63,8 +63,7 @@
 @media (hover: hover) { .sp-round:hover { background: color-mix(in srgb, var(--text-primary) 6%, var(--modal-bg)); } }
 .sp-cross { display: none; }
 @media (min-width: 768px) {
-  .sp-bar-left { display: none; }
-  .sp-bar { justify-content: flex-end; }
+  .sp-menu-button.sp-round { display: none; }
   .sp-cross { display: grid; }
 }
 /* beside its chat, at the right of a computer (the width is said by browser-live/panel-dock.js) */

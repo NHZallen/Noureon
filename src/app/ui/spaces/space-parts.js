@@ -9,6 +9,8 @@ export const SPACE_MARKS = Object.freeze({
   space: svg('<rect x="4" y="4" width="16" height="16" rx="4.5"></rect><path d="M4.4 9.5h15.2"></path><circle cx="12" cy="14.7" r="1.9"></circle>'),
   add: svg('<rect x="3" y="3" width="18" height="18" rx="4.5"></rect><path d="M12 8.2v7.6M8.2 12h7.6"></path>'),
   menu: svg('<path d="M4 8.5h16M4 15.5h16"></path>'),
+  // (The chat beside a space on a computer: it comes from the left.)
+  panel: svg('<rect x="3" y="3" width="18" height="18" rx="5"></rect><path d="M8.5 9v6"></path>'),
   chat: svg('<path d="M20.5 11.6a8 8 0 0 1-8.2 7.8 8.7 8.7 0 0 1-3.5-.7L4 20l1.3-3.7A7.5 7.5 0 0 1 4 11.6a8 8 0 0 1 8.2-7.8 8 8 0 0 1 8.3 7.8z"></path>'),
   dots: svg('<circle cx="5.5" cy="12" r="1.1"></circle><circle cx="12" cy="12" r="1.1"></circle><circle cx="18.5" cy="12" r="1.1"></circle>'),
   updown: svg('<circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="19" r="1"></circle>', 18),

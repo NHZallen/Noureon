@@ -64,7 +64,8 @@ export function startSpaces({ document, configAccess, dataStore, showNotificatio
     try {
       if (data !== null && data !== undefined) await spaces.tell(space.id, data);
       await toChat(space);
-      if (!page?.isBeside) page?.close();
+      // (On a computer the chat comes beside the space; where there is no room for both, the space goes.)
+      if (!page?.showChat()) page?.close();
       const { askInChat } = await import('../../ui/apps/ask-in-chat.js');
       askInChat(words);
       return true;
