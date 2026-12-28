@@ -82,6 +82,13 @@ export function createStreamingTextFrameQueue({
             }
             return getSnapshot();
         },
+        /** Takes back up to `chars` characters not drawn yet; returns how many are left to take from what is drawn. */
+        cut(chars = 0) {
+            const count = Math.max(0, Number(chars) || 0);
+            const held = Math.min(count, textQueue.length);
+            if (held) textQueue = textQueue.slice(0, textQueue.length - held);
+            return count - held;
+        },
         getSnapshot
     };
 }

@@ -1,0 +1,31 @@
+/* The steps of a reply the model talked between (step-groups.js): its words as ordinary text among the grey lines, and the steps between two of them
+   in one line that opens. */
+
+.step-note {
+    margin: 0.35rem 0;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.step-note strong { font-weight: 500; }
+
+.ledger-row.step-group > .step-group-rows { padding-left: 2rem; }
+
+/* The open list of a saved reply ends with a line, so its last words are not read as the answer's first. */
+.sandbox-run-details.is-talked > .sandbox-run-steps {
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+/* The open list of a reply under way reads as the saved one does: no line beside it. */
+.ledger-row.is-grouped > .ledger-body {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+}
+
+.step-group-live { display: flex; flex-direction: column; gap: 0.1rem; }
+
+/* Under way, the steps since the last words are one line: the one the work is at. */
+.step-group-live > .ledger-row.is-earlier { display: none; }

@@ -139,7 +139,7 @@ const networkLine = (online) => (online ? NETWORK_LINES.proxy : NETWORK_LINES.no
  * `designs`: the conversation's choices from the Design menu,
  * { deck, document }, each "auto" or a template name.
  */
-export function getSandboxGuidance({ inputFiles = [], designs = {}, host = 'browser', network = false } = {}) {
+export function getSandboxGuidance({ inputFiles = [], designs = {}, host = 'browser', network = false, narrate = false } = {}) {
   const inputs = inputFiles.length
     ? inputFiles.map((file) => `- /input/${file.name} (${file.type || 'file'}, ${file.size} bytes)`).join('\n')
     : '- (none)';
@@ -170,8 +170,7 @@ When to use it:
 - Use Python for the files above, calculations, data analysis, reading or transforming the user's files, and charts the user asked for. Do not run code for ordinary conversation, writing or questions you can answer directly.
 - Plain text files (Markdown, CSV, code, JSON) can still be written directly as \`\`\`\`file blocks.
 - Print short summaries (for example df.head() or totals), not whole datasets.
-- Never write text before or between calls, not even one sentence ("First I'll look it up…"): any text you write is shown as your final answer at once, so when you need a tool, call it straight away; write text only when you are answering.
-- If a run fails, read the error, fix the code and try again; do not repeat the same code. You can run code at most ${MAX_RUNS_PER_REPLY} times per reply.
+${narrate ? '' : '- Never write text before or between calls, not even one sentence ("First I\'ll look it up…"): any text you write is shown as your final answer at once, so when you need a tool, call it straight away; write text only when you are answering.\n'}- If a run fails, read the error, fix the code and try again; do not repeat the same code. You can run code at most ${MAX_RUNS_PER_REPLY} times per reply.
 
 In your answer, explain the results in words. Do not paste the code you ran: the user can open the run log above your answer. Refer to files you created by their names. A file appears under your answer as a card by itself: never write a marker such as "[File: name]" for it (that form only stands for a file in summaries of earlier conversations).`;
 }

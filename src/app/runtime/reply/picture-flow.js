@@ -101,7 +101,7 @@ export function createPictureFlow({ document, targetElement, streamMarkdownRespo
         if (current.feed) current.feed(text);
         else onChunk(text);
       };
-      return (delta) => {
+      const wrapped = (delta) => {
         let text = String(delta ?? '');
         // Words that run past the place of a picture are given in two: what comes before it, the picture, what comes after.
         while (text && pending.length && pending[0].at < delivered + text.length) {
@@ -113,6 +113,16 @@ export function createPictureFlow({ document, targetElement, streamMarkdownRespo
         }
         give(text);
       };
+      // Words taken back (they were not the answer): from the bubble the words are streaming into now.
+      wrapped.cut = (chars) => {
+        const count = Math.min(Math.max(0, Number(chars) || 0), current.text.length);
+        if (!count) return;
+        current.text = current.text.slice(0, current.text.length - count);
+        delivered -= count;
+        if (current.feed) current.feed.cut?.(count);
+        else onChunk.cut?.(count);
+      };
+      return wrapped;
     },
     handle(event) {
       if (event?.type !== 'image' || event.event !== 'done' || event.kind === 'view' || !Array.isArray(event.pictures)) return;

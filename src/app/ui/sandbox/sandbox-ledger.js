@@ -9,6 +9,7 @@ import { createLedger, formatElapsed } from '../ledger/ledger.js';
 import { createCodeCard } from './run-code-card.js';
 import { createCredentialAskCards } from './credential-ask-card.js';
 import { createNetAskCards } from './net-ask-card.js';
+import { createLiveGroups } from './step-groups.js';
 import { createSourceChips, mergeSources, putFirstSiteIcon, sourcesRowLabel } from '../../../shared/run-record/run-sources.js';
 import { keepEndInView } from '../motion/collapse-motion.js';
 import { fillThinkingText } from '../thinking/thinking-text.js';
@@ -48,9 +49,15 @@ export function createSandboxLedger({ document, host, before = null, language = 
   let activityLabel = '';
   // What the work waits for (the person's answer, in a window): the line says it above everything else while it lasts.
   let waitingLabel = '';
+  // The groups of a reply the model talks between (step-groups.js), once it has said something.
+  let groups = null;
+  // "Processed for 12s" for a reply with words among its steps (it did more than think), "Thought for 12s" for the others.
+  const workedText = () => text(groups ? 'processedIn' : 'workedFor', { t: formatElapsed(now() - startedAt, { always: true }) });
   const syncLine = () => {
+    groups?.sync();
     if (!line || line.state !== 'running') return;
-    const doing = waitingLabel || list.current?.label || activityLabel;
+    // With words between the steps, the step under way shows under them: the line only says that the work goes on.
+    const doing = waitingLabel || (groups ? '' : list.current?.label || activityLabel);
     line.setLabel(doing ? `${text('processWorking')} · ${doing}` : text('processWorking'));
   };
   // The questions to the person (a site a tool reaches for, a login a tool needs, a tool of a connector): cards in the conversation, right under the line of the steps and
@@ -417,10 +424,14 @@ export function createSandboxLedger({ document, host, before = null, language = 
     const key = String(connector || label);
     const row = connectorRows.get(key);
     if (row && list.rows.includes(row)) {
-      if (list.current !== row) {
-        endCurrent();
-        row.resume({ own: true });
+      if (list.current === row) return;
+      if (row.node.closest('.step-group')) {
+        // Its row is folded among earlier steps: this call shows while it runs (the saved reply keeps one row for the connector).
+        begin(label, { kind: 'connector' }).draft = true;
+        return;
       }
+      endCurrent();
+      row.resume({ own: true });
       return;
     }
     connectorRows.set(key, begin(label, { kind: 'connector' }));
@@ -463,16 +474,31 @@ export function createSandboxLedger({ document, host, before = null, language = 
         startSearch(event);
       } else if (event.type === 'sources') {
         addSources(event);
+      } else if (event.type === 'note') {
+        // What the model said before it goes on: the words stand here, and what was done since the words before is one line.
+        endCurrent();
+        list.foldFinished();
+        const first = !groups;
+        groups ||= createLiveGroups(document, list, language);
+        groups.note(event.text);
+        // The words are to be read, so the list opens (once: a reader who shuts it again is left be).
+        if (first) {
+          line?.node.classList.add('is-grouped');
+          line?.setOpen(true);
+        }
+      } else if (event.type === 'note-back') {
+        groups?.noteBack();
       } else if (event.type === 'round') {
         const row = begin(event.label, { kind: 'thought' });
         row.doneLabel = event.doneLabel;
         row.round = true;
+        row.node.classList.add('is-round');
       } else if (event.type === 'stopped') {
         // The person pressed Stop: the row that ran and the line are over; nothing folds, nothing jumps.
         endCurrent();
         answered = true;
         if (line) {
-          line.setLabel(text('workedFor', { t: formatElapsed(now() - startedAt, { always: true }) }));
+          line.setLabel(workedText());
           line.finish('done');
           line.node.classList.add('is-quiet');
         }
@@ -481,13 +507,20 @@ export function createSandboxLedger({ document, host, before = null, language = 
         if (event.type === 'answering') {
           endCurrent();
           list.foldFinished();
-          // The words of the answer have begun (the model is told to say what it does in the call's note, so any words it writes are the answer): the
-          // whole list folds into its line (with the ease of a row, the page held still), also one the reader opened. The line says what is being
-          // done, and a tap opens it again.
-          line?.setOpen(false);
-        } else if (list.current?.draft) {
+          // The words of the answer have begun: the whole list folds into its line (with the ease of a row, the page held still), also one the
+          // reader opened. The line says what is being done, and a tap opens it again. (Words said between steps may be on screen: then only the
+          // words known to be the last fold it.)
+          if (!groups || !event.more) {
+            groups?.end();
+            line?.setOpen(false);
+          }
+        } else {
           // The answer was the last words: a row that said the model was writing a call (it was only quiet a while) goes.
-          list.current.discard();
+          if (list.current?.draft) list.current.discard();
+          if (groups) {
+            groups.end();
+            line?.setOpen(false);
+          }
         }
         // A round that could still call a tool may be followed by more work: the line says it is over only when the answer is known to be
         // the last (`answered`), not while the model may yet write the code of its next step.
@@ -498,7 +531,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
         if (line && !event.more) {
           // The line becomes what the saved reply shows once the answer is written: "Thought for 12s · Searched 5 sites".
           line.setLabel([
-            text('workedFor', { t: formatElapsed(now() - startedAt, { always: true }) }),
+            workedText(),
             webSources.length ? sourcesRowLabel(language, webSources) : '',
             madeHere ? text('madeHere') : ''
           ].filter(Boolean).join(' · '));

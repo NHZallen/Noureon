@@ -46,6 +46,8 @@ export function createThoughtTrail({ now = Date.now, state = null, counts = null
   const trail = {
     get isOpen() { return Boolean(open); },
     get any() { return done.length > 0 || Boolean(open?.said); },
+    /** A stretch with something to read is under way. */
+    get speaking() { return Boolean(open?.said); },
     /** How long it thought in all, without what it did between. */
     get ms() { return done.reduce((sum, entry) => sum + entry.ms, 0) + openMs(); },
 

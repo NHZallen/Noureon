@@ -32,6 +32,7 @@ import { combineLoaders, createConnectorLoader } from './mcp/tool-loader.js';
 import { createBrowserLoader, isBrowserToolName } from './browser-tools.js';
 import { timedStream } from './round-times.js';
 import { createThoughtTrail } from '../src/shared/run-record/thought-trail.js';
+import { createReplyTimeline, withoutNote } from '../src/shared/run-record/narration.js';
 import { withBrowserReading } from './browser-page-fallback.js';
 import { createBrowserAsk } from './browser-ask.js';
 import { createMemoryLoader } from '../src/data/memory-tool.js';
@@ -112,7 +113,7 @@ export class ReplyError extends Error {
  * With CLI tools, `credentials` (server/cli-credentials.js) gives the person's secure credentials for them, and `netControl` is what the run manager
  * answers the person's questions about sites with (it is given the function that does so once the sandbox is there).
  */
-export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, since = 0, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], spaces = null, spaceOut = [], spaceControl = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
+export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, since = 0, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], spaces = null, spaceOut = [], spaceControl = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive: tell = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
   const resume = spec.tools.advanced ? null : resumeFrom;
   const mode = spec.tools.webSearch;
   const language = spec.request.language;
@@ -131,6 +132,17 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // What it thinks, a stretch at a time, each with its own time, in its place among the other rows (shared/run-record/thought-trail.js).
   const trail = createThoughtTrail({ now, state: resume?.thought, counts: resume?.rows ? { w: listOf(before.web).length, o: listOf(before.tools).length, c: listOf(before.connectors).length, p: listOf(before.pictures).length } : null });
   const thought = { kind: resume?.thought?.kind === 'summary' ? 'summary' : 'model' };
+  // What the model says between its calls stands between the steps and not in the answer, when the page shows it there (shared/run-record/narration.js).
+  const narrate = spec.tools.narration === true;
+  const timeline = createReplyTimeline(resume?.timeline);
+  // Every step the pages are told of is noted in its place; a note takes its words out of the answer first.
+  const onLive = (event) => {
+    if (event.ev) {
+      if (event.ev.type === 'note') { answer = withoutNote(answer, event.ev.chars); timeline.event(event.ev); update(); }
+      else timeline.event(event.ev);
+    }
+    tell(event);
+  };
   let supports = [];
   let finishKind = '';
 
@@ -181,7 +193,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     ...(usedWeb.length ? { web: usedWeb } : {}),
     ...(browserTrace.length ? { browser: browserRecord(status) } : {}),
     ...(pictureSteps().length ? { pictures: pictureSteps() } : {}),
-    ...(noteRows(), trail.record(thought.kind))
+    ...(noteRows(), trail.record(thought.kind)),
+    ...timeline.record()
   });
   // The rows the reply has made so far, noted in the order they came beside what it thought.
   const noteRows = () => trail.rows({ w: usedWeb.length, o: usedTools.length, c: usedConnectors.size, p: pictureSteps().length });
@@ -198,7 +211,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let imageLoader = null;
   let picturesBefore = listOf(before.pictures);
   const pictureSteps = () => [...picturesBefore, ...(imageLoader?.record || []).slice(pictureBase)];
-  const messageText = (status) => `${sources.length || trail.any || usedConnectors.size || usedTools.length || browserTrace.length || pictureSteps().length || (status !== 'running' && downloaded().length) ? formatSandboxRunBlock(record(status)) : ''}${answer}`;
+  const messageText = (status) => `${sources.length || timeline.hasNotes || trail.any || usedConnectors.size || usedTools.length || browserTrace.length || pictureSteps().length || (status !== 'running' && downloaded().length) ? formatSandboxRunBlock(record(status)) : ''}${answer}`;
   // The pictures the text model drew by itself (server/image-tool.js), as parts of the message.
   const drawnParts = [];
   // Where in the answer each picture was kept, so that the message reads "words, picture, words" (data/picture-interleave.js).
@@ -270,6 +283,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       sourceBase = sources.length;
       answer = '';
       trail.clear();
+      timeline.clear();
       trimStart = true;
       usedConnectors.clear();
       usedTools.length = 0;
@@ -320,9 +334,11 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     if (!chunk) return;
     if (kind === 'summary') thought.kind = 'summary';
     const first = !trail.any;
+    const speaking = trail.speaking;
     noteRows();
     const shown = trail.think(chunk);
     if (!shown) return;
+    if (!speaking) timeline.thought();
     if (first) onMark('first_thought', now() - startedAt);
     onLive({ th: shown, k: thought.kind });
     update();
@@ -630,7 +646,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     const loader = makeSkillLoader();
     if (!loader) return streamApiCall(requestParts, onChunk, signal, false, requestOptions);
     steer?.support();
-    const result = await runSkillsReply({ streamApiCall, requestParts, onChunk, signal, requestOptions, loader, language, onEvent: skillEvents, steer });
+    const result = await runSkillsReply({ streamApiCall, requestParts, onChunk, signal, requestOptions, loader, language, onEvent: skillEvents, steer, narrate });
     toolCalls += result.calls;
     return result;
   };
@@ -823,6 +839,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         steer?.support();
         const result = await runSandboxReply({
           steer,
+          narrate,
           streamApiCall,
           requestParts: advancedParts,
           onChunk,
@@ -922,6 +939,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       steer?.support();
       const result = await runWebResearchReply({
         steer,
+        narrate,
         streamApiCall,
         requestParts: parts,
         onChunk,
@@ -934,7 +952,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         skills: makeSkillLoader({ loops: true }),
         onEvent: skillEvents,
         resume: resume && Array.isArray(resume.toolTurns) ? { toolTurns: resume.toolTurns, text: resume.text, research: resume.research } : null,
-        onRound: (round) => onCheckpoint({ version: CHECKPOINT_VERSION, ...round, sources, thought: { kind: thought.kind, ...(noteRows(), trail.state()) }, rows: { web: usedWeb, tools: usedTools, connectors: [...usedConnectors], pictures: pictureSteps(), browser: browserTrace }, since: startedAt, elapsedMs: now() - startedAt })
+        onRound: (round) => onCheckpoint({ version: CHECKPOINT_VERSION, ...round, sources, thought: { kind: thought.kind, ...(noteRows(), trail.state()) }, timeline: timeline.state(), rows: { web: usedWeb, tools: usedTools, connectors: [...usedConnectors], pictures: pictureSteps(), browser: browserTrace }, since: startedAt, elapsedMs: now() - startedAt })
       });
       toolCalls = result.calls || 0;
     } else if (mode === 'packet') {
@@ -983,7 +1001,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
 
   if (advanced) {
     const stopped = Boolean(signal?.aborted) || advanced.run?.status === RUN_STATUS.stopped;
-    const run = advanced.run || (sources.length || usedConnectors.size || usedTools.length || pictureSteps().length || browserTrace.length || (stopped && trail.any) ? { status: RUN_STATUS.done, steps: [] } : null);
+    const run = advanced.run || (sources.length || timeline.hasNotes || usedConnectors.size || usedTools.length || pictureSteps().length || browserTrace.length || (stopped && trail.any) ? { status: RUN_STATUS.done, steps: [] } : null);
     if (!run || (!advanced.text.trim() && !run.steps.length && !run.thought && !run.thoughts)) {
       if (!advanced.text.trim() && !sources.length && !drawnParts.length && !(stopped && (browserTrace.length || trail.any))) {
         if (stopped) return { parts: [{ text: '' }], status: 'stopped', run: record('stopped'), toolCalls, rounds: advanced.rounds };
@@ -1001,6 +1019,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     // What it thought before it was stopped stays with the message.
     noteRows();
     if (!run.thought && !run.thoughts) Object.assign(run, trail.record(thought.kind));
+    Object.assign(run, timeline.record());
     // Python's steps are the whole reply's: what an earlier message of it already shows is not shown again.
     if (stepBase > 0) run.steps = run.steps.slice(stepBase);
     // The files the browser agent downloaded come after the steps of the code.

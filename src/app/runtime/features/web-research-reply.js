@@ -4,6 +4,7 @@
 // the answer and streams as it comes (it is told to write none before a call). For the models that have
 // no search of their own but do call tools (OpenRouter's); the others get a search packet in front of the request.
 
+import { NARRATION_GUIDANCE, narrationOf } from '../../../shared/run-record/narration.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
 import { loaderEndEvent, loaderStepEvent, sandboxText } from '../sandbox/sandbox-texts.js';
 import { hostOf } from '../../../shared/run-record/run-sources.js';
@@ -63,7 +64,7 @@ const PAGE_CHARS = 10_000;
 const SNIPPET_CHARS = 700;
 const RESULTS_SHOWN = 8;
 
-export const researchGuidance = (today = localDate()) => [
+export const researchGuidance = (today = localDate(), { narrate = false } = {}) => [
   `You can search the web (web_search), open pages (open_page) and look for a word in a page (find_in_page). Today is ${today}. Use these tools to find and read pages; Python, if you have it, is for working on what they bring.`,
   'Search when the answer depends on facts that may have changed or that you do not know. Do not search for what you already know well.',
   'Research like a person who needs the real answer, not the first plausible one:',
@@ -73,7 +74,8 @@ export const researchGuidance = (today = localDate()) => [
   '- For a GitHub repository, its README and /releases, /tags and /commits pages are the first places; a version is also written in files such as package.json, pyproject.toml or a version file, whose raw text is at raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>.',
   '- When a search misses, search again with other words (the exact name, another language, a site name added). When a page cannot be read, try another route to the same fact before giving up.',
   '- Do not stop after one search and do not say you cannot look it up: you can. Stop when you have the answer or when the routes you tried are used up, and then say what you tried.',
-  'Never write text before or between calls, not even one sentence ("First I\'ll look it up…"): any text you write is shown as your final answer at once, so when you need a tool, call it straight away.',
+  // (With narration, what is said between the calls is shown as a line of the steps: shared/run-record/narration.js.)
+  ...(narrate ? [] : ['Never write text before or between calls, not even one sentence ("First I\'ll look it up…"): any text you write is shown as your final answer at once, so when you need a tool, call it straight away.']),
   'Cite what you rely on: each result and page has a number in square brackets. Put the number right after the sentence it supports, like [2], or [1][3] for several. Use only numbers you were given, never invent one, and do not add a list of sources at the end: the app shows them.',
   'Answer from what you read. Name the sources (site and title) naturally in your answer, and say plainly what you could not find or open.'
 ].join('\n');
@@ -348,12 +350,16 @@ export async function runWebResearchReply({
   // Shared numbers of the pages (see createResearchCalls), or null.
   numbering = null,
   // What the person adds while the reply is made (reply/steer-queue.js), or null.
-  steer = null
+  steer = null,
+  // The page shows what is said before a call between the steps (shared/run-record/narration.js).
+  narrate = false
 }) {
   const toolTurns = Array.isArray(resume?.toolTurns) ? [...resume.toolTurns] : [];
   const research = createResearchCalls({ searchWeb, openPage, language, maxCalls, signal, onEvent, onSources, resume: resume?.research, numbering });
   let text = typeof resume?.text === 'string' ? resume.text : '';
-  const guidance = [researchGuidance(today), skills ? loaderInstruction(skills) : ''].filter(Boolean).join('\n\n');
+  const guidance = [researchGuidance(today, { narrate }), skills ? loaderInstruction(skills) : '', narrate ? NARRATION_GUIDANCE : ''].filter(Boolean).join('\n\n');
+  // The last words that became a line of the steps (given back to the answer when nothing comes after).
+  let said = null;
   const takesSkills = (name) => Boolean(skills?.handles(name));
   const roundCalls = createRoundCalls();
 
@@ -363,7 +369,8 @@ export async function runWebResearchReply({
     const canCall = tools.length > 0;
     let response = null;
     let roundStarted = false;
-    // The words of a round are the answer (the model is told to write none before a call), so they show as they come.
+    const roundStart = text.length;
+    // The words of a round show as they come (the answer, or with narration what is said before a call).
     const emit = (chunk) => {
       if (!chunk) return;
       // `more`: the round could still call a tool, so the work may go on after these words.
@@ -391,8 +398,11 @@ export async function runWebResearchReply({
     if (signal?.aborted || !canCall || calls.length === 0) {
       // The words of the round were the answer: the work is over.
       if (roundStarted && canCall) onEvent({ type: 'answered' });
+      if (said && !signal?.aborted && !text.trim()) { onEvent({ type: 'note-back' }); text = said.text; onChunk(said.text); }
       break;
     }
+    const note = narrate ? narrationOf({ words: text.slice(roundStart), chars: text.length - roundStart, calls }) : null;
+    if (note) { said = note; text = text.slice(0, roundStart); onEvent(note); }
 
     // Everything the round asks for is fetched at once; the answers are taken in order, one after the other.
     const heldBack = skills?.heldBack?.(calls) || new Map();

@@ -23,6 +23,7 @@ import { replySteering } from '../features/reply-steering.js';
 import { untilStopped } from './until-stopped.js';
 import { replyCut } from './reply-cut.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
+import { withoutNote } from '../../../shared/run-record/narration.js';
 import { SERVICES, provideService } from '../services.js';
 import { projectOf } from '../projects/project-instructions.js';
 
@@ -282,7 +283,7 @@ export function createSingleModelResponseLifecycle({
       ...(synthesis ? { historyForApi: [], ignoreConversationWebSearch: true, requestPurpose: NOURAS_REQUEST_PURPOSE.COUNCIL_SYNTHESIS, additionalSystemInstruction: [prep.skillOptions.additionalSystemInstruction, synthesis.instruction].filter(Boolean).join('\n\n') } : {}) };
     // 3. Made here, or followed from the server.
     if (!serverRun) await prep.panelsReady;
-    const local = createLocalReply({ streamApiCall, buildSingleModelTranslatedRequestParts, getConfig, webResearch, now }, { request, prep, reply, view, streamOptions });
+    const local = createLocalReply({ streamApiCall, buildSingleModelTranslatedRequestParts, getConfig, webResearch, now }, { request, prep, reply, view, streamOptions, narrate: !synthesis });
     // A text model that may draw pictures: the words before a picture, the picture and the words after it are drawn in that order as they come (picture-flow.js).
     // (A page that joins the reply late is told where each picture stands, so it draws the same.)
     const flow = serverRun && !synthesis && mountPictures && serverReply?.hydrateParts && getConfig().toolModels?.image
@@ -391,6 +392,7 @@ export function createSingleModelResponseLifecycle({
       recordReplyRun({
         reply,
         thinking: view.thoughtRecord(),
+        timeline: view.timelineRecord(),
         answered: view.answered,
         advanced: replyMode.advanced,
         serverRun,
@@ -436,6 +438,11 @@ export function createSingleModelResponseLifecycle({
         lastProgressAt = currentTime;
         renderProgress(targetElement, startedAt, 'streaming', undefined, { receivedChars });
       }
+    };
+    // Words that were said between calls, not the answer.
+    updateStreamingProgress.cut = (chars) => {
+      bufferedResponse = withoutNote(bufferedResponse, chars);
+      receivedChars = bufferedResponse.length;
     };
     try {
       return await runApiStream(updateStreamingProgress);

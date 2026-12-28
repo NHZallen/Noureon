@@ -11,7 +11,7 @@ import { formatSandboxRunBlock, normalizeTools, normalizeWebSteps } from '../../
  * The run record of the reply as it ends (called whether it ended well or not). `thinking` is what the live view noted of the model's
  * thinking (shared/run-record/thought-trail.js); `aborted`: the person stopped it. Sets reply.sandboxRun.
  */
-export function recordReplyRun({ reply, thinking, answered, advanced, serverRun, madeHere, aborted, elapsedMs }) {
+export function recordReplyRun({ reply, thinking, timeline = null, answered, advanced, serverRun, madeHere, aborted, elapsedMs }) {
   if (reply.searchSources.length) reply.sandboxRun = { status: 'done', steps: [], elapsedMs, ...(reply.sandboxRun || {}), sources: reply.searchSources };
   // The skills the model loaded and the memory it looked up or wrote (the server's reply keeps its own in its run record).
   if (reply.usedTools?.length && !serverRun) reply.sandboxRun = { status: 'done', steps: [], elapsedMs, ...(reply.sandboxRun || {}), tools: normalizeTools(reply.usedTools) };
@@ -21,6 +21,8 @@ export function recordReplyRun({ reply, thinking, answered, advanced, serverRun,
   if (thinking && !advanced && !serverRun) {
     reply.sandboxRun = { status: 'done', steps: [], ...(reply.sandboxRun || {}), ...thinking, ...(aborted && !answered ? { thoughtInterrupted: true } : {}) };
   }
+  // What the model said between its calls, for a reply made here (the server's keeps its own in its run record).
+  if (timeline && !serverRun) reply.sandboxRun = { status: 'done', steps: [], elapsedMs, ...(reply.sandboxRun || {}), ...timeline };
   if (madeHere) reply.sandboxRun = { status: 'done', steps: [], ...(reply.sandboxRun || {}), madeHere: true };
 }
 

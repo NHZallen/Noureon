@@ -10,6 +10,7 @@ import { createNetAnswerHandler } from '../cli/net-answer.js';
 import { createBrowserLiveHandler } from './browser-live-handler.js';
 import { createSandboxLedger } from '../../ui/sandbox/sandbox-ledger.js';
 import { createThoughtTrail } from '../../../shared/run-record/thought-trail.js';
+import { MAX_NOTE_CHARS, createReplyTimeline } from '../../../shared/run-record/narration.js';
 import { createDrawStage } from '../../ui/sandbox/draw-stage.js';
 import { createFileSkeleton } from '../../ui/files/file-skeleton.js';
 
@@ -25,6 +26,10 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   // the record of a reply made here (the server keeps its own). `rowsOf` says how many other rows the record has so far.
   const trail = createThoughtTrail({ now });
   let thought = { kind: 'raw' };
+  // What the model says between its calls, and the order the rows came in, for the record of a reply made here (shared/run-record/narration.js).
+  const timeline = createReplyTimeline();
+  // How many letters of words have come since the last step: past what a line between steps may hold, they are the answer.
+  let wordsSinceStep = 0;
   // What is said while it thinks: that it thinks, or what about (the server tells it for a reply that makes a space).
   let thinkingLabel = sandboxText(language, 'thinkingLive');
   // Whether any of the answer has arrived (stopping before it leaves the thinking interrupted).
@@ -82,7 +87,9 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     if (!chunk || frozen) return;
     thought = { kind: kind || thought.kind };
     trail.rows(rowsOf());
+    const speaking = trail.speaking;
     const shown = trail.think(chunk);
+    if (shown && !speaking) timeline.thought();
     // The thinking is a step of the work: a row of the list, after what was done before it.
     if (shown) stepList()?.event({ type: 'stretch', text: shown, kind, label: thinkingLabel });
   };
@@ -98,12 +105,12 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   const workResumed = () => { answerStarted = false; };
 
   // Words of the answer arrived: the thinking is over, and (the first time) the "Working" line ends and says how long it took.
-  const answering = () => {
+  const answering = (more = false) => {
     answered = true;
     endThinking();
     if (!answerStarted) {
       answerStarted = true;
-      liveRun?.event({ type: 'answering' });
+      liveRun?.event(more ? { type: 'answering', more } : { type: 'answering' });
     }
   };
 
@@ -115,6 +122,8 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     // An event of the steps (a run, a search, a skill): drawn in the list.
     event: (event) => {
       if (frozen) return;
+      timeline.event(event);
+      if (event?.type !== 'sources' && event?.type !== 'answering') wordsSinceStep = 0;
       if (event?.type === 'aim') {
         thinkingLabel = event.label || sandboxText(language, 'thinkingLive');
         liveRun?.event({ type: 'aim', label: thinkingLabel });
@@ -146,9 +155,13 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
     workResumed,
     answering,
     // The server's answer arrived (its step list is the server's: no "answering" step of the page's own).
-    serverText: () => {
-      if (!answered) { endThinking(); liveRun?.browserDone?.(); }
+    serverText: (chunk = '') => {
+      if (!answered) endThinking();
       answered = true;
+      // Words too long to be a line between steps are the answer: the work in the browser is over, and its card says so.
+      const before = wordsSinceStep;
+      wordsSinceStep += chunk.length;
+      if (before <= MAX_NOTE_CHARS && wordsSinceStep > MAX_NOTE_CHARS) liveRun?.browserDone?.();
     },
     // The channel was joined again (the server was replaced): the steps come again from their start, so the list is drawn afresh.
     resetSteps: () => {
@@ -157,11 +170,13 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
       drawStage.remove();
       // (The thinking is told again with the steps.)
       trail.clear();
+      timeline.clear();
     },
     setStartedAt: (startedAt) => liveRun?.setStartedAt?.(startedAt),
     get answered() { return answered; },
     /** What was thought, for the record of a reply made here. */
     thoughtRecord: () => trail.record(thought.kind === 'summary' ? 'summary' : 'model'),
+    timelineRecord: () => timeline.record(),
     // The reply is over: the list leaves (what was thought is kept with the reply, in its run record).
     close: () => {
       endThinking();

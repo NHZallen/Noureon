@@ -13,6 +13,7 @@
 
 import { stripCitationMarkers } from './citation-model.js';
 import { MAX_STRETCHES } from './thought-trail.js';
+import { MAX_NOTE_CHARS } from './narration.js';
 import { normalizePictureSteps } from '../../data/picture-steps.js';
 
 const FENCE = '```noureon-run';
@@ -42,6 +43,12 @@ const clip = (value, limit) => {
 const normalizeThoughts = (thoughts) => (Array.isArray(thoughts) ? thoughts : []).slice(0, MAX_STRETCHES)
   .map((entry) => ({ text: clip(entry?.text, STORED_THOUGHT_CHARS).text, ms: Math.max(0, Math.round(Number(entry?.ms) || 0)) }))
   .filter((entry) => entry.text);
+
+// What the model said between its calls, and the order the rows came in (narration.js).
+const normalizeNotes = (run) => {
+  const notes = (Array.isArray(run.notes) ? run.notes : []).slice(0, 40).map((note) => String(note ?? '').slice(0, MAX_NOTE_CHARS)).filter((note) => note.trim());
+  return notes.length && /^[twocpsn]{1,600}$/.test(run.timeline || '') ? { notes, timeline: run.timeline } : {};
+};
 
 const cleanStep = (step = {}) => {
   const stdout = clip(step.stdout, STORED_TEXT_CHARS);
@@ -253,6 +260,7 @@ export function normalizeSandboxRun(run = {}) {
     ...((run.thought || thoughts.length) && run.thoughtInterrupted ? { thoughtInterrupted: true } : {}),
     ...((run.thought || thoughts.length) && Number(run.thoughtMs) > 0 ? { thoughtMs: Math.round(Number(run.thoughtMs)) } : {}),
     ...(run.fallback ? { fallback: String(run.fallback) } : {}),
+    ...normalizeNotes(run),
     // The council that made the reply: its line and timeline (sandbox-run-view.js).
     ...(normalizeCouncilRecord(run.council) ? { council: normalizeCouncilRecord(run.council) } : {}),
     // The server did not take the reply, and it was made on the person's device: said on the reply's line.

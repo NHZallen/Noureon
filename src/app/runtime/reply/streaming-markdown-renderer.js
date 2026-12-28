@@ -298,6 +298,15 @@ export function createStreamingMarkdownFeature({
         if (appendResult.ignored) return;
         flushPendingLines(false, true);
       },
+      /** The last `chars` characters were not the answer (narration.js): taken out, and what is left is drawn again. */
+      cut(chars) {
+        if (!renderState.cut(chars)) return;
+        lastFinalizedRenderKey = null;
+        lastCurrentRenderKey = null;
+        currentLineNode.replaceChildren();
+        renderFinalized(true);
+        flushPendingLines(false, true);
+      },
       finish({ renderFormulas = true } = {}) {
         if (renderState.isFinalized()) return renderState.getText();
         flushPendingLines(true, renderFormulas);
@@ -363,10 +372,14 @@ export function createStreamingMarkdownFeature({
       waitForFrame
     });
 
+    const feed = (chunk) => { frameQueue.enqueue(chunk); };
+    feed.cut = (chars) => {
+      const drawn = frameQueue.cut(chars);
+      if (drawn) renderer?.cut(drawn);
+    };
+
     try {
-      await streamApiCallFn((chunk) => {
-        frameQueue.enqueue(chunk);
-      });
+      await streamApiCallFn(feed);
     } catch (error) {
       logError('Stream API call failed:', error);
       streamError = error;

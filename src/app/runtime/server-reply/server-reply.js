@@ -8,6 +8,7 @@ import { normalizeNotice } from '../../../shared/run-record/reply-notice.js';
 import { sendMarks } from '../reply/send-marks.js';
 import { liftSandboxRunBlock } from '../../../shared/run-record/sandbox-run-block.js';
 import { pictureOffsets } from '../../../data/picture-interleave.js';
+import { withoutNote } from '../../../shared/run-record/narration.js';
 import { serverReplyText } from './server-reply-texts.js';
 import { DEFAULT_SERVER_API_URL, resolveServerApiUrl } from './server-url.js';
 import { readRunStream } from './server-stream.js';
@@ -339,6 +340,8 @@ export function createServerReply({
       ...(documents ? { documents: { linkedPages: documents.linkedPages === true, ...(translator ? { translator: { provider: translator.provider, id: getModelApiId(translator), info: translator } } : {}) } } : {}),
       tools: {
         webSearch,
+        // What the model says between its calls is shown among the steps, not in the answer (shared/run-record/narration.js).
+        ...(research || vision ? {} : { narration: true }),
         ...(search ? { searchProvider: search.searchProvider, searchDepth: search.searchDepth } : {}),
         advanced: Boolean(advanced),
         // What Python is given: the Design menu's choices, and the files attached to this message.
@@ -474,12 +477,12 @@ export function createServerReply({
     /**
      * Follows the reply until the server has finished it, the way a live broadcast is followed: the server pushes every small piece as
      * it is made, to every page watching, and a page that comes in late is given what there is so far (when the channel cannot be
-     * had, the message is read instead, a few times a second). `onText(delta)` gets the answer as it grows, `onThought(text, kind, msSoFar)` the thinking, `onThoughtEnd(ms)` how long it thought, `onTiming(ms)` how long the reply has gone on. `onRun(run)` gets the run record when it has more pages. Resolves { text, run, rewritten }
+     * had, the message is read instead, a few times a second). `onText(delta)` gets the answer as it grows, `onThought(text, kind, msSoFar)` the thinking, `onThoughtEnd(ms)` how long it thought, `onTiming(ms)` how long the reply has gone on. `onRun(run)` gets the run record when it has more pages, `onCut(chars)` that the last words shown were not the answer. Resolves { text, run, rewritten }
      * ('rewritten': the finished text is not just the streamed one with more at the end; `extraParts`: the files the reply made), or throws a ServerReplyError. `onEvent(event)` gets what the steps of a reply with Python do, for the step list.
      */
     // `handOver(councilState)`: true when another follower takes the run from here (a council's synthesis, followed as a reply): the following ends
     // with { handedOver: true }, and the run goes on.
-    async follow({ onText = () => {}, onRun = () => {}, onThought = () => {}, onThoughtEnd = () => {}, onTiming = () => {}, onEvent = () => {}, onSearching = () => {}, onDocumentPhase = () => {}, onCouncil = () => {}, handOver = null, signal } = {}) {
+    async follow({ onText = () => {}, onCut = () => {}, onRun = () => {}, onThought = () => {}, onThoughtEnd = () => {}, onTiming = () => {}, onEvent = () => {}, onSearching = () => {}, onDocumentPhase = () => {}, onCouncil = () => {}, handOver = null, signal } = {}) {
       const startedAt = now();
       let answerSoFar = '';
       let stopSent = false;
@@ -502,6 +505,21 @@ export function createServerReply({
         if (!queue) return;
         onText(queue);
         queue = '';
+      };
+      // Words already given that turned out to be said between calls: taken back, first from what still waits to be given.
+      const takeBack = (chars) => {
+        const count = Math.min(Math.max(0, Number(chars) || 0), answerSoFar.length);
+        if (!count) return;
+        answerSoFar = withoutNote(answerSoFar, count);
+        const held = Math.min(count, queue.length);
+        queue = queue.slice(0, queue.length - held);
+        if (count > held) onCut(count - held);
+      };
+      // The words told while this page was not listening may hold less than was shown (some became notes): back to where the two still agree.
+      const takeBackTo = (text) => {
+        let same = 0;
+        while (same < answerSoFar.length && same < text.length && answerSoFar[same] === text[same]) same += 1;
+        takeBack(answerSoFar.length - same);
       };
       const idle = async (ms) => {
         if (!paceMs || !queue) {
@@ -530,6 +548,7 @@ export function createServerReply({
           // began again (its words are not those already shown) goes on in the step list only, the finished text replaces what was shown.
           if (connections > 1) {
             if (Array.isArray(event.r.events)) onEvent({ type: 'reset' });
+            if (event.r.events?.some?.((step) => step?.type === 'note')) takeBackTo(text);
             if (!text.startsWith(answerSoFar)) restarted = true;
           }
           // A page that joins late is told first where the pictures of a text model stand in the answer, then given the words: they are drawn in that order.
@@ -562,7 +581,10 @@ export function createServerReply({
         } else if (typeof event.ss === 'string') onSearching(event.ss);
         else if (typeof event.dp === 'string') onDocumentPhase(event.dp);
         else if (Number.isFinite(event.tm)) onTiming(event.tm);
-        else if (event.ev) onEvent(withFileBytes(event.ev));
+        else if (event.ev) {
+          if (event.ev.type === 'note') takeBack(event.ev.chars);
+          onEvent(withFileBytes(event.ev));
+        }
         else if (event.seg) return 'segment';
         else if (typeof event.a === 'string') {
           answerSoFar += event.a;
@@ -688,6 +710,7 @@ export function createServerReply({
             sourceCount = lifted.run.sources.length;
             onRun(lifted.run);
           }
+          if (!stopSent && lifted.run?.notes) takeBackTo(lifted.text);
           if (!stopSent && lifted.text.startsWith(answerSoFar) && lifted.text.length > answerSoFar.length) {
             emit(lifted.text.slice(answerSoFar.length));
             answerSoFar = lifted.text;
@@ -715,6 +738,7 @@ export function createServerReply({
           throw new ServerReplyError(failure.message || 'The server could not finish this reply.', failure.code || 'unknown');
         }
         const lifted = liftSandboxRunBlock(textOf(row.parts));
+        if (lifted.run?.notes && !stopSent) takeBackTo(lifted.text);
         if (lifted.text.startsWith(answerSoFar) && lifted.text.length > answerSoFar.length) emit(lifted.text.slice(answerSoFar.length));
         flush();
         // The files of the reply, and the pictures the text model drew: kept in the person's storage by the server, brought here.

@@ -72,7 +72,7 @@ test('a reply is handed over with everything it needs, after the conversation wa
   assert.equal(spec.request.systemInstruction, 'be kind');
   assert.deepEqual(spec.request.generation, { temperature: 0.7 });
   assert.equal(spec.request.language, 'en');
-  assert.deepEqual(spec.tools, { webSearch: 'off', advanced: false });
+  assert.deepEqual(spec.tools, { webSearch: 'off', narration: true, advanced: false }, 'the page shows what the model says between its calls');
   assert.deepEqual(spec.secrets, { providerKey: KEY });
 });
 
@@ -110,7 +110,7 @@ test('a search by the model sends the key of the search source in use, or the ot
   const { reply, calls } = harness();
   await reply.start(startArgs({ webSearch: 'research', config: { searchProvider: 'tavily' } }));
   const spec = JSON.parse(calls[0].options.body);
-  assert.deepEqual(spec.tools, { webSearch: 'research', searchProvider: 'tavily', searchDepth: 'basic', advanced: false });
+  assert.deepEqual(spec.tools, { webSearch: 'research', narration: true, searchProvider: 'tavily', searchDepth: 'basic', advanced: false });
   assert.deepEqual(spec.secrets, { providerKey: KEY, searchKey: 'tvly-key' });
   const other = harness();
   await other.reply.start(startArgs({ webSearch: 'research', config: { searchProvider: 'tinyfish' } }));
@@ -119,7 +119,7 @@ test('a search by the model sends the key of the search source in use, or the ot
   const both = harness({ getApiKeyForProvider: (name) => ({ openrouter: KEY, tavily: 'tvly-key', tinyfish: 'tf-key' }[name] || '') });
   await both.reply.start(startArgs({ webSearch: 'packet', config: { searchProvider: 'tinyfish', tavilySearchDepth: 'advanced' } }));
   const both1 = JSON.parse(both.calls[0].options.body);
-  assert.deepEqual(both1.tools, { webSearch: 'packet', searchProvider: 'tinyfish', searchDepth: 'advanced', advanced: false });
+  assert.deepEqual(both1.tools, { webSearch: 'packet', narration: true, searchProvider: 'tinyfish', searchDepth: 'advanced', advanced: false });
   assert.deepEqual(both1.secrets, { providerKey: KEY, searchKey: 'tf-key', searchKeyAlt: 'tvly-key' });
   const none = harness({ getApiKeyForProvider: (name) => (name === 'openrouter' ? KEY : '') });
   assert.equal((await none.reply.start(startArgs({ webSearch: 'packet' }))).reason, LOCAL_REASONS.packetSearch, 'no search key: made here, where the missing key is told');
@@ -541,11 +541,11 @@ test('a reply with Python is handed over with the Design menu\'s choices and the
   const { reply, calls } = harness();
   const files = [{ name: 'a.csv', mimeType: 'text/csv', data: 'YSxi' }];
   await reply.start(startArgs({ advanced: true, designs: { deck: 'Slate', document: 'auto' }, inputs: files }));
-  assert.deepEqual(JSON.parse(calls[0].options.body).tools, { webSearch: 'off', advanced: true, designs: { deck: 'Slate', document: 'auto' }, inputs: files, net: { mode: 'new', rules: {} } });
+  assert.deepEqual(JSON.parse(calls[0].options.body).tools, { webSearch: 'off', narration: true, advanced: true, designs: { deck: 'Slate', document: 'auto' }, inputs: files, net: { mode: 'new', rules: {} } });
   await reply.start(startArgs({ advanced: true, config: { sandboxNetwork: 'off' } }));
   assert.deepEqual(JSON.parse(calls[1].options.body).tools.net, { mode: 'new', rules: {}, enabled: false }, 'the switch for no network goes with the reply');
   await reply.start(startArgs({ advanced: false, designs: { deck: 'Slate' }, inputs: files }));
-  assert.deepEqual(JSON.parse(calls[2].options.body).tools, { webSearch: 'off', advanced: false }, 'a reply without Python carries neither');
+  assert.deepEqual(JSON.parse(calls[2].options.body).tools, { webSearch: 'off', narration: true, advanced: false }, 'a reply without Python carries neither');
 });
 
 test('the steps of a reply with Python reach the page as they happen, a page that joins late is given the ones so far, and the files come back as parts', async () => {

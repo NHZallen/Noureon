@@ -7,6 +7,7 @@ import { MAX_RUNS_PER_REPLY, MAX_RUNS_WITH_CLI, RUN_COMMAND_TOOL, RUN_PYTHON_TOO
 import { loaderEndEvent, loaderStepEvent, sandboxText } from './sandbox-texts.js';
 import { RUN_STATUS, applyToolEnd, noteWebStep, toolOfEvent } from '../../../shared/run-record/sandbox-run-block.js';
 import { saysSomething } from '../../../shared/run-record/thought-trail.js';
+import { NARRATION_GUIDANCE, narrationOf } from '../../../shared/run-record/narration.js';
 import { partialJsonString } from '../features/tool-call-formats.js';
 import { RESEARCH_TOOLS, createResearchCalls, researchGuidance } from '../features/web-research-reply.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
@@ -99,6 +100,8 @@ export async function runSandboxReply({
   onStatus = noop,
   // What the person adds while the reply is made (reply/steer-queue.js), or null: taken after each round of tool answers.
   steer = null,
+  // The page shows what is said before a call between the steps (shared/run-record/narration.js): the answer is what is written after the last call.
+  narrate = false,
   // What happens in each run, for the work window: { type: 'step', n, title, code },
   // { type: 'output', n, stream, text } and { type: 'step-end', n, ok, error, files, elapsedMs }.
   onEvent = noop
@@ -121,6 +124,9 @@ export async function runSandboxReply({
   let text = '';
   // Where the words of the round under way begin in `text`: what came before it was said between runs.
   let roundTextStart = 0;
+  // How many characters of this round went to the page, and the last words that became a line of the steps.
+  let roundSent = 0;
+  let said = null;
   // How each round ended (the provider's stop reason, the calls it made, the words it wrote): a reply that stops short shows here why.
   const rounds = [];
   // The end of what the live view has been sent (only its last characters matter).
@@ -184,6 +190,7 @@ export async function runSandboxReply({
     stopWatching();
     text += separator + chunk;
     streamed = (streamed + liveSeparator + chunk).slice(-8);
+    roundSent += liveSeparator.length + chunk.length;
     onChunk(liveSeparator + chunk);
     // Words that may be followed by a call: when the model then goes quiet (it is writing the call), the line says so.
     if (roundMayCall) watchSilence();
@@ -271,7 +278,7 @@ export async function runSandboxReply({
     }
   };
 
-  const guidance = [getSandboxGuidance({ inputFiles, designs, host, network: host === 'server' && network }), useCli ? getCliGuidance(cliTools.map((tool) => ({ ...tool, file: tool.program?.file || tool.pip?.command || tool.image?.command })), { canAsk: typeof askCredentials === 'function' }) : '', researchTools ? researchGuidance() : '', skillLoader ? loaderInstruction(skillLoader) : ''].filter(Boolean).join('\n\n');
+  const guidance = [getSandboxGuidance({ inputFiles, designs, host, network: host === 'server' && network, narrate }), useCli ? getCliGuidance(cliTools.map((tool) => ({ ...tool, file: tool.program?.file || tool.pip?.command || tool.image?.command })), { canAsk: typeof askCredentials === 'function' }) : '', researchTools ? researchGuidance(undefined, { narrate }) : '', skillLoader ? loaderInstruction(skillLoader) : '', narrate ? NARRATION_GUIDANCE : ''].filter(Boolean).join('\n\n');
   const research = researchTools
     ? createResearchCalls({ ...researchTools, language, signal, onEvent: (event) => { noteWebStep((run.web ||= []), event); onEvent(event); } })
     : null;
@@ -287,6 +294,7 @@ export async function runSandboxReply({
     let response = null;
     deliver.continuing = false;
     roundTextStart = text.length;
+    roundSent = 0;
     roundMayCall = canCall;
     thought = '';
     thoughtStartedAt = null;
@@ -384,6 +392,7 @@ export async function runSandboxReply({
     let roundThought = takeThought();
     if (!canCall || !calls.length) {
       answerEnded();
+      if (said && !text.trim()) { onEvent({ type: 'note-back' }); text = said.text; streamed = text.slice(-8); onChunk(said.text); }
       if (roundThought) {
         run.thought = roundThought;
         run.thoughtKind = thoughtKind;
@@ -391,6 +400,9 @@ export async function runSandboxReply({
       }
       break;
     }
+
+    const note = narrate ? narrationOf({ words: text.slice(roundTextStart), chars: roundSent, calls }) : null;
+    if (note) { said = note; text = text.slice(0, roundTextStart); streamed = text.slice(-8); onEvent(note); }
 
     // The searches and pages of the round are fetched at once, while the code of the round runs; the answers are taken in order.
     const heldBack = skillLoader?.heldBack?.(calls) || new Map();

@@ -1,6 +1,7 @@
 // The replies the server is running: accepting one, running it in the background, keeping its record alive, stopping it, and
 // taking up the ones that lost their process (a restart, an update, a crash). See the design, §3, §6 and §6a.
 
+import { withoutNote } from '../src/shared/run-record/narration.js';
 import { cutToShown } from './stop-cut.js';
 import { executeCouncil } from './council-run.js';
 import { executeReply, ReplyError, scrubMessage } from './executor.js';
@@ -138,7 +139,11 @@ export function createRunManager({
       live.thought.ended = true;
       live.thought.ms = event.te;
     } else if (Array.isArray(event.src)) live.sources = event.src;
-    else if (event.ev) mirrorStepEvent(live, event.ev);
+    else if (event.ev) {
+      // (Words that became a note are taken out of what a late page is given as the answer.)
+      if (event.ev.type === 'note') live.answer = withoutNote(live.answer, event.ev.chars);
+      mirrorStepEvent(live, event.ev);
+    }
     else if (event.vc) mirrorVisionEvent(live, event.vc);
     else if (event.cs) {
       live.council = event.cs;

@@ -23,6 +23,15 @@ export function createStreamingMarkdownRenderState() {
             pendingText += text;
             return { ...getSnapshot(), ignored: false };
         },
+        /** The last `chars` characters are taken back (words that turned out not to be the answer). */
+        cut(chars = 0) {
+            const count = Math.min(Math.max(0, Number(chars) || 0), fullText.length);
+            if (isFinalized || !count) return false;
+            fullText = fullText.slice(0, fullText.length - count);
+            finalizedText = fullText.slice(0, Math.min(finalizedText.length, fullText.length));
+            pendingText = fullText.slice(finalizedText.length);
+            return true;
+        },
         flushPending({ force = false } = {}) {
             if (isFinalized) {
                 return { ...getSnapshot(), didFlush: false, flushedText: '' };

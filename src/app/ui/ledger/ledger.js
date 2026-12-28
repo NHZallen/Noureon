@@ -39,6 +39,8 @@ export function createLedger({ document, host, before = null }) {
   else host.append(root);
 
   const rows = [];
+  // Where new rows are put (step-groups.js puts the rows under way in a place of their own).
+  let target = list;
   // What is being told happened earlier (a page that joined late is told the steps so far, with the time each happened): the rows take
   // that time as their start or end, not the time they are drawn. null: now.
   let happenedAt = null;
@@ -63,7 +65,7 @@ export function createLedger({ document, host, before = null }) {
     const content = element(document, 'div', 'ledger-body');
     content.hidden = true;
     node.append(head, detail, content);
-    list.append(node);
+    target.append(node);
 
     let startedAt = clock();
     // The time of the earlier runs of a row that ran again (a connector is one row however many calls): `startedAt` is the start of the run it is in.
@@ -205,6 +207,7 @@ export function createLedger({ document, host, before = null }) {
     element: root,
     list,
     addRow,
+    into(element) { target = element || list; },
     get rows() { return rows; },
     /** The time (ms, like Date.now()) the next changes happened at; null for now. */
     happenedAt(time) { happenedAt = Number.isFinite(time) ? time : null; },

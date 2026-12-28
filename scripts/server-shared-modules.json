@@ -489,6 +489,10 @@
       "path": "src/shared/run-record/sandbox-run-block.js"
     },
     {
+      "path": "src/shared/run-record/narration.js",
+      "note": "Reviewed 2026-12-28: no browser globals (what a model says between its calls, and the order the rows of a reply came in)."
+    },
+    {
       "path": "src/shared/run-record/thought-trail.js",
       "note": "Reviewed 2026-12-27: no browser globals (the model's thinking kept a stretch at a time, each with its time, in its place among the other rows of the reply)."
     },

@@ -15,6 +15,7 @@ import { saysSomething } from '../../../shared/run-record/thought-trail.js';
 import { appendMiniRefs, pictureStepRow } from './picture-steps-view.js';
 import { councilTimelineHTML } from '../council/council-timeline.js';
 import { browserTagElement } from './browser-tag.js';
+import { groupedElements } from './step-groups.js';
 
 const element = (document, tag, className, text) => {
   const node = document.createElement(tag);
@@ -88,29 +89,52 @@ function connectorRows(document, run, language) {
   return [...tools, ...(run.connectors || []).map((name) => renderRow(document, { kind: 'connector', label: sandboxText(language, 'connectorUsing', { connector: name }), body: [] }))];
 }
 
+// The rows of each kind, in the order they came within the kind: the letters of `run.order` and `run.timeline` say how the kinds are interleaved.
+function rowQueues(document, run, language) {
+  const web = ownSources(run).length ? sourcesRows(document, ownSources(run), language, run.web) : [];
+  const used = connectorRows(document, run, language);
+  const tools = used.slice(0, (run.tools || []).length);
+  const thoughts = (run.thoughts || []).map((entry, index) => thoughtRow(document, entry.text, language, {
+    label: thinkingLabel({ thoughtKind: run.thoughtKind, thoughtMs: entry.ms, thoughtInterrupted: run.thoughtInterrupted && index === run.thoughts.length - 1 }, language)
+  }));
+  // (The one row of pages of a search made before the model has no place of its own: it comes first.)
+  const first = run.web?.length ? [] : web.splice(0);
+  return { first, queues: { t: thoughts, w: web, o: tools, c: used.slice(tools.length), p: pictureRows(document, run, language) } };
+}
+
+/**
+ * A reply the model talked between (`run.notes`): what it said, with the steps between two of its lines as one group (step-groups.js).
+ */
+function talkedRows(document, run, language) {
+  const { first, queues } = rowQueues(document, run, language);
+  // (One stretch of thinking and nothing else to place it among is kept as `thought`; the timeline still says where it was.)
+  const lone = !run.thoughts?.length && run.timeline.includes('t') && run.thought;
+  if (lone) queues.t = [thoughtRow(document, run.thought, language, { label: thinkingLabel(run, language) })];
+  queues.s = run.steps.map((step, index) => [step.thought ? thoughtRow(document, step.thought, language) : null, stepRow(document, step, index, language)]);
+  queues.n = run.notes.map((note) => ({ note }));
+  const items = [...first];
+  for (const letter of run.timeline) items.push(...[queues[letter]?.shift()].flat());
+  // What has no place in the timeline comes last, and after it what was thought before the answer.
+  items.push(...['w', 'o', 'c', 'p', 't', 's'].flatMap((letter) => queues[letter].flat()));
+  if (run.thought && !lone) items.push(thoughtRow(document, run.thought, language, { interrupted: run.thoughtInterrupted, label: thinkingLabel(run, language) }));
+  return groupedElements(document, items.filter(Boolean), language);
+}
+
 /**
  * The rows of what the reply did before and between its words: the pages, the skills and memory and the like, the connectors, the pictures.
  * With stretches of thinking kept one by one (`run.thoughts`), they are put where they happened among those rows (`run.order`), as the live
  * list had them; each says how long that stretch was.
  */
 function processRows(document, run, language) {
-  const web = ownSources(run).length ? sourcesRows(document, ownSources(run), language, run.web) : [];
-  const used = connectorRows(document, run, language);
-  const tools = used.slice(0, (run.tools || []).length);
-  const connectors = used.slice(tools.length);
-  const pictures = pictureRows(document, run, language);
-  if (!run.thoughts?.length) return [...web, ...tools, ...connectors, ...pictures];
-  const thoughts = run.thoughts.map((entry, index) => thoughtRow(document, entry.text, language, {
-    label: thinkingLabel({ thoughtKind: run.thoughtKind, thoughtMs: entry.ms, thoughtInterrupted: run.thoughtInterrupted && index === run.thoughts.length - 1 }, language)
-  }));
-  const queues = { t: thoughts, w: web, o: tools, c: connectors, p: pictures };
-  // (The one row of pages of a search made before the model has no place of its own: it comes first.)
-  const rows = run.web?.length ? [] : web.splice(0);
-  for (const letter of run.order || '') {
-    const row = queues[letter]?.shift();
-    if (row) rows.push(row);
+  const { first, queues } = rowQueues(document, run, language);
+  const rows = [...first];
+  if (run.thoughts?.length) {
+    for (const letter of run.order || '') {
+      const row = queues[letter]?.shift();
+      if (row) rows.push(row);
+    }
   }
-  return [...rows, ...web, ...tools, ...connectors, ...pictures, ...thoughts].filter(Boolean);
+  return [...rows, ...queues.w, ...queues.o, ...queues.c, ...queues.p, ...queues.t].filter(Boolean);
 }
 
 // The pictures the text model looked at, was asked about and drew: a row each (ui/sandbox/picture-steps-view.js).
@@ -175,7 +199,7 @@ function summaryText(run, language) {
   const total = totalMs(run);
   const sources = mergeSources(ownSources(run));
   const head = [
-    total > 0 ? sandboxText(language, 'workedFor', { t: formatTotal(total) }) : sandboxText(language, 'sandboxDone', { n: run.steps.length }),
+    total > 0 ? sandboxText(language, run.notes?.length ? 'processedIn' : 'workedFor', { t: formatTotal(total) }) : sandboxText(language, 'sandboxDone', { n: run.steps.length }),
     sources.length ? sourcesRowLabel(language, sources) : '',
     run.madeHere ? sandboxText(language, 'madeHere') : ''
   ].filter(Boolean).join(' · ');
@@ -251,14 +275,19 @@ function createRunBody(document, run, { language = 'zh-TW' } = {}) {
   }
   if (run.council) return councilRunElement(document, container, run, language);
   // (A reply the browser agent worked in is a process too: its line says how long it all took, as the live line did, instead of only how long the model thought.)
-  if (!run.steps.length && (ownSources(run).length || run.connectors?.length || run.tools?.length || run.pictures?.length || run.thoughts?.length || run.segment || run.browser) && run.elapsedMs > 0) {
+  if (!run.steps.length && (ownSources(run).length || run.connectors?.length || run.tools?.length || run.pictures?.length || run.thoughts?.length || run.segment || run.browser || run.notes?.length) && run.elapsedMs > 0) {
     // A reply that searched the web but ran no Python is a process like any other: the one line with how long it took,
     // as the live view had, opening to the pages and the thinking. (Replies saved before the time was kept have no line.)
     const details = element(document, 'details', 'sandbox-run-details');
     const summary = element(document, 'summary', 'sandbox-run-summary', summaryText(run, language));
     const list = element(document, 'div', 'sandbox-run-steps');
-    list.append(...processRows(document, run, language));
-    if (run.thought) list.append(thoughtRow(document, run.thought, language, { interrupted: run.thoughtInterrupted, label: thinkingLabel(run, language) }));
+    if (run.notes?.length) {
+      details.classList.add('is-talked');
+      list.append(...talkedRows(document, run, language));
+    } else {
+      list.append(...processRows(document, run, language));
+      if (run.thought) list.append(thoughtRow(document, run.thought, language, { interrupted: run.thoughtInterrupted, label: thinkingLabel(run, language) }));
+    }
     details.append(summary, list);
     animateDetails(details);
     container.append(details);
@@ -275,12 +304,17 @@ function createRunBody(document, run, { language = 'zh-TW' } = {}) {
   const details = element(document, 'details', 'sandbox-run-details');
   const summary = element(document, 'summary', 'sandbox-run-summary', summaryText(run, language));
   const list = element(document, 'div', 'sandbox-run-steps');
-  list.append(...processRows(document, run, language));
-  run.steps.forEach((step, index) => {
-    if (step.thought) list.append(thoughtRow(document, step.thought, language));
-    list.append(stepRow(document, step, index, language));
-  });
-  if (run.thought) list.append(thoughtRow(document, run.thought, language, { interrupted: run.thoughtInterrupted }));
+  if (run.notes?.length) {
+    details.classList.add('is-talked');
+    list.append(...talkedRows(document, run, language));
+  } else {
+    list.append(...processRows(document, run, language));
+    run.steps.forEach((step, index) => {
+      if (step.thought) list.append(thoughtRow(document, step.thought, language));
+      list.append(stepRow(document, step, index, language));
+    });
+    if (run.thought) list.append(thoughtRow(document, run.thought, language, { interrupted: run.thoughtInterrupted }));
+  }
   details.append(summary, list);
   animateDetails(details);
   container.append(details);

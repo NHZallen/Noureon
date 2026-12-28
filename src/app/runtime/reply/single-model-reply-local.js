@@ -3,6 +3,7 @@
 
 import { sandboxText } from '../sandbox/sandbox-texts.js';
 import { noteToolEnd, noteWebStep, toolOfEvent } from '../../../shared/run-record/sandbox-run-block.js';
+import { withoutNote } from '../../../shared/run-record/narration.js';
 import { lookupSkill, openSkillFiles } from '../skill/skill-bridge.js';
 import { collectSandboxInputs, createSandboxFileParts, sandboxDocumentBlocks, sandboxDocumentNames, withoutDuplicatedFileBlocks, withoutEmptyDocumentBlocks } from '../../../shared/sandbox/sandbox-files.js';
 
@@ -17,7 +18,7 @@ const loadSandboxReply = () => Promise.all([
  * { request, prep, reply, view, streamOptions } (reply.requestParts is the request as it stands; the run, files and sources it makes go
  * into `reply`). Resolves { runAdvanced(onChunk), runStandard(onChunk) }, each resolving the text of the answer.
  */
-export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequestParts, getConfig, webResearch, now }, { request, prep, reply, view, streamOptions }) {
+export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequestParts, getConfig, webResearch, now }, { request, prep, reply, view, streamOptions, narrate = false }) {
   const { modelInfo, conversation, userParts, signal, uiLanguage, webSearchEnabled } = request;
   const { researchByModel, invokedSkills, makeSkillLoader } = prep;
 
@@ -28,6 +29,13 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
     interrupted(error);
     return error.partial;
   });
+
+  // Words said between calls are taken out of the answer (shared/run-record/narration.js); `onChunk` is who was given them.
+  const noted = (event, onChunk) => {
+    if (event.type === 'note') onChunk.cut?.(event.chars);
+  };
+  // A function that passes words on, and taking them back with them.
+  const passing = (give, onChunk, take = () => {}) => Object.assign((chunk) => give(chunk), { cut: (chars) => { take(chars); onChunk.cut?.(chars); } });
 
   const runAdvanced = async (onChunk) => {
     const [{ runSandboxReply }, { getPythonSandbox }] = await loadSandboxReply();
@@ -72,7 +80,8 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
       research: researchByModel ? { searchWeb: webResearch.searchWeb, openPage: webResearch.openPage, onSources: reply.addSearchSources } : null,
       skills: makeSkillLoader(skillFolders.lookup),
       onStatus: () => {},
-      onEvent: (event) => { view.noteOwnSearch(event); view.event(event); }
+      onEvent: (event) => { noted(event, onChunk); view.noteOwnSearch(event); view.event(event); },
+      narrate
     }));
     reply.sandboxRun = result.run;
     // The search before the run is part of the time the reply took.
@@ -97,7 +106,7 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
       const result = await load({
         streamApiCall,
         requestParts: reply.requestParts,
-        onChunk: (chunk) => { begun = true; onAnswer(chunk); },
+        onChunk: passing((chunk) => { begun = true; onAnswer(chunk); }, onAnswer),
         signal,
         requestOptions: { ...streamOptions, onReasoning: view.showThinking },
         language: uiLanguage
@@ -118,10 +127,12 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
   };
 
   const answerStandard = async (onChunk) => {
-    const onAnswer = (chunk) => {
-      view.answering();
+    // `more`: the words may be followed by calls (a line between steps), so the step list does not say the work is over.
+    const words = (more) => passing((chunk) => {
+      view.answering(more);
       onChunk(chunk);
-    };
+    }, onChunk);
+    const onAnswer = words(narrate);
     if (researchByModel) {
       const text = await tryToolLoop(async (options, begin) => (await import('../features/web-research-reply.js')).runWebResearchReply({
         ...options,
@@ -129,7 +140,9 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
         openPage: webResearch.openPage,
         onSources: reply.addSearchSources,
         skills: makeSkillLoader(),
+        narrate,
         onEvent: (event) => {
+          noted(event, onAnswer);
           if (event.type === 'searching' || event.type === 'skill' || event.type === 'connector' || event.type === 'memory') {
             begin();
             view.workResumed();
@@ -151,7 +164,9 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
       const text = await tryToolLoop(async (options, begin) => (await import('./skills-reply.js')).runSkillsReply({
         ...options,
         loader: skillLoader,
+        narrate,
         onEvent: (event) => {
+          noted(event, onAnswer);
           begin();
           view.workResumed();
           noteTool(event);
@@ -160,13 +175,13 @@ export function createLocalReply({ streamApiCall, buildSingleModelTranslatedRequ
       }), onAnswer);
       if (text !== null) return text;
     }
-    return streamApiCall(reply.requestParts, onAnswer, signal, false, { ...streamOptions, onReasoning: view.showThinking });
+    return streamApiCall(reply.requestParts, words(false), signal, false, { ...streamOptions, onReasoning: view.showThinking });
   };
 
   const runStandard = async (onChunk) => {
     let written = '';
     try {
-      return await answerStandard((chunk) => { written += chunk; onChunk(chunk); });
+      return await answerStandard(passing((chunk) => { written += chunk; onChunk(chunk); }, onChunk, (chars) => { written = withoutNote(written, chars); }));
     } catch (error) {
       if (signal?.aborted || !written.trim()) throw error;
       interrupted(error);

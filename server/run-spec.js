@@ -308,6 +308,8 @@ function checkSkillsAndConnectors(tools, fail) {
   if (tools.spaces !== undefined && (!isObject(tools.spaces) || !isTimeZone(tools.spaces.timeZone) || (tools.spaces.open !== undefined && !UUID.test(String(tools.spaces.open))))) fail('tools.spaces', 'must have a time zone, and an open space by its id');
   // The browser (server/browser-tools.js): the conversation has it switched on. Whether the person may use it is decided by the server, not by this field.
   if (tools.browser !== undefined && typeof tools.browser !== 'boolean') fail('tools.browser', 'must be true or false');
+  // The page shows what the model says between its calls among the steps (shared/run-record/narration.js).
+  if (tools.narration !== undefined && typeof tools.narration !== 'boolean') fail('tools.narration', 'must be true or false');
   // The message is a task for the browser (the page's judgement): the reply begins with it, not with a web search or code (server/browser-tools.js).
   if (tools.browserFirst !== undefined && typeof tools.browserFirst !== 'boolean') fail('tools.browserFirst', 'must be true or false');
   // Whether the login state of the browser is kept after the reply (the setting "keep me logged in"; kept when nothing is said).
@@ -724,6 +726,7 @@ export function validateRunSpec(input) {
         ...(tools.advanced === true && isObject(tools.net) ? { net: { mode: normalizeNetMode(tools.net.mode), rules: normalizeNetRules(tools.net.rules), ...(tools.net.enabled === false ? { enabled: false } : {}) } } : {}),
         ...(Array.isArray(tools.skills) && listedSkills(tools.skills).length ? { skills: listedSkills(tools.skills) } : {}),
         ...(tools.connectors === true ? { connectors: true } : {}),
+        ...(tools.narration === true ? { narration: true } : {}),
         ...(tools.panels ? { panels: { mode: tools.panels.mode, pictures: tools.panels.pictures === true } } : {}),
         ...(tools.spaces ? { spaces: { timeZone: tools.spaces.timeZone, ...(tools.spaces.open ? { open: tools.spaces.open, ...(tools.spaces.here === true ? { here: true } : {}) } : {}), ...(tools.spaces.make === true ? { make: true } : {}), ...(tools.spaces.inProject === true ? { inProject: true } : {}) } } : {}),
         ...(tools.schedules ? { schedules: { timeZone: tools.schedules.timeZone, webSearch: tools.schedules.webSearch, advanced: tools.schedules.advanced } } : {}),
