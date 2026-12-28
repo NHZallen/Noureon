@@ -492,7 +492,6 @@ export function createSandboxLedger({ document, host, before = null, language = 
         const row = begin(event.label, { kind: 'thought' });
         row.doneLabel = event.doneLabel;
         row.round = true;
-        row.node.classList.add('is-round');
       } else if (event.type === 'stopped') {
         // The person pressed Stop: the row that ran and the line are over; nothing folds, nothing jumps.
         endCurrent();

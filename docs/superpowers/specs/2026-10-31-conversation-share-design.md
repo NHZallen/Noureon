@@ -128,6 +128,6 @@
 
 - **沒登入**（`/s/<代號>`）：輕量頁，排得像對話：左上 logo（電腦多「Noureon」字樣）、中間標題、右邊「開啟 Noureon」（電腦）和「⋯」（複製連結、開啟 Noureon、檢舉、免責一行）；「誰分享・日期」一行；底部可接著聊的是一顆「接著聊…」，按了到登入，登入後這段對話開在自己的 App 裡；唯讀只有一行「唯讀分享」。
 - **已登入雲端帳號**：`src/main.js` 把代號放進 `noureon:pending-share`、網址換成 `/`，啟動 App（`handShareToApp`，`share-route.js`）；App 用 `runtime/share/shared-view.js` 顯示：左側欄、右側面板照舊，頂端是標題與「誰分享・日期」、「⋯」（複製連結、檢舉）。這段對話是暫時的（`retentionMode: 'ephemeral'`：不存、不在歷史、換對話就沒了）；**送出第一句話時**才變成自己的對話（`promote`，接在 `submit-input-preparation-lifecycle.js`），檔案放不下時只留文字，記憶從之後的訊息才開始學。唯讀的沒有輸入框。分享者打開自己的連結，回到原本的對話。
-- 側邊欄：拿掉「已分享」，「來自分享」改成標題前的連結小圖示（`shareMarkHtml`）；「分支」標籤不變。
+- 側邊欄：拿掉「已分享」，「來自分享」改成標題前的連結小圖示（`shareMarkHtml`）；「分支」標籤在 2026-12-28 拿掉（Allen：標題本身已寫「（分支）」）。
 - 窄的訊息框（右側面板開著的 13 吋螢幕，文字欄只剩 47px）改兩行：`desktop-composer-layout.js` 在框窄於 600px 時加 `is-narrow`，樣式在 `browser-panel-composer.css`。
 - 已登入但只有本機帳號的人：照沒登入的頁面。`?review=1` 的管理審核不受影響。

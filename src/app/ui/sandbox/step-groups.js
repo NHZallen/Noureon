@@ -22,6 +22,15 @@ const element = (document, tag, className, text) => {
 };
 
 const isRow = (node) => node?.classList?.contains('ledger-row');
+// (A stretch of thinking of the live list has no kind of its own.)
+const isThought = (row) => !row.dataset.kind || row.dataset.kind === 'thought';
+
+/** Takes the thinking at the end off `rows`: what was thought just before it spoke belongs to what it goes on to do. */
+const takeThoughts = (rows) => {
+  let at = rows.length;
+  while (at && isThought(rows[at - 1])) at -= 1;
+  return rows.splice(at);
+};
 
 /** What the model said between its calls, as ordinary text among the grey lines. */
 export function noteElement(document, text) {
@@ -38,7 +47,7 @@ function groupLabel(document, rows, language) {
   const sites = sitesOf(rows);
   const runs = rows.filter((row) => row.dataset.kind === 'code').length;
   const others = [...new Set(rows
-    .filter((row) => !['code', 'search', 'thought', 'file'].includes(row.dataset.kind))
+    .filter((row) => !isThought(row) && !['code', 'search', 'file'].includes(row.dataset.kind))
     .map((row) => row.querySelector('.ledger-label')?.textContent || ''))].filter(Boolean);
   const parts = [
     sites.length ? sourcesLabel(language, sites.length) : '',
@@ -46,7 +55,7 @@ function groupLabel(document, rows, language) {
     ...others
   ].filter(Boolean);
   if (parts.length && parts.length <= MAX_PARTS) return parts.join(sandboxText(language, 'listJoin'));
-  const steps = rows.filter((row) => row.dataset.kind !== 'thought').length;
+  const steps = rows.filter((row) => !isThought(row)).length;
   return steps ? sandboxText(language, 'groupSteps', { n: steps }) : sandboxText(language, 'ledgerThought');
 }
 
@@ -54,7 +63,7 @@ function groupLabel(document, rows, language) {
 export function groupElement(document, rows, language) {
   ensureStyles();
   const group = element(document, 'details', 'ledger-row step-group is-done');
-  group.dataset.kind = (rows.find((row) => row.dataset.kind !== 'thought') || rows[0]).dataset.kind || 'skill';
+  group.dataset.kind = rows.find((row) => !isThought(row))?.dataset.kind || 'thought';
   const head = element(document, 'summary', 'ledger-row-head is-expandable');
   head.append(element(document, 'span', 'ledger-mark run-icon'), element(document, 'span', 'ledger-label', groupLabel(document, rows, language)));
   const body = element(document, 'div', 'ledger-body step-group-rows');
@@ -83,8 +92,10 @@ export function groupedElements(document, items, language) {
       rows.push(item);
       continue;
     }
+    const thoughts = takeThoughts(rows);
     close();
     out.push(noteElement(document, item.note));
+    rows = thoughts;
   }
   close();
   return out;
@@ -113,13 +124,12 @@ export function createLiveGroups(document, ledger, language) {
     note(text) {
       const holder = current || ledger.list;
       const rows = [...holder.children].filter(isRow);
-      // What was thought in the round that just spoke belongs to what it goes on to do (the saved reply keeps it with that run).
-      const thought = rows.at(-1)?.classList.contains('is-round') ? rows.pop() : null;
-      thought?.remove();
+      const thoughts = takeThoughts(rows);
+      thoughts.forEach((row) => row.remove());
       close(holder, rows);
       current = element(document, 'div', 'step-group-live');
       ledger.list.append(noteElement(document, text), current);
-      if (thought) current.append(thought);
+      current.append(...thoughts);
       ledger.into(current);
       this.sync();
     },

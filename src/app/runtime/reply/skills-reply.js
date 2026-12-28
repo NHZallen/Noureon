@@ -54,7 +54,7 @@ export async function runSkillsReply({ streamApiCall, requestParts, onChunk = no
       break;
     }
     const note = narrate ? narrationOf({ words: text.slice(roundStart), chars: text.length - roundStart, calls }) : null;
-    if (note) { said = note; text = text.slice(0, roundStart); onEvent(note); }
+    if (note) { said = note.chars ? note : null; text = text.slice(0, roundStart); onEvent(note); }
 
     // (What one of the loaders does not want done now is answered with why: server/spaces/space-first.js.)
     const heldBack = loader.heldBack?.(calls) || new Map();

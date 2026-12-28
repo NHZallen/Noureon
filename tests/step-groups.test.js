@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Window } from 'happy-dom';
 
-import { MAX_NOTE_CHARS, createReplyTimeline, narrationOf, withoutNote } from '../src/shared/run-record/narration.js';
+import { MAX_NOTE_CHARS, createReplyTimeline, narrationOf, withSay, withoutNote } from '../src/shared/run-record/narration.js';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { runWebResearchReply } from '../src/app/runtime/features/web-research-reply.js';
 import { runSandboxReply } from '../src/app/runtime/sandbox/sandbox-reply.js';
@@ -23,6 +23,15 @@ test('the words before a call become a line between steps; long ones, and the on
   assert.ok(narrationOf({ words: 'Noted.', chars: 6, calls: [call('memory_write'), call('web_search')] }));
   assert.equal(withoutNote('Hello. I will look.', 13), 'Hello.');
   assert.equal(withoutNote('ab', 9), '');
+});
+
+test('a model that writes nothing next to a call says it in the call: the field is asked for, and its words are a line with nothing taken from the answer', () => {
+  const tool = withSay({ name: 'web_search', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } });
+  assert.deepEqual([Object.keys(tool.parameters.properties), tool.parameters.required], [['say', 'query'], ['say', 'query']]);
+  const saying = (say) => ({ id: '1', name: 'web_search', args: { say, query: 'a' } });
+  assert.deepEqual(narrationOf({ words: '', chars: 0, calls: [saying(''), saying(' I will look. ')] }), { type: 'note', text: 'I will look.', chars: 0 });
+  assert.deepEqual(narrationOf({ words: 'In words.', chars: 9, calls: [saying('In the field.')] }), { type: 'note', text: 'In words.', chars: 9 }, 'what was written comes first');
+  assert.equal(narrationOf({ words: '', chars: 0, calls: [saying('')] }), null);
 });
 
 test('the timeline keeps one letter for each row in the order they came, and a note taken back leaves it', () => {
@@ -126,6 +135,17 @@ test('a reply with Python takes back exactly what it sent for a note, the new pa
   assert.equal(shown, 'It is 1.');
 });
 
+test('what is said in a call shows between the steps, and never becomes the answer', async () => {
+  const saying = (id, query, say) => ({ id, name: 'web_search', args: { say, query } });
+  const result = await research([{ calls: [saying('1', 'a', 'I will look.')] }, { calls: [saying('2', 'b', '')] }, { text: '' }], true);
+  assert.deepEqual(result.events.filter((event) => /^note/.test(event.type)).map((event) => [event.type, event.text, event.chars]), [['note', 'I will look.', 0]]);
+  assert.equal(result.text, '');
+  const offered = result.requests[0].tools.find((tool) => tool.name === 'web_search');
+  assert.deepEqual(offered.parameters.required, ['say', 'query']);
+  const quiet = await research([{ text: 'It costs 20.' }], false);
+  assert.equal(quiet.requests[0].tools.find((tool) => tool.name === 'web_search').parameters.properties.say, undefined, 'an older page has the tools as before');
+});
+
 test('when nothing comes after the last note it is the answer after all', async () => {
   const result = await research([{ text: 'It costs 20.', calls: [search('1', 'a')] }, { text: '' }], true);
   assert.equal(result.text, 'It costs 20.');
@@ -197,7 +217,7 @@ test('the thought of the round that spoke goes with what it goes on to do', () =
   ledger.event({ type: 'thinking', text: 'The price is needed.' });
   ledger.event({ type: 'note', text: 'Now the price.' });
   const after = host.querySelector('.step-group-live');
-  assert.equal(after.querySelector('.ledger-row').classList.contains('is-round'), true);
+  assert.equal(after.querySelector('.ledger-row').dataset.kind, 'thought');
   ledger.remove();
   window.close();
 });
@@ -221,6 +241,30 @@ test('a saved reply draws the words and the groups in the order of its timeline'
   const plain = createSandboxRunElement(window.document, { ...run, notes: undefined, timeline: undefined }, { language: 'en' });
   assert.match(textOf(plain.querySelector('.sandbox-run-summary')), /^Thought for 9s/);
   assert.equal(plain.querySelector('.step-group'), null);
+  window.close();
+});
+
+test('what was thought before it spoke stands with what it goes on to do, live and saved alike', () => {
+  const { host, ledger, window } = live();
+  ledger.event({ type: 'stretch', text: 'Where to look.', label: 'Thinking' });
+  ledger.event({ type: 'note', text: 'I will look.' });
+  ledger.event(searched('a'));
+  ledger.event(found('a.example'));
+  ledger.event({ type: 'stretch', text: 'Now the price.', label: 'Thinking' });
+  ledger.event({ type: 'note', text: 'Now the price.' });
+  const list = host.querySelector('.ledger-row.is-grouped .ledger-list');
+  assert.equal(list.firstElementChild.classList.contains('step-note'), true, 'nothing stands above the first words');
+  const group = list.querySelector('.step-group');
+  assert.equal(textOf(group.querySelector(':scope > summary .ledger-label')), sandboxText('en', 'sourcesSearched', { n: 1 }), 'the thinking is not named in the line');
+  const run = {
+    status: 'done', steps: [], elapsedMs: 9000, web: [{ kind: 'search', target: 'a', ns: [1] }], sources: [{ n: 1, url: 'https://a.example/' }],
+    thoughts: [{ text: 'Where to look.', ms: 1000 }, { text: 'Now the price.', ms: 1000 }], order: 'twt', notes: ['I will look.', 'Now the price.'], timeline: 'tnwtn'
+  };
+  const saved = createSandboxRunElement(window.document, run, { language: 'en' }).querySelector('.sandbox-run-steps');
+  const shape = (node) => [...node.children].map((child) => (child.classList.contains('step-note') ? 'note' : child.classList.contains('step-group') ? 'group' : child.classList.contains('ledger-row') ? 'row' : '')).filter(Boolean);
+  assert.deepEqual(shape(saved), ['note', 'group', 'note', 'row']);
+  assert.deepEqual(shape(saved), shape(list).concat(shape(list.querySelector('.step-group-live'))));
+  ledger.remove();
   window.close();
 });
 

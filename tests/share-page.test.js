@@ -5,7 +5,7 @@ import { Window } from 'happy-dom';
 import en from '../src/data/i18n/en.js';
 import { createShareClient, shareUrl, SHARE_MAX } from '../src/app/runtime/share/share-client.js';
 import { createShareState } from '../src/app/runtime/share/share-state.js';
-import { setShares, shareMarkHtml, shareTagsHtml, confirmDeleteShared } from '../src/app/runtime/share/share-ref.js';
+import { setShares, shareMarkHtml, confirmDeleteShared } from '../src/app/runtime/share/share-ref.js';
 import { openShareDialog, failureText } from '../src/app/ui/share/share-dialog.js';
 import { ensureSharedItemsCard } from '../src/app/ui/share/shared-items-card.js';
 
@@ -71,12 +71,10 @@ test('the sidebar: a link before the title of a chat copied from a share, nothin
   let asked = null;
   setShares({ state, confirmDelete: async (ids) => { asked = ids; return false; } });
   assert.equal(shareMarkHtml({ id: CONV }, text), '', 'the sharer\'s own chat is not marked');
-  assert.equal(shareTagsHtml({ id: CONV }, text), '');
   const mark = shareMarkHtml({ id: CONV, sharedFrom: { at: 'x' } }, text);
   assert.match(mark, /class="cs-from"/);
   assert.match(mark, /aria-label="From a share"/);
   assert.match(mark, /<svg/);
-  assert.match(shareTagsHtml({ id: CONV, branchedFrom: { at: 'x' } }, text), />Branch</);
   assert.equal(await confirmDeleteShared([CONV]), false);
   assert.deepEqual(asked, [CONV]);
   setShares(null);

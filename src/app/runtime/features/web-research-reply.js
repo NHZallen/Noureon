@@ -4,7 +4,7 @@
 // the answer and streams as it comes (it is told to write none before a call). For the models that have
 // no search of their own but do call tools (OpenRouter's); the others get a search packet in front of the request.
 
-import { NARRATION_GUIDANCE, narrationOf } from '../../../shared/run-record/narration.js';
+import { NARRATION_GUIDANCE, narrationOf, withSay } from '../../../shared/run-record/narration.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
 import { loaderEndEvent, loaderStepEvent, sandboxText } from '../sandbox/sandbox-texts.js';
 import { hostOf } from '../../../shared/run-record/run-sources.js';
@@ -361,11 +361,12 @@ export async function runWebResearchReply({
   // The last words that became a line of the steps (given back to the answer when nothing comes after).
   let said = null;
   const takesSkills = (name) => Boolean(skills?.handles(name));
+  const researchTools = narrate ? RESEARCH_TOOLS.map(withSay) : RESEARCH_TOOLS;
   const roundCalls = createRoundCalls();
 
   for (;;) {
     const skillTools = skills ? skills.tools : [];
-    const tools = roundCalls.givenUp ? [] : [...(research.left > 0 ? RESEARCH_TOOLS : []), ...skillTools];
+    const tools = roundCalls.givenUp ? [] : [...(research.left > 0 ? researchTools : []), ...skillTools];
     const canCall = tools.length > 0;
     let response = null;
     let roundStarted = false;
@@ -402,7 +403,8 @@ export async function runWebResearchReply({
       break;
     }
     const note = narrate ? narrationOf({ words: text.slice(roundStart), chars: text.length - roundStart, calls }) : null;
-    if (note) { said = note; text = text.slice(0, roundStart); onEvent(note); }
+    // (Only words taken from the answer are given back to it when nothing else comes.)
+    if (note) { said = note.chars ? note : null; text = text.slice(0, roundStart); onEvent(note); }
 
     // Everything the round asks for is fetched at once; the answers are taken in order, one after the other.
     const heldBack = skills?.heldBack?.(calls) || new Map();

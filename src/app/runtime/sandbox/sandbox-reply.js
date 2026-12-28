@@ -7,7 +7,7 @@ import { MAX_RUNS_PER_REPLY, MAX_RUNS_WITH_CLI, RUN_COMMAND_TOOL, RUN_PYTHON_TOO
 import { loaderEndEvent, loaderStepEvent, sandboxText } from './sandbox-texts.js';
 import { RUN_STATUS, applyToolEnd, noteWebStep, toolOfEvent } from '../../../shared/run-record/sandbox-run-block.js';
 import { saysSomething } from '../../../shared/run-record/thought-trail.js';
-import { NARRATION_GUIDANCE, narrationOf } from '../../../shared/run-record/narration.js';
+import { NARRATION_GUIDANCE, narrationOf, withSay } from '../../../shared/run-record/narration.js';
 import { partialJsonString } from '../features/tool-call-formats.js';
 import { RESEARCH_TOOLS, createResearchCalls, researchGuidance } from '../features/web-research-reply.js';
 import { loaderInstruction } from '../../../data/skill-tool.js';
@@ -289,7 +289,8 @@ export async function runSandboxReply({
     const canResearch = Boolean(research && research.left > 0);
     const skillTools = skillLoader ? skillLoader.tools : [];
     const canSkill = skillTools.length > 0;
-    const offered = roundCalls.givenUp ? [] : [...(canRun ? [host === 'server' ? (network ? RUN_PYTHON_TOOL_SERVER_NET : RUN_PYTHON_TOOL_SERVER) : RUN_PYTHON_TOOL, ...(useCli ? [RUN_COMMAND_TOOL] : []), ...(canAskCredentials ? [REQUEST_CREDENTIALS_TOOL] : [])] : []), ...(canResearch ? RESEARCH_TOOLS : []), ...(canSkill ? skillTools : [])];
+    const saying = (tools) => (narrate ? tools.map(withSay) : tools);
+    const offered = roundCalls.givenUp ? [] : [...(canRun ? [...saying([host === 'server' ? (network ? RUN_PYTHON_TOOL_SERVER_NET : RUN_PYTHON_TOOL_SERVER) : RUN_PYTHON_TOOL, ...(useCli ? [RUN_COMMAND_TOOL] : [])]), ...(canAskCredentials ? [REQUEST_CREDENTIALS_TOOL] : [])] : []), ...(canResearch ? saying(RESEARCH_TOOLS) : []), ...(canSkill ? skillTools : [])];
     const canCall = !roundCalls.givenUp && (canRun || canResearch || canSkill);
     let response = null;
     deliver.continuing = false;
@@ -402,7 +403,7 @@ export async function runSandboxReply({
     }
 
     const note = narrate ? narrationOf({ words: text.slice(roundTextStart), chars: roundSent, calls }) : null;
-    if (note) { said = note; text = text.slice(0, roundTextStart); streamed = text.slice(-8); onEvent(note); }
+    if (note) { said = note.chars ? note : null; text = text.slice(0, roundTextStart); streamed = text.slice(-8); onEvent(note); }
 
     // The searches and pages of the round are fetched at once, while the code of the round runs; the answers are taken in order.
     const heldBack = skillLoader?.heldBack?.(calls) || new Map();

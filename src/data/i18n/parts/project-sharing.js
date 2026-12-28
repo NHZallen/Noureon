@@ -3,7 +3,6 @@ export default {
     'zh-TW': {
         branchChat: '在新聊天中分支',
         branchTitle: '{title}（分支）',
-        branchTag: '分支',
         branchDivider: '以上是從原對話複製來的內容',
         psSourceAdd: '新增檔案',
         psSourceRemove: '移除',
@@ -135,7 +134,6 @@ export default {
     en: {
         branchChat: 'Branch in new chat',
         branchTitle: '{title} (branch)',
-        branchTag: 'Branch',
         branchDivider: 'Copied from the original conversation',
         psSourceAdd: 'Add a file',
         psSourceRemove: 'Remove',
@@ -267,7 +265,6 @@ export default {
     fr: {
         branchChat: 'Créer une branche dans une nouvelle discussion',
         branchTitle: '{title} (branche)',
-        branchTag: 'Branche',
         branchDivider: 'Copié de la conversation d’origine',
         psSourceAdd: 'Ajouter un fichier',
         psSourceRemove: 'Retirer',
@@ -399,7 +396,6 @@ export default {
     ru: {
         branchChat: 'Ответвить в новом чате',
         branchTitle: '{title} (ветка)',
-        branchTag: 'Ветка',
         branchDivider: 'Скопировано из исходной беседы',
         psSourceAdd: 'Добавить файл',
         psSourceRemove: 'Убрать',
@@ -531,7 +527,6 @@ export default {
     es: {
         branchChat: 'Crear una rama en un chat nuevo',
         branchTitle: '{title} (rama)',
-        branchTag: 'Rama',
         branchDivider: 'Copiado de la conversación original',
         psSourceAdd: 'Añadir un archivo',
         psSourceRemove: 'Quitar',

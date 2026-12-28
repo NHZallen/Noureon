@@ -1,6 +1,7 @@
 // What a model says between its calls ("I will look at the official pages first"): not the answer, but a line between the groups of what the reply did
-// (docs/superpowers/specs/2026-12-28-step-groups-design.md). The loops of a reply tell it as a `note` event when a round wrote words and goes on with calls;
-// the server and the page keep the notes and the order the rows came in, for the saved reply to draw them as the live one did.
+// (docs/superpowers/specs/2026-12-28-step-groups-design.md). The loops of a reply tell it as a `note` event when a round goes on with calls and said something:
+// in words before them, or in the `say` field of a call (some models never write text next to a call, but fill a field). The server and the page keep the
+// notes and the order the rows came in, for the saved reply to draw them as the live one did.
 
 export const MAX_NOTE_CHARS = 600;
 const MAX_NOTES = 40;
@@ -9,19 +10,34 @@ const MAX_ROWS = 600;
 const SILENT_TOOLS = new Set(['memory_write']);
 
 export const NARRATION_GUIDANCE = [
-  'When the work takes more than one quick step, you may first say in one or two short sentences, in the language of the user, what you are going to do; and after a group of calls, when what you found changes what you do next, say so briefly before the next calls.',
-  'The user sees these sentences between the steps of your work, not as part of the answer: plain words, no headings, lists, links, citations or code.',
-  'Write them in the same reply as the calls they announce: never end a reply on a sentence that says what you are about to do. Do not repeat them in your final answer, and say nothing before a single quick look-up or a write to memory.'
+  'Tell the user what you are doing as you work: before your first calls, what you are going to do; and when what you found changes what you do next, or you move on to another part, say so briefly. One or two short sentences, in the language of the user.',
+  'Put it in the `say` field of a call when the tool has one; otherwise write it just before the calls, in the same reply. Never end a reply on a sentence that says what you are about to do.',
+  'The user sees these sentences between the steps of your work, not as part of the answer: plain words, no headings, lists, links, citations or code. Do not repeat them in your final answer.'
 ].join('\n');
 
+// The field the tools get when the page shows what is said between the calls.
+const SAY_PROPERTY = Object.freeze({
+  type: 'string',
+  description: 'Shown to the user between the steps, not part of your answer: one short sentence in the user\'s language about what you are about to do, or what you just found and what you check next. Always fill it on your first call, and again whenever you move on; an empty string when this call only continues what you last said, and for the other calls made at the same time.'
+});
+
+/** The tool with the `say` field, asked for first. */
+export const withSay = (tool) => ({
+  ...tool,
+  parameters: { ...tool.parameters, properties: { say: SAY_PROPERTY, ...tool.parameters?.properties }, required: ['say', ...(tool.parameters?.required || [])] }
+});
+
 /**
- * The words of a round that goes on with calls, to take out of the answer: { type: 'note', text, chars }, or null when they stay. `words`: what the round wrote;
- * `chars`: how many characters of the answer that is, as they were sent; `calls`: what the round calls now.
+ * What a round that goes on with calls said before them: { type: 'note', text, chars }, or null. `words`: what the round wrote; `chars`: how many
+ * characters of the answer that is, as they were sent (they are taken out of it); `calls`: what the round calls now. A round that wrote no words may
+ * have said it in the `say` field of a call (nothing is taken out of the answer then).
  */
 export function narrationOf({ words, chars, calls }) {
-  const text = String(words || '').trim();
-  if (!text || text.length > MAX_NOTE_CHARS || !calls?.length || calls.every((call) => SILENT_TOOLS.has(call?.name))) return null;
-  return { type: 'note', text, chars };
+  if (!calls?.length || calls.every((call) => SILENT_TOOLS.has(call?.name))) return null;
+  const written = String(words || '').trim();
+  if (written) return written.length > MAX_NOTE_CHARS ? null : { type: 'note', text: written, chars };
+  const said = calls.map((call) => (typeof call?.args?.say === 'string' ? call.args.say.trim() : '')).find(Boolean);
+  return said ? { type: 'note', text: said.slice(0, MAX_NOTE_CHARS), chars: chars || 0 } : null;
 }
 
 /** The answer without the words at its end that became a note. */
