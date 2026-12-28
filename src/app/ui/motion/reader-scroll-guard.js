@@ -44,10 +44,16 @@ const ROOM_AWAY = 8;
 
 /** The spare range the box has at its end now (px): at rest it stands this much short of the end, though all that is in it is seen. */
 export const endRoomOf = (box) => Number.parseFloat(box.style?.getPropertyValue?.(END_ROOM)) || 0;
+// While the room changes the browser keeps nothing in place (its scroll anchoring is off). It can still owe the box a move: the chat grew wider and shorter (a panel beside it was closed), what was on
+// screen could only stay where it was by scrolling further than the end, and the browser takes that move later, in whatever room appears there. Given room, the box then walked down by itself, came to
+// rest on its end again, was given more, and so on two pixels at a time (reported on a computer after closing a space). Turning it off drops what was owed; on again, it starts from what is seen.
 const setRoom = (box, px) => {
   if (!box.style) return;
+  box.style.overflowAnchor = 'none';
   if (px > 0) box.style.setProperty(END_ROOM, `${px}px`);
   else box.style.removeProperty(END_ROOM);
+  void box.scrollHeight; // (laid out while it is off)
+  box.style.overflowAnchor = '';
 };
 
 // The extra range at an end matters: recordings from an iPhone showed that without it a swipe from the very end of the chat
