@@ -2,6 +2,14 @@
 // Every version that has notes is here (those before 18.0.0 in older/en.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/en.js');
 export default {
+  "20.8.0": [
+    "<strong>Noureon 20.8.0 Release Notes</strong>",
+    "This release makes the work behind a reply easier to read: the steps are grouped under what the model says on the way, and fold into one line once it starts writing the answer. On a computer a space now opens over the whole page.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Grouped steps: </strong>while a model uses tools, it first says in a sentence or two what it is doing, and the steps in between are grouped under those words; press a group to open it. Once the answer starts, the whole process folds into the “Processed for” line, which you can open again at any time.</li><li><strong>Spaces on a computer: </strong>a space opens over the whole page. The button at the top left brings its chat in from the left, and puts it away again.</li><li><strong>Looking at videos: </strong>for a video or a GIF in a project, the model can choose how many frames go on one sheet, so they can be larger when small text on screen has to be read.</li><li><strong>Side menu: </strong>a branched chat no longer carries a “branch” tag.</li><li><strong>Fixes: </strong>after a side panel is closed, the chat no longer scrolls down slowly by itself; on phones, it is now harder to scroll into a large blank area after sending a message; keys and settings that arrive with “Sync now” or an unlock are shown in Settings at once and are no longer overwritten by older values.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Nothing to do, and there is no database update.</li><li>The words between steps are written by the model itself. They appear only in replies that use tools, and how many there are depends on the model.</li></ul>"
+  ],
   "20.7.0": [
     "<strong>Noureon 20.7.0 Release Notes</strong>",
     "This release adds Spaces: name a topic and the model makes a whole page you can use. What you use often can be pinned to the top of the side menu, and a message added while a reply runs can be sent at once.",

@@ -90,6 +90,6 @@
 - 縮排為 2 空格。
 - 新增條目採正式發布說明語氣，使用「發布說明」、「主要變更」與必要的「相容性」等明確段落；不使用表情符號、敬語式署名、對話式招呼或宣傳口號。
 - 每項內容描述實際交付的功能、修正及影響範圍，避免「更棒」、「更貼心」等無法驗證的主觀形容。
-- `tests/update-logs-data.test.js` 的 `UPDATE_LOGS_CONTENT_HASH` 釘住資料內容（`JSON.stringify` 後的 sha256）；純格式調整不會改變它，新增或修改條目才需要更新該常數與 `UPDATE_LOG_COUNT`。
+- `tests/update-logs-data.test.js` 的 `UPDATE_LOGS_CONTENT_HASH` 釘住資料內容（`JSON.stringify` 後的 sha256）；純格式調整不會改變它，新增或修改條目才需要更新該常數與 `UPDATE_LOG_COUNT`。`tests/data-modules-compatibility.test.js` 的 `EXPECTED_UPDATE_LOG_COUNT` 也要一起改。
 
 `content` 是原始 HTML 字串陣列，`entries.js` 的是繁體中文（原文）。其他語言在同一資料夾的 `en.js`、`fr.js`、`ru.js`、`es.js`，每個檔案是 `{ "版本": [翻譯後的字串陣列] }`；18.0.0 之前的版本放在 `older/` 裡的同名檔案（單一檔案太大），只有要看那些版本時才載入；新版本一律加在外層檔案最前面，外層快超過大小上限時把較舊的一段往 `older/` 移；每個有內容的版本都必須在四個檔案裡有翻譯，字串數量、HTML 標籤的種類與順序要與原文完全相同（`tests/update-logs-translations.test.js` 會檢查，缺一個就失敗）。新版本通知視窗依介面語言載入對應檔案，公開頁面 `/updates` 一次顯示五種語言。發布紀錄不得包含秘密、內部權杖或真實使用者資料。

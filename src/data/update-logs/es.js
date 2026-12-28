@@ -2,6 +2,14 @@
 // Every version that has notes is here (those before 18.0.0 in older/es.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/es.js');
 export default {
+  "20.8.0": [
+    "<strong>Noureon 20.8.0: notas de la versión</strong>",
+    "Esta versión hace más fácil leer el trabajo que hay detrás de una respuesta: los pasos se agrupan bajo lo que el modelo dice por el camino y se pliegan en una línea en cuanto empieza a escribir la respuesta. En el ordenador, un espacio se abre ahora a página completa.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Pasos agrupados: </strong>cuando un modelo usa herramientas, primero dice en una o dos frases qué está haciendo, y los pasos intermedios se agrupan bajo esas frases; pulsa un grupo para abrirlo. Cuando empieza la respuesta, todo el proceso se pliega en la línea «Procesado en», que puedes volver a abrir cuando quieras.</li><li><strong>Espacios en el ordenador: </strong>un espacio se abre a página completa. El botón de arriba a la izquierda trae su chat desde la izquierda y vuelve a guardarlo.</li><li><strong>Ver vídeos: </strong>en un vídeo o un GIF de un proyecto, el modelo puede elegir cuántos fotogramas van en una hoja, para que se vean más grandes cuando hay que leer texto pequeño en pantalla.</li><li><strong>Menú lateral: </strong>un chat ramificado ya no lleva la etiqueta de «rama».</li><li><strong>Correcciones: </strong>al cerrar un panel lateral, el chat ya no baja solo poco a poco; en el teléfono, ahora cuesta más desplazarse hasta una gran zona en blanco después de enviar un mensaje; las claves y los ajustes que llegan con «Sincronizar ahora» o al desbloquear se ven enseguida en Ajustes y ya no se sobrescriben con valores antiguos.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>No hay que hacer nada y la base de datos no cambia.</li><li>Las frases entre pasos las escribe el propio modelo. Solo aparecen en las respuestas que usan herramientas, y cuántas hay depende del modelo.</li></ul>"
+  ],
   "20.7.0": [
     "<strong>Noureon 20.7.0: notas de la versión</strong>",
     "Esta versión añade los Espacios: di un tema y el modelo hace una página entera que puedes usar. Lo que usas a menudo se puede fijar arriba del menú lateral, y un mensaje añadido mientras se responde se puede enviar al momento.",

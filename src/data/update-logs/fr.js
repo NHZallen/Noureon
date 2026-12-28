@@ -2,6 +2,14 @@
 // Every version that has notes is here (those before 18.0.0 in older/fr.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/fr.js');
 export default {
+  "20.8.0": [
+    "<strong>Noureon 20.8.0 : notes de version</strong>",
+    "Cette version rend le travail derrière une réponse plus facile à lire : les étapes sont regroupées sous ce que le modèle dit en chemin, puis se replient en une ligne dès qu’il commence à écrire la réponse. Sur ordinateur, un espace s’ouvre désormais en pleine page.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Étapes regroupées : </strong>quand un modèle utilise des outils, il dit d’abord en une ou deux phrases ce qu’il fait, et les étapes intermédiaires sont regroupées sous ces phrases ; appuyez sur un groupe pour l’ouvrir. Dès que la réponse commence, tout le déroulement se replie en une ligne « Traité en », que vous pouvez rouvrir à tout moment.</li><li><strong>Espaces sur ordinateur : </strong>un espace s’ouvre en pleine page. Le bouton en haut à gauche fait venir sa discussion par la gauche, puis la range.</li><li><strong>Regarder des vidéos : </strong>pour une vidéo ou un GIF d’un projet, le modèle peut choisir combien d’images tiennent sur une planche, afin de les agrandir quand il faut lire un petit texte à l’écran.</li><li><strong>Menu latéral : </strong>une discussion issue d’une branche ne porte plus l’étiquette « branche ».</li><li><strong>Corrections : </strong>après la fermeture d’un panneau latéral, la discussion ne descend plus lentement toute seule ; sur téléphone, il est désormais plus difficile de faire défiler jusqu’à une grande zone vide après l’envoi d’un message ; les clés et les réglages reçus avec « Synchroniser maintenant » ou un déverrouillage s’affichent tout de suite dans les réglages et ne sont plus écrasés par d’anciennes valeurs.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Rien à faire, et la base de données ne change pas.</li><li>Les phrases entre les étapes sont écrites par le modèle. Elles n’apparaissent que dans les réponses qui utilisent des outils, et leur nombre dépend du modèle.</li></ul>"
+  ],
   "20.7.0": [
     "<strong>Noureon 20.7.0 : notes de version</strong>",
     "Cette version ajoute les Espaces : indiquez un sujet et le modèle en fait une page entière, prête à l’emploi. Ce que vous utilisez souvent peut être épinglé en haut du menu latéral, et un message ajouté pendant une réponse peut être envoyé sur-le-champ.",
