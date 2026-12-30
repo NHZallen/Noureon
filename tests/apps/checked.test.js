@@ -43,3 +43,28 @@ test('the worker opens a panel that passed before without trying it, and hands o
   assert.deepEqual(posted.find((message) => message.type === 'opened' && message.key === 'b').finds, [{ words: 'kept' }]);
   service.end();
 });
+
+test('the page hands the worker what a panel passed with, the next time it is opened', async () => {
+  const { createDom } = await import('../behaviours/helpers/create-dom.js');
+  const { createAppHost } = await import('../../src/app/ui/apps/app-host.js');
+  const dom = createDom('<div id="list"><div data-message-index="0"><div id="answer"></div></div></div>');
+  const storage = memory();
+  const opened = [];
+  const client = { draft: async () => null, open: async (code, { checked }) => { opened.push(checked); return { ok: true, tree: [], finds: [{ words: 'a cat' }], makes: [], room: { pace() {}, close() {}, keep: async () => null } }; } };
+  const open = async () => {
+    const place = dom.document.createElement('div');
+    place.className = 'answer-app';
+    place.dataset.code = encodeURIComponent('<Card/>');
+    dom.document.getElementById('answer').replaceChildren(place);
+    // (A host of its own each time, as after the page was loaded again.)
+    createAppHost({ client, checkedPanels: createCheckedPanels({ storage: () => storage, version: '1' }), getLanguage: () => 'en', logger: {} }).hydrate(dom.document);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  try {
+    await open();
+    await open();
+    assert.deepEqual(opened, [null, { finds: [{ words: 'a cat' }] }]);
+  } finally {
+    dom.cleanup();
+  }
+});
