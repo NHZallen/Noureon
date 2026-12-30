@@ -85,7 +85,6 @@ test('the start of the page binds the sign-in page once and checks for a signed-
     handleImportOnAuth: () => {},
     processAuthImport: () => {},
     toggleModal: () => {},
-    installTouchGuards: () => calls.push('installTouchGuards'),
     registerServiceWorker: () => calls.push('registerServiceWorker'),
     showCustomDialog: () => {},
     getComputedStyle: () => ({})
@@ -100,7 +99,6 @@ test('the start of the page binds the sign-in page once and checks for a signed-
   assert.deepEqual(calls, [
     'applyLanguage:zh-TW',
     'getItem:chat_lastUser',
-    'installTouchGuards',
     'registerServiceWorker',
     'class:auth-container:add:visible'
   ]);

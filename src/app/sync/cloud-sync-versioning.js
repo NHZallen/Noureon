@@ -1,3 +1,4 @@
+import { sameJson } from '../runtime/kernel/same-json.js';
 import { panelsChangedAt } from '../../shared/apps/app-state.js';
 
 export function settleCloudUpload(state = {}, attemptedRevision, remoteUpdatedAt) {
@@ -313,14 +314,5 @@ export function mergeConcurrentWorkspaceAppData(base = {}, local = {}, remote = 
   };
 }
 
-function canonicalize(value) {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.keys(value).sort().map(key => [key, canonicalize(value[key])])
-  );
-}
-
-export function cloudValuesEqual(left, right) {
-  return JSON.stringify(canonicalize(left)) === JSON.stringify(canonicalize(right));
-}
+/** Whether both would be stored as the same JSON (kernel/same-json.js). */
+export const cloudValuesEqual = sameJson;

@@ -370,3 +370,24 @@ Allen 的截圖：「正在準備工作空間」的進度條停在 28%，「現�
 - **量法**：`node scripts/perf/scroll/menu.mjs`。瀏覽器會在事件上寫明它有沒有等（`cancelable`）。改前對話、側邊欄的每一處、時間線全部要等，改後全部不用。實際卡多久取決於當時頁面多忙，這裡的無頭瀏覽器量不出來。
 - 量的時候注意：Playwright 找元素（`click`、`waitForSelector`）會在頁面掛一個自己的這種監聽，重新整理後只能用 `page.evaluate`。
 - 測試：`tests/browser/menu-scroll.e2e.js`。
+
+#### 第二輪（2026-12-30，Allen 的錄影：剛重新整理就打開側邊欄，清單停 1.9 秒和 1.0 秒才動）
+
+第一輪只用 Chrome、只在啟動完之後量，漏了兩件事：
+
+1. **Safari 的手勢事件也算「會擋住滑動」**。禁止雙指放大用的 `gesturestart`、`gesturechange`、`gestureend` 掛在整份文件上，會呼叫 `preventDefault`。Chrome 沒有這種事件，量不到。改成 `html, body { touch-action: pan-x pan-y; }`（`base.css`），`pwa/touch-guards.js` 刪掉。側邊欄一列上的觸控、指標監聽也全部標明 `passive`。**這是依 WebKit 的做法判斷的，要在 iPhone 上才能確認。**
+2. **啟動後兩秒頁面忙著同步**，而且多半是白做的：
+   - 存在裝置上的雲端資料每次啟動整份複製三次，雲端說沒有變動也一樣（`cloud-sync-v2-baseline.js`）。現在沒有變動就原樣沿用。
+   - 比對兩份資料時先排序、寫成文字再比。現在一起走一遍，遇到第一個不同就停（`kernel/same-json.js`，用兩萬組隨機資料和舊寫法對過）。
+   - 空白的新對話在合併後排到最後，被當成側邊欄變了，整個重畫。它本來就不顯示，現在不算（`cloud-workspace-live-lifecycle.js`）。
+
+| 啟動後（172 個對話、740 則訊息） | 之前 | 之後 |
+| --- | --- | --- |
+| Chrome，處理器慢 4 倍，超過 50 毫秒的忙碌加起來 | 694 毫秒 | 282 毫秒 |
+| Chrome，最長的一段 | 約 200 毫秒 | 約 100 毫秒 |
+| WebKit，前 2.5 秒沒有回應的時間加起來 | 709 毫秒 | 559 毫秒 |
+| 側邊欄被重畫 | 62 個節點 | 0 |
+
+- 量法：`scripts/perf/scroll/after-start.mjs`（Chrome，`PROFILE=1`、`TRACE=1` 看花在哪）、`webkit-start.mjs`（Linux 的 WebKit）。帳號要有真的規模（`account.mjs`），三個對話的帳號量不出來。
+- **真的 iPhone 上的數字**：網址加 `?meter=1`，右下角會顯示頁面卡住的時間、手指碰到後等了多久、清單多久才動（`runtime/diagnostics/touch-meter.js`）。不記錄、不傳送。
+

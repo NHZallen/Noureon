@@ -4,7 +4,7 @@
 export function installSelectBlur(document) {
   const select = (event) => (event.target?.tagName === 'SELECT' ? event.target : null);
   const pointer = (event) => { const target = select(event); if (target) target.dataset.pointer = '1'; };
-  document.addEventListener('pointerdown', pointer, true);
+  document.addEventListener('pointerdown', pointer, { capture: true, passive: true });
   document.addEventListener('touchstart', pointer, { capture: true, passive: true });
   document.addEventListener('keydown', (event) => { const target = select(event); if (target) delete target.dataset.pointer; }, true);
   document.addEventListener('focusout', (event) => { const target = select(event); if (target) delete target.dataset.pointer; }, true);

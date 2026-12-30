@@ -175,7 +175,6 @@ export function createSidebarChatAstraRenderLifecycle(dependencies = {}) {
       if (window.innerWidth >= 768 || getIsSelectionMode()) return;
       touchMoved = false;
       pressTimer = setTimeout(() => {
-        event.preventDefault();
         showMobileContextMenu(conv.id, event.currentTarget);
         pressTimer = null;
       }, 500);
@@ -206,7 +205,7 @@ export function createSidebarChatAstraRenderLifecycle(dependencies = {}) {
       }
     };
     item.addEventListener('touchstart', startPress, { passive: true });
-    item.addEventListener('touchend', cancelPress);
+    item.addEventListener('touchend', cancelPress, { passive: true });
     item.addEventListener('touchmove', () => {
       touchMoved = true;
       cancelPress();

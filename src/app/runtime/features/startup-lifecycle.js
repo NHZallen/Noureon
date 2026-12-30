@@ -23,7 +23,6 @@ export function createStartupLifecycle({
     handleImportOnAuth,
     processAuthImport,
     toggleModal,
-    installTouchGuards,
     registerServiceWorker,
     showCustomDialog,
     getComputedStyle
@@ -246,7 +245,6 @@ export function createStartupLifecycle({
 
     function runStartupPostlude() {
         provideService(SERVICES.showUpdateDialog, typeof showCustomDialog === 'function' ? showCustomDialog : null);
-        installTouchGuards();
         registerServiceWorker();
         // A page left open across a deployment offers a reload when it cannot load a new piece of the app.
         installStaleChunkRecovery();

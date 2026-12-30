@@ -16,6 +16,7 @@
 //   failed        a marker left by a migration that did not pass its check
 //   disabled      a marker that makes the app ignore this format and use the old item (the way back)
 
+import { sameJson } from './same-json.js';
 import { createPageBase, nextRemoved, weaveOrder } from './workspace-page-base.js';
 
 export const WS2_VERSION = 2;
@@ -691,7 +692,7 @@ export function createWorkspaceStoreV2({
       held: conversations.filter(isStub).map(conversation => conversation.id),
       conversations: conversations.filter(conversation => conversation?.id && !isStub(conversation)).map(conversation => {
         const { json: text } = encodeConversation(conversation, `Conversation ${conversation.id}`);
-        return [conversation.id, fingerprintText(text), said(conversation, text)];
+        return [conversation.id, fingerprintText(text), text];
       }),
       shared: { fp: fingerprintText(json), json }
     };
@@ -701,13 +702,15 @@ export function createWorkspaceStoreV2({
   function pageTook(versions, held = []) {
     if (!page.following || !versions) return;
     const heldById = new Map(held.map(conversation => [conversation?.id, conversation]));
-    for (const [id, fp, words] of versions.conversations || []) {
+    for (const [id, fp, text] of versions.conversations || []) {
       page.forget(id);
       page.versions.set(id, fp);
       const conversation = heldById.get(id);
-      if (!words || !conversation || isStub(conversation)) continue;
+      if (!text || !conversation || isStub(conversation)) continue;
       const { json } = encodeConversation(conversation, `Conversation ${id}`);
-      if (said(conversation, json) === words) page.sameAs.set(id, fingerprintText(json));
+      // (It says the same, whatever the order its fields come in. Every whole conversation comes by here at a start.)
+      if (json === text) page.sameAs.set(id, fp);
+      else if (sameJson(JSON.parse(json), JSON.parse(text))) page.sameAs.set(id, fingerprintText(json));
     }
     for (const [id, fields] of versions.stubs || []) page.stubFields.set(id, fields);
     for (const id of versions.held || []) if (!page.versions.has(id)) page.versions.set(id, '');
@@ -736,7 +739,7 @@ export function createWorkspaceStoreV2({
       return {
         workspace: { ...shared.value, conversations: ids.filter(id => conversations.has(id)).map(id => conversations.get(id)) },
         gone: { conversationIds: gone, folderIds: goneOf('folders'), astraIds: goneOf('astras') },
-        versions: { conversations: [...conversations].map(([id, conversation]) => [id, meta.conversations[id].fp, said(conversation)]), gone, shared: { fp: meta.shared.fp, json: sharedRaw } }
+        versions: { conversations: [...conversations].map(([id, conversation]) => [id, meta.conversations[id].fp, encodeConversation(conversation, `Conversation ${id}`).json]), gone, shared: { fp: meta.shared.fp, json: sharedRaw } }
       };
     });
   }

@@ -126,11 +126,11 @@ export function installIconTooltips(doc = document) {
   };
   const onGone = () => hide();
 
-  doc.addEventListener('pointerover', onOver, true);
-  doc.addEventListener('pointerout', onOut, true);
+  doc.addEventListener('pointerover', onOver, { capture: true, passive: true });
+  doc.addEventListener('pointerout', onOut, { capture: true, passive: true });
   doc.addEventListener('focusin', onFocus, true);
   doc.addEventListener('focusout', onGone, true);
-  doc.addEventListener('pointerdown', onGone, true);
+  doc.addEventListener('pointerdown', onGone, { capture: true, passive: true });
   doc.addEventListener('keydown', onGone, true);
   doc.addEventListener('scroll', onGone, true);
   view.addEventListener('blur', onGone);

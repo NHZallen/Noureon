@@ -100,7 +100,7 @@ export function startPinDrag({ document, keep, read }) {
     if (!node) return;
     hand = { node, id: event.pointerId, x: event.clientX, start: event.clientY, y: event.clientY, touch: event.pointerType !== 'mouse', held: false, moved: false, timer: null, frame: 0 };
     if (hand.touch) hand.timer = win.setTimeout(() => { if (hand && node.parentElement.children.length > 1) lift(); }, HOLD_MS);
-  });
+  }, { passive: true });
   const follow = (x, y) => {
     hand.y = y;
     const far = Math.hypot(x - hand.x, y - hand.start) > SLOP;
@@ -114,9 +114,9 @@ export function startPinDrag({ document, keep, read }) {
   };
   // (A finger is followed by its touches: a browser that takes a move for a scroll tells no more of the pointer, `pointercancel`, but goes on telling of the touch.)
   const isOf = (event) => hand && hand.id === event.pointerId && !(hand.touch && hand.held);
-  document.addEventListener('pointermove', (event) => { if (isOf(event)) follow(event.clientX, event.clientY); });
-  document.addEventListener('pointerup', (event) => { if (isOf(event)) end(); });
-  document.addEventListener('pointercancel', (event) => { if (isOf(event)) end(true); });
+  document.addEventListener('pointermove', (event) => { if (isOf(event)) follow(event.clientX, event.clientY); }, { passive: true });
+  document.addEventListener('pointerup', (event) => { if (isOf(event)) end(); }, { passive: true });
+  document.addEventListener('pointercancel', (event) => { if (isOf(event)) end(true); }, { passive: true });
   const touchHeld = () => Boolean(hand?.touch && hand.held);
   document.addEventListener('touchmove', (event) => { const [touch] = event.touches; if (touchHeld() && touch) follow(touch.clientX, touch.clientY); }, { passive: true });
   document.addEventListener('touchend', () => { if (touchHeld()) end(); }, { passive: true });

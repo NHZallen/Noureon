@@ -45,15 +45,21 @@ function rowKey(collection, row) {
   return typeof row.id === 'string' && row.id ? row.id : null;
 }
 
-function compareRows(collection, left, right) {
-  const leftSeq = BigInt(normalizeSequence(left.sync_seq));
-  const rightSeq = BigInt(normalizeSequence(right.sync_seq));
-  if (leftSeq < rightSeq) return -1;
-  if (leftSeq > rightSeq) return 1;
-  return rowKey(collection, left).localeCompare(rowKey(collection, right));
+// (The number of each row is read once: a baseline is the whole workspace, and it was read anew at every comparison of the sort.)
+function inOrder(collection, rows) {
+  const placed = rows.map(row => ({ row, sequence: BigInt(row.sync_seq), key: rowKey(collection, row) }));
+  const compare = (left, right) => {
+    if (left.sequence < right.sequence) return -1;
+    if (left.sequence > right.sequence) return 1;
+    return left.key.localeCompare(right.key);
+  };
+  // (Rows that were kept in order are in order.)
+  if (placed.every((one, index) => !index || compare(placed[index - 1], one) <= 0)) return rows;
+  return placed.sort(compare).map(({ row }) => row);
 }
 
-function normalizeRows(rows, { userId } = {}) {
+/** `own`: the rows were made for this baseline alone (just parsed), so they are taken and not copied. */
+function normalizeRows(rows, { userId, own = false } = {}) {
   if (!rows || typeof rows !== 'object' || Array.isArray(rows)) {
     throw new TypeError('Remote baseline rows must be an object.');
   }
@@ -73,29 +79,35 @@ function normalizeRows(rows, { userId } = {}) {
         throw new TypeError('Remote baseline row belongs to another user.');
       }
       const current = byKey.get(key);
-      if (!current || BigInt(sequence) >= BigInt(normalizeSequence(current.sync_seq))) {
-        byKey.set(key, { ...structuredClone(sourceRow), sync_seq: sequence });
+      if (!current || BigInt(sequence) >= BigInt(current.sync_seq)) {
+        const row = own ? sourceRow : structuredClone(sourceRow);
+        byKey.set(key, row.sync_seq === sequence ? row : { ...row, sync_seq: sequence });
       }
     }
-    normalized[collection] = [...byKey.values()].sort((left, right) => (
-      compareRows(collection, left, right)
-    ));
+    normalized[collection] = inOrder(collection, [...byKey.values()]);
   }
   return normalized;
 }
 
-export function createRemoteBaseline({ userId, rows, watermark } = {}) {
+// The baselines made here: their rows are checked, in order and nobody else's.
+const made = new WeakSet();
+
+function makeBaseline({ userId, rows, watermark, own = false } = {}) {
   const normalizedUserId = normalizeUserId(userId);
   const normalizedWatermark = normalizeSequence(watermark);
   if (!normalizedUserId) throw new TypeError('Remote baseline requires a user ID.');
   if (normalizedWatermark == null) throw new TypeError('Remote baseline requires a valid watermark.');
-  return {
+  const baseline = {
     version: CLOUD_SYNC_BASELINE_VERSION,
     userId: normalizedUserId,
     watermark: normalizedWatermark,
-    rows: normalizeRows(rows, { userId: normalizedUserId })
+    rows: normalizeRows(rows, { userId: normalizedUserId, own })
   };
+  made.add(baseline);
+  return baseline;
 }
+
+export const createRemoteBaseline = ({ userId, rows, watermark } = {}) => makeBaseline({ userId, rows, watermark });
 
 export function validateRemoteBaseline(value, { userId } = {}) {
   const candidate = parseValue(value);
@@ -104,10 +116,11 @@ export function validateRemoteBaseline(value, { userId } = {}) {
   if (candidate.version !== CLOUD_SYNC_BASELINE_VERSION) return null;
   if (!expectedUserId || normalizeUserId(candidate.userId) !== expectedUserId) return null;
   try {
-    return createRemoteBaseline({
+    return makeBaseline({
       userId: expectedUserId,
       watermark: candidate.watermark,
-      rows: candidate.rows
+      rows: candidate.rows,
+      own: typeof value === 'string'
     });
   } catch {
     return null;
@@ -117,7 +130,7 @@ export function validateRemoteBaseline(value, { userId } = {}) {
 function createCollectionMaps(rows) {
   return Object.fromEntries(COLLECTIONS.map(collection => [
     collection,
-    new Map(rows[collection].map(row => [rowKey(collection, row), structuredClone(row)]))
+    new Map(rows[collection].map(row => [rowKey(collection, row), row]))
   ]));
 }
 
@@ -131,8 +144,9 @@ function applyTombstone(maps, row) {
   }
   if (row.entity_type === 'folder') {
     maps.folders.delete(row.entity_id);
-    for (const conversation of maps.conversations.values()) {
-      if (conversation.folder_id === row.entity_id) conversation.folder_id = null;
+    // (A copy: the row belongs to the baseline before too.)
+    for (const [key, conversation] of maps.conversations) {
+      if (conversation.folder_id === row.entity_id) maps.conversations.set(key, { ...conversation, folder_id: null });
     }
     return;
   }
@@ -140,7 +154,7 @@ function applyTombstone(maps, row) {
 }
 
 export function applyRemoteDeltaPage(baselineValue, page) {
-  const baseline = validateRemoteBaseline(baselineValue, {
+  const baseline = made.has(baselineValue) ? baselineValue : validateRemoteBaseline(baselineValue, {
     userId: baselineValue?.userId
   });
   if (!baseline) throw new TypeError('Remote baseline is invalid.');
@@ -150,6 +164,8 @@ export function applyRemoteDeltaPage(baselineValue, page) {
   if (typeof page.has_more !== 'boolean') {
     throw new TypeError('Remote delta page has_more must be boolean.');
   }
+  // Nothing changed in the cloud, as at most starts: the baseline is what it was.
+  if (!page.changes.length && normalizeSequence(page.next_seq) === baseline.watermark) return baseline;
 
   const maps = createCollectionMaps(baseline.rows);
   let previousSequence = BigInt(baseline.watermark);
@@ -185,11 +201,12 @@ export function applyRemoteDeltaPage(baselineValue, page) {
   }
   const rows = Object.fromEntries(COLLECTIONS.map(collection => [
     collection,
-    [...maps[collection].values()].sort((left, right) => compareRows(collection, left, right))
+    [...maps[collection].values()]
   ]));
-  return createRemoteBaseline({
+  return makeBaseline({
     userId: baseline.userId,
     watermark: nextSequence,
-    rows
+    rows,
+    own: true
   });
 }

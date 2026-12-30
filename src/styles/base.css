@@ -4,8 +4,9 @@
 
 /* important-audit: required: regression override / legacy compatibility - legacy Tailwind utility collisions remain until CSS ownership is fully normalized. */
 
-body {
-    touch-action: manipulation;
+/* No zoom by a pinch or a double tap. (Not by a listener: Safari counts its `gesturestart` as one that may stop any finger, so every list of the page waited for the page, NOU-283.) */
+html, body {
+    touch-action: pan-x pan-y;
 }
     #import-progress-bar {
     transition: width 0.2s ease-in-out;

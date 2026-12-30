@@ -1,4 +1,3 @@
-import { installTouchGuards } from '/src/pwa/touch-guards.js';
 import { createGeneratedImageRuntimeLoader } from '/src/app/runtime/shell/generated-image-runtime.js';
 import { registerServiceWorker } from '/src/pwa/register-service-worker.js';
 import { normalizeFolderColorSelection, resolveFolderColor } from '/src/utils/folder-colors.js';
@@ -918,7 +917,7 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             getItem, getUserKey, loadConfig, loadAppData,
             getText: (key) => getText(key, ''),
             applyLanguage, applyUiTheme, initChatApp: appBootstrapLifecycle.initChatApp, handleLogin, handleImportOnAuth, processAuthImport,
-            toggleModal, installTouchGuards, registerServiceWorker, showCustomDialog, getComputedStyle
+            toggleModal, registerServiceWorker, showCustomDialog, getComputedStyle
         });
 
 let pageStart = null;

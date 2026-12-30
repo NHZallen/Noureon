@@ -120,7 +120,6 @@ function createHarness(overrides = {}) {
     handleImportOnAuth: () => calls.push('handleImportOnAuth'),
     processAuthImport: () => calls.push('processAuthImport'),
     toggleModal: (element, open) => calls.push(`toggleModal:${element.id}:${open}`),
-    installTouchGuards: () => calls.push('installTouchGuards'),
     registerServiceWorker: () => calls.push('registerServiceWorker'),
     showCustomDialog: () => calls.push('showCustomDialog'),
     getComputedStyle: () => ({
@@ -332,7 +331,7 @@ test('startup postlude preserves update dialog, touch guard, and service worker 
   lifecycle.runStartupPostlude();
 
   assert.equal(getService(SERVICES.showUpdateDialog), harness.dependencies.showCustomDialog);
-  assert.deepEqual(harness.calls, ['installTouchGuards', 'registerServiceWorker']);
+  assert.deepEqual(harness.calls, ['registerServiceWorker']);
 });
 
 // Signing in and importing on the sign-in page belong to the shell; the start of the page only binds what it is given.

@@ -82,7 +82,8 @@ function getConversationSidebarState(conversation = {}) {
 
 function getWorkspaceSidebarState(workspace = {}) {
   return {
-    conversations: (workspace.conversations || []).map(getConversationSidebarState),
+    // (The new chat that nothing was written in yet is not shown there. The merge puts it last, and the whole menu was drawn again at every start for it.)
+    conversations: (workspace.conversations || []).filter(conversation => !conversation?.isTemporary).map(getConversationSidebarState),
     folders: workspace.folders || [],
     astras: workspace.astras || []
   };

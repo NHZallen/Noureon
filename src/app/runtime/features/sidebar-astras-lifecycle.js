@@ -63,11 +63,10 @@ export function createSidebarAstrasLifecycle({
             `;
         let pressTimer = null;
         let touchMoved = false;
-        const startPress = (event) => {
+        const startPress = () => {
             if (runtimeWindow.innerWidth >= 768 || getSelectionMode()) return;
             touchMoved = false;
             pressTimer = setTimeoutFn(() => {
-                event.preventDefault();
                 showMobileContextMenuForAstras(ast.id);
                 pressTimer = null;
             }, 500);
@@ -85,7 +84,7 @@ export function createSidebarAstrasLifecycle({
             }
         };
         item.addEventListener('touchstart', startPress, { passive: true });
-        item.addEventListener('touchend', cancelPress);
+        item.addEventListener('touchend', cancelPress, { passive: true });
         item.addEventListener('touchmove', () => { touchMoved = true; cancelPress(); }, { passive: true });
         item.addEventListener('mousedown', startPress);
         item.addEventListener('mouseup', cancelPress);

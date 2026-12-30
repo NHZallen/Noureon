@@ -192,7 +192,7 @@ Allen 的決定：1 按壓改俐落（採計劃書的建議值）、2 照 skill�
 
 - **階段 5 的版面屬性過渡**（`rail.css` 的 `left`／`margin-left` 等）：沒改。這些是「內容真的要讓位」，改成 `transform` 會變成蓋住內容；沒有真機量過掉不掉格之前不動它。`will-change` 7 處檢查過，都在會動的元素上，保留。
 - **階段 7 的列表依序出現與圖示鈕提示框**：沒做。專案列表在背景同步時會整個重畫，依序出現會在每次同步重播，反而是閃爍；提示框要先決定哪些圖示鈕要有，屬於版面決定，等 Allen 說。
-- **雙指縮放**：iOS Safari 其實早就忽略 `user-scalable=no`，擋住縮放的是 `touch-guards.js`。現在 `index.html` 拿掉兩個限制，`installTouchGuards()` 保留名字但不再做事（啟動流程與測試照舊呼叫它）。雙擊縮放仍由 `touch-action: manipulation` 關掉。
+- **雙指縮放**：iOS Safari 其實早就忽略 `user-scalable=no`，擋住縮放的是 `touch-guards.js`。現在 `index.html` 拿掉兩個限制，`installTouchGuards()` 保留名字但不再做事（啟動流程與測試照舊呼叫它）。雙擊縮放仍由 `touch-action: manipulation` 關掉。（2026-12-30：這個檔案已刪除，改用 CSS。）
 - **左選單從邊緣拉出**：照決定 4 沒做。
 - **計劃書 §4 第 15 項（theme-color）**：原本寫「只有一個值」不完全對：`theme-init.js` 與 `color-scheme.js` 已經依主題改這個標籤；實際問題只有淺色主題用藍色，已改成白色。
 

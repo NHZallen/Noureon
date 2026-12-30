@@ -11,7 +11,7 @@ const VEILS = { '#sidebar-overlay': '0 0 0 clamp(18rem, (100vw - 767px) * 999, 2
 // What a phone makes of the same touch once the finger has left (a press on whatever lies there by then) is not done.
 const ONCE_LIFTED = ['mousedown', 'mouseup', 'click'];
 const LATEST_MS = 700;
-function dropPress(win) {
+export function dropPress(win) {
   let timer = 0;
   // (`element.click()` below is no press of the phone.)
   const drop = (event) => { if (!event.isTrusted) return; event.preventDefault(); event.stopImmediatePropagation(); if (event.type === 'click') over(); };

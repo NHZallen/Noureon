@@ -1,6 +1,7 @@
 // The spaces in the left menu (docs/superpowers/specs/2026-12-27-spaces-design.md, §8): every space of the person with its icon, and as the last row "Create a space". What can be done with one is behind a long press
 // on a phone and the "⋯" (or the right button) on a computer. The pinned ones stand with everything else that is pinned (ui/pins/pins.js).
 
+import { dropPress } from '../motion/touch-now.js';
 import { drawPins, registerPins } from '../pins/pins.js';
 import { make } from '../projects/project-parts.js';
 import { spacesBeingMade } from './space-events.js';
@@ -36,12 +37,11 @@ export function createSidebarSpaces({ document, language, spaces, hasAccount = (
       if (!isPhone() || event.pointerType === 'mouse') return;
       held = false;
       from = { x: event.clientX, y: event.clientY };
-      timer = win.setTimeout(() => { held = true; void spaces.showMenu(space, 'side', { point: { x: from.x, y: from.y } }); }, HOLD_MS);
-    });
-    row.addEventListener('pointermove', (event) => { if (timer && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 8) stop(); });
-    for (const name_ of ['pointerup', 'pointercancel', 'pointerleave']) row.addEventListener(name_, stop);
-    // (The finger that held it lifts over what came up: that is not a press on the row. `held` stays until the next press, for a click that comes all the same.)
-    row.addEventListener('touchend', (event) => { if (held) event.preventDefault(); }, { passive: false });
+      timer = win.setTimeout(() => { held = true; dropPress(win); void spaces.showMenu(space, 'side', { point: { x: from.x, y: from.y } }); }, HOLD_MS);
+    }, { passive: true });
+    row.addEventListener('pointermove', (event) => { if (timer && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 8) stop(); }, { passive: true });
+    for (const name_ of ['pointerup', 'pointercancel', 'pointerleave']) row.addEventListener(name_, stop, { passive: true });
+    // (The finger that held it lifts over what came up: that is no press on it (dropPress), nor on the row: `held` stays until the next one.)
     row.addEventListener('contextmenu', (event) => { event.preventDefault(); if (!isPhone()) void spaces.showMenu(space, 'side', { point: { x: event.clientX, y: event.clientY } }); });
     row.addEventListener('click', () => { if (held) { held = false; return; } void spaces.open(space.id); });
     row.addEventListener('keydown', (event) => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void spaces.open(space.id); } });

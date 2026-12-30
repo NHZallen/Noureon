@@ -145,3 +145,15 @@ test('the small picture of a space under a list does not have the browser wait e
   };
   assert.deepEqual([await waited(false), await waited(true)], [true, false]);
 });
+
+test('nothing over a row of the menu may stop a finger, for Safari either: it counts its gestures, and what is said of a pointer, among them', { timeout: 20_000 }, async () => {
+  const { result } = await cdp.send('Runtime.evaluate', { expression: '(() => { const out = [window]; for (let node = document.querySelector(\'#sidebar [data-id="chat-9"] span\'); node; node = node.parentNode) out.push(node); return out; })()' });
+  const { result: fields } = await cdp.send('Runtime.getProperties', { objectId: result.objectId, ownProperties: true });
+  const found = [];
+  for (const { name, value } of fields.filter((one) => /^\d+$/.test(one.name))) {
+    const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: value.objectId });
+    // (The pointer that is over something is a mouse's.)
+    for (const one of listeners) if (/^(touch|gesture|pointer(down|move|up|cancel))/.test(one.type) && !one.passive) found.push(`${one.type} on ${value.description.slice(0, 40)} (${name})`);
+  }
+  assert.deepEqual(found, []);
+});

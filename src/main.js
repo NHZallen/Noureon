@@ -49,6 +49,8 @@ preloadRail(document);
 
 // The app follows what is seen on a phone (the keyboard, the browser's bars): see viewport-lock.js.
 installViewportLock(window, document);
+// (Numbers of a real phone for a list that does not follow the finger, on the screen: only with `?meter=1` in the address.)
+if (/[?&]meter=1\b/.test(window.location.search)) void import('./app/runtime/diagnostics/touch-meter.js').then(({ startTouchMeter }) => startTouchMeter());
 watchPageStill(document);
 
 const recordBootstrapMilestone = (markName, measureName) => {

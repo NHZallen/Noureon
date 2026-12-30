@@ -62,9 +62,8 @@ test('the store of the Nouras scrolls, and the action sheet of the projects keep
   assert.ok(projects.indexOf('.pj-sheet {') < projects.indexOf('.pj-action-sheet {'));
 });
 
-test('the page cannot be zoomed by an input: the viewport keeps maximum-scale=1 and the pinch guard stays', () => {
+test('the page cannot be zoomed by an input: the viewport keeps maximum-scale=1 and the page takes no pinch', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   assert.match(html, /name="viewport"[^>]*maximum-scale=1\.0/);
-  const guards = readFileSync(new URL('../../src/pwa/touch-guards.js', import.meta.url), 'utf8');
-  assert.match(guards, /gesturestart/);
+  assert.match(readFileSync(new URL('base.css', DIR), 'utf8'), /html, body \{\s*touch-action: pan-x pan-y;/);
 });
