@@ -105,7 +105,7 @@ if (config.runsConfigured) {
     // clean-up deleted, shows in the log without waiting for a reply with Python to find it.
     // (Said once at the start, then only when it changes.)
     let said = null;
-    if (host) checkSandbox = () => host.ready().then((state) => {
+    if (host) checkSandbox = () => host.ready({ fresh: true }).then((state) => {
       const event = state.ok ? 'sandbox_ok' : 'sandbox_failed';
       if (event !== said) log(event, { reason: state.reason });
       said = event;

@@ -778,6 +778,11 @@ export function createRunManager({
       return !last ? 'unknown' : last.ok ? 'ok' : 'down';
     },
 
+    /** How long the last asking of the sandbox host took, for /healthz (null before the first). */
+    sandboxCheckMs() {
+      return sandbox?.host?.lastCheckMs?.() ?? null;
+    },
+
     /** Whether images can be made here: the store that keeps the pictures is there. */
     imageAvailable: () => Boolean(files),
 

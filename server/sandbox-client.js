@@ -31,6 +31,8 @@ const RECOVER_ATTEMPTS = 3;
 // How long what `ready` found is trusted: a host that works, and one that does not (asked again sooner, to notice it is back).
 const READY_OK_MS = 30_000;
 const READY_FAILED_MS = 10_000;
+// A host that worked no longer ago than this is taken to work still while it is asked again: asking starts and removes a sandbox, which a reply does not wait for.
+const STILL_TRUSTED_MS = 15 * 60_000;
 
 const bytesOf = (value) => {
   if (value instanceof Uint8Array) return value;
@@ -92,19 +94,32 @@ export function createSandboxHost({ url, token, fetchImpl = fetch, inputLimitByt
   }
 
   // check(), remembered for a short while (and shared by the replies asking at the same time): a reply with Python asks before it is
-  // taken, so that when the host is down the browser makes it instead.
-  let remembered = null;
-  // What the last check found ({ ok, reason, at }), for /healthz: read without asking the host again.
+  // taken, so that when the host is down the browser makes it instead. `fresh`: asked now, whatever is remembered (the periodic check).
+  let remembered = null; // { at, state }
+  let asking = null;
+  // What the last check found ({ ok, reason, at }), for /healthz: read without asking the host again; and how long it took.
   let last = null;
-  function ready() {
-    if (remembered && now() - remembered.at < (remembered.state.ok ? READY_OK_MS : READY_FAILED_MS)) return remembered.promise;
-    const promise = check().then((state) => {
-      if (remembered?.promise === promise) remembered.state = state;
+  let lastMs = null;
+  function askAgain() {
+    if (asking) return asking;
+    const started = Date.now();
+    asking = check().then((state) => {
+      remembered = { at: now(), state };
       last = { ...state, at: now() };
+      lastMs = Date.now() - started;
       return state;
-    });
-    remembered = { at: now(), state: { ok: true }, promise };
-    return promise;
+    }).finally(() => { asking = null; });
+    return asking;
+  }
+  function ready({ fresh = false } = {}) {
+    const age = remembered ? now() - remembered.at : Infinity;
+    if (!fresh && remembered && age < (remembered.state.ok ? READY_OK_MS : READY_FAILED_MS)) return Promise.resolve(remembered.state);
+    const work = askAgain();
+    if (!fresh && remembered?.state.ok && age < STILL_TRUSTED_MS) {
+      work.catch(() => {});
+      return Promise.resolve(remembered.state);
+    }
+    return work;
   }
 
   /** A sandbox for one reply. `onProgress({ stage: 'output', stream, text })` hears what the code prints. */
@@ -348,5 +363,5 @@ export function createSandboxHost({ url, token, fetchImpl = fetch, inputLimitByt
     return sandbox;
   }
 
-  return { configured, check, ready, lastState: () => last, getSandbox };
+  return { configured, check, ready, lastState: () => last, lastCheckMs: () => lastMs, getSandbox };
 }

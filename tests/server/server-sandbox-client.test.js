@@ -157,8 +157,10 @@ test('ready: a host that works is remembered for a while, one that does not is a
   await host.ready();
   assert.equal(asked(), 1, 'remembered for 30 seconds');
   clock = 31_000;
-  await host.ready();
-  assert.equal(asked(), 2);
+  assert.equal((await host.ready()).ok, true);
+  await host.ready({ fresh: true });
+  assert.equal(asked(), 2, 'asked again, once');
+  assert.ok(host.lastCheckMs() >= 0);
 
   const down = createSandboxHost({ url: 'http://127.0.0.1:1', token: TOKEN, now: () => clock });
   assert.equal((await down.ready()).ok, false);
@@ -297,4 +299,37 @@ test('the Python tools of the host\'s cache: asked with a long wait (the first i
   assert.equal(result.restarted, true);
   assert.equal(pipCalls().length, 2, 'the new sandbox is given the tools that were had');
   assert.deepEqual(pipCalls()[1].body.tools, [tool], 'only the one that was cached');
+});
+
+test('ready: a host that worked not long ago answers at once while it is asked again behind; after a long while, or when it did not work, the answer is waited for', async () => {
+  let clock = 0;
+  let answers = [];
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith('/healthz')) return new Promise((resolve) => answers.push(() => resolve(new Response('{}', { status: up ? 200 : 500 }))));
+    return new Response(JSON.stringify({ id: 'a'.repeat(24) }), { status: 200 });
+  };
+  let up = true;
+  const host = createSandboxHost({ url: 'http://runner', token: 'secret', fetchImpl, now: () => clock });
+  const answer = () => answers.splice(0).forEach((go) => go());
+  const first = host.ready(); answer(); await first;
+  up = false;
+  clock = 60_000;
+  assert.equal((await host.ready()).ok, true, 'without waiting for the host');
+  answer();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(host.lastState().ok, false, 'found down behind');
+  clock += 20_000;
+  let settled = false;
+  const next = host.ready().then((state) => { settled = true; return state; });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(settled, false, 'one that did not work is waited for');
+  up = true; answer();
+  assert.equal((await next).ok, true);
+  clock += 20 * 60_000;
+  settled = false;
+  const late = host.ready().then((state) => { settled = true; return state; });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(settled, false, 'after a long while the answer is waited for');
+  answer();
+  await late;
 });

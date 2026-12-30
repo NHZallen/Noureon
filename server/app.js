@@ -195,7 +195,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         return;
       }
       if (route === 'GET /healthz') {
-        send(response, 200, { ok: true, protocol: PROTOCOL_VERSION, build: config.build, ...(instance ? { instance } : {}), runs: Boolean(runs), sandbox: runs?.sandboxState?.() || 'off', uptimeSeconds: Math.round((now() - startedAt) / 1000) }, origin);
+        send(response, 200, { ok: true, protocol: PROTOCOL_VERSION, build: config.build, ...(instance ? { instance } : {}), runs: Boolean(runs), sandbox: runs?.sandboxState?.() || 'off', ...(runs?.sandboxCheckMs?.() != null ? { sandboxMs: runs.sandboxCheckMs() } : {}), uptimeSeconds: Math.round((now() - startedAt) / 1000) }, origin);
         status = 200;
         return;
       }
