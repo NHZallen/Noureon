@@ -222,3 +222,37 @@ test('renderer exposes the supported chart types', () => {
     ...Object.keys(EXTENDED_CHARTS)
   ]);
 });
+
+test('letters written into a message do not have its charts read again; a chart that comes later is still drawn', async () => {
+  const { document, window } = createDocument();
+  const messageList = document.createElement('div');
+  document.body.appendChild(messageList);
+  const chart = { type: 'bar', title: 'Sales', data: [{ label: 'Jan', value: 1 }, { label: 'Feb', value: 2 }] };
+  const message = document.createElement('div');
+  message.className = 'model-message';
+  message.appendChild(createChartPlaceholderElement({ document, chart }));
+  messageList.appendChild(message);
+  const observer = observeMessageCharts({ root: messageList, chartLabel: 'Chart' });
+  const parse = JSON.parse;
+  try {
+    assert.ok(message.querySelector('figure.ac-chart'));
+    // (The drawing of the first chart is itself seen by the watcher, a moment later.)
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    let reads = 0;
+    JSON.parse = (...args) => { reads += 1; return parse(...args); };
+    for (const letter of 'words being written') {
+      const span = document.createElement('span');
+      span.textContent = letter;
+      message.appendChild(span);
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    assert.equal(reads, 0);
+    message.appendChild(createChartPlaceholderElement({ document, chart }));
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    assert.equal(message.querySelectorAll('figure.ac-chart').length, 2);
+  } finally {
+    JSON.parse = parse;
+    observer?.disconnect();
+    window.close();
+  }
+});

@@ -169,6 +169,10 @@ const mountAndHydrateCharts = (root, chartLabel) => {
   });
 };
 
+// Words that are being written come as one element for each letter: only what holds a chart, or lands inside one, is looked at.
+const HOLDS_CHART = '.ac-chart-placeholder, .ac-chart[data-chart-payload]';
+const concernsCharts = (node) => node.matches?.(HOLDS_CHART) || node.closest?.('.ac-chart') || node.querySelector?.(HOLDS_CHART);
+
 export function observeMessageCharts({ root, chartLabel = 'Chart' } = {}) {
   if (!root?.querySelectorAll) return null;
   const existing = OBSERVED_ROOTS.get(root);
@@ -179,7 +183,7 @@ export function observeMessageCharts({ root, chartLabel = 'Chart' } = {}) {
   const observer = new Observer((records) => {
     records.forEach((record) => {
       record.addedNodes.forEach((node) => {
-        if (node.nodeType === 1) mountAndHydrateCharts(node, chartLabel);
+        if (node.nodeType === 1 && concernsCharts(node)) mountAndHydrateCharts(node, chartLabel);
       });
     });
   });

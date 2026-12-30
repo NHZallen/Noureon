@@ -391,7 +391,9 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
   /** Keeps filling the places that come later. */
   const watch = (root = document.body) => {
     hydrate(root);
-    new MutationObserver((changes) => { if (changes.some((change) => change.addedNodes.length)) hydrate(root); }).observe(root, { childList: true, subtree: true });
+    // (Only what brings a place with it: the letters of an answer being written would have the whole page looked through for each of them.)
+    const bringsPlace = (node) => node.nodeType === 1 && (node.matches(PLACE) || node.querySelector(PLACE) !== null);
+    new MutationObserver((changes) => { if (changes.some((change) => [...change.addedNodes].some(bringsPlace))) hydrate(root); }).observe(root, { childList: true, subtree: true });
   };
   /** What an app says now, by its code: '' when it is not open. */
   const wordsFor = (code) => { const app = [...apps].find((one) => one.code.trim() === String(code).trim() && one.tree); return app ? appWords(app.tree) : ''; };

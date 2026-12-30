@@ -395,3 +395,52 @@ test('streaming markdown renderer source avoids provider, storage, and runtime p
     assert.equal(source.includes(forbidden), false, `source should not include ${forbidden}`);
   }
 });
+
+// (A stand-in for marked: what follows the opening ``` is one block of code, up to the closing one or as far as it is written.)
+const asCode = (text) => { const [before, after] = text.split('```js\n'); if (after === undefined) return `<p>${before}</p>`; const [code, rest = ''] = after.split('```\n'); return `<p>${before}</p><pre><code class="language-js">${code}</code></pre><p>${rest}</p>`; };
+
+test('a block of code keeps its node and its colours when the answer is drawn again', () => {
+  const { document, cleanup } = createDom('<div id="target"></div>');
+  try {
+    const target = document.getElementById('target');
+    const { feature } = createFeatureHarness(document, { renderMarkdown: asCode, renderMarkdownWithFormulas: asCode });
+    const renderer = feature.createStreamingMarkdownRenderer(target);
+    renderer.appendText('```js\nconst a = 1;\n');
+    const growing = target.querySelector('pre > code');
+    // What the highlighter does to it.
+    growing.innerHTML = '<span class="hljs-keyword">const</span> a = 1;\n';
+    growing.classList.add('hljs');
+    growing.dataset.highlighted = 'true';
+
+    renderer.appendText('const b = 2;\n');
+    const longer = target.querySelector('pre > code');
+    assert.equal(longer.textContent, 'const a = 1;\nconst b = 2;\n');
+    assert.equal(longer.querySelectorAll('.hljs-keyword').length, 1, 'the line that had its colour keeps it');
+    assert.equal(longer.dataset.highlighted, undefined, 'and the block is coloured again, the new line with it');
+
+    longer.innerHTML = 'coloured';
+    longer.textContent = 'const a = 1;\nconst b = 2;\n';
+    longer.dataset.highlighted = 'true';
+    renderer.appendText('```\nmore words\n');
+    // (Not assert.equal on two nodes: when it fails, writing out what they are takes all the memory.)
+    assert.ok(target.querySelector('pre > code') === longer, 'a block that did not change is the same node');
+  } finally {
+    cleanup();
+  }
+});
+
+test('while a table is being written the text before it is not worked out again', () => {
+  const { document, cleanup } = createDom('<div id="target"></div>');
+  try {
+    const target = document.getElementById('target');
+    const { feature, renderCalls } = createFeatureHarness(document);
+    const renderer = feature.createStreamingMarkdownRenderer(target);
+    renderer.appendText('Before the table.\n\n| a | b |\n|---|---|\n');
+    const prefixRenders = () => renderCalls.filter(([, text]) => typeof text === 'string' && text.startsWith('Before the table.') && !text.includes('| a |')).length;
+    const first = prefixRenders();
+    for (const cell of ['| 1 ', '| 2 |\n', '| 3 ', '| 4 |\n']) renderer.appendText(cell);
+    assert.equal(prefixRenders(), first);
+  } finally {
+    cleanup();
+  }
+});

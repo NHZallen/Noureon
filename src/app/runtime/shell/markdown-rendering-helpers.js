@@ -215,6 +215,9 @@ export function createMarkdownRenderingHelpers({
     });
   };
 
+  // An answer that is being written is set again at every new line: each formula is set once.
+  const FORMULAS_KEPT = 400;
+  const setFormulas = new Map();
   function renderFormula({ displayMode, formula }) {
     const katex = givenKatex || getKatex();
     if (!katex && loadKatex) {
@@ -222,6 +225,14 @@ export function createMarkdownRenderingHelpers({
       const element = displayMode ? 'div' : 'span';
       return `<${element} class="math-pending" data-display="${displayMode ? '1' : '0'}" data-formula="${escapeHtml(formula)}">${escapeHtml(formula)}</${element}>`;
     }
+    const key = `${displayMode ? '1' : '0'}${formula}`;
+    const kept = setFormulas.get(key);
+    if (kept !== undefined) return kept;
+    const keep = (html) => {
+      if (setFormulas.size >= FORMULAS_KEPT) setFormulas.delete(setFormulas.keys().next().value);
+      setFormulas.set(key, html);
+      return html;
+    };
     try {
       const normalizedFormula = normalizeDoubleEscapedTex(decodeFormula(formula));
       const displayChunks = displayMode ? splitDisplayFormula(normalizedFormula) : [normalizedFormula];
@@ -233,16 +244,16 @@ export function createMarkdownRenderingHelpers({
               throwOnError: true
             })}</span>`
           )).join('');
-          return `<div class="katex-display katex-display-responsive">${lines}</div>`;
+          return keep(`<div class="katex-display katex-display-responsive">${lines}</div>`);
         } catch {
           // Keep the original expression intact when a visually convenient split
           // would separate a TeX construct that must be parsed as one unit.
         }
       }
-      return katex.renderToString(normalizedFormula, {
+      return keep(katex.renderToString(normalizedFormula, {
         displayMode,
         throwOnError: false
-      });
+      }));
     } catch (error) {
       logger.error(displayMode ? 'KaTeX block rendering error:' : 'KaTeX inline rendering error:', error);
       const label = displayMode ? getText('formulaBlockError', 'Math formula rendering error') : getText('formulaInlineError', 'Formula error');

@@ -10,7 +10,7 @@ import * as charts from '../../../src/app/ui/charts/chart-renderer.js';
 const paragraph = '這是一段說明文字，講解程式的作法與原因，讓長度接近真實回答。公式 $a^2+b^2=c^2$ 與 $$\\int_0^1 x^2 dx = \\frac{1}{3}$$ 也會出現。\n\n';
 const code = '```javascript\nfunction add(a, b) {\n  return a + b;\n}\nconst list = [1, 2, 3].map((n) => add(n, 2));\n```\n\n';
 const table = '| 項目 | 值 |\n|---|---|\n| a | 1 |\n| b | 2 |\n\n';
-const chart = '```chart\n{"type":"bar","title":"比較","labels":["甲","乙","丙"],"values":[3,5,2]}\n```\n\n';
+const chart = '```chart\n{"type":"bar","title":"比較","data":[{"label":"甲","value":3},{"label":"乙","value":5},{"label":"丙","value":2}]}\n```\n\n';
 const answerOf = (sections) => chart + Array.from({ length: sections }, (_, index) => `## 第 ${index} 節\n\n${paragraph}${code}${index % 3 === 0 ? table : ''}`).join('');
 
 window.run = async () => {
@@ -29,8 +29,9 @@ window.run = async () => {
   const parse = JSON.parse;
   JSON.parse = (...args) => { parses += 1; return parse(...args); };
   const out = {};
-  for (const sections of [5, 20]) {
-    const answer = answerOf(sections);
+  // (The last one: a long paragraph with no new line after a chart, so its words arrive as letters.)
+  const answers = [...[5, 20].map((sections) => answerOf(sections)), chart + '這是一段很長的話，一個字一個字地寫出來，中間沒有換行。'.repeat(40)];
+  for (const answer of answers) {
     const message = document.createElement('div');
     message.className = 'model-message';
     const target = document.createElement('div');
@@ -44,17 +45,19 @@ window.run = async () => {
     let lost = 0;
     let chunks = 0;
     for (let at = 0; at < answer.length; at += 24) {
-      const before = target.querySelectorAll('pre code[data-highlighted]').length;
+      // (What is on the screen in colour: a piece that goes and comes back is a flash.)
+      const coloured = () => target.querySelectorAll('pre code [class^="hljs-"]').length;
+      const before = coloured();
       const started = performance.now();
       renderer.appendText(answer.slice(at, at + 24));
       document.body.offsetHeight;
       await Promise.resolve();
       busy += performance.now() - started;
       chunks += 1;
-      lost += Math.max(0, before - target.querySelectorAll('pre code[data-highlighted]').length);
+      lost += Math.max(0, before - coloured());
       target.querySelectorAll('pre code:not([data-highlighted])').forEach((element) => { if (!element.closest('.streaming-current-line')) hljs.highlightElement(element); });
     }
-    out[`${answer.length} chars`] = { chunks, fullRenders: renders, mainThreadMs: Math.round(busy), highlightsThrownAway: lost, jsonParses: parses };
+    out[`${answer.length} chars`] = { chunks, fullRenders: renders, mainThreadMs: Math.round(busy), colouredPiecesLost: lost, jsonParses: parses };
   }
   JSON.parse = parse;
   return out;

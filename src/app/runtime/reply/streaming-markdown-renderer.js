@@ -59,7 +59,9 @@ export function createStreamingMarkdownFeature({
     let lastFinalizedRenderKey = null;
     let lastCurrentRenderKey = null;
 
-    const STABLE_BLOCK_SELECTOR = '.ac-chart[data-chart-payload], .table-scroll-container, .ac-file-card[data-file-id], .answer-app[data-code]';
+    // What is the same after the answer is drawn again keeps its node: a chart does not draw itself again, and a finished block of code keeps its colours (they would
+    // go and come back at every new line).
+    const STABLE_BLOCK_SELECTOR = '.ac-chart[data-chart-payload], .table-scroll-container, .ac-file-card[data-file-id], .answer-app[data-code], pre > code';
 
     const getStableBlockSignature = (node) => {
       if (node.matches?.('.ac-chart[data-chart-payload]')) {
@@ -74,6 +76,10 @@ export function createStreamingMarkdownFeature({
       if (node.matches?.('.answer-app[data-code]')) {
         return `app:${node.dataset.code}`;
       }
+      if (node.matches?.('pre > code')) {
+        // (The words and the language named; colouring changes neither.)
+        return `code:${node.className.match(/language-\S+/)?.[0] || ''}:${node.textContent}`;
+      }
       return '';
     };
 
@@ -87,11 +93,26 @@ export function createStreamingMarkdownFeature({
           stableBlocks.set(signature, entries);
         });
       });
+      const used = new Set();
+      const written = [];
       nextRoot.querySelectorAll(STABLE_BLOCK_SELECTOR).forEach((node) => {
         const entries = stableBlocks.get(getStableBlockSignature(node));
         const existing = entries?.shift();
-        if (existing) node.replaceWith(existing);
+        if (existing) { node.replaceWith(existing); used.add(existing); } else if (node.matches('pre > code')) written.push(node);
       });
+      if (written.length) keepColours(written, [...stableBlocks.values()].flat().filter((node) => !used.has(node) && node.matches('pre > code') && node.firstElementChild));
+    };
+
+    // The block of code still being written has more in it than the last time: the lines that had their colours keep them, and only what is new waits to be coloured.
+    const keepColours = (written, coloured) => {
+      for (const code of written) {
+        const text = code.textContent;
+        const before = coloured.find((node) => text.startsWith(node.textContent) && node.className.includes(code.className));
+        if (!before) continue;
+        const rest = text.slice(before.textContent.length);
+        code.replaceChildren(...[...before.childNodes].map((child) => child.cloneNode(true)), document.createTextNode(rest));
+        code.classList.add('hljs');
+      }
     };
 
     const setFinalizedHTML = (html, renderKey) => {
@@ -149,6 +170,8 @@ export function createStreamingMarkdownFeature({
     };
 
     const renderStablePrefix = (prefix = '') => {
+      // While a table, a chart, a file or a panel is written, what stands before it stays as it is: it is not worked out again at every frame.
+      if (lastFinalizedRenderKey === `formula:${prepareRenderText(prefix)}`) return;
       const openKeys = preserveCouncilDetails ? getOpenCouncilDetailKeys(finalizedNode) : null;
       const { html, renderText } = renderTextToHTML(prefix, true);
       setFinalizedHTML(html, `formula:${renderText}`);
