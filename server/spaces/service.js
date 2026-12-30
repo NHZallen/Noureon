@@ -72,8 +72,8 @@ export function createSpaces({ store, abilities, log = noop, now = Date.now, run
   let ticking = false;
   const running = new Set();
 
-  const found = async (userId, id, { whole = false } = {}) => {
-    const row = await (whole ? store.whole : store.get)(userId, id);
+  const found = async (userId, id, { whole = false, working = false } = {}) => {
+    const row = await (whole ? store.whole : working ? store.working : store.get)(userId, id);
     if (!row) throw new SpaceError('not_found', 'There is no such space.');
     return row;
   };
@@ -287,12 +287,13 @@ export function createSpaces({ store, abilities, log = noop, now = Date.now, run
 
     /** Something the page of a space asks for (abilities.js). `secrets` are used for this call only. */
     async call(userId, id, name, args, secrets, signal) {
-      return abilities.call({ space: await found(userId, id, { whole: true }), name, args, secrets, signal });
+      return abilities.call({ space: await found(userId, id, { working: true }), name, args, secrets, signal });
     },
     runJobNow: runNow,
     tryOut,
     settleJob: settle,
     whole: (userId, id) => found(userId, id, { whole: true }),
+    working: (userId, id) => found(userId, id, { working: true }),
     keysOf: (id) => store.keysOf(id),
     versionsOf: (id) => store.versions(id),
     personal: (row) => PERSONAL_USES.filter((name) => (row.uses || []).includes(name)),

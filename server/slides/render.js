@@ -68,10 +68,11 @@ export async function renderContactSheets(presentation, { kit, language = 'zh-TW
   const selected = layout.slides.slice(0, MAX_REVIEWED_SLIDES);
   const groups = groupReviewedSlides(selected);
   const label = LABELS[language] || LABELS.en;
-  const small = (image, width, quality) => {
+  // (Encoded off the main thread, so that the server goes on with others while the sheets are made.)
+  const small = async (image, width, quality) => {
     const canvas = createCanvas(width, Math.max(1, Math.round((width * image.height) / image.width)));
     canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toBuffer('image/jpeg', quality);
+    return canvas.encode('jpeg', quality);
   };
   const images = [];
   for (const [groupIndex, group] of groups.entries()) {
@@ -93,10 +94,10 @@ export async function renderContactSheets(presentation, { kit, language = 'zh-TW
       // Decks of other proportions (4:3) are drawn whole, centred in the cell.
       const fit = Math.min(SHEET.cellWidth / width, SHEET.cellHeight / height);
       context.drawImage(picture, x + (SHEET.cellWidth - width * fit) / 2, y + 28 + (SHEET.cellHeight - height * fit) / 2, width * fit, height * fit);
-      onSlide({ index: groupIndex * 4 + slot, total: selected.length, number: slide.number, url: dataUrl(small(picture, 160, 60)) });
+      onSlide({ index: groupIndex * 4 + slot, total: selected.length, number: slide.number, url: dataUrl(await small(picture, 160, 60)) });
     }
-    images.push(sheet.toBuffer('image/jpeg', 85).toString('base64'));
-    onSheet({ index: groupIndex, total: groups.length, url: dataUrl(small(sheet, 360, 60)) });
+    images.push((await sheet.encode('jpeg', 85)).toString('base64'));
+    onSheet({ index: groupIndex, total: groups.length, url: dataUrl(await small(sheet, 360, 60)) });
   }
   return { images, checkedSlides: selected.length, totalSlides: layout.slides.length };
 }

@@ -634,7 +634,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         const bytes = Buffer.from(body.data, 'base64');
         if (!bytes.length || bytes.length > LIMITS.maxSharedFileBytes) throw new RequestError(ERROR_CODES.requestTooLarge, 'The file must be at most 30 MB.', { reason: 'too_large' });
         try {
-          send(response, 200, await projectReader.upload({ userId: user.id, projectId: projectUpload[1].toLowerCase(), bytes: new Uint8Array(bytes), mimeType }), origin);
+          send(response, 200, await projectReader.upload({ userId: user.id, projectId: projectUpload[1].toLowerCase(), bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), mimeType }), origin);
           status = 200;
           return;
         } catch (error) {

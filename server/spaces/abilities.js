@@ -269,8 +269,9 @@ export function createAbilities({ store, db, files, connectors = null, memory = 
     'files.picture': async ({ space, args }) => {
       const file = await fileOf(space, args.id);
       if (kindOf(file.mime) !== 'image') refuse('That file is not a picture.');
-      const small = await makeThumbnail(await bytesOf(file), file.mime, { side: count(args.side, 480, 2000) });
-      return small ? { type: small.mimeType, base64: small.data } : { type: file.mime, base64: base64(await bytesOf(file)) };
+      const bytes = await bytesOf(file);
+      const small = await makeThumbnail(bytes, file.mime, { side: count(args.side, 480, 2000) });
+      return small ? { type: small.mimeType, base64: small.data } : { type: file.mime, base64: base64(bytes) };
     },
     'files.open': async ({ space, args }) => { const file = await fileOf(space, args.id); return { type: file.mime, name: file.name, base64: base64(await bytesOf(file)) }; },
     'files.add': addFile,

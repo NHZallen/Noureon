@@ -6,6 +6,8 @@ export const MAX_SPACES = 100;
 const VERSIONS_KEPT = 12;
 // (Without the page, its program, the template and the envelope: what a list needs.)
 const LISTED = 'id,user_id,conversation_id,name,icon,job_when,time_zone,uses,sites,needs,next_run_at,last_run_at,last_status,last_error,failures,pinned,origin_id,granted,own_files,created_at,updated_at,key_version,provider:template->model->>provider';
+// (What a running page asks for is answered with: all but the page itself and its program, which are up to 400,000 and 60,000 characters and are not needed for that.)
+const WORKING = `${LISTED},template`;
 const SHARED = 'code,share_id,user_id,space_id,origin_id,owner_name,name,icon,source,job,job_when,uses,sites,with_private,data,files,created_at';
 
 export function createSpaceStore({ db, vault }) {
@@ -18,6 +20,7 @@ export function createSpaceStore({ db, vault }) {
     ofChat: (userId, conversationId) => list('spaces', { filters: { user_id: `eq.${userId}`, conversation_id: `eq.${conversationId}` }, select: `${LISTED},told,told_at`, order: 'updated_at.desc', limit: 10 }),
     toldBy: async (userId, id) => first(await db.select('spaces', { filters: mine(userId, id), select: `${LISTED},told,told_at`, limit: 1 })),
     get: async (userId, id) => first(await db.select('spaces', { filters: mine(userId, id), select: LISTED, limit: 1 })),
+    working: async (userId, id) => first(await db.select('spaces', { filters: mine(userId, id), select: WORKING, limit: 1 })),
     whole: async (userId, id) => first(await db.select('spaces', { filters: mine(userId, id), select: '*', limit: 1 })),
     /** The space of the person that is the one shared as `originId`, or came from it: its id, or ''. */
     async owned(userId, originId) {

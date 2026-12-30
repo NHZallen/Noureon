@@ -95,7 +95,7 @@ export function createSpaceRoutes({ spaces = null, making = (_userId) => [], sha
       const user = await authenticate(request);
       if (calls && !calls.take(user.id)) fail(ERROR_CODES.rateLimited, 'Too many requests.');
       await guarded(async () => {
-        const space = await spaces.whole(user.id, file[1]);
+        const space = await spaces.working(user.id, file[1]);
         const found = await abilities.fileOf(space, file[2]);
         const bytes = await abilities.bytesOf(found);
         const side = Number(url.searchParams.get('side')) || 0;

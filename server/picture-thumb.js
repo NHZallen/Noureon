@@ -33,7 +33,8 @@ export async function makeThumbnail(bytes, mimeType = 'image/png', { side = THUM
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, width, height);
       context.drawImage(picture, 0, 0, width, height);
-      return { mimeType: 'image/jpeg', data: surface.toBuffer('image/jpeg', quality).toString('base64') };
+      // (Encoded off the main thread: the server goes on with others meanwhile.)
+      return { mimeType: 'image/jpeg', data: (await surface.encode('jpeg', quality)).toString('base64') };
     } catch {
       // A picture this library cannot read: below.
     }
