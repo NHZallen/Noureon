@@ -335,3 +335,27 @@ test('a reply of the server goes behind a message somebody else wrote at its pla
   await write({ id: again, sequence: 1, parts: [{ text: 'another answer' }] });
   assert.deepEqual(await places(), [[question.id, 0], [again, 1], [reply, 2]]);
 });
+
+test('a run that is over keeps nothing of what was asked, however it ended; one that is running keeps it', async () => {
+  const erin = await database.createUser();
+  const conversation = conversationRow();
+  await callWith(database.asUser(erin), 'upsert_workspace_conversations', [conversation]);
+  const start = async () => (await database.service.query('select public.server_start_run($1, $2, $3, $4::jsonb, $5, $6::smallint, $7, $8) as id', [erin, conversation.id, id(), '{}', 'sealed', 1, new Date(Date.now() + 3600_000).toISOString(), 10]))[0].id;
+  const write = (run) => database.service.query('update public.server_runs set spec = $2::jsonb where id = $1', [run, '{"request":{"history":[]}}']);
+  const kept = async (run) => (await database.service.query('select spec is not null as kept from public.server_runs where id = $1', [run]))[0].kept;
+  for (const status of ['done', 'failed', 'stopped']) {
+    const run = await start();
+    await write(run);
+    assert.equal(await kept(run), true, 'kept while it may still be made');
+    await database.service.query('update public.server_runs set status = $2 where id = $1', [run, status]);
+    assert.equal(await kept(run), false, status);
+    // (The request is written while the model is already asked: it may arrive after the end.)
+    await write(run);
+    assert.equal(await kept(run), false, `${status}, written late`);
+  }
+  const lost = await start();
+  await write(lost);
+  await database.service.query("update public.server_runs set heartbeat_at = now() - interval '1 hour', attempts = 99 where id = $1", [lost]);
+  await database.service.query('select * from public.server_claim_stale_runs(60, 3, 10)');
+  assert.equal(await kept(lost), false, 'given up by the database itself');
+});

@@ -601,7 +601,7 @@ export function createRunManager({
         else await writer.finish([{ text: errorText(spec.request.language, failure) }], 'error', { serverError: failure, replyNotice: { kind: 'failed', detail: errorWords(spec.request.language, failure) } });
         if (words) finalStatus = 'complete';
         else Object.assign(taskEnd, { status: 'failed', code: ERROR_CODES.timeLimit });
-        await close(runId, { status: 'failed', errorCode: ERROR_CODES.timeLimit, usage: { toolCalls: result.toolCalls }, ...(isImage ? { clearSpec: true } : {}) });
+        await close(runId, { status: 'failed', errorCode: ERROR_CODES.timeLimit, usage: { toolCalls: result.toolCalls } });
         return;
       }
       // What the person added that no boundary of the reply took: the page sends it as the next message (what the model did see is in the reply's run record).
@@ -620,7 +620,7 @@ export function createRunManager({
       const parts = steer && result.status === 'stopped' ? cutToShown(result.parts, live.answer, entry?.shown) : result.parts;
       await writer.finish(parts, 'complete', Object.keys(extras).length ? extras : null);
       finalStatus = 'complete';
-      await close(runId, { status: result.status === 'stopped' ? 'stopped' : 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, ...(Object.keys(marks).length ? { marks } : {}), ...(result.rounds?.length ? { rounds: result.rounds } : {}), ...(times.length ? { times } : {}) }, ...(isImage ? { clearSpec: true } : {}) });
+      await close(runId, { status: result.status === 'stopped' ? 'stopped' : 'done', usage: { toolCalls: result.toolCalls, elapsedMs: result.run?.elapsedMs, ...(Object.keys(marks).length ? { marks } : {}), ...(result.rounds?.length ? { rounds: result.rounds } : {}), ...(times.length ? { times } : {}) } });
       // A reply that wrote a presentation is looked at next, as a run of its own (recorded before the page is told this one is over).
       if (result.status === 'done' && !controller.signal.aborted && result.notice?.kind !== 'interrupted') visionNext = await planVision({ userId, spec: cursor.messageId === spec.assistantMessageId ? spec : { ...spec, assistantMessageId: cursor.messageId, sequence: cursor.sequence }, secrets, result }).catch((error) => {
         log('vision_not_started', { runId, message: String(error?.message || '').slice(0, 160) });
@@ -652,7 +652,7 @@ export function createRunManager({
       } catch (writeError) {
         log('final_write_failed', { runId, message: String(writeError?.message || '').slice(0, 160) });
       }
-      await close(runId, { status: 'failed', errorCode: failure.code, ...(isImage ? { clearSpec: true } : {}) });
+      await close(runId, { status: 'failed', errorCode: failure.code });
     } finally {
       // Those watching are told it is over only once the finished message is written, so what they read then is whole.
       if (controller.signal.reason === RESTART) closeWatchers(live);
