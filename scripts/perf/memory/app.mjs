@@ -46,7 +46,7 @@ if (process.env.REAL) {
 const chats = Array.from({ length: 40 }, (_, index) => ({ id: randomUUID(), title: `Chat ${index}`, model: 'test/model', provider: 'openrouter', metadata: {}, created_at: new Date(Date.UTC(2026, 10, 1, 0, index)).toISOString(), updated_at: new Date(Date.UTC(2026, 10, 1, 0, index)).toISOString() }));
 await sql.query('select public.upsert_workspace_conversations($1::jsonb)', [JSON.stringify(chats)]);
 for (const [index, chat] of chats.entries()) {
-  const messages = Array.from({ length: index === 19 && process.env.LONGCHAT ? 400 : 30 }, (_, at) => ({ id: randomUUID(), conversation_id: chat.id, role: at % 2 ? 'model' : 'user', sequence: at + 1, status: 'complete', metadata: {}, created_at: chat.created_at, parts: at % 2 ? [{ text: answer(index, at) }] : [{ text: `Question ${at} of chat ${index}` }] }));
+  const messages = Array.from({ length: index === 38 && process.env.LONGCHAT ? 400 : 30 }, (_, at) => ({ id: randomUUID(), conversation_id: chat.id, role: at % 2 ? 'model' : 'user', sequence: at + 1, status: 'complete', metadata: {}, created_at: chat.created_at, parts: at % 2 ? [{ text: answer(index, at) }] : [{ text: `Question ${at} of chat ${index}` }] }));
   if (index >= 30 && !photo) messages[0].parts.push({ inlineData: { mimeType: 'image/png', data: randomBytes(1024 * 1024).toString('base64') } });
   // (REAL=1: two photos of a phone's size, 3024 × 4032, in a recent message, so that they are shown.)
   if (index >= 35 && photo) messages[28].parts.push({ inlineData: { mimeType: 'image/jpeg', data: photo } }, { inlineData: { mimeType: 'image/jpeg', data: photo.slice(0, -4) + photo.slice(-4) } });
@@ -117,7 +117,7 @@ console.log(`an empty browser: ${(await whole()).toFixed(0)} MB`);
 await page.goto(`${APP}/`);
 await page.waitForFunction(() => document.querySelector('#app-container.visible') && !document.querySelector('[data-startup-skeleton]'), null, { timeout: 300_000 });
 await page.click('#close-latest-update-modal-btn', { timeout: 3000 }).catch(() => {});
-await wait(15_000);
+await wait(process.env.QUICK ? 5000 : 15_000);
 await measure('after the start');
 await parts('after the start');
 if (process.env.DOM) console.log((await page.evaluate(() => [...document.body.children].map((node) => [node.getElementsByTagName('*').length, `${node.tagName.toLowerCase()}#${node.id || String(node.className).slice(0, 30)}`]).concat([...document.querySelectorAll('#settings-modal > * > *, #settings-modal section, template')].map((node) => [(node.content || node).querySelectorAll('*').length, `  ${node.id || node.tagName}`])).sort((a, b) => b[0] - a[0]).slice(0, 25))).map((row) => row.join(' ')).join('\n'));
@@ -126,7 +126,8 @@ const open = async (title) => {
   await page.locator('#history-list .conversation-title-text', { hasText: new RegExp(`^${title}$`) }).first().click();
   await wait(900);
 };
-for (let index = 39; index >= 30; index -= 1) await open(`Chat ${index}`);
+const quick = Boolean(process.env.QUICK); // (straight to the long chat)
+if (!quick) for (let index = 39; index >= 30; index -= 1) await open(`Chat ${index}`);
 await wait(3000);
 await measure('after ten chats with a photo');
 if (process.env.SNAPSHOT) {
@@ -153,14 +154,15 @@ if (process.env.SNAPSHOT) {
   console.log(`objects over 200 KB: ${large.length}, ${(large.reduce((sum, one) => sum + one[0], 0) / 1048576).toFixed(1)} MB`);
   for (const [size, type, name] of large.sort((a, b) => b[0] - a[0]).slice(0, 14)) console.log(`  ${(size / 1048576).toFixed(2)} MB ${type} ${name}`);
 }
-for (let index = 29; index >= 20; index -= 1) await open(`Chat ${index}`);
+if (!quick) for (let index = 29; index >= 20; index -= 1) await open(`Chat ${index}`);
 await wait(3000);
 await measure('after ten more chats');
 if (process.env.LONG) { await wait(75_000); await measure('a minute later (old chats let go)'); }
 await open('Chat 39');
 await wait(3000);
 await measure('looking at a chat with two photos');
-if (process.env.LONGCHAT) { await open('Chat 19'); await wait(8000); await measure('a chat of 400 messages, open'); console.log('made of', JSON.stringify(await page.evaluate(() => { const list = document.getElementById('message-list'); const count = (selector) => [...list.querySelectorAll(selector)].reduce((sum, node) => sum + 1 + node.getElementsByTagName('*').length, 0); return { all: list.getElementsByTagName('*').length, messages: list.querySelectorAll('.message-item').length, code: count('pre'), formulas: count('.katex'), tables: count('table'), buttonsAndIcons: count('button') }; }))); await parts('long chat'); await open('Chat 20'); await wait(3000); await measure('left again'); }
+if (process.env.LONGCHAT) { await cdp.send('Performance.enable'); const busy = async () => (await cdp.send('Performance.getMetrics')).metrics.find((one) => one.name === 'TaskDuration').value; await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); const busyBefore = await busy(); await open('Chat 38'); await wait(Number(process.env.SETTLE || 25_000)); if (process.env.JUMP) { await page.evaluate(() => { document.dispatchEvent(new CustomEvent('noureon:open-sources', { detail: {} })); document.querySelector('[data-history-tab="timeline"]')?.click(); }); await wait(1500); const from = await busy(); await page.evaluate(() => document.querySelector('.history-sidebar-item[data-message-index="0"]').click()); await wait(1500); console.log(`a jump to its first message: busy for ${((await busy()) - from).toFixed(1)} s`); }
+console.log(`opening it kept the page busy for ${((await busy()) - busyBefore).toFixed(1)} s (a processor four times slower)`); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); await measure('a chat of 400 messages, open'); console.log('made of', JSON.stringify(await page.evaluate(() => { const list = document.getElementById('message-list'); const count = (selector) => [...list.querySelectorAll(selector)].reduce((sum, node) => sum + 1 + node.getElementsByTagName('*').length, 0); return { all: list.getElementsByTagName('*').length, messages: list.querySelectorAll('.message-item').length, code: count('pre'), formulas: count('.katex'), tables: count('table'), buttonsAndIcons: count('button') }; }))); await parts('long chat'); await open('Chat 20'); await wait(3000); await measure('left again'); }
 await parts('looking at a chat with two photos');
 await browser.close();
 await stack.close();
