@@ -269,8 +269,10 @@ export function createConversationShadowSync({
       }
       const refreshed = await refreshWorkspace();
       if (refreshed.state !== 'ready' || !state.enabled) return refreshed;
-      const workspace = await readWorkspace();
-      if (!workspace) return state.status;
+      // (The storage's own reader reads what the step needs, by itself. Reading the whole workspace first, with every attachment, was thrown away.)
+      const ownReader = typeof options.readCaptureState === 'function';
+      const workspace = ownReader ? null : await readWorkspace();
+      if (!ownReader && !workspace) return state.status;
       const captured = await capture.resolveCaptureState(workspace, null, () => {});
       if (captured.journal && !captured.journal.dirty && !captured.journal.fullResyncRequired) return state.status;
       captureWorkspace(captured.workspace, { revision: captured.revision });

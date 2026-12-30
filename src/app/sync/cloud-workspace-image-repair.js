@@ -1,4 +1,4 @@
-import { repairGeneratedImageStorageKeys } from './generated-image-key-repair.js';
+import { hasForeignImageKey, repairGeneratedImageStorageKeys } from './generated-image-key-repair.js';
 import {
   diffCloudSyncWorkspaceEntities,
   getCloudSyncJournalKey,
@@ -70,7 +70,10 @@ async function repairInSplitStore({ storage, username, workspaceStore, repair, w
     let sharedAfter = null;
     let journal = null;
     const result = await workspaceStore.rewrite({
+      // Only a chat with a generated image can need the repair, and only one with a key that is not this user's is copied (to say what changed).
+      concerns: (text) => text.includes('"generatedImage":'),
       transform: async (value, info) => {
+        if (!hasForeignImageKey(value, username)) return false;
         const copy = structuredClone(value);
         if (!(await repair({ value, storage, username }))) return false;
         if (info.kind === 'conversation') {

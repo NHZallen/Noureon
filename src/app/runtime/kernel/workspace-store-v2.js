@@ -744,7 +744,8 @@ export function createWorkspaceStoreV2({
   // Applies transform(value, { kind, id }) to every record (each conversation, the shared data, the memory state), one at a time, and writes
   // back only the ones it changed (transform changes the value in place and returns true). For repairs that must touch old data without
   // holding all of it in memory.
-  function rewrite({ transform, beforeWrite = null } = {}) {
+  // `concerns(text)`: whether a conversation as it is stored can be one to change; one that cannot is not even read into an object.
+  function rewrite({ transform, beforeWrite = null, concerns = null } = {}) {
     return exclusive(async () => {
       const current = await readMeta();
       if (current.state !== 'ok') return { changed: false, state: current.state };
@@ -756,6 +757,7 @@ export function createWorkspaceStoreV2({
         const batch = meta.order.slice(start, start + LOAD_BATCH_SIZE);
         const values = await readMany(batch.map(id => keys.conversation(id)));
         for (const [offset, id] of batch.entries()) {
+          if (concerns && typeof values[offset] === 'string' && !concerns(values[offset])) continue;
           const parsed = parseJson(values[offset]);
           if (!parsed.ok || !isPlainObject(parsed.value)) continue;
           if (!(await transform(parsed.value, { kind: 'conversation', id }))) continue;

@@ -78,6 +78,7 @@ async function remoteRowsFor(localWorkspace = workspace) {
 
 test('initialization and retry use the injected remote state reader instead of full table fetches', async () => {
   let remoteStateReads = 0;
+  let wholeReads = 0;
   const localWorkspace = { conversations: [], folders: [], astras: [] };
   const repository = {
     paginatedSnapshotsAreComplete: true,
@@ -102,7 +103,7 @@ test('initialization and retry use the injected remote state reader instead of f
         watermark: remoteStateReads === 1 ? '8' : null
       };
     },
-    readWorkspace: async () => localWorkspace,
+    readWorkspace: async () => { wholeReads += 1; return localWorkspace; },
     writeWorkspace: async () => {},
     readCaptureState: async () => ({
       workspace: localWorkspace,
@@ -123,7 +124,10 @@ test('initialization and retry use the injected remote state reader instead of f
   assert.equal(initialized.baselineReset, true);
   assert.equal(initialized.fullSnapshotFallbackCount, 0);
 
+  const before = wholeReads;
   const retried = await sync.retry();
+  // (One read: taking in the cloud, in this setup without a commit of its own. What is to be sent comes from the storage's reader.)
+  assert.equal(wholeReads - before, 1);
   assert.equal(retried.state, 'ready');
   assert.equal(retried.deltaSupported, false);
   assert.equal(retried.deltaPages, 0);
