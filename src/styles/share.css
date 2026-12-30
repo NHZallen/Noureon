@@ -57,4 +57,6 @@
 /* A conversation made as a branch: what was copied is a little dimmer, with a line after it (runtime/branch/start-branch.js). */
 .message-item.branch-copied { opacity: 0.62; }
 .branch-divider { display: flex; align-items: center; gap: 0.75rem; margin: 0.5rem 0 1rem; color: var(--text-secondary); font-size: var(--pj-small, 0.8125rem); }
+/* (What is above it is not drawn yet, runtime/messages/waiting-messages.js: the line would stand at the top of the chat.) */
+.message-item[hidden] + .branch-divider { display: none; }
 .branch-divider::before, .branch-divider::after { content: ''; flex: 1; height: 1px; background: var(--border-color); }

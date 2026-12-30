@@ -229,7 +229,7 @@ export function createHistorySidebarHelpers({
       const messageIndex = item.dataset.messageIndex;
       if (messageIndex === undefined) return;
 
-      drawWaitingMessages();
+      drawWaitingMessages(Number(messageIndex));
       const targetMessageElement = messageList.querySelector(`[data-message-index="${messageIndex}"]`);
       if (!targetMessageElement) return;
 

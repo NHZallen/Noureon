@@ -428,6 +428,38 @@ test('renderChat scrollMode preserve restores a reader position after the render
   }
 });
 
+test('a long chat that is drawn again where it stood (the cloud brought a change) draws what was drawn, and what is new', () => {
+  const fixture = createFixture();
+  try {
+    const chat = fixture.document.querySelector('#chat');
+    const list = fixture.document.querySelector('#messages');
+    const drawn = () => [...list.children].filter((item) => item.querySelector('.message-content')).map((item) => Number(item.dataset.messageIndex));
+    Object.defineProperty(list, 'offsetHeight', { configurable: true, get: () => drawn().length * 200 });
+    Object.defineProperties(chat, { clientHeight: { configurable: true, value: 500 }, scrollHeight: { configurable: true, value: 5000 } });
+    const message = (id) => ({ id, role: 'model', parts: [{ text: id }] });
+    fixture.conversation.id = 'long';
+    fixture.conversation.messages = Array.from({ length: 20 }, (_, index) => message(`m${index}`));
+    fixture.lifecycle.renderChat({ animate: false, scrollMode: 'bottom' });
+    assert.deepEqual(drawn(), [16, 17, 18, 19]);
+
+    chat.scrollTop = 1000;
+    // (The objects of the messages are new ones: they are known by their ids.)
+    fixture.conversation.messages = [...Array.from({ length: 20 }, (_, index) => message(`m${index}`)), message('m20')];
+    fixture.lifecycle.renderChat({ animate: false, scrollMode: 'preserve' });
+    assert.deepEqual(drawn(), [16, 17, 18, 19, 20]);
+    assert.equal(list.children.length, 21);
+    assert.ok([...list.children].slice(0, 16).every((item) => item.hidden));
+    assert.equal(chat.scrollTop, 1000);
+
+    // Another chat has nothing of it.
+    fixture.conversation.id = 'other';
+    fixture.lifecycle.renderChat({ animate: false, scrollMode: 'preserve' });
+    assert.equal(drawn().length, 21);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('renderChat scrollMode preserve keeps a near-bottom reader pinned after refresh', () => {
   let rebuilt = false;
   let chatContainer;

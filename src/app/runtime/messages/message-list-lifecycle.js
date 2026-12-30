@@ -413,7 +413,7 @@ export function createMessageListLifecycle({
         chat: elements.chatContainer,
         draw: drawHistory,
         // (Pictures above that load later: a chat that stands at its end stays there.)
-        onDrawn: () => { if (atEnd) keepBottomAnchoredWhileMediaLoads({ messageList: elements.messageList, renderToken: renderSequence }); }
+        onDrawn: () => { if (atEnd) { clearPendingBottomAnchor(); keepBottomAnchoredWhileMediaLoads({ messageList: elements.messageList, renderToken: renderSequence }); } }
     });
 
     const renderChat = ({ animate = true, scrollMode = 'none', renderMessages = true } = {}) => {
@@ -467,6 +467,8 @@ export function createMessageListLifecycle({
         }
         const renderToken = ++renderSequence;
         clearPendingBottomAnchor();
+        // (Drawn again where it stood: what was not drawn yet still is not.)
+        const notDrawn = shouldPreserveScroll && !wasNearBottom && renderedConversationId === conversation.id ? waiting.waiting().map(element => element.__astraRenderedMessage) : [];
         waiting.drop();
         // A different chat than the one on screen: let the old one fade out instead of vanishing.
         if (animate && renderedConversationId !== null && renderedConversationId !== conversation.id) {
@@ -482,11 +484,15 @@ export function createMessageListLifecycle({
             const greeting = greetingHtml({ language: getText('uiLanguage'), name: getCurrentUserName(), fallback: getText('howCanIHelp') });
             messageList.innerHTML = `<div class="text-center text-[var(--text-primary)] mt-16 chat-greeting-message"><p class="text-2xl font-semibold">${greeting}</p></div>`;
         } else {
-            // Shown at its end, the messages that are seen are drawn now and those above a moment later (waiting-messages.js); shown anywhere else, all of them.
+            // Shown at its end, the messages that are seen are drawn now and those around them a moment later, the others as the reader comes near (waiting-messages.js); shown anywhere else, those that were there.
             const drawn = conversation.messages.map((message, index) => markMessageElementAsCurrent(message, index, Object.assign(document.createElement('div'), { className: 'message-item' })));
             messageList.append(...drawn);
             if (scrollMode === 'bottom' || wasNearBottom) waiting.show(drawn);
-            else drawn.forEach(drawHistory);
+            else if (notDrawn.length) {
+                const ids = new Set(notDrawn.map(message => message?.id).filter(Boolean));
+                const same = new Set(notDrawn);
+                waiting.show(drawn, { except: drawn.filter(({ __astraRenderedMessage: message }) => same.has(message) || ids.has(message.id)) });
+            } else drawn.forEach(drawHistory);
         }
         const pendingElement = conversation.__astraPendingResponse?.loadingMessageDiv;
         if (pendingElement && conversation.messages.at(-1)?.role === 'user') {

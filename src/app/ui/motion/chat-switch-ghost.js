@@ -27,6 +27,7 @@ export function fadeOutPreviousChat({ messageList, chatContainer, document }) {
 
   let copied = 0;
   for (const child of children) {
+    if (child.hidden) continue; // not drawn (runtime/messages/waiting-messages.js)
     const rect = child.getBoundingClientRect();
     if (rect.bottom < frame.top) continue;
     if (rect.top > frame.bottom) break; // messages are in order, so everything after is below the screen too

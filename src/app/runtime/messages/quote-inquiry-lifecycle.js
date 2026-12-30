@@ -271,7 +271,7 @@ export function createQuoteInquiryLifecycle({
     const sourceMessage = messages[sourceIndex];
     if (!sourceMessage || sourceMessage.role !== 'model') return;
 
-    drawWaitingMessages();
+    drawWaitingMessages(sourceIndex);
     const sourceItem = elements.messageList.querySelector(
       `.message-item[data-message-index="${sourceIndex}"]`
     );
