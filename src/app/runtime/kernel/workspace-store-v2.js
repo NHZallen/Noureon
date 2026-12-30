@@ -1055,6 +1055,9 @@ export function createWorkspaceStoreV2({
       const current = await readMeta();
       if (current.state !== 'ok' || !current.meta.migratedFrom) return { state: 'not-migrated' };
       const { meta } = current;
+      // (The old item is compared by its text first: it is megabytes, and reading it into an object on every start only to find it unchanged cost time.)
+      const raw = await storage.getItem(legacyKey);
+      if (typeof raw === 'string' && fingerprintText(raw) === meta.migratedFrom.fingerprint) return { state: 'unchanged' };
       const legacy = await readLegacy(legacyKey);
       if (legacy.state !== 'ok') return { state: legacy.state };
       const currentFingerprint = fingerprintText(legacy.raw);
