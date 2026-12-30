@@ -70,7 +70,7 @@ const tell = async (name) => {
 };
 const open = async () => { await page.goto(`${APP}/`, { waitUntil: 'commit' }); await page.waitForSelector('#app-container.visible'); };
 await open();
-await pause(4000);
+await pause(3000);
 await page.locator('#close-latest-update-modal-btn').click({ timeout: 1500 }).catch(() => {});
 await saveKey(page);
 await page.click('#model-picker-btn');
@@ -79,14 +79,14 @@ await pause(3000);
 const slow = (rate) => cdp.send('Emulation.setCPUThrottlingRate', { rate });
 await slow(Number(process.env.CPU || 4));
 
-await reset(); await open(); await pause(6000);
+await reset(); await open(); await pause(4500);
 await tell('a start, nothing changed');
 
 const as = stack.database.asUser(person.id);
 await reset();
 const other = account.chats[90];
 await as.query('select public.upsert_workspace_conversations($1::jsonb)', [JSON.stringify([{ ...other, title: '別台裝置改的名字', metadata: { clientUpdatedAt: new Date().toISOString() } }])]);
-await pause(4000);
+await pause(3000);
 await tell('another device renamed one chat');
 
 for (const words of ['one message sent and answered here (a new chat)', 'a second message in the same chat']) {
@@ -95,17 +95,17 @@ for (const words of ['one message sent and answered here (a new chat)', 'a secon
   await page.fill('#message-input', '哈囉');
   await page.click('#submit-btn');
   await page.waitForFunction((count) => document.querySelector('#chat-container')?.innerText.split('假的模型回答').length > count, before, { timeout: 15000 });
-  await pause(7000);
+  await pause(4500);
   await tell(words);
 }
 
-await reset(); await open(); await pause(6000);
+await reset(); await open(); await pause(4500);
 await tell('a start after that');
 await reset();
 await page.fill('#message-input', '哈囉');
 await page.click('#submit-btn');
 await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('假的模型回答'), null, { timeout: 15000 });
-await pause(7000);
+await pause(4500);
 await tell('the first message after that start (a new chat)');
 
 await browser.close();
