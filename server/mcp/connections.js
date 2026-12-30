@@ -88,8 +88,8 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
     if (!connector) throw new ConnectorError('unknown_connector', 'There is no such connector.');
     return connector;
   };
-  const getRow = async (userId, connectorId) => {
-    const rows = await db.select(TABLE, { filters: { user_id: `eq.${userId}`, connector_id: `eq.${connectorId}` }, limit: 1 });
+  const getRow = async (userId, connectorId, select = '*') => {
+    const rows = await db.select(TABLE, { filters: { user_id: `eq.${userId}`, connector_id: `eq.${connectorId}` }, select, limit: 1 });
     return Array.isArray(rows) ? rows[0] || null : null;
   };
   const saveRow = (userId, connectorId, values) => db.upsert(TABLE, { user_id: userId, connector_id: connectorId, ...values, updated_at: new Date(now()).toISOString() }, { onConflict: 'user_id,connector_id' });
@@ -231,7 +231,8 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
   async function accessToken(userId, connectorId, { force = false } = {}) {
     const connector = connectorOf(connectorId);
     const load = async () => {
-      const row = await getRow(userId, connectorId);
+      // (Asked for before every request to the service, and the list of tools in this row is hundreds of kilobytes: only what the token needs.)
+      const row = await getRow(userId, connectorId, 'connector_id,status,envelope,key_version');
       if (!row || row.status !== 'connected' || !row.envelope) throw new ConnectorError('not_connected', 'This connector is not connected.');
       let tokens;
       try {

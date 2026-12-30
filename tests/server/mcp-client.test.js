@@ -132,3 +132,23 @@ test('a long session id (a signed value of some services) is kept and sent back,
   const odd = async (url, options) => jsonResponse(rpc(JSON.parse(options.body).id, {}), { headers: { 'mcp-session-id': 'has space' } });
   await assert.rejects(createMcpClient({ endpoint: 'https://mcp.example/mcp', getToken: async () => 'AT', fetchImpl: odd }).listTools(), (error) => error.code === 'protocol' && /session id/.test(error.message));
 });
+
+test('calls that begin together share one introduction, and the one that stops does not stop the others', async () => {
+  let answer;
+  const held = new Promise((resolve) => { answer = resolve; });
+  const server = fakeServer(async ({ method, id }) => {
+    if (method === 'initialize') { await held; return jsonResponse(rpc(id, { protocolVersion: PROTOCOL_VERSION }), { headers: { 'mcp-session-id': 'sess-1' } }); }
+    return jsonResponse(rpc(id, { content: [{ type: 'text', text: 'ok' }] }));
+  });
+  const mcp = client(server);
+  const stop = new AbortController();
+  const first = mcp.callTool('a', {}, { signal: stop.signal });
+  const others = Promise.all([mcp.callTool('b', {}), mcp.callTool('c', {})]);
+  await new Promise((resolve) => setImmediate(resolve));
+  stop.abort();
+  await assert.rejects(first, (error) => error.message === 'Stopped.');
+  answer();
+  assert.deepEqual((await others).map((result) => result.text), ['ok', 'ok']);
+  assert.equal(server.requests.filter((request) => request.body?.method === 'initialize').length, 1);
+  assert.deepEqual(server.requests.filter((request) => request.body?.method === 'tools/call').map((request) => request.headers['mcp-session-id']), ['sess-1', 'sess-1']);
+});

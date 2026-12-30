@@ -78,6 +78,16 @@ async function refusalWords(response, signal) {
   }
 }
 
+function unlessStopped(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new McpError('timeout', 'Stopped.'));
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 /**
  * `endpoint`: the service's address; `getToken()` gives the access token (async); `onUnauthorized()` is called once when the service says 401, and may give
  * a new token (async) or null; `fetchImpl` is the network. The session of the service (if it gives one) is kept for the next calls and begun again once if
@@ -155,30 +165,38 @@ export function createMcpClient({ endpoint, getToken, onUnauthorized = async () 
       if (!(error instanceof McpError) || error.code !== 'unauthorized') throw error;
       token = await onUnauthorized();
       if (!token) throw error;
-      sessionId = '';
-      initialized = false;
+      // (Not while another call is beginning the new session.)
+      if (!initializing) { sessionId = ''; initialized = false; }
       return action(token);
     }
   }
 
-  async function ensureInitialized(token, signal) {
-    if (initialized) return;
-    const result = await post({ jsonrpc: '2.0', id: nextId++, method: 'initialize', params: { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO } }, { token, signal });
+  // One introduction, however many calls begin at once (the members of a council share a client). It belongs to none of them: the caller that stops stops waiting, the others go on.
+  let initializing = null;
+  async function initialize(token) {
+    const result = await post({ jsonrpc: '2.0', id: nextId++, method: 'initialize', params: { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO } }, { token });
     if (typeof result?.protocolVersion === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(result.protocolVersion)) protocolVersion = result.protocolVersion;
     initialized = true;
-    await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, { token, signal, expect: false }).catch(() => {});
+    await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, { token, expect: false }).catch(() => {});
+  }
+  function ensureInitialized(token, signal) {
+    if (initialized && !initializing) return Promise.resolve();
+    initializing ||= initialize(token).finally(() => { initializing = null; });
+    return unlessStopped(initializing, signal);
   }
 
   async function request(method, params, { signal } = {}) {
     return authorized(async (token) => {
       for (let attempt = 0; attempt < 2; attempt += 1) {
+        let used = '';
         try {
           await ensureInitialized(token, signal);
+          used = sessionId;
           return await post({ jsonrpc: '2.0', id: nextId++, method, params }, { token, signal });
         } catch (error) {
           if (error instanceof McpError && error.code === 'session_lost' && attempt === 0) {
-            sessionId = '';
-            initialized = false;
+            // (Another call may have begun a new one already.)
+            if (sessionId === used) { sessionId = ''; initialized = false; }
             continue;
           }
           throw error;
