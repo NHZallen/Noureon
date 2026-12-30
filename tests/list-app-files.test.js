@@ -19,7 +19,7 @@ const MANIFEST = {
 };
 
 test('the page names what the application starts with: the chat page, the shell, what they need and what starts by itself; not the entry, and not what is opened later', () => {
-  assert.deepEqual(appFilesOf(MANIFEST).sort(), ['/assets/chat-app-a.css', '/assets/chat-app-a.js', '/assets/message-list-a.js', '/assets/projects-a.js', '/assets/shell-a.js', '/assets/start-projects-a.js', '/assets/supabase-auth-bridge-a.js']);
+  assert.deepEqual(appFilesOf(MANIFEST).sort(), ['/assets/chat-app-a.css', '/assets/chat-app-a.js', '/assets/message-list-a.js', '/assets/projects-a.js', '/assets/shell-a.js', '/assets/supabase-auth-bridge-a.js']);
 });
 
 test('the list is written into the page once; a page without its place, or a strange name, stops the build', () => {

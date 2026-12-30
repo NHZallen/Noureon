@@ -14,7 +14,8 @@ const ROOTS = [
 ];
 // (Shared by two pieces, so the build knows it by the name of its file only.)
 const ROOT_NAMES = new Set(['supabase-auth-bridge']);
-// The features the shell starts by themselves once it is there.
+// The features the shell starts by themselves once it is there. What they need is fetched ahead; the small files that start them are not: the screen does not wait for them, and on a slow
+// connection and a phone's processor they pushed back what it does wait for (measured 2026-12-30: shown about 0.45 s sooner; scripts/perf/startup/startup.mjs).
 const STARTED = /(?:^|\/)start-[a-z-]+\.js$/;
 
 /** The scripts and styles (with their leading slash) the application loads until it can be used, without the ones the page names already. */
@@ -33,7 +34,7 @@ export function appFilesOf(manifest) {
   for (const key of Object.keys(manifest)) if (ROOTS.some((root) => sourceOf(key).endsWith(root)) || ROOT_NAMES.has(manifest[key].name) || STARTED.test(sourceOf(key))) closure(key, wanted);
   const files = new Set();
   for (const key of wanted) {
-    if (entry.has(key)) continue;
+    if (entry.has(key) || STARTED.test(sourceOf(key))) continue;
     for (const file of [manifest[key].file, ...(manifest[key].css || [])]) if (/\.(?:js|css)$/.test(file || '')) files.add(`/${file}`);
   }
   return [...files];
