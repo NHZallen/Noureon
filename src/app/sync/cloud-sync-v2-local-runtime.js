@@ -23,10 +23,30 @@ import {
 import { createPersistentWorkspaceRemoteReader } from './cloud-sync-v2-remote-state.js';
 import { SERVICES, provideService } from '../runtime/services.js';
 import { getConversationLoader } from '../runtime/kernel/on-demand-loading.js';
-import { hydrateInPlace, isStub } from '../runtime/kernel/conversation-stub.js';
+import { hydrateInPlace, isStub, messageCountOf } from '../runtime/kernel/conversation-stub.js';
 
 function exposeConversationShadowSync(window, sync) {
   provideService(SERVICES.cloudSync, sync);
+}
+
+// The conversations of the cloud that are missing from what it gave (`remoteWorkspace`) and are not here as it has them.
+function conversationsToAskFor({ cloudIds, remoteWorkspace, local, journal, counts, tombstoneIndex }) {
+  const given = new Set((remoteWorkspace?.conversations || []).map(conversation => conversation?.id));
+  const here = new Map((local.conversations || []).map(conversation => [conversation?.id, conversation]));
+  const changedHere = new Set(journal.dirty ? journal.dirtyEntities?.conversations || [] : []);
+  return [...cloudIds].filter(id => {
+    if (given.has(id) || tombstoneIndex.conversations.has(id)) return false;
+    const conversation = here.get(id);
+    if (!conversation) return true;
+    return !changedHere.has(id) && messageCountOf(conversation) !== (counts.get(id) ?? 0);
+  });
+}
+
+// The merged conversations in the order this device has them, new ones at the end (those the cloud changed came first, and the whole list would be written again each time).
+function inOrderOf(local = [], merged = []) {
+  const place = new Map(local.map((conversation, index) => [conversation?.id, index]));
+  const placeOf = conversation => place.get(conversation?.id) ?? Infinity;
+  return [...merged].sort((left, right) => (placeOf(left) === placeOf(right) ? 0 : placeOf(left) - placeOf(right)));
 }
 
 export function initializeConversationShadowSync({
@@ -187,12 +207,12 @@ export function initializeConversationShadowSync({
       const raw = workspaceStore ? await readStoredWorkspace(workspaceStore) : await storage.getItem(storageKey);
       return hydrateLocalAstraAssets(parseLocalWorkspace(raw));
     },
-    commitWorkspace: ({ remoteWorkspace, tombstoneIndex, astraTombstoneIds, assertCurrent, touchedConversationIds, remoteMessageCounts, deletedMessageIds }) => withWorkspaceStorageExclusive(async () => {
+    commitWorkspace: ({ remoteWorkspace, tombstoneIndex, astraTombstoneIds, assertCurrent, touchedConversationIds, remoteMessageCounts, deletedMessageIds, cloudIds = null, needsAsked = false }) => withWorkspaceStorageExclusive(async () => {
       const { storedWorkspace, repaired, journal: storedJournal } = await readStoredRepaired({
         // The cloud's changes are put in the conversations it touched; when it does not say which, everything is read.
         needsFull: touchedConversationIds === null || touchedConversationIds === undefined,
         extra: touchedConversationIds || [],
-        cloudIds: new Set((remoteWorkspace?.conversations || []).map(conversation => conversation?.id).filter(Boolean)),
+        cloudIds: cloudIds || new Set((remoteWorkspace?.conversations || []).map(conversation => conversation?.id).filter(Boolean)),
         cloudCounts: remoteMessageCounts
       });
       let journal = storedJournal;
@@ -205,6 +225,9 @@ export function initializeConversationShadowSync({
         );
       }
       assertCurrent();
+      // (`cloudIds`: `remoteWorkspace` has only the conversations the cloud changed. One it has that is not here, or not with as many messages though nothing was written in it here, is asked for.)
+      const needs = cloudIds && !needsAsked ? conversationsToAskFor({ cloudIds, remoteWorkspace, local: latestWorkspace, journal, counts: remoteMessageCounts, tombstoneIndex }) : [];
+      if (needs.length) return { needs };
       const sanitizedLatest = withoutDeletedMessages(withoutDeleted(latestWorkspace, tombstoneIndex, astraTombstoneIds), deletedMessageIds);
       // What is still a stub here is what the cloud did not change since it was last put in: it stays a stub. (Put together with the cloud's copy, the one with messages won: every sync brought every
       // conversation into memory whole, had it written out and compared several times, and the page stood still for a second, twice at each start, NOU-283.)
@@ -213,13 +236,14 @@ export function initializeConversationShadowSync({
         ? { ...remoteWorkspace, conversations: (remoteWorkspace?.conversations || []).map(conversation => stubs.get(conversation?.id) || conversation) }
         : remoteWorkspace;
       // A local change not uploaded yet (the journal is dirty) is kept over the cloud's version of the same entity.
-      const committedWorkspace = withoutDeleted(
+      const merged = withoutDeleted(
         journal.dirty
           ? mergeRemoteIntoEntityDirtyLocal(sanitizedLatest, remote, journal.dirtyEntities, journal.dirtyFields)
           : mergeWorkspacePreservingLocalTopLevel(sanitizedLatest, remote, { asSent: !journal.fullResyncRequired }),
         tombstoneIndex,
         astraTombstoneIds
       );
+      const committedWorkspace = cloudIds ? { ...merged, conversations: inOrderOf(sanitizedLatest.conversations, merged.conversations) } : merged;
       const changed = !cloudValuesEqual(storedWorkspace, committedWorkspace);
       assertCurrent();
       if (changed) {
@@ -268,6 +292,11 @@ export function initializeConversationShadowSync({
         revision: journal.workspaceRevision
       };
     }),
+    // Whether anything was changed here since the last upload (the journal alone is read).
+    hasChangesToSend: async () => {
+      const journal = normalizeCloudSyncJournal(await storage.getItem(journalKey), { username });
+      return journal.dirty || journal.fullResyncRequired;
+    },
     acknowledgeCapture: ({ attemptedRevision, assertCurrent }) => withWorkspaceStorageExclusive(async () => {
       // Only the journal is needed here: with the split store the workspace is not read at all.
       const journalRaw = getWorkspaceStore() ? await storage.getItem(journalKey) : (await readWorkspaceAndJournal())[1];

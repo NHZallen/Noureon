@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 import { callWith, createDatabase } from '../helpers/database/supabase-database.js';
-import { applyRemoteDeltaPage, createRemoteBaseline } from '../../src/app/sync/cloud-sync-v2-baseline.js';
+import { applyPagesToCopy, emptyCloudCopy } from '../../src/app/sync/cloud-sync-v2-copy.js';
 import { watermarkToReadFrom } from '../../src/app/sync/cloud-sync-v2-check.js';
 
 // What the sync asks of the database since 20261230200000 (docs/superpowers/specs/2026-12-30-sync-plan.md, first step).
@@ -65,15 +65,16 @@ test('the numbers the cloud gives are those of a copy that was read from it, of 
   await callWith(A, 'upsert_workspace_conversations', [gone]);
   await A.query('select public.permanently_delete_workspace_conversations($1)', [[gone.id]]);
   const read = async (from) => {
-    const [{ page }] = await A.query('select public.fetch_workspace_delta($1, 1000) as page', [from.watermark]);
-    return applyRemoteDeltaPage(from, page);
+    const [{ page }] = await A.query('select public.fetch_workspace_delta($1, 1000) as page', [from.head.watermark]);
+    return applyPagesToCopy(from, [page]);
   };
   const summary = async () => (await A.query('select public.workspace_sync_summary() as s'))[0].s;
-  const copy = await read(createRemoteBaseline({ userId: ada, watermark: '0', rows: { folders: [], conversations: [], messages: [], astras: [], tombstones: [] } }));
+  const copy = await read(emptyCloudCopy(ada));
   assert.equal(watermarkToReadFrom(copy, await summary()), null, 'alike');
   // One message is missing.
-  const lost = copy.rows.messages.find((entry) => entry.conversation_id === row.id);
-  const without = { ...copy, rows: { ...copy.rows, messages: copy.rows.messages.filter((entry) => entry !== lost) } };
+  const [lost] = copy.chats.get(row.id).messages;
+  const [number, many, live, total] = copy.head.chats[row.id];
+  const without = { ...copy, head: { ...copy.head, chats: { ...copy.head.chats, [row.id]: [number, many - 1, live - 1, String(BigInt(total) - BigInt(lost.sync_seq))] } } };
   const from = watermarkToReadFrom(without, await summary());
   assert.ok(Number(from) < Number(lost.sync_seq));
   assert.equal(watermarkToReadFrom(copy, { ...await summary(), seq: '1' }), undefined, 'the cloud has moved on: it is not told now');

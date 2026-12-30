@@ -20,6 +20,9 @@ test('stored user workspace keys cover account config app data sensitive config 
     'chatSyncVaultRotationPending_v1_alice',
     'chatCloudSyncMeta_v1_alice',
     'chatCloudSyncJournal_v1_alice',
+    'chatCloudSyncRemoteBaseline_v1_alice',
+    'chatCloudSyncRemoteUnapplied_v1_alice',
+    'chatCloudSyncChecked_v1_alice',
     'chatCloudSyncBootstrapPending_v1_alice_config',
     'chatCloudSyncBootstrapPending_v1_alice_sensitive',
     'chatCloudSyncBootstrapPending_v1_alice_vault',
@@ -70,6 +73,9 @@ test('switching workspace owner removes the previous account namespace', async (
     ['removeItem', 'chatSyncVaultRotationPending_v1_alice'],
     ['removeItem', 'chatCloudSyncMeta_v1_alice'],
     ['removeItem', 'chatCloudSyncJournal_v1_alice'],
+    ['removeItem', 'chatCloudSyncRemoteBaseline_v1_alice'],
+    ['removeItem', 'chatCloudSyncRemoteUnapplied_v1_alice'],
+    ['removeItem', 'chatCloudSyncChecked_v1_alice'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_config'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_sensitive'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_vault'],
@@ -78,6 +84,7 @@ test('switching workspace owner removes the previous account namespace', async (
     ['removeItem', 'chatFolderUiState_v1_alice'],
     ['removeItemsByPrefix', 'generatedImage:alice:'],
     ['removeItemsByPrefix', 'chatWS2:alice:'],
+    ['removeItemsByPrefix', 'chatCloudCopy_v2_alice:'],
     ['setItem', STORAGE_OWNER_KEY, 'bob']
   ]);
 });

@@ -5,7 +5,7 @@
 import { decodeWorkspaceConversationShadow, deterministicUuid, encodeWorkspaceConversationShadow, isUuid } from './cloud-sync-v2-codecs.js';
 import { createAstraTombstoneIndex, createTombstoneIndex } from './cloud-sync-v2-deletions.js';
 import { conversationDeleteFingerprint, conversationDeleteMatchKeys, uniqueConversationsById } from './cloud-sync-v2-delete-match.js';
-import { ShadowSyncStoppedError, cloneShadowRows, describeShadowError } from './cloud-sync-v2-shared.js';
+import { ShadowSyncStoppedError, describeShadowError } from './cloud-sync-v2-shared.js';
 
 export function createPermanentDeletes(ctx, remote) {
   const { state, options } = ctx;
@@ -147,11 +147,7 @@ export function createPermanentDeletes(ctx, remote) {
       const finalDeleteIds = [...validIds];
       if (state.baselineTrusted && state.uploadBaseline) {
         const deletedIds = new Set(finalDeleteIds.map(String));
-        state.uploadBaseline = {
-          ...cloneShadowRows(state.uploadBaseline),
-          conversations: state.uploadBaseline.conversations.filter(row => !deletedIds.has(String(row?.id || ''))),
-          messages: state.uploadBaseline.messages.filter(row => !deletedIds.has(String(row?.conversation_id || '')))
-        };
+        state.uploadBaseline = state.uploadBaseline.withoutConversations(deletedIds);
       }
       return done({
         lastPermanentDeleteAt: now(),
@@ -242,12 +238,7 @@ export function createPermanentDeletes(ctx, remote) {
       }
       state.tombstoneIndex = refreshedTombstoneIndex;
       if (state.baselineTrusted && state.uploadBaseline) {
-        const nextBaseline = cloneShadowRows(state.uploadBaseline);
-        nextBaseline.folders = nextBaseline.folders.filter(row => row?.id !== cloudFolderId);
-        nextBaseline.conversations = nextBaseline.conversations.map(row => (
-          row?.folder_id === cloudFolderId ? { ...row, folder_id: null } : row
-        ));
-        state.uploadBaseline = nextBaseline;
+        state.uploadBaseline = state.uploadBaseline.withoutFolder(cloudFolderId);
       }
       return done({ lastFolderDeleteAt: now(), lastFolderDeleteCount: 1, lastFolderDeleteError: undefined });
     } catch (error) {

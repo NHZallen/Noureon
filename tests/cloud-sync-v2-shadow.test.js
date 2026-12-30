@@ -2899,13 +2899,14 @@ test('ready settles tombstoned merge before legacy load and subsequent runtime s
 
   assert.equal((await sync.ready).state, 'ready');
   assert.equal(atomicReads.length >= 3, true);
-  const baselineKey = 'chatCloudSyncRemoteBaseline_v1_ordering';
+  const headKey = 'chatCloudCopy_v2_ordering:head';
   assert.equal(atomicReads.every(keys => (
-    keys[1] === journalKey
-    // (The copy of the cloud is read together with what of it is not in the workspace yet.)
-    && (keys.length === 2 ? keys[0] === appDataKey : keys.length === 3 && keys[0] === baselineKey && keys[2] === 'chatCloudSyncRemoteUnapplied_v1_ordering')
+    keys.length === 2 ? keys[0] === appDataKey && keys[1] === journalKey
+      // (The head of the copy of the cloud is read together with its journal and with what of it is not in the workspace yet, and then the conversations that changed.)
+      : keys[0] === headKey ? keys[2] === journalKey && keys[3] === 'chatCloudSyncRemoteUnapplied_v1_ordering'
+      : keys.every(key => key.startsWith('chatCloudCopy_v2_ordering:chat:'))
   )), true);
-  assert.equal(atomicReads.some(keys => keys[0] === baselineKey), true);
+  assert.equal(atomicReads.some(keys => keys[0] === headKey), true);
   const legacyLoadedWorkspace = JSON.parse(stored.get(appDataKey));
   assert.deepEqual(legacyLoadedWorkspace.conversations.map(({ id }) => id), [remoteId]);
 

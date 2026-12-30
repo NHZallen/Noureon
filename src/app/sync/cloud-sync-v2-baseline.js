@@ -1,3 +1,5 @@
+// The copy of the cloud as it was kept until 2026-12-30: one item with every row of the account. It is only read now, once, to be taken apart into records (cloud-sync-v2-copy.js).
+
 export const CLOUD_SYNC_BASELINE_VERSION = 1;
 
 const COLLECTIONS = Object.freeze([
@@ -7,7 +9,6 @@ const COLLECTIONS = Object.freeze([
   'astras',
   'tombstones'
 ]);
-const COLLECTION_SET = new Set(COLLECTIONS);
 
 function parseValue(value) {
   if (typeof value !== 'string') return value;
@@ -22,7 +23,8 @@ function normalizeUserId(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-function normalizeSequence(value) {
+/** A number of the cloud's changes as text, or null. */
+export function normalizeCloudSequence(value) {
   if (typeof value === 'bigint') return value >= 0n ? value.toString() : null;
   if (typeof value === 'number') {
     return Number.isSafeInteger(value) && value >= 0 ? String(value) : null;
@@ -71,7 +73,7 @@ function normalizeRows(rows, { userId, own = false } = {}) {
     const byKey = new Map();
     for (const sourceRow of rows[collection]) {
       const key = rowKey(collection, sourceRow);
-      const sequence = normalizeSequence(sourceRow?.sync_seq);
+      const sequence = normalizeCloudSequence(sourceRow?.sync_seq);
       if (!key || sequence == null) {
         throw new TypeError(`Remote baseline collection ${collection} contains an invalid row.`);
       }
@@ -89,32 +91,20 @@ function normalizeRows(rows, { userId, own = false } = {}) {
   return normalized;
 }
 
-// The baselines made here: their rows are checked, in order and nobody else's.
-const made = new WeakSet();
-
 function makeBaseline({ userId, rows, watermark, own = false } = {}) {
   const normalizedUserId = normalizeUserId(userId);
-  const normalizedWatermark = normalizeSequence(watermark);
+  const normalizedWatermark = normalizeCloudSequence(watermark);
   if (!normalizedUserId) throw new TypeError('Remote baseline requires a user ID.');
   if (normalizedWatermark == null) throw new TypeError('Remote baseline requires a valid watermark.');
-  const baseline = {
+  return {
     version: CLOUD_SYNC_BASELINE_VERSION,
     userId: normalizedUserId,
     watermark: normalizedWatermark,
     rows: normalizeRows(rows, { userId: normalizedUserId, own })
   };
-  made.add(baseline);
-  return baseline;
 }
 
 export const createRemoteBaseline = ({ userId, rows, watermark } = {}) => makeBaseline({ userId, rows, watermark });
-
-/** The same copy, to be read on from an earlier `watermark`: what came after it comes again and is put over what is here. */
-export function rewindRemoteBaseline(baseline, watermark) {
-  const rewound = { ...baseline, watermark: normalizeSequence(watermark) };
-  if (made.has(baseline)) made.add(rewound);
-  return rewound;
-}
 
 export function validateRemoteBaseline(value, { userId } = {}) {
   const candidate = parseValue(value);
@@ -132,88 +122,4 @@ export function validateRemoteBaseline(value, { userId } = {}) {
   } catch {
     return null;
   }
-}
-
-function createCollectionMaps(rows) {
-  return Object.fromEntries(COLLECTIONS.map(collection => [
-    collection,
-    new Map(rows[collection].map(row => [rowKey(collection, row), row]))
-  ]));
-}
-
-function applyTombstone(maps, row) {
-  if (row.entity_type === 'conversation') {
-    maps.conversations.delete(row.entity_id);
-    for (const [key, message] of maps.messages) {
-      if (message.conversation_id === row.entity_id) maps.messages.delete(key);
-    }
-    return;
-  }
-  if (row.entity_type === 'folder') {
-    maps.folders.delete(row.entity_id);
-    // (A copy: the row belongs to the baseline before too.)
-    for (const [key, conversation] of maps.conversations) {
-      if (conversation.folder_id === row.entity_id) maps.conversations.set(key, { ...conversation, folder_id: null });
-    }
-    return;
-  }
-  throw new TypeError('Remote delta tombstone has an unsupported entity type.');
-}
-
-export function applyRemoteDeltaPage(baselineValue, page) {
-  const baseline = made.has(baselineValue) ? baselineValue : validateRemoteBaseline(baselineValue, {
-    userId: baselineValue?.userId
-  });
-  if (!baseline) throw new TypeError('Remote baseline is invalid.');
-  if (!page || typeof page !== 'object' || !Array.isArray(page.changes)) {
-    throw new TypeError('Remote delta page is malformed.');
-  }
-  if (typeof page.has_more !== 'boolean') {
-    throw new TypeError('Remote delta page has_more must be boolean.');
-  }
-  // Nothing changed in the cloud, as at most starts: the baseline is what it was.
-  if (!page.changes.length && normalizeSequence(page.next_seq) === baseline.watermark) return baseline;
-
-  const maps = createCollectionMaps(baseline.rows);
-  let previousSequence = BigInt(baseline.watermark);
-  for (const change of page.changes) {
-    if (!COLLECTION_SET.has(change?.collection)) {
-      throw new TypeError('Remote delta collection is unsupported.');
-    }
-    const sequence = normalizeSequence(change.sync_seq);
-    if (sequence == null || BigInt(sequence) <= previousSequence) {
-      throw new TypeError('Remote delta sequence must be strictly increasing.');
-    }
-    if (!change.row || typeof change.row !== 'object' || Array.isArray(change.row)) {
-      throw new TypeError('Remote delta row is malformed.');
-    }
-    if (change.row.user_id != null && change.row.user_id !== baseline.userId) {
-      throw new TypeError('Remote delta row belongs to another user.');
-    }
-    const rowSequence = normalizeSequence(change.row.sync_seq);
-    if (rowSequence != null && rowSequence !== sequence) {
-      throw new TypeError('Remote delta row sequence does not match its envelope.');
-    }
-    const row = { ...structuredClone(change.row), sync_seq: sequence };
-    const key = rowKey(change.collection, row);
-    if (!key) throw new TypeError('Remote delta row has no stable identity.');
-    maps[change.collection].set(key, row);
-    if (change.collection === 'tombstones') applyTombstone(maps, row);
-    previousSequence = BigInt(sequence);
-  }
-
-  const nextSequence = normalizeSequence(page.next_seq);
-  if (nextSequence == null || BigInt(nextSequence) !== previousSequence) {
-    throw new TypeError('Remote delta next_seq does not match the applied page.');
-  }
-  const rows = Object.fromEntries(COLLECTIONS.map(collection => [
-    collection,
-    [...maps[collection].values()]
-  ]));
-  return makeBaseline({
-    userId: baseline.userId,
-    watermark: nextSequence,
-    rows,
-    own: true
-  });
 }

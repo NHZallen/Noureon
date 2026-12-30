@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 import { startOnDemandLoading, stopOnDemandLoading } from '../../src/app/runtime/kernel/on-demand-loading.js';
+import { watermarkToReadFrom } from '../../src/app/sync/cloud-sync-v2-check.js';
+import { createCloudCopyStore } from '../../src/app/sync/cloud-sync-v2-copy.js';
 import { createDatabase } from '../helpers/database/supabase-database.js';
 import { createDevice } from '../helpers/sync-devices.js';
 
@@ -55,6 +57,14 @@ async function playRound(seed, { onDemand }) {
     for (const device of devices) assert.equal(device.page.status().state, 'ready', `${device.name}: ${JSON.stringify(device.page.status().error)} ${context}`);
     const cloud = (await database.asUser(userId).query("select c.id, c.title, c.pinned, c.archived, c.deleted_at is not null as gone, coalesce((select json_agg(m.parts -> 0 ->> 'text' order by m.sequence) from public.workspace_messages m where m.conversation_id = c.id and m.deleted_at is null), '[]') as texts from public.workspace_conversations c order by c.id"))
       .map(({ id, title, pinned, archived, gone, texts }) => ({ id, title, pinned, archived, gone, texts }));
+    // The copy of the cloud each device keeps is what the cloud holds, and every record is the one its head describes.
+    const [{ summary }] = await database.asUser(userId).query('select public.workspace_sync_summary() as summary');
+    for (const device of devices) {
+      const store = createCloudCopyStore({ storage: { readItems: async (keys) => keys.map((key) => device.values.get(key) ?? null) }, userId, username: device.username });
+      const copy = store.open(...await store.readMany([store.keys.head, store.keys.shared]));
+      assert.equal(watermarkToReadFrom(copy, summary), null, `${device.name}: its copy is not what the cloud holds, ${context}`);
+      assert.equal((await store.readChats(copy.head, Object.keys(copy.head.chats))).size, cloud.length, context);
+    }
     for (const device of devices) {
       const here = [];
       for (const { id } of cloud) {

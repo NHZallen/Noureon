@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { cloudValuesEqual } from '../src/app/sync/cloud-sync-versioning.js';
-import { applyRemoteDeltaPage, createRemoteBaseline, validateRemoteBaseline } from '../src/app/sync/cloud-sync-v2-baseline.js';
 
 // As it was written before: both sides with their fields in order, as text.
 const inOrder = (value) => (Array.isArray(value) ? value.map(inOrder) : !value || typeof value !== 'object' ? value : Object.fromEntries(Object.keys(value).sort().map((key) => [key, inOrder(value[key])])));
@@ -37,37 +36,4 @@ test('two values are equal exactly when they would be stored as the same text, w
     assert.equal(cloudValuesEqual(left, right), expected, `turn ${turn}`);
   }
   assert.ok(equal > 5000 && equal < 19_000, `both answers were tried: ${equal}`);
-});
-
-const userId = '11111111-1111-4111-8111-111111111111';
-const rows = () => ({
-  folders: [{ id: 'f1', sync_seq: '1', name: 'F' }],
-  conversations: [{ id: 'c1', sync_seq: '2', folder_id: 'f1' }, { id: 'c2', sync_seq: '3', folder_id: null }],
-  messages: [{ id: 'm1', sync_seq: '4', conversation_id: 'c1', parts: [{ text: 'x' }] }, { id: 'm2', sync_seq: '5', conversation_id: 'c2', parts: [] }],
-  astras: [],
-  tombstones: []
-});
-
-test('a start at which nothing changed in the cloud leaves the stored rows as they are, without copying them', () => {
-  const stored = validateRemoteBaseline(JSON.stringify(createRemoteBaseline({ userId, watermark: '5', rows: rows() })), { userId });
-  const after = applyRemoteDeltaPage(stored, { changes: [], next_seq: '5', has_more: false });
-  assert.ok(after === stored);
-  assert.throws(() => applyRemoteDeltaPage(stored, { changes: [], next_seq: '6', has_more: false }), /next_seq/);
-  assert.throws(() => applyRemoteDeltaPage({ ...stored, rows: { ...stored.rows, messages: [{ id: '' }] } }, { changes: [], next_seq: '5', has_more: false }), /invalid/);
-});
-
-test('a page of changes makes a new baseline and leaves the one before as it was', () => {
-  const before = createRemoteBaseline({ userId, watermark: '5', rows: rows() });
-  const kept = structuredClone(before);
-  const after = applyRemoteDeltaPage(before, { changes: [
-    { collection: 'messages', sync_seq: '6', row: { id: 'm1', conversation_id: 'c1', parts: [{ text: 'y' }] } },
-    { collection: 'tombstones', sync_seq: '7', row: { entity_type: 'folder', entity_id: 'f1' } },
-    { collection: 'tombstones', sync_seq: '8', row: { entity_type: 'conversation', entity_id: 'c2' } }
-  ], next_seq: '8', has_more: false });
-  assert.deepEqual(before, kept);
-  assert.equal(after.watermark, '8');
-  assert.deepEqual(after.rows.conversations, [{ id: 'c1', sync_seq: '2', folder_id: null }]);
-  assert.deepEqual(after.rows.messages.map((row) => [row.id, row.parts[0].text, row.sync_seq]), [['m1', 'y', '6']]);
-  assert.deepEqual(after.rows.folders, []);
-  assert.deepEqual(after.rows.tombstones.map((row) => row.sync_seq), ['7', '8']);
 });

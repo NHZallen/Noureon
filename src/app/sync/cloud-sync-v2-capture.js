@@ -4,9 +4,9 @@
 
 import { encodeWorkspaceConversationShadow } from './cloud-sync-v2-codecs.js';
 import { filterEncodedWorkspaceByTombstones } from './cloud-sync-v2-deletions.js';
-import { countShadowUploadRows, createShadowUploadDelta, markCutMessagesDeleted, mergeShadowUploadIntoBaseline, withChangedFields } from './cloud-sync-v2-delta.js';
+import { countShadowUploadRows, createShadowUploadDelta, markCutMessagesDeleted, withChangedFields } from './cloud-sync-v2-delta.js';
 import { preserveDeferredConversationFolderRows, reconcileEncodedMessageIds } from './cloud-sync-v2-merge.js';
-import { MESSAGE_PLACE_TAKEN, emptyShadowRows, normalizeVerifiedShadowBaseline } from './cloud-sync-v2-shared.js';
+import { MESSAGE_PLACE_TAKEN, emptyShadowRows } from './cloud-sync-v2-shared.js';
 import { isStub } from '../runtime/kernel/conversation-stub.js';
 
 // The workspace without the conversations that are only stubs (their messages are not in memory, they have no change to send): encoding one would read it as a conversation
@@ -42,7 +42,7 @@ export function createCapture(ctx, remote) {
       return { workspace, revision: metadata?.revision || null, journal: null };
     }
     // A full upload needs every conversation in full (the cloud's state is not known): the state says so.
-    const resolved = await options.readCaptureState({ workspace, metadata, assertCurrent, needsFull: !(state.baselineTrusted && state.uploadBaseline), knownIds: state.uploadBaseline ? new Set((state.uploadBaseline.conversations || []).map(row => row?.id)) : null });
+    const resolved = await options.readCaptureState({ workspace, metadata, assertCurrent, needsFull: !(state.baselineTrusted && state.uploadBaseline), knownIds: state.uploadBaseline?.ids || null });
     assertCurrent();
     return {
       ...resolved,
@@ -52,7 +52,7 @@ export function createCapture(ctx, remote) {
   }
 
   // The workspace as cloud rows, its message ids matched to the baseline's, with what waits (a folder change) and what was cut kept as the
-  // cloud has it. Resolves { encoded, hadTrustedBaseline }. Throws when the message ids cannot be matched safely (the baseline is then
+  // cloud has it. Resolves { encoded, hadTrustedBaseline, baseline (the cloud's rows of the conversations that are encoded) }. Throws when the message ids cannot be matched safely (the baseline is then
   // dropped, and the next upload sends everything).
   async function encodeForUpload(uploadWorkspace, assertCurrent) {
     const initiallyEncoded = filterEncodedWorkspaceByTombstones(
@@ -68,8 +68,10 @@ export function createCapture(ctx, remote) {
       });
     }
     const hadTrustedBaseline = Boolean(state.baselineTrusted && state.uploadBaseline);
+    const baseline = hadTrustedBaseline ? await state.uploadBaseline.rowsFor(initiallyEncoded.conversations.map(row => row.id)) : emptyShadowRows();
+    assertCurrent();
     const reconciliation = hadTrustedBaseline
-      ? reconcileEncodedMessageIds(initiallyEncoded, state.uploadBaseline)
+      ? reconcileEncodedMessageIds(initiallyEncoded, baseline)
       : { encoded: initiallyEncoded, safe: true, reason: null };
     if (!reconciliation.safe) {
       ctx.invalidateUploadBaseline();
@@ -78,13 +80,12 @@ export function createCapture(ctx, remote) {
       error.details = { reason: reconciliation.reason };
       throw error;
     }
-    const baseline = hadTrustedBaseline ? state.uploadBaseline : emptyShadowRows();
     const encoded = markCutMessagesDeleted(preserveDeferredConversationFolderRows(
       reconciliation.encoded,
       baseline,
       state.deferredConversationFolderIds
     ), baseline);
-    return { encoded, hadTrustedBaseline };
+    return { encoded, hadTrustedBaseline, baseline };
   }
 
   // The rows sent and read back. The baseline becomes what the cloud now holds (when it was trusted before), else it is dropped.
@@ -129,7 +130,7 @@ export function createCapture(ctx, remote) {
         state.backupMarker = null;
       }
       if (hadTrustedBaseline) {
-        state.uploadBaseline = normalizeVerifiedShadowBaseline(mergeShadowUploadIntoBaseline(baselineBeforeUpload, uploadRows));
+        state.uploadBaseline = state.uploadBaseline.withSent(baselineBeforeUpload, uploadRows);
         state.baselineTrusted = true;
       } else {
         ctx.invalidateUploadBaseline();
@@ -177,8 +178,7 @@ export function createCapture(ctx, remote) {
       }
       assertCurrent();
     }
-    const { encoded, hadTrustedBaseline } = await encodeForUpload(uploadWorkspace, assertCurrent);
-    const baselineBeforeUpload = hadTrustedBaseline ? state.uploadBaseline : emptyShadowRows();
+    const { encoded, hadTrustedBaseline, baseline: baselineBeforeUpload } = await encodeForUpload(uploadWorkspace, assertCurrent);
     const deferredFolderSyncCount = state.deferredConversationFolderIds.size;
     const fullResyncRequired = capture.journal?.fullResyncRequired === true;
     // (A baseline that was missing has just been read from the cloud, all of it: what differs from it is all there is to send. Sending everything again cost a new device its whole history twice.)

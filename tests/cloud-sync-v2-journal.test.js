@@ -856,7 +856,7 @@ test('on-demand: when the record of the cloud is lost, everything is read in ful
     assert.equal(remote.data.workspace_messages.filter(row => !row.deleted_at).length, 5, 'and none was cut in the cloud');
   }, {
     beforeSecond: async ({ storage }) => {
-      storage.values.delete(`chatCloudSyncRemoteBaseline_v1_${username}`);
+      storage.values.delete(`chatCloudCopy_v2_${username}:head`);
     }
   });
 });
@@ -904,6 +904,62 @@ test('on-demand: a conversation the cloud changed is brought in, also when it ha
   });
 });
 
+test('on-demand: a conversation that is lost here, though the cloud did not change it, is asked for and comes back; the others stay stubs', async () => {
+  await withOnDemand(async ({ storage, store, remote }) => {
+    const { told } = await session({ storage, remote });
+    const without = (await store.load()).workspace;
+    without.conversations = without.conversations.filter(conversation => conversation.id !== secondId);
+    await store.save(without);
+    assert.equal(storage.workspace().conversations.length, 2);
+    const again = await session({ storage, remote });
+    assert.equal(told.length + again.told.length, 2);
+    assert.deepEqual(storage.workspace().conversations.map(conversation => [conversation.id, conversation.messages.length]).sort(), [[conversationId, 1], [secondId, 2], [thirdId, 2]].sort());
+    assert.deepEqual(await stubsOf(again.told[0]), [true, true, false], 'it comes last, in full');
+  });
+});
+
+test('on-demand: a refresh that finds nothing new reads and writes nothing of the workspace, and tells the page nothing', async () => {
+  await withOnDemand(async ({ storage, store, remote }) => {
+    const { sync, told } = await session({ storage, remote });
+    let stubs = 0;
+    const { loadStubs } = store;
+    store.loadStubs = async () => { stubs += 1; return loadStubs(); };
+    const before = sync.getStatus();
+    const status = await sync.refresh();
+    assert.deepEqual([status.state, status.conversations, stubs, told.length], ['ready', before.conversations, 0, 1]);
+    assert.equal((await sync.retry()).state, 'ready');
+    assert.equal(stubs, 0);
+    changeInCloud(remote, thirdId, 'from another device');
+    await sync.refresh();
+    assert.equal(answerOf(storage, thirdId), 'from another device');
+    assert.equal(told.length, 2);
+  });
+});
+
+test('on-demand: another tab that read further meanwhile does not let an old answer go up over the cloud\'s', async () => {
+  await withOnDemand(async ({ storage, store, remote }) => {
+    const { sync } = await session({ storage, remote });
+    // The other tab has read a change of this chat and has not put it in the workspace yet; this one renames the chat.
+    changeInCloud(remote, secondId, 'from another device');
+    const { createPersistentWorkspaceRemoteReader } = await import('../src/app/sync/cloud-sync-v2-remote-state.js');
+    const { createConversationShadowRepository } = await import('../src/app/sync/cloud-sync-v2-repository.js');
+    await createPersistentWorkspaceRemoteReader({ repository: createConversationShadowRepository({ supabase: remote.supabase, userId }), storage, userId, username }).read();
+    const loaded = await store.loadStubs();
+    const target = loaded.workspace.conversations.find(conversation => conversation.id === secondId);
+    const { hydrateInPlace } = await import('../src/app/runtime/kernel/conversation-stub.js');
+    hydrateInPlace(target, (await store.readConversations([secondId])).found.get(secondId));
+    target.title = 'Renamed here';
+    const dirty = markCloudSyncJournalDirty(storage.journal(), { username, revision: 'renamed', now: () => '2026-07-15T00:03:00.000Z', dirtyEntities: { conversations: [secondId] } });
+    await store.save(loaded.workspace, { beforeWrite: () => ({ extraPuts: [{ key: journalKey, value: JSON.stringify(dirty) }] }) });
+    sync.captureWorkspace(loaded.workspace, { revision: 'renamed' });
+    await sync.flush();
+    assert.equal(sync.getStatus().state, 'ready');
+    assert.equal(remote.data.workspace_messages.find(row => row.conversation_id === secondId && row.role === 'model').parts[0].text, 'from another device');
+    assert.equal(remote.data.workspace_conversations.find(row => row.id === secondId).title, 'Renamed here');
+    assert.equal(answerOf(storage, secondId), 'from another device');
+  });
+});
+
 test('on-demand: a page that was closed after it had read the cloud and before it wrote brings the change in at the next start, though the cloud calls nothing changed then', async () => {
   await withOnDemand(async ({ storage, store, remote }) => {
     changeInCloud(remote, secondId, 'said on another device');
@@ -933,10 +989,10 @@ for (const [name, spoil] of [
   test(`on-demand: when the record of what is not brought in yet ${name}, every conversation is put together with the cloud's once`, async () => {
     await withOnDemand(async ({ storage, remote }) => {
       // This device has an old answer, and the cloud's copy it keeps has the new one.
-      const copyKey = `chatCloudSyncRemoteBaseline_v1_${username}`;
+      const copyKey = `chatCloudCopy_v2_${username}:chat:${secondId}`;
       const copy = JSON.parse(storage.values.get(copyKey));
       const text = 'long said, never written here';
-      copy.rows.messages.find(row => row.conversation_id === secondId && row.role === 'model').parts = [{ text }];
+      copy.messages.find(row => row.role === 'model').parts = [{ text }];
       storage.values.set(copyKey, JSON.stringify(copy));
       remote.data.workspace_messages.find(row => row.conversation_id === secondId && row.role === 'model').parts = [{ text }];
       spoil(storage.values);

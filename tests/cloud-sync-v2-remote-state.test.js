@@ -13,6 +13,7 @@ function subject() {
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const username = 'alice';
+const headKey = 'chatCloudCopy_v2_alice:head';
 
 function cleanJournal(watermark = '10') {
   return {
@@ -43,7 +44,8 @@ function createStorageFixture(initialEntries = []) {
       setItemsAtomic: async entries => {
         atomicWrites.push(entries);
         for (const { key, value } of entries) values.set(key, value);
-      }
+      },
+      removeItem: async key => { values.delete(key); }
     }
   };
 }
@@ -91,9 +93,13 @@ test('a trusted empty delta returns the persisted baseline without rewriting sto
   assert.equal(state.rowCount, 0);
   assert.deepEqual(state.rows, { folders: [], conversations: [], messages: [], astras: [] });
   assert.deepEqual(state.tombstones, []);
-  assert.equal(fixture.atomicWrites.length, 0);
-  assert.equal(fixture.values.get(baselineKey), baselineRaw);
-  assert.equal(fixture.values.get(journalKey), journalRaw);
+  // (Kept as one item until 2026-12-30: it is taken apart once, and from then on nothing is written.)
+  assert.equal(fixture.atomicWrites.length, 1);
+  assert.equal(fixture.values.has(baselineKey), false);
+  assert.equal(JSON.parse(fixture.values.get(headKey)).watermark, '10');
+  assert.equal(JSON.parse(fixture.values.get(journalKey)).lastRemoteWatermark, '10');
+  await reader.read();
+  assert.equal(fixture.atomicWrites.length, 1);
 });
 
 test('delta pages are applied completely before one baseline commit', async () => {
@@ -143,7 +149,7 @@ test('delta pages are applied completely before one baseline commit', async () =
   assert.equal(state.pageCount, 2);
   assert.equal(state.rows.folders[0].id, 'folder-1');
   assert.equal(state.rows.conversations[0].id, 'conversation-1');
-  assert.equal(JSON.parse(fixture.values.get(baselineKey)).watermark, '7');
+  assert.equal(JSON.parse(fixture.values.get(headKey)).watermark, '7');
   assert.equal(fixture.atomicWrites.length, 1);
 });
 
@@ -182,7 +188,8 @@ test('a missing or mismatched baseline rebuilds safely from sequence zero', asyn
 
   assert.deepEqual(starts, ['0']);
   assert.equal(state.baselineReset, true);
-  assert.equal(JSON.parse(fixture.values.get(baselineKey)).userId, userId);
+  assert.equal(JSON.parse(fixture.values.get(headKey)).userId, userId);
+  assert.equal(fixture.values.has(baselineKey), false);
 });
 
 test('missing delta capability falls back once without mutating persisted cursors', async () => {
@@ -307,14 +314,14 @@ const idsOf = state => state.rows.messages.map(row => row.id).sort();
 test('a change that was missed is found, read again from just before it, and named as one to put in the workspace', async () => {
   const cloud = checkedCloud([chatRow('a', 1), chatRow('b', 2), messageRow('a1', 'a', 3), messageRow('b1', 'b', 4), messageRow('b2', 'b', 5)], { hide: [4] });
   const { reader } = await deviceOf(cloud);
-  const without = await reader.read();
+  const without = await reader.read({ whole: true });
   assert.deepEqual(idsOf(without), ['a1', 'b2'], 'nobody noticed it before');
-  const state = await reader.read({ check: 'due' });
+  const state = await reader.read({ check: 'due', whole: true });
   assert.deepEqual(idsOf(state), ['a1', 'b1', 'b2']);
   assert.deepEqual([...state.touchedConversationIds].sort(), ['a', 'b']);
   assert.equal(cloud.calls.deltas.at(-1), '1', 'only from before the lowest number of the chat that differs');
   // It is stored: the next start has it too, and asks no more.
-  assert.deepEqual(idsOf(await reader.read()), ['a1', 'b1', 'b2']);
+  assert.deepEqual(idsOf(await reader.read({ whole: true })), ['a1', 'b1', 'b2']);
 });
 
 test('the copy is looked over once a day, or when it is asked for; and a copy that is right costs one small question', async () => {
@@ -349,7 +356,7 @@ test('numbers that stay different are not believed: the copy is kept, and the lo
   const { reader, clock } = await deviceOf(cloud);
   const told = cloud.fetchSyncSummary;
   cloud.fetchSyncSummary = async () => { const summary = await told(); summary.conversations[0][2] += 1; return summary; };
-  assert.deepEqual(idsOf(await reader.read({ check: 'due' })), ['a1']);
+  assert.deepEqual(idsOf(await reader.read({ check: 'due', whole: true })), ['a1']);
   const asked = cloud.calls.summaries;
   const start = clock.now();
   clock.now = () => start + 3 * 24 * 60 * 60 * 1000;
@@ -366,7 +373,7 @@ test('a look that fails, a database without the function, and a cloud that was w
   const told = cloud.fetchSyncSummary;
   for (const answer of [async () => { throw new Error('offline'); }, async () => null, async () => ({ ...await told(), seq: '99' })]) {
     cloud.fetchSyncSummary = answer;
-    assert.deepEqual(idsOf(await reader.read({ check: 'due' })), ['a1']);
+    assert.deepEqual(idsOf(await reader.read({ check: 'due', whole: true })), ['a1']);
     assert.equal(fixture.values.has('chatCloudSyncChecked_v1_alice'), false, 'it is made again at the next read');
   }
 });

@@ -209,6 +209,9 @@ test('login as another stored owner removes the previous workspace data', async 
     ['removeItem', 'chatSyncVaultRotationPending_v1_alice'],
     ['removeItem', 'chatCloudSyncMeta_v1_alice'],
     ['removeItem', 'chatCloudSyncJournal_v1_alice'],
+    ['removeItem', 'chatCloudSyncRemoteBaseline_v1_alice'],
+    ['removeItem', 'chatCloudSyncRemoteUnapplied_v1_alice'],
+    ['removeItem', 'chatCloudSyncChecked_v1_alice'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_config'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_sensitive'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_vault'],
@@ -218,7 +221,8 @@ test('login as another stored owner removes the previous workspace data', async 
   ]);
   assert.deepEqual(calls.filter((call) => Array.isArray(call) && call[0] === 'removeItemsByPrefix'), [
     ['removeItemsByPrefix', 'generatedImage:alice:'],
-    ['removeItemsByPrefix', 'chatWS2:alice:']
+    ['removeItemsByPrefix', 'chatWS2:alice:'],
+    ['removeItemsByPrefix', 'chatCloudCopy_v2_alice:']
   ]);
 });
 

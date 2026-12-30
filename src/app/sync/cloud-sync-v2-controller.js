@@ -3,6 +3,7 @@
 // and says where it is (getStatus). Every operation runs after the one before it (`state.work`); stop() makes every operation under way end
 // without touching anything. The parts it joins: cloud-sync-v2-remote-apply.js, -capture.js and -permanent-delete.js.
 
+import { isCopyMovedOn } from './cloud-sync-v2-copy.js';
 import { getConversationLoader } from '../runtime/kernel/on-demand-loading.js';
 import { createTombstoneIndex } from './cloud-sync-v2-deletions.js';
 import { createCapture } from './cloud-sync-v2-capture.js';
@@ -154,6 +155,7 @@ export function createConversationShadowSync({
   hydrateRemoteWorkspace = async workspace => workspace,
   fetchRemoteState,
   readCaptureState,
+  hasChangesToSend,
   acknowledgeCapture,
   canSkipInitialUpload = () => false,
   schedule = (callback, delay) => globalThis.setTimeout(callback, delay),
@@ -164,7 +166,7 @@ export function createConversationShadowSync({
 } = {}) {
   const options = {
     repository, readWorkspace, writeWorkspace, commitWorkspace, onWorkspaceCommitted, userId, cryptoProvider, online, normalizeWorkspace,
-    prepareWorkspaceForUpload, hydrateRemoteWorkspace, fetchRemoteState, readCaptureState, acknowledgeCapture, schedule, cancel, now, logger
+    prepareWorkspaceForUpload, hydrateRemoteWorkspace, fetchRemoteState, readCaptureState, hasChangesToSend, acknowledgeCapture, schedule, cancel, now, logger
   };
   const state = createSyncState();
   const ctx = {
@@ -213,15 +215,17 @@ export function createConversationShadowSync({
       .then(async () => {
         assertCurrent();
         ctx.setStatus({ state: 'refreshing', enabled: state.enabled, pending: pendingNow() });
-        const summary = summarizeWorkspace(await remote.refreshWorkspaceNow(assertCurrent, { check }));
+        const workspace = await remote.refreshWorkspaceNow(assertCurrent, { check });
+        // (Nothing new in the cloud: the numbers are those of before.)
+        const { conversations, messages, folders, astras } = workspace ? summarizeWorkspace(workspace) : state.status;
         return ctx.setStatus({
           state: 'ready',
           enabled: state.enabled,
           pending: pendingNow(),
-          conversations: summary.conversations,
-          messages: summary.messages,
-          folders: summary.folders,
-          astras: summary.astras,
+          conversations,
+          messages,
+          folders,
+          astras,
           lastRemoteRefreshAt: now(),
           error: undefined,
           code: undefined,
@@ -269,6 +273,8 @@ export function createConversationShadowSync({
       }
       const refreshed = await refreshWorkspace();
       if (refreshed.state !== 'ready' || !state.enabled) return refreshed;
+      // (Nothing changed here: there is nothing to read the workspace for.)
+      if (options.hasChangesToSend && !await options.hasChangesToSend()) return state.status;
       // (The storage's own reader reads what the step needs, by itself. Reading the whole workspace first, with every attachment, was thrown away.)
       const ownReader = typeof options.readCaptureState === 'function';
       const workspace = ownReader ? null : await readWorkspace();
@@ -284,14 +290,14 @@ export function createConversationShadowSync({
     }
   }
 
-  // Sends a save. When somebody else has written in the same chat meanwhile, theirs is brought in first and both are sent (a few times at most: the others may go on writing).
+  // Sends a save. When somebody else has written in the same chat meanwhile (or another tab has read further), theirs is brought in first and both are sent (a few times at most: the others may go on writing).
   async function sendMerged(pending, assertCurrent, onSent) {
     let { workspace, metadata } = pending;
     for (let tries = 0; ; tries += 1) {
       try {
         return await capture.captureNow(workspace, false, assertCurrent, null, metadata, onSent);
       } catch (error) {
-        if (!isMessagePlaceTaken(error) || tries >= MERGE_TRIES) throw error;
+        if (!(isMessagePlaceTaken(error) || isCopyMovedOn(error)) || tries >= MERGE_TRIES) throw error;
         assertCurrent();
         // (Still taken after what is new was brought in: then this device may have missed the message that stands there.)
         await remote.refreshWorkspaceNow(assertCurrent, { check: tries ? 'now' : 'due' });
@@ -396,11 +402,9 @@ export function createConversationShadowSync({
       // (With on-demand loading the commit reads the local workspace itself, only the part it needs: reading all of it here too would hold every conversation in memory for nothing.)
       const localWorkspace = options.commitWorkspace && getConversationLoader() ? null : await normalizeWorkspace(await readWorkspace() || {});
       assertCurrent();
-      const { tombstones, rows } = await remote.loadRemoteState(assertCurrent);
-      const committedWorkspace = await remote.commitRemoteState({
-        tombstones,
-        rows,
+      const committedWorkspace = await remote.bringIn({
         assertCurrent,
+        always: true,
         localWorkspace,
         announceUnchanged: true,
         failureMessage: 'Noureon could not hand the committed cloud workspace to the live runtime.'
@@ -422,7 +426,14 @@ export function createConversationShadowSync({
         initialCapture = await capture.resolveCaptureState(pending.workspace, pending.metadata, assertCurrent);
         assertCurrent();
       }
-      const result = await capture.captureNow(initialCapture.workspace, true, assertCurrent, initialCapture);
+      const send = () => capture.captureNow(initialCapture.workspace, true, assertCurrent, initialCapture);
+      const result = await send().catch(async error => {
+        if (!isCopyMovedOn(error)) throw error;
+        assertCurrent();
+        await remote.refreshWorkspaceNow(assertCurrent, { check: null });
+        initialCapture = await capture.resolveCaptureState(initialCapture.workspace, null, assertCurrent);
+        return send();
+      });
       assertCurrent();
       if (result.state !== 'ready') return result;
       state.enabled = true;
