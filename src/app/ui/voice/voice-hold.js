@@ -1,6 +1,8 @@
 // Speaking while the line of the box is held (a phone; after Allen's recording of 2026-12-26): a finger kept on the box while it is one line records, the left half of the row says that letting go
 // stops (the words are put in the box), the right half that it sends them. A short press stays the phone's own: it types in the box and raises the keyboard.
 
+import { holdFinger } from '../motion/finger-holds.js';
+
 /** Kept down so long, it is a hold (an iPhone takes about half a second for its own long press). */
 export const HOLD_MS = 350;
 /** Down so long, the press is no quick one: from here on nothing of the page is selected under it. A quicker press is left altogether to the phone. */
@@ -52,7 +54,7 @@ export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
     if (holding || !touch || event.touches.length !== 1 || event.target.closest?.(NOT_THE_LINE) || !isLine()) return;
     press = { id: touch.identifier, x: touch.clientX, y: touch.clientY, still: win.setTimeout(() => unselectable(true), STILL_MS), timer: win.setTimeout(start, HOLD_MS) };
   }, { passive: true });
-  wrapper.addEventListener('touchmove', (event) => {
+  holdFinger(wrapper, 'touchmove', (event) => {
     const touch = event.touches?.[0];
     if (!press || !touch) return;
     if (!holding) {
@@ -63,7 +65,7 @@ export function installVoiceHold({ window: win, wrapper, isLine, hold }) {
     if (event.cancelable) event.preventDefault();
     event.stopPropagation();
     holding.aim(sideOf(touch.clientX));
-  }, { passive: false });
+  });
   wrapper.addEventListener('touchend', (event) => {
     forget();
     if (!holding) return;

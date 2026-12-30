@@ -110,6 +110,8 @@ var ground = function () { var seen = function (one) { var color = one && getCom
 addEventListener('resize', function () { var one = document.activeElement; if (one && /^(?:INPUT|TEXTAREA)$/.test(one.tagName) || one && one.isContentEditable) one.scrollIntoView({ block: 'nearest' }); });
 addEventListener('DOMContentLoaded', function () { post({ say: 'ready', ground: ground() }); });
 if (boot.preview) addEventListener('scroll', function () { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); });
+// (Nobody touches the small one, and with a listener in it that may stop a finger the phone asks the page before it scrolls the chat, or the menu that lies over it.)
+if (boot.preview) (function () { var add = EventTarget.prototype.addEventListener; EventTarget.prototype.addEventListener = function (type) { if (!/^(?:touchstart|touchmove|wheel|mousewheel)$/.test(type)) return add.apply(this, arguments); }; })();
 })();`;
 
 // Plain manners every page of a space has unless it says otherwise.

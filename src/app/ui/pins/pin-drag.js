@@ -6,7 +6,7 @@ const SLOP = 7;
 const MOVE = { duration: 170, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
 const EDGE = 44;
 
-/** deps: document, keep(order), read() (the order as it stands on the page). Returns { holding, watch(section) } (`watch` each place the pins are drawn in). */
+/** deps: document, keep(order), read() (the order as it stands on the page). Returns { holding }. */
 export function startPinDrag({ document, keep, read }) {
   const win = document.defaultView;
   const state = { holding: false };
@@ -27,6 +27,9 @@ export function startPinDrag({ document, keep, read }) {
     state.holding = true;
     hand.area = area;
     hand.scrolled = area?.scrollTop || 0;
+    // (What is held is not to scroll the list too: the list has nothing to scroll by hand meanwhile. A listener that may stop the finger did that before, and with one the phone asks the page before it scrolls
+    // and the list stood still while the page was busy.)
+    if (hand.touch && area) area.style.overflowY = 'hidden';
     hand.all = [...node.parentElement.children].filter((one) => one.classList.contains(node.classList[0]));
     hand.boxes = hand.all.map((one) => { const { top, height } = one.getBoundingClientRect(); return { top, height }; });
     hand.from = hand.at = hand.all.indexOf(node);
@@ -72,6 +75,7 @@ export function startPinDrag({ document, keep, read }) {
     win.cancelAnimationFrame(done.frame || 0);
     if (!done.held) return;
     const { node, all, from } = done;
+    if (done.touch && done.area) done.area.style.overflowY = '';
     const at = cancelled || !done.moved ? from : done.at;
     const tops = new Map(all.map((one) => [one, one.getBoundingClientRect().top]));
     for (const one of all) one.style.transform = '';
@@ -97,10 +101,9 @@ export function startPinDrag({ document, keep, read }) {
     hand = { node, id: event.pointerId, x: event.clientX, start: event.clientY, y: event.clientY, touch: event.pointerType !== 'mouse', held: false, moved: false, timer: null, frame: 0 };
     if (hand.touch) hand.timer = win.setTimeout(() => { if (hand && node.parentElement.children.length > 1) lift(); }, HOLD_MS);
   });
-  document.addEventListener('pointermove', (event) => {
-    if (!hand || hand.id !== event.pointerId) return;
-    hand.y = event.clientY;
-    const far = Math.hypot(event.clientX - hand.x, event.clientY - hand.start) > SLOP;
+  const follow = (x, y) => {
+    hand.y = y;
+    const far = Math.hypot(x - hand.x, y - hand.start) > SLOP;
     if (!hand.held) {
       if (!far) return;
       if (hand.touch || hand.node.parentElement.children.length < 2) { end(); return; }
@@ -108,18 +111,16 @@ export function startPinDrag({ document, keep, read }) {
     }
     if (far && !hand.moved) { hand.moved = true; hand.frame = win.requestAnimationFrame(roll); }
     if (hand.moved) move();
-  });
-  // (What is held is not to scroll the list too. Listened on the pins alone: a listener for every finger on the page that may stop it makes a phone wait for the script before it scrolls anything, and
-  // the left menu would not move while the page was busy.)
-  const watched = new WeakSet();
-  state.watch = (section) => {
-    if (!section || watched.has(section)) return;
-    watched.add(section);
-    section.addEventListener('touchmove', (event) => { if (hand?.held && event.cancelable) event.preventDefault(); }, { passive: false });
   };
-  state.watch(document.getElementById('pins-section'));
-  document.addEventListener('pointerup', () => end());
-  document.addEventListener('pointercancel', () => end(true));
+  // (A finger is followed by its touches: a browser that takes a move for a scroll tells no more of the pointer, `pointercancel`, but goes on telling of the touch.)
+  const isOf = (event) => hand && hand.id === event.pointerId && !(hand.touch && hand.held);
+  document.addEventListener('pointermove', (event) => { if (isOf(event)) follow(event.clientX, event.clientY); });
+  document.addEventListener('pointerup', (event) => { if (isOf(event)) end(); });
+  document.addEventListener('pointercancel', (event) => { if (isOf(event)) end(true); });
+  const touchHeld = () => Boolean(hand?.touch && hand.held);
+  document.addEventListener('touchmove', (event) => { const [touch] = event.touches; if (touchHeld() && touch) follow(touch.clientX, touch.clientY); }, { passive: true });
+  document.addEventListener('touchend', () => { if (touchHeld()) end(); }, { passive: true });
+  document.addEventListener('touchcancel', () => { if (touchHeld()) end(true); }, { passive: true });
   // (A menu that opened over it while it was only held: it is let go of.)
   document.addEventListener('contextmenu', () => { if (hand && !hand.moved) end(true); });
   return state;

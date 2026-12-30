@@ -56,6 +56,7 @@ function createFakeDom() {
       removeAttribute(name) {
         calls.push(`removeAttr:${id}:${name}`);
       },
+      append() {},
       appendChild(child) {
         calls.push(`append:${id}:${child.id || 'node'}`);
         return child;

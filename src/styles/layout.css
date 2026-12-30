@@ -114,3 +114,6 @@ button, [role="button"], summary { -webkit-user-select: none; user-select: none;
 
 /* Panels that are pushed away with a finger (ui/motion/drag-dismiss.js): the browser keeps the vertical scroll, the sideways move is the panel's. */
 #history-sidebar, #sidebar { touch-action: pan-y; }
+/* The part of the veil beside an open panel that is touched (ui/motion/touch-now.js). */
+.veil-press { display: none; position: absolute; }
+.visible > .veil-press { display: block; }

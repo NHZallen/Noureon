@@ -172,7 +172,8 @@ export function createHistorySidebarHelpers({
       if (main && isDocked()) main.classList.add('history-docked');
       // (At once: it stands beside the screen already. The veil was not there, and fades in from the next picture.)
       historySidebar.classList.add('visible');
-      requestAnimationFrame(() => { historySidebarOverlay.classList.add('visible'); });
+      // (Not when the panel was closed again meanwhile: the veil would stay over the chat with no panel beside it.)
+      requestAnimationFrame(() => { if (historySidebar.classList.contains('visible')) historySidebarOverlay.classList.add('visible'); });
       // (Which message is on the screen: looked for when the panel has come.)
       setTimeout(setupMessageIntersectionObserver, 340);
     } else {

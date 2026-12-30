@@ -7,6 +7,7 @@ import { installBoxLines } from '../../ui/composer/box-lines.js';
 import { typeInComposer } from '../../ui/composer/type-again.js';
 import { modelPickerText } from '../../ui/model-picker/model-picker-texts.js';
 import { lowerSlider, raiseSlider } from '../../ui/model-picker/slider-motion.js';
+import { holdFinger } from '../../ui/motion/finger-holds.js';
 import { installSendDepth } from '../../ui/model-picker/send-depth.js';
 import { replySteering } from '../features/reply-steering.js';
 import { dropKeyboard } from '../../ui/motion/phone-slide.js';
@@ -234,9 +235,9 @@ export function createPhonePicker({ document, setPanelOpen, paintDepth, commitDe
     container.addEventListener('mousedown', (event) => {
       if (isPhone() && event.target.closest?.(KEEPS_KEYBOARD)) event.preventDefault();
     });
-    container.addEventListener('touchstart', (event) => {
+    holdFinger(container, 'touchstart', (event) => {
       if (isPhone() && event.cancelable && event.target.closest?.('[data-mp-slider]')) event.preventDefault();
-    }, { passive: false });
+    });
 
     // The thumb follows the finger (the range input under it would jump from dot to dot), and lands on the nearest level when let go.
     let drag = null;

@@ -4,6 +4,7 @@ import { Window } from 'happy-dom';
 
 import { playExit } from '../src/app/ui/motion/exit-animation.js';
 import { installTouchNow } from '../src/app/ui/motion/touch-now.js';
+import { holdFinger } from '../src/app/ui/motion/finger-holds.js';
 import { riseFromBelow } from '../src/app/ui/motion/page-rise.js';
 import { installSelectBlur } from '../src/app/ui/forms/select-blur.js';
 
@@ -77,6 +78,62 @@ test('a button that acts as it is touched does so once: the press that would fol
   assert.deepEqual([touch(2), pressed], [false, 1], 'two fingers are not a press');
   button.disabled = true;
   assert.deepEqual([touch(1), pressed], [false, 1]);
+});
+
+test('the veil beside a side panel is pressed on its own part, not on all of it: it lies under the panel too, and a phone would ask the page before the list there scrolls (NOU-283)', () => {
+  const window = new Window();
+  const { document } = window;
+  document.body.innerHTML = '<div id="sidebar-overlay"></div>';
+  installTouchNow(document);
+  const veil = document.getElementById('sidebar-overlay');
+  let pressed = 0;
+  veil.addEventListener('click', () => { pressed += 1; });
+  const touch = (node) => { const event = Object.assign(new window.Event('touchstart', { bubbles: true, cancelable: true }), { touches: [{}] }); node.dispatchEvent(event); return event.defaultPrevented; };
+  assert.deepEqual([touch(veil), pressed], [false, 0]);
+  assert.deepEqual([touch(veil.querySelector('.veil-press')), pressed], [true, 1]);
+});
+
+test('where the browser does not wait for the page the press is done all the same, and what the phone makes of the touch afterwards is dropped', async () => {
+  const window = new Window();
+  const { document } = window;
+  document.body.innerHTML = '<button id="menu-toggle-btn"></button><button id="under"></button>';
+  installTouchNow(document);
+  const heard = [];
+  for (const id of ['menu-toggle-btn', 'under']) document.getElementById(id).addEventListener('click', () => heard.push(id));
+  const send = (id, type, more = {}, trusted = false) => {
+    const event = Object.assign(new window.Event(type, { bubbles: true, cancelable: type !== 'touchstart' }), more);
+    if (trusted) Object.defineProperty(event, 'isTrusted', { value: true });
+    document.getElementById(id).dispatchEvent(event);
+  };
+  send('menu-toggle-btn', 'touchstart', { touches: [{}] });
+  assert.deepEqual(heard, ['menu-toggle-btn']);
+  await new Promise((done) => { setTimeout(done, 5); });
+  send('menu-toggle-btn', 'touchend');
+  send('under', 'click', {}, true);
+  assert.deepEqual(heard, ['menu-toggle-btn'], 'nothing under it is pressed');
+  send('under', 'click', {}, true);
+  assert.deepEqual(heard, ['menu-toggle-btn', 'under'], 'the next press counts');
+});
+
+test('a listener that may stop a finger is off while a side panel lies over the chat', async () => {
+  const window = new Window({ innerWidth: 390 });
+  const { document } = window;
+  document.body.innerHTML = '<aside id="sidebar"></aside><main><div id="box"></div><div id="history-sidebar"></div></main>';
+  let heard = 0;
+  const box = document.getElementById('box');
+  holdFinger(box, 'touchmove', () => { heard += 1; });
+  const move = async () => { await new Promise((done) => { setTimeout(done, 5); }); const before = heard; box.dispatchEvent(new window.Event('touchmove')); return heard - before; };
+  assert.equal(await move(), 1);
+  document.getElementById('sidebar').classList.add('open');
+  assert.equal(await move(), 0);
+  document.getElementById('sidebar').classList.remove('open');
+  assert.equal(await move(), 1);
+  document.getElementById('history-sidebar').classList.add('visible');
+  assert.equal(await move(), 0);
+  // Beside the chat it covers nothing.
+  document.querySelector('main').classList.add('history-docked');
+  document.getElementById('history-sidebar').classList.add('is-any');
+  assert.equal(await move(), 1);
 });
 
 test('choosing in a select takes the focus off it, and other fields are left alone', () => {

@@ -368,7 +368,9 @@ const drag = (t, target, { fromY = 300, toY = 200, fromX = 100, toX = 100, finge
 // With the keyboard up the page is taller than what is seen (measured on an iPhone: 685 against 331).
 const keyboardUp = (t) => {
   Object.defineProperty(t.root, 'scrollHeight', { configurable: true, value: 685 });
+  t.document.getElementById('editor').focus();
   t.viewport.height = 331;
+  t.listeners.resize();
 };
 
 test('with the keyboard up, a finger on something that does not scroll does not drag the whole page (the composer jumped with it)', () => {
@@ -384,6 +386,30 @@ test('with the keyboard up, a finger on something that does not scroll does not 
   assert.equal(drag(t, text, { fingers: 2 }), false, 'two fingers still zoom');
   t.viewport.scale = 2;
   assert.equal(drag(t, text), false, 'a zoomed page can still be moved around');
+});
+
+test('a listener that may stop a finger is there only while something is typed in: with one there a phone asks the page before it scrolls any list, and waits while the page is busy (NOU-283)', async () => {
+  const t = page();
+  const holding = new Set();
+  const { addEventListener, removeEventListener } = t.document;
+  t.document.addEventListener = function (type, run, options) { if (/^touch(start|move)$/.test(type) && options?.passive !== true) holding.add(run); return addEventListener.call(this, type, run, options); };
+  t.document.removeEventListener = function (type, run, options) { holding.delete(run); return removeEventListener.call(this, type, run, options); };
+  const dispose = installViewportLock(t.window, t.document);
+  assert.equal(holding.size, 0, 'nothing typed in');
+  const editor = t.document.getElementById('editor');
+  editor.focus();
+  assert.equal(holding.size, 1, 'before the keyboard is up');
+  t.viewport.height = 331;
+  t.listeners.resize();
+  editor.blur();
+  await wait(20);
+  assert.equal(holding.size, 1, 'the keyboard is still going');
+  t.viewport.height = 800;
+  t.listeners.resize();
+  assert.equal(holding.size, 0, 'gone');
+  editor.focus();
+  dispose();
+  assert.equal(holding.size, 0, 'and nothing is left behind');
 });
 
 test('with the keyboard up, a box that can still scroll the way the finger goes still scrolls', () => {
@@ -407,6 +433,7 @@ test('the sign-in page (the home page) is a long page the person scrolls by touc
   installViewportLock(t.window, t.document);
   t.document.body.insertAdjacentHTML('beforeend', '<div id="auth-container"></div>');
   const text = t.document.getElementById('text');
+  keyboardUp(t);
   Object.defineProperty(t.root, 'scrollHeight', { configurable: true, value: 15000 });
   assert.equal(drag(t, text), false, 'the home page scrolls');
   t.document.getElementById('auth-container').style.display = 'none';

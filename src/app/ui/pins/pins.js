@@ -89,7 +89,7 @@ export function drawPins(document, { getLanguage = null } = {}) {
     group.append(name, rows);
     return group;
   }));
-  if (drag) { drag.watch?.(section); return; }
+  if (drag) return;
   drag = { holding: false };
   void import('./pin-drag.js').then(({ startPinDrag }) => {
     drag = startPinDrag({

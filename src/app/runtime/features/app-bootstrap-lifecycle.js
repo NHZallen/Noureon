@@ -150,7 +150,6 @@ export function createAppBootstrapLifecycle({
         installTouchNow(document);
         ALL_ELEMENTS.menuToggleBtn.addEventListener('click', () => toggleSidebar());
         ALL_ELEMENTS.sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
-        ALL_ELEMENTS.sidebarOverlay.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
         ALL_ELEMENTS.newChatBtn.addEventListener('click', () => startNewChat());
         ALL_ELEMENTS.newChatBtnHeader.addEventListener('click', () => startNewChat()); // ✨ 新增這一行
         ALL_ELEMENTS.apiKeyWarningBadge.addEventListener('click', () => settings.open(() => {

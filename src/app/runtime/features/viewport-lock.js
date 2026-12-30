@@ -137,6 +137,7 @@ export function installViewportLock(win = window, doc = document) {
 
   const atRest = () => {
     rest = 0;
+    holdFingers();
     // (The page a visitor sees is a long one that scrolls: it is left alone. So is a page under a finger.)
     if (touching || zoomed() || isSignInPageShown()) return;
     const top = pageTop();
@@ -199,6 +200,7 @@ export function installViewportLock(win = window, doc = document) {
 
   const sync = () => {
     frame = 0;
+    holdFingers();
     whenAtRest();
     // A page the person has zoomed is left as it is.
     if (zoomed()) {
@@ -273,6 +275,7 @@ export function installViewportLock(win = window, doc = document) {
     win.setTimeout(() => {
       // (At once, so that it is done while the page still slides; all else waits until nothing moves.)
       if (slides && !typedIn()) goes();
+      holdFingers();
       queue();
     }, 0);
   };
@@ -280,6 +283,7 @@ export function installViewportLock(win = window, doc = document) {
     returns = 0;
     wasUp = false;
     goneAt = 0;
+    holdFingers();
     const box = typedIn();
     if (slides && box && !lifted(box)) {
       // (At once: the phone looks at where the box stands right after this.)
@@ -361,6 +365,16 @@ export function installViewportLock(win = window, doc = document) {
     event.preventDefault();
   };
 
+  // Such a listener is there only while something is typed in or a keyboard is up. A phone asks a page that may stop a finger before it scrolls anything at all, and waits as long as the page is busy: with
+  // this one always there, the left menu, the timeline and every other list stood still for a moment before they followed the finger (NOU-283). It has to be there before the finger comes down.
+  let holds = false;
+  function holdFingers(on = Boolean(typedIn()) || heightLost()) {
+    if (on === holds) return;
+    holds = on;
+    if (on) doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
+    else doc.removeEventListener('touchmove', onTouchMove, { capture: true });
+  }
+
   viewport.addEventListener('resize', onResize);
   win.addEventListener?.('resize', onResize);
   viewport.addEventListener('scroll', queue);
@@ -369,7 +383,6 @@ export function installViewportLock(win = window, doc = document) {
   doc.addEventListener('input', onInput);
   doc.addEventListener('focusout', afterFocusLeaves);
   doc.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
-  doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
   for (const name of ['touchend', 'touchcancel']) doc.addEventListener(name, onTouchEnd, { capture: true, passive: true });
   sync();
 
@@ -387,7 +400,7 @@ export function installViewportLock(win = window, doc = document) {
     layers.leave();
     doc.removeEventListener('focusout', afterFocusLeaves);
     doc.removeEventListener('touchstart', onTouchStart, { capture: true });
-    doc.removeEventListener('touchmove', onTouchMove, { capture: true });
+    holdFingers(false);
     for (const name of ['touchend', 'touchcancel']) doc.removeEventListener(name, onTouchEnd, { capture: true });
     root.style.removeProperty('--vv-bottom');
     root.style.removeProperty('--vv-page-bottom');

@@ -78,6 +78,18 @@ test('the timeline names a message by what it says, not by the record of what th
   assert.equal(timelineSnippet({ parts: [{ text: 'a'.repeat(500) }] }, 'x').length, 240);
 });
 
+test('a panel that is closed again before the next picture leaves no veil over the chat', () => {
+  const harness = createHarness({ messages: [{ role: 'user', parts: [{ text: 'Hello' }] }] });
+  const veil = harness.elements.historySidebarOverlay;
+  harness.helpers.toggleHistorySidebar(true);
+  harness.helpers.toggleHistorySidebar(false);
+  harness.settle();
+  assert.equal(veil.classList.contains('visible'), false);
+  harness.helpers.toggleHistorySidebar(true);
+  harness.settle();
+  assert.equal(veil.classList.contains('visible'), true);
+});
+
 test('the panel opens on the Timeline by default, with the sources of the latest reply in the other tab', () => {
   const harness = createHarness({ messages: [{ role: 'user', parts: [{ text: 'Weather?' }] }, reply('Mild [1].'), { role: 'user', parts: [{ text: 'And?' }] }, { role: 'model', parts: [{ text: 'No search here.' }] }] });
   assert.deepEqual(latestSources({ messages: [reply('x', []), reply('y')] }).map((source) => source.n), [1, 2], 'the latest reply that has pages');

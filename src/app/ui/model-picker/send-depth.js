@@ -2,6 +2,8 @@
 // the top, and ✕ where the button was. The finger slides up and letting go on a level sends with it. Beside the column nothing is chosen and the column stays: ✕ closes it, or a level is
 // touched to send with it. A short press sends as before.
 
+import { holdFinger } from '../motion/finger-holds.js';
+
 /** Kept down so long, it is a hold. */
 export const HOLD_MS = 350;
 /** Down so long, the press is no quick one: from here on nothing of the page is selected under it. */
@@ -174,7 +176,7 @@ export function installSendDepth({ window: win, document: doc, button, read, cho
       }, HOLD_MS)
     };
   }, { passive: true });
-  button.addEventListener('touchmove', (event) => {
+  holdFinger(button, 'touchmove', (event) => {
     const touch = event.touches?.[0];
     if (!touch) return;
     if (press && Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > TAP) forget();
@@ -182,7 +184,7 @@ export function installSendDepth({ window: win, document: doc, button, read, cho
     if (event.cancelable) event.preventDefault();
     event.stopPropagation();
     aim(levelAt(touch.clientX, touch.clientY));
-  }, { passive: false });
+  });
   const lifted = (event) => {
     forget();
     if (!holding) return;
