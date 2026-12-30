@@ -117,3 +117,19 @@ test('scanMessages stops when asked to, and rejects with what it could not read'
   stored.delete('d');
   await assert.rejects(() => loader.scanMessages(conversations, () => {}, { batch: 2 }), error => error instanceof ConversationLoadError && error.ids.join() === 'd');
 });
+
+test('a chat that is let go of is told while it still has its messages, so the files they hold can be let go of too', async () => {
+  const conversations = ['a', 'b'].map(stubOf);
+  const told = [];
+  const loader = createConversationLoader({
+    getStore: () => ({ readConversations: async ids => ({ found: new Map(ids.map(id => [id, full(id)])), problems: [] }), isUnchanged: async () => true }),
+    getConversations: () => conversations,
+    keep: 1,
+    now: (() => { let tick = 0; return () => ++tick; })(),
+    onEvict: conversation => told.push([conversation.id, conversation.messages.length])
+  });
+  await loader.ensureLoaded(['a']);
+  await loader.ensureLoaded(['b']);
+  await loader.trim();
+  assert.deepEqual(told, [['a', 2]]);
+});

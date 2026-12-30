@@ -108,9 +108,30 @@ export function createGeneratedImageAssetStore({
   getUserName = () => 'anonymous',
   randomUUID = () => crypto.randomUUID(),
   createObjectURL = (blob) => URL.createObjectURL(blob),
+  revokeObjectURL = (url) => URL.revokeObjectURL(url),
   shouldPersist = () => true
 } = {}) {
   const volatileBlobs = new WeakMap();
+  // One address for each picture, made once: a chat is drawn anew every time it is opened, and an address keeps its picture in memory until it is taken back. Past
+  // so many, the oldest that nothing on the page shows are taken back.
+  const URLS_KEPT = 40;
+  const urls = new Map(); // picture id -> { url, size }
+  const shown = (url, root) => [globalThis.document, root].some((place) => place?.querySelector?.(`[src="${url}"], [href="${url}"]`));
+  const addressOf = (descriptor, blob, root) => {
+    const kept = urls.get(descriptor.id);
+    if (kept) urls.delete(descriptor.id);
+    if (kept && kept.size === blob.size) { urls.set(descriptor.id, kept); return kept.url; }
+    const url = createObjectURL(blob);
+    urls.set(descriptor.id, { url, size: blob.size });
+    if (kept && !shown(kept.url, root)) revokeObjectURL(kept.url);
+    for (const [id, entry] of urls) {
+      if (urls.size <= URLS_KEPT) break;
+      if (id === descriptor.id || shown(entry.url, root)) continue;
+      urls.delete(id);
+      revokeObjectURL(entry.url);
+    }
+    return url;
+  };
 
   const put = async (descriptor, blob) => {
     if (shouldPersist()) {
@@ -178,11 +199,11 @@ export function createGeneratedImageAssetStore({
 
   // An SVG is a document that can hold script: the blob: address of one, opened in a tab (the context menu of a picture or a link offers it), is a page of the
   // app's own origin, which could read what the app keeps. A data: address is never opened as a page by the browser, and an <img> runs no script in it.
-  const pictureUrlOf = async (descriptor, blob) => {
+  const pictureUrlOf = async (descriptor, blob, root) => {
     if (String(descriptor?.mediaType || blob.type || '').toLowerCase().startsWith('image/svg+xml')) {
       return `data:image/svg+xml;base64,${encodeBase64(new Uint8Array(await blob.arrayBuffer()))}`;
     }
-    return createObjectURL(blob);
+    return addressOf(descriptor, blob, root);
   };
 
   const bind = async (root, descriptors = []) => {
@@ -207,7 +228,7 @@ export function createGeneratedImageAssetStore({
         settlePictures(root, descriptor.id);
         return;
       }
-      const objectUrl = await pictureUrlOf(descriptor, blob);
+      const objectUrl = await pictureUrlOf(descriptor, blob, root);
       root.querySelectorAll(`[data-generated-image-id="${descriptor.id}"]`)
         .forEach(element => {
           if (typeof element.addEventListener === 'function') {

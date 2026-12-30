@@ -25,6 +25,8 @@ export function createConversationLoader({
   inUse = () => false,
   stubFlags = null,
   keep = 5,
+  // Called with a conversation just before its messages are let go, so that whatever else holds them can let go too.
+  onEvict = () => {},
   now = () => Date.now(),
   logger = console
 } = {}) {
@@ -99,6 +101,7 @@ export function createConversationLoader({
         try {
           if (!(await store.isUnchanged(conversation))) continue; // not saved yet: it stays
           if (inUse(conversation) || conversation.__astraPendingResponse) continue; // became busy while it was checked
+          onEvict(conversation);
           evictInPlace(conversation, stubFlags);
           lastUsed.delete(id);
           emptied.push(id);

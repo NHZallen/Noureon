@@ -113,6 +113,12 @@ export function registerFileBlock(descriptor) {
 
 // Every card in the DOM was produced by renderMarkdown in this session, which
 // registered its descriptor first, so a lookup by id cannot miss.
+/** Lets one card's block go (its chat was let go of; drawing the chat again registers it again). */
+export function forgetFileBlock(id) {
+  FILE_BLOCK_STORE.delete(id);
+  GENERATED_SIZES.delete(id);
+}
+
 export function getFileBlock(id) {
   return FILE_BLOCK_STORE.get(id) || null;
 }

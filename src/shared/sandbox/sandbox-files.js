@@ -10,7 +10,7 @@
 // here (for example a cloud copy that could not be downloaded) shows as
 // "not on this device" with a way to run the code again.
 
-import { registerFileBlock, rememberGeneratedFileSize } from '../../app/ui/files/file-block-model.js';
+import { forgetFileBlock, registerFileBlock, rememberGeneratedFileSize } from '../../app/ui/files/file-block-model.js';
 import { scanFileBlocks } from '../../app/ui/files/file-block-protocol.js';
 import { sanitizeFileName } from '../../app/ui/files/file-name-policy.js';
 import { ARCHIVE_EXTENSIONS, resolveFileType } from '../../app/ui/files/file-type-registry.js';
@@ -77,6 +77,19 @@ export function registerSandboxFileParts(parts = []) {
 
 export const getSandboxFilePart = (id) => PARTS.get(id) || null;
 export const forgetSandboxFileBlob = (id) => BLOBS.delete(id);
+
+/** The files of messages that are let go of: what holds their bytes here would keep them in memory. They are registered again when the chat is drawn again. */
+export function releaseSandboxFiles(messages = []) {
+  for (const message of Array.isArray(messages) ? messages : []) {
+    for (const part of Array.isArray(message?.parts) ? message.parts : []) {
+      const id = part?.sandboxFile?.id;
+      if (!id || PARTS.get(id) !== part.sandboxFile) continue;
+      PARTS.delete(id);
+      BLOBS.delete(id);
+      forgetFileBlock(`sandbox-${id}`);
+    }
+  }
+}
 
 const decodeBase64 = (value) => {
   const binary = atob(value);

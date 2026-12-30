@@ -144,3 +144,24 @@ test('an SVG picture and its download link get a data: address, never a blob: on
   assert.equal(blobUrls, 0, 'no blob: address was made for it');
   assert.match(Buffer.from(image.src.split(',')[1], 'base64').toString('utf8'), /^<svg [^>]*><script>1<\/script><\/svg>$/, 'the file itself, as it is kept');
 });
+
+test('each picture gets one address however often it is drawn; past forty, the ones nothing shows are taken back', async () => {
+  let made = 0;
+  const taken = [];
+  const store = createGeneratedImageAssetStore({
+    setItem: async () => {},
+    getItem: async () => new Blob(['picture'], { type: 'image/png' }),
+    createObjectURL: () => `blob:${(made += 1)}`,
+    revokeObjectURL: (url) => taken.push(url)
+  });
+  const element = () => ({ addEventListener() {}, closest: () => null, style: {}, dataset: {} });
+  // (The first picture stays on the page.)
+  const root = { querySelector: (selector) => (selector.includes('"blob:1"') ? {} : null), querySelectorAll: () => [element()] };
+  const picture = (index) => ({ id: `p${index}`, storageKey: `k${index}`, mediaType: 'image/png', width: 1, height: 1 });
+  for (let time = 0; time < 3; time += 1) await store.bind(root, [picture(1)]);
+  assert.equal(made, 1);
+  for (let index = 2; index <= 45; index += 1) await store.bind(root, [picture(index)]);
+  assert.equal(taken.length, 5);
+  assert.equal(taken.includes('blob:1'), false);
+  assert.equal(taken[0], 'blob:2');
+});

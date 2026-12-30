@@ -2,6 +2,7 @@
 // asks it for a conversation (`ensureConversationsLoaded`), what tells it a conversation is in use, and the background work that makes the stubs of old
 // records and lets go of conversations nobody uses. Without the loader (the feature is off) every conversation is whole already and these do nothing.
 
+import { releaseSandboxFiles } from '../../../shared/sandbox/sandbox-files.js';
 import { withWorkspaceStorageExclusive } from '../../sync/workspace-storage-coordinator.js';
 import { createConversationLoader } from './conversation-loader.js';
 import { conversationStubFlags } from './conversation-stub-flags.js';
@@ -99,6 +100,7 @@ export function startOnDemandLoading({ store, appDataStore, normalizeRecord, kee
     inUse: conversation => pinned.has(conversation.id) || [...inUseProviders].some(provider => provider(conversation)),
     stubFlags: conversationStubFlags,
     keep,
+    onEvict: conversation => releaseSandboxFiles(conversation.messages),
     logger
   });
   const timer = trimEveryMs > 0 ? setTimer(() => { loader?.trim().catch(error => logger.warn?.('Conversations could not be let go.', error)); }, trimEveryMs) : null;
