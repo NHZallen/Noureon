@@ -19,7 +19,7 @@ export function createNotesStore({ backend, now = () => new Date().toISOString()
   const emit = () => { for (const listener of [...listeners]) { try { listener(); } catch (error) { logger.warn?.('A memory listener failed.', error); } } };
   const enqueue = (task) => {
     const run = queue.then(task);
-    queue = run.catch(() => {});
+    queue = run.then(() => {}, () => {});
     return run;
   };
 

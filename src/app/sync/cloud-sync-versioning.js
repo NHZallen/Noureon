@@ -157,7 +157,8 @@ export function mergeConversationVersions(local = {}, remote = {}) {
 }
 
 export function enqueueRecoveringTask(previous, task, onError = () => {}) {
-  return previous.catch(onError).then(task).catch(onError);
+  // (The end of the task, not what it gave: what is kept for the next one must not hold it.)
+  return previous.catch(onError).then(task).then(() => {}, onError);
 }
 
 function mergeById(remoteItems = [], localItems = [], select = (_local, remote) => remote) {

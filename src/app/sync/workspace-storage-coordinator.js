@@ -88,7 +88,8 @@ export function createWorkspaceStorageCoordinator({
     const result = workspaceStorageQueue
       .catch(() => {})
       .then(run);
-    workspaceStorageQueue = result.catch(() => {});
+    // (What the queue keeps is only the end of the operation, not what it gave: often the whole workspace, with every attachment, which stayed in memory until the next operation.)
+    workspaceStorageQueue = result.then(() => {}, () => {});
     return result;
   }
 

@@ -30,7 +30,7 @@ async function engine() {
 /** Runs `job(ffmpeg)` after the ones before it (one command at a time). */
 const alone = (job) => {
   const result = tail.then(async () => job(await engine()));
-  tail = result.catch(() => {});
+  tail = result.then(() => {}, () => {});
   return result;
 };
 
