@@ -205,7 +205,7 @@ export function createConversationShadowSync({
   });
   const stoppedStatus = () => ctx.setStatus({ state: 'stopped', enabled: false, pending: false });
 
-  function refreshWorkspace() {
+  function refreshWorkspace({ check = 'due' } = {}) {
     if (!state.enabled) return Promise.resolve(state.status);
     const assertCurrent = ctx.guard();
     state.work = state.work
@@ -213,7 +213,7 @@ export function createConversationShadowSync({
       .then(async () => {
         assertCurrent();
         ctx.setStatus({ state: 'refreshing', enabled: state.enabled, pending: pendingNow() });
-        const summary = summarizeWorkspace(await remote.refreshWorkspaceNow(assertCurrent));
+        const summary = summarizeWorkspace(await remote.refreshWorkspaceNow(assertCurrent, { check }));
         return ctx.setStatus({
           state: 'ready',
           enabled: state.enabled,
@@ -293,7 +293,8 @@ export function createConversationShadowSync({
       } catch (error) {
         if (!isMessagePlaceTaken(error) || tries >= MERGE_TRIES) throw error;
         assertCurrent();
-        await remote.refreshWorkspaceNow(assertCurrent);
+        // (Still taken after what is new was brought in: then this device may have missed the message that stands there.)
+        await remote.refreshWorkspaceNow(assertCurrent, { check: tries ? 'now' : 'due' });
         workspace = await readWorkspace();
         metadata = null;
         assertCurrent();

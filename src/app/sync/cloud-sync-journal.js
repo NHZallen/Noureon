@@ -135,6 +135,59 @@ export function diffCloudSyncWorkspaceEntities(previousWorkspace, nextWorkspace)
   return normalizeCloudSyncDirtyEntities(dirty);
 }
 
+// Which fields of a dirty entity this device changed since it was last sent (`dirtyFields` of the journal, NOU-284): who puts the cloud's version together with this device's keeps these and takes the others from
+// the cloud. Names, not the values from before: a field that was changed and changed back was changed all the same (the first change may have reached the cloud, with its answer lost).
+// Not for a device with very many changes at once: the journal is written with every save.
+const MAX_NAMED = 100;
+const NOT_NAMED = new Set(['messages', 'conversationIds', 'isOpen']);
+const namesOf = entity => Object.keys(entity).filter(key => !NOT_NAMED.has(key) && !key.startsWith('__'));
+// (Not there, null and false say the same: the page and the cloud write an empty field each in its own way.)
+const sameField = (left, right) => (!left && !right) || valuesEqual(left, right);
+
+/** The changed fields of the entities named in `dirtyEntities`. One made here just now has none: what the cloud has of it came from here, and was changed since only by others. */
+export function fieldsOfDirtyEntities(previousWorkspace, nextWorkspace, dirtyEntities) {
+  const fields = {};
+  for (const kind of CLOUD_SYNC_DIRTY_ENTITY_FIELDS) {
+    const previous = indexWorkspaceEntities(previousWorkspace, kind).byId;
+    const next = indexWorkspaceEntities(nextWorkspace, kind).byId;
+    for (const id of dirtyEntities?.[kind] || []) {
+      const [before, after] = [previous.get(id), next.get(id)];
+      if (after) (fields[kind] ||= {})[id] = !before ? [] : [...new Set([...namesOf(before), ...namesOf(after)])].filter(key => !sameField(before[key], after[key])).sort();
+    }
+  }
+  return fields;
+}
+
+function normalizeFields(value, dirtyEntities) {
+  const fields = {};
+  let count = 0;
+  for (const kind of CLOUD_SYNC_DIRTY_ENTITY_FIELDS) {
+    const known = value?.[kind];
+    if (!known || typeof known !== 'object' || Array.isArray(known)) continue;
+    for (const id of dirtyEntities[kind]) {
+      if (!Object.hasOwn(known, id) || !Array.isArray(known[id]) || count >= MAX_NAMED) continue;
+      (fields[kind] ||= {})[id] = known[id].filter(key => typeof key === 'string');
+      count += 1;
+    }
+  }
+  return count ? { dirtyFields: fields } : {};
+}
+
+// (An entity that is dirty already and of which the fields are not known stays so: all of it may have been changed.)
+function addFields(journal, added, dirtyEntities) {
+  const merged = {};
+  for (const kind of CLOUD_SYNC_DIRTY_ENTITY_FIELDS) {
+    const dirtyBefore = new Set(journal.dirty ? journal.dirtyEntities[kind] : []);
+    const known = { ...(journal.dirtyFields?.[kind] || {}) };
+    for (const [id, names] of Object.entries(added?.[kind] || {})) {
+      if (known[id]) known[id] = [...new Set([...known[id], ...names])].sort();
+      else if (!dirtyBefore.has(id)) known[id] = names;
+    }
+    merged[kind] = known;
+  }
+  return normalizeFields(merged, dirtyEntities);
+}
+
 export function getCloudSyncJournalKey(username) {
   const normalizedUsername = normalizeNonEmptyString(username);
   if (!normalizedUsername) throw new TypeError('Cloud sync journal requires a username.');
@@ -182,6 +235,9 @@ export function normalizeCloudSyncJournal(value, { username = null } = {}) {
     return createFullResyncCloudSyncJournal({ username: expectedUsername || candidateUsername });
   }
 
+  const dirtyEntities = candidate.dirty
+    ? normalizeCloudSyncDirtyEntities(candidate.dirtyEntities, { unknown: true })
+    : createDirtyEntities(candidate.fullResyncRequired);
   return {
     version: CLOUD_SYNC_JOURNAL_VERSION,
     username: expectedUsername || candidateUsername,
@@ -189,9 +245,8 @@ export function normalizeCloudSyncJournal(value, { username = null } = {}) {
     lastAcknowledgedRevision,
     dirty: candidate.dirty,
     dirtySince: candidate.dirty ? dirtySince : null,
-    dirtyEntities: candidate.dirty
-      ? normalizeCloudSyncDirtyEntities(candidate.dirtyEntities, { unknown: true })
-      : createDirtyEntities(candidate.fullResyncRequired),
+    dirtyEntities,
+    ...normalizeFields(candidate.dirtyFields, dirtyEntities),
     fullResyncRequired: candidate.fullResyncRequired,
     lastRemoteWatermark: normalizeWatermark(candidate.lastRemoteWatermark),
     lastSuccessfulSyncAt: normalizeTimestamp(candidate.lastSuccessfulSyncAt),
@@ -220,19 +275,21 @@ export function markCloudSyncJournalDirty(value, {
   username = null,
   revision = createCloudSyncRevision(),
   now = Date.now,
-  dirtyEntities
+  dirtyEntities,
+  // Which of their fields were changed (fieldsOfDirtyEntities).
+  dirtyFields: changedFields
 } = {}) {
   const normalizedRevision = normalizeNonEmptyString(revision);
   if (!normalizedRevision) throw new TypeError('Cloud sync journal revision must be a non-empty string.');
-  const journal = normalizeCloudSyncJournal(value, { username });
+  const { dirtyFields, ...journal } = normalizeCloudSyncJournal(value, { username });
+  const allDirty = dirtyEntities === undefined ? journal.dirtyEntities : mergeCloudSyncDirtyEntities(journal.dirtyEntities, dirtyEntities);
   return {
     ...journal,
+    ...addFields({ ...journal, dirtyFields }, changedFields, allDirty),
     workspaceRevision: normalizedRevision,
     dirty: true,
     dirtySince: journal.dirty && journal.dirtySince ? journal.dirtySince : nowIso(now),
-    dirtyEntities: dirtyEntities === undefined
-      ? journal.dirtyEntities
-      : mergeCloudSyncDirtyEntities(journal.dirtyEntities, dirtyEntities)
+    dirtyEntities: allDirty
   };
 }
 
@@ -248,10 +305,11 @@ export function acknowledgeCloudSyncJournal(value, attemptedRevision, {
     return { acknowledged: false, journal };
   }
 
+  const { dirtyFields: _sent, ...rest } = journal;
   return {
     acknowledged: true,
     journal: {
-      ...journal,
+      ...rest,
       lastAcknowledgedRevision: normalizedAttempt,
       dirty: false,
       dirtySince: null,

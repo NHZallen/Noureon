@@ -18,9 +18,9 @@ export function createRemoteApply(ctx) {
   const { state, options } = ctx;
   const { repository } = options;
 
-  const loadRemoteState = async (assertCurrent = () => {}) => {
+  const loadRemoteState = async (assertCurrent = () => {}, { check = null } = {}) => {
     if (typeof options.fetchRemoteState === 'function') {
-      const remoteState = await options.fetchRemoteState({ assertCurrent });
+      const remoteState = await options.fetchRemoteState({ assertCurrent, check });
       assertCurrent();
       if (!remoteState || !remoteState.rows || !Array.isArray(remoteState.tombstones)) {
         const error = new Error('Cloud remote state reader returned an invalid snapshot.');
@@ -98,7 +98,7 @@ export function createRemoteApply(ctx) {
     return withoutDeleted(hydrated, tombstoneIndex, astraTombstoneIds);
   };
 
-  const announce = (workspace, tombstoneIndex, astraTombstoneIds, failureMessage) => {
+  const announce = (workspace, tombstoneIndex, astraTombstoneIds, deletedMessageIds, failureMessage) => {
     noteStep('tell');
     try {
       options.onWorkspaceCommitted({
@@ -107,7 +107,8 @@ export function createRemoteApply(ctx) {
           conversationIds: [...tombstoneIndex.conversations],
           folderIds: [...tombstoneIndex.folders],
           astraIds: [...astraTombstoneIds]
-        }
+        },
+        deletedMessageIds
       });
     } catch (error) {
       options.logger.warn(failureMessage, error);
@@ -126,6 +127,7 @@ export function createRemoteApply(ctx) {
     const remoteWorkspace = await readRemoteWorkspace(rows, tombstoneIndex, astraTombstoneIds, assertCurrent);
     let committedWorkspace;
     let changed = true;
+    const deletedMessageIds = new Set((rows.messages || []).filter(message => message?.deleted_at && message.id).map(message => message.id));
     if (options.commitWorkspace) {
       // For a device that keeps some conversations as stubs: what it needs to know to read only the conversations the cloud's state could change.
       const remoteMessageCounts = new Map();
@@ -138,7 +140,7 @@ export function createRemoteApply(ctx) {
       const markRemoteApplied = state.markRemoteApplied;
       state.markRemoteApplied = null;
       noteStep(`write ${touchedConversationIds?.length ?? 'all'}`);
-      const commitResult = await options.commitWorkspace({ remoteWorkspace, tombstoneIndex, astraTombstoneIds, assertCurrent, touchedConversationIds, remoteMessageCounts });
+      const commitResult = await options.commitWorkspace({ remoteWorkspace, tombstoneIndex, astraTombstoneIds, assertCurrent, touchedConversationIds, remoteMessageCounts, deletedMessageIds });
       ({ workspace: committedWorkspace, changed } = normalizeWorkspaceCommitResult(commitResult));
       // (It is written: the next start need not put these in again. Left unsaid, it does.)
       try { await markRemoteApplied?.(); } catch (error) { options.logger.warn('What was brought in from the cloud could not be noted; it is brought in again at the next start.', error); }
@@ -154,13 +156,13 @@ export function createRemoteApply(ctx) {
     }
     assertCurrent();
     adopt(tombstoneIndex, astraTombstoneIds, rows);
-    if (changed || announceUnchanged) announce(committedWorkspace, tombstoneIndex, astraTombstoneIds, failureMessage);
+    if (changed || announceUnchanged) announce(committedWorkspace, tombstoneIndex, astraTombstoneIds, deletedMessageIds, failureMessage);
     return committedWorkspace;
   }
 
-  // The cloud read again now and written into the local workspace.
-  async function refreshWorkspaceNow(assertCurrent = () => {}) {
-    const { tombstones, rows } = await loadRemoteState(assertCurrent);
+  // The cloud read again now and written into the local workspace. `check`: whether this device has all the cloud holds is looked at too ('due': once a day; 'now').
+  async function refreshWorkspaceNow(assertCurrent = () => {}, { check = 'due' } = {}) {
+    const { tombstones, rows } = await loadRemoteState(assertCurrent, { check });
     return commitRemoteState({
       tombstones,
       rows,

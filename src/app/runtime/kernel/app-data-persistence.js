@@ -1,6 +1,7 @@
 import { withWorkspaceStorageExclusive } from '../../sync/workspace-storage-coordinator.js';
 import {
   diffCloudSyncWorkspaceEntities,
+  fieldsOfDirtyEntities,
   getCloudSyncJournalKey,
   markCloudSyncJournalDirty,
   normalizeCloudSyncJournal
@@ -70,7 +71,7 @@ export function createRuntimeAppDataPersistence({
               username: currentUser.username,
               revision: createSyncRevision?.(),
               now,
-              dirtyEntities: await diffChangedEntities(plan, snapshot)
+              ...(await diffChangedEntities(plan, snapshot))
             });
         const syncMetadata = {
           revision: journal.workspaceRevision,
@@ -86,17 +87,17 @@ export function createRuntimeAppDataPersistence({
   }
 
   async function diffChangedEntities(plan, snapshot) {
-    if (!plan.hadPrevious) return diffCloudSyncWorkspaceEntities(null, snapshot);
+    if (!plan.hadPrevious) return { dirtyEntities: diffCloudSyncWorkspaceEntities(null, snapshot) };
     const { conversations = [], memoryState, ...pageShared } = snapshot;
     const nextShared = plan.nextShared || pageShared;
-    if (plan.unchanged) return diffCloudSyncWorkspaceEntities({ conversations: [], ...nextShared }, { conversations: [], ...nextShared });
+    if (plan.unchanged) return { dirtyEntities: diffCloudSyncWorkspaceEntities({ conversations: [], ...nextShared }, { conversations: [], ...nextShared }) };
     const ids = [...plan.changedConversationIds, ...plan.removedConversationIds];
     const [previousById, previousShared] = await Promise.all([plan.readPreviousConversations(ids), plan.readPreviousShared()]);
     const nextById = new Map(conversations.map(conversation => [conversation.id, conversation]));
-    return diffCloudSyncWorkspaceEntities(
-      { ...(previousShared || {}), conversations: ids.map(id => previousById.get(id)).filter(Boolean) },
-      { ...nextShared, conversations: plan.changedConversationIds.map(id => plan.nextConversations?.get(id) || nextById.get(id)) }
-    );
+    const previous = { ...(previousShared || {}), conversations: ids.map(id => previousById.get(id)).filter(Boolean) };
+    const next = { ...nextShared, conversations: plan.changedConversationIds.map(id => plan.nextConversations?.get(id) || nextById.get(id)) };
+    const dirtyEntities = diffCloudSyncWorkspaceEntities(previous, next);
+    return { dirtyEntities, dirtyFields: fieldsOfDirtyEntities(previous, next, dirtyEntities) };
   }
 
   async function persistAppData({ immediateCloudSync = false } = {}) {
@@ -134,16 +135,18 @@ export function createRuntimeAppDataPersistence({
         if (workspaceUnchanged && !currentJournal.dirty && !currentJournal.fullResyncRequired) {
           return;
         }
+        const changes = () => {
+          const previous = parseStoredWorkspace(storedWorkspace);
+          const dirtyEntities = diffCloudSyncWorkspaceEntities(previous, snapshot);
+          return { dirtyEntities, dirtyFields: fieldsOfDirtyEntities(previous, snapshot, dirtyEntities) };
+        };
         const journal = workspaceUnchanged && currentJournal.dirty
           ? currentJournal
           : markCloudSyncJournalDirty(currentJournal, {
               username: currentUser.username,
               revision: createSyncRevision?.(),
               now,
-              dirtyEntities: diffCloudSyncWorkspaceEntities(
-                parseStoredWorkspace(storedWorkspace),
-                snapshot
-              )
+              ...changes()
         });
         if (workspaceUnchanged && currentJournal.dirty) {
           syncMetadata = {

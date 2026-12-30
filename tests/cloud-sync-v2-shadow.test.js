@@ -2361,7 +2361,8 @@ test('shadow initialization hands the committed workspace and tombstones to the 
       conversationIds: ['conversation-deleted'],
       folderIds: ['folder-deleted'],
       astraIds: ['astra-deleted']
-    }
+    },
+    deletedMessageIds: new Set()
   }]);
 });
 

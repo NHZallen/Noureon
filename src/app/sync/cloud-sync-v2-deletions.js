@@ -78,3 +78,19 @@ export function filterEncodedWorkspaceByTombstones(
       .filter(astra => astra?.id && !astraTombstoneIds.has(astra.id))
   };
 }
+
+/**
+ * A workspace without the messages the cloud holds as deleted (`ids`). A device that cut a chat after another one had cut it further kept a message the cloud had deleted already, was not let send it, and held on
+ * to it for good (NOU-284). The very same object when there is none.
+ */
+export function withoutDeletedMessages(workspace, ids) {
+  if (!ids?.size || !Array.isArray(workspace?.conversations)) return workspace;
+  const isGone = message => Boolean(message?.id) && ids.has(message.id);
+  if (!workspace.conversations.some(conversation => conversation?.messages?.some?.(isGone))) return workspace;
+  return {
+    ...workspace,
+    conversations: workspace.conversations.map(conversation => (
+      conversation?.messages?.some?.(isGone) ? { ...conversation, messages: conversation.messages.filter(message => !isGone(message)) } : conversation
+    ))
+  };
+}

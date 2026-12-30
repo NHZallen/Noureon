@@ -121,7 +121,7 @@ test('vault rotation preserves upload order', async () => {
   assert.match(source, /kind\s*===\s*'sensitive'[\s\S]*?storage\.removeItem\(rotationKey\)[\s\S]*?queueLocalChange\('vault'\)/);
 });
 
-test('"sync now" sends, fetches and reports per kind, leaves conversations alone, and a failed kind does not stop the others', async () => {
+test('"sync now" sends, fetches and reports per kind, looks the conversations over, and a failed kind does not stop the others', async () => {
   const source = await readFile(new URL('../src/app/sync/cloud-workspace-sync.js', import.meta.url), 'utf8');
   const syncNowAt = source.indexOf('async function syncNow()');
   const syncNow = source.slice(syncNowAt, source.indexOf('const api = {', syncNowAt));
@@ -133,7 +133,7 @@ test('"sync now" sends, fetches and reports per kind, leaves conversations alone
   assert.ok(syncNow.indexOf('await flush()') < syncNow.indexOf('await fetchRemote()'));
   assert.match(syncNow, /for \(const kind of Object\.keys\(CLOUD_SYNC_KINDS\)\)[\s\S]*await reconcileKind\(kind\)/);
   assert.ok(syncNow.lastIndexOf('await flush()') > syncNow.indexOf('await fetchRemote()'));
-  assert.doesNotMatch(syncNow, /conversationShadowSync/);
+  assert.match(syncNow, /await conversationShadowSync\?\.refresh\?\.\(\{ check: 'now' \}\)/, 'the conversations are brought in and looked over (cloud-sync-v2-check.js)');
   // Each kind that fails is told, and the others still go.
   assert.match(source, /try \{\s*const result = await uploadKind\(kind\);[\s\S]*?\} catch \(error\) \{\s*kindErrors\.set\(kind/);
   // A kind is synced, pending, waiting for the vault, or failed.

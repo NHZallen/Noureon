@@ -117,10 +117,11 @@ test('a message of somebody else at the place of a new one stops the upload unti
   const moved = check([row(a, 0), row(mine, 1), row(b, 2)], [row(a, 0), row(b, 1)]);
   assert.equal(moved.safe, true);
   assert.deepEqual(moved.encoded.messages.map(({ id, sequence }) => [id, sequence]), [[a, 0], [mine, 1], [b, 2]]);
-  // The place of a deleted message, of one from before the cut of an edit, and of the same message whose id was made from its place.
+  // The place of a deleted message and of one from before the cut of an edit is free: the new one goes there with its own id (the other is put aside, markCutMessagesDeleted). The same message whose id was made
+  // from its place takes the cloud's.
   const takes = (cloudRow, metadata) => check([row(a, 0), row(mine, 1)], [row(a, 0), cloudRow], metadata).encoded.messages[1].id;
-  assert.equal(takes(row(b, 1, { deleted_at: '2026-12-26T12:00:05.000Z' })), b);
-  assert.equal(takes(row(b, 1), { messagesCutAt: '2026-12-26T12:00:05.000Z' }), b);
+  assert.equal(takes(row(b, 1, { deleted_at: '2026-12-26T12:00:05.000Z' })), mine);
+  assert.equal(takes(row(b, 1), { messagesCutAt: '2026-12-26T12:00:05.000Z' }), mine);
   assert.equal(takes(row('dddddddd-0000-5000-8000-000000000004', 1)), 'dddddddd-0000-5000-8000-000000000004');
 });
 

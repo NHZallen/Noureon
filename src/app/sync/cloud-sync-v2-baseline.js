@@ -109,6 +109,13 @@ function makeBaseline({ userId, rows, watermark, own = false } = {}) {
 
 export const createRemoteBaseline = ({ userId, rows, watermark } = {}) => makeBaseline({ userId, rows, watermark });
 
+/** The same copy, to be read on from an earlier `watermark`: what came after it comes again and is put over what is here. */
+export function rewindRemoteBaseline(baseline, watermark) {
+  const rewound = { ...baseline, watermark: normalizeSequence(watermark) };
+  if (made.has(baseline)) made.add(rewound);
+  return rewound;
+}
+
 export function validateRemoteBaseline(value, { userId } = {}) {
   const candidate = parseValue(value);
   const expectedUserId = normalizeUserId(userId);

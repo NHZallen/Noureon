@@ -137,9 +137,45 @@ function messagesOfBoth(local, remote, preferred) {
   return [...messages, ...waiting];
 }
 
-export function mergeConversationVersions(local = {}, remote = {}) {
+// (A field that is not there, that is null and that is false say the same: the page and the cloud write an empty field each in its own way.)
+const alike = (left, right) => sameJson(left || null, right || null);
+const laterOf = (left, right) => ((momentOf(left) ?? -Infinity) > (momentOf(right) ?? -Infinity) ? left : right ?? left);
+
+/**
+ * The fields of a thing that two sides hold: one that `local` did not change since `base` (what it was like when this side got it) is `remote`'s, every other one is `local`'s. Taken as a whole, a rename on one
+ * device undid a pin made on another (NOU-284). Without a base `local`'s stand. `leave`: fields somebody else decides.
+ */
+export function mergeFields(base, local, remote, leave = []) {
+  const merged = { ...remote, ...local };
+  if (base) for (const key of Object.keys(remote)) if (!leave.includes(key) && alike(local[key], base[key])) merged[key] = remote[key];
+  return merged;
+}
+
+function fieldsOfBoth(base, local, remote) {
+  const merged = mergeFields(base, local, remote, ['messages']);
+  for (const key of ['messagesCutAt', 'lastUpdatedAt', 'stateUpdatedAt']) {
+    const later = laterOf(local[key], remote[key]);
+    if (later != null) merged[key] = later;
+  }
+  return merged;
+}
+
+/**
+ * Two versions of a chat made into one. The messages: those of both (`messagesOfBoth`), or the fuller side's. The rest of it: field by field when `base` is given (the chat as it was when `local` got it, its
+ * messages are not needed; `local` itself says that nothing was changed here), else that of the side whose messages are taken. The trash has its own clock.
+ */
+export function mergeConversationVersions(local = {}, remote = {}, base = null) {
   const preferred = shouldPreferLocalConversationContent(local, remote) ? local : remote;
   const messages = messagesOfBoth(local, remote, preferred);
+  if (base) {
+    const merged = { ...fieldsOfBoth(base, local, remote), messages: messages || preferred.messages };
+    if (!trashStatesEqual(local, remote)) {
+      const winner = shouldPreferLocalConversationState(local, remote) ? local : remote;
+      Object.assign(merged, { deletedAt: winner.deletedAt || null, stateUpdatedAt: winner.stateUpdatedAt, trashStateUpdatedAt: winner.trashStateUpdatedAt || winner.deletedAt || null });
+      if (Boolean(local.deletedAt) !== Boolean(remote.deletedAt)) Object.assign(merged, { folderId: winner.folderId || null, archived: Boolean(winner.archived) });
+    }
+    return sameJson(merged, remote) ? remote : merged;
+  }
   const contentWinner = messages ? { ...preferred, messages } : preferred;
   const stateWinner = shouldPreferLocalConversationState(local, remote) ? local : remote;
   if (trashStatesEqual(local, remote)) return contentWinner;
@@ -172,7 +208,8 @@ function mergeById(remoteItems = [], localItems = [], select = (_local, remote) 
   return [...merged, ...localById.values()];
 }
 
-export function mergeWorkspaceAppData(local = {}, remote = {}) {
+/** `baseOf(conversation)`: what a chat of `local` was like when this side got it (mergeConversationVersions), or null when it is not known. */
+export function mergeWorkspaceAppData(local = {}, remote = {}, { baseOf = () => null } = {}) {
   const memories = new Map();
   for (const memory of [...(remote.personalMemories || []), ...(local.personalMemories || [])]) {
     memories.set(JSON.stringify(memory), memory);
@@ -180,7 +217,7 @@ export function mergeWorkspaceAppData(local = {}, remote = {}) {
   return {
     ...local,
     conversations: mergeById(remote.conversations, local.conversations, (localConversation, remoteConversation) => (
-      mergeConversationVersions(localConversation, remoteConversation)
+      mergeConversationVersions(localConversation, remoteConversation, baseOf(localConversation))
     )),
     folders: mergeById(remote.folders, local.folders),
     astras: mergeById(remote.astras, local.astras),

@@ -36,6 +36,8 @@ function canonicalizeShadowRow(value) {
     ? { ...value, instructions: value.instructions ?? '', pinned: value.pinned ?? false, sources: value.sources ?? [], memory_scope: value.memory_scope ?? 'default' }
     : value;
   const row = canonicalize(source || {});
+  // A message the server wrote without any notes has none (null), the page's copy has an empty list of them: the same. Taken for a change, the page sent its old copy of the message again (NOU-284).
+  if ('parts' in row && row.metadata == null) row.metadata = {};
   for (const key of ['created_at', 'updated_at', 'deleted_at']) {
     if (row[key]) row[key] = canonicalizeTimestamp(row[key]);
   }
@@ -460,6 +462,33 @@ export function getShadowRowDifferingFields(left, right) {
   const remote = canonicalizeShadowRow(right);
   const keys = [...new Set([...Object.keys(local), ...Object.keys(remote)])].sort();
   return keys.filter(key => JSON.stringify(local[key]) !== JSON.stringify(remote[key]));
+}
+
+const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const differingKeys = (left, right) => [...new Set([...Object.keys(left), ...Object.keys(right)])].sort().filter(key => JSON.stringify(left[key]) !== JSON.stringify(right[key]));
+
+/**
+ * The fields of an upload row that are not as the cloud's row had them: 'title', or 'metadata.council' for one entry of the metadata. Sent along as `changed`, so that the database puts only these over what it
+ * has: another device may have changed the others since (upsert_workspace_conversations, upsert_workspace_folders; NOU-284).
+ */
+export function nameChangedFields(row, cloudRow) {
+  const local = canonicalizeShadowRow(row);
+  const cloud = canonicalizeShadowRow(cloudRow);
+  return differingKeys(local, cloud).filter(key => Object.hasOwn(row, key) && key !== 'id' && key !== 'user_id').flatMap(key => (
+    key === 'metadata' && isPlain(local.metadata) && isPlain(cloud.metadata) ? differingKeys(local.metadata, cloud.metadata).map(entry => `metadata.${entry}`) : [key]
+  ));
+}
+
+/** Whether the cloud's row holds what was sent: all of it, or only the fields named in `changed`. The names of those that differ. */
+export function getSentFieldsMissing(row, cloudRow) {
+  if (!Array.isArray(row?.changed) || !cloudRow) {
+    const { changed: _changed, ...whole } = row || {};
+    return getShadowRowDifferingFields(whole, cloudRow);
+  }
+  const { changed, ...sent } = row;
+  const { sync_seq: _sequence, updated_at: _updatedAt, ...cloud } = cloudRow;
+  const named = new Set(changed);
+  return nameChangedFields(sent, cloud).filter(field => named.has(field));
 }
 
 export function decodeWorkspaceConversationShadow({

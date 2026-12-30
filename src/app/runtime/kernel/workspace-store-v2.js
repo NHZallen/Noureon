@@ -406,6 +406,8 @@ export function createWorkspaceStoreV2({
       // What the page is based on once this is written; what another tab took out since the page got it, and what it stored that the page has not seen.
       const based = new Map();
       const alike = new Map();
+      // What the conversations of the page are like as they are written now (the page may change them again before the write is done): what it changes them from later.
+      const fieldsWritten = new Map();
       const takenOut = new Set();
       const removedBefore = previous?.removed || {};
       let behind = false;
@@ -482,7 +484,7 @@ export function createWorkspaceStoreV2({
               alike.set(id, fp);
               continue;
             }
-            const both = other ? mergeVersions(toWrite, other) : null;
+            const both = other ? mergeVersions(toWrite, other, page.fieldsOf(id)) : null;
             if (both && both !== toWrite) {
               if (both !== other) {
                 toWrite = both;
@@ -498,6 +500,7 @@ export function createWorkspaceStoreV2({
           }
         }
         if (isStub(conversation) ? wholeHere : toWrite === conversation) based.set(id, fp); else behind = true;
+        if (mine) fieldsWritten.set(id, canonical(stubShape(conversation)));
         puts.push({ key: keys.conversation(id), value: json });
         // Its stub goes in the same transaction; `stubFp` says which version of the conversation the stub is of (a stub that is not of the
         // stored version is not used, so every other way of writing a conversation stays correct without knowing about stubs).
@@ -601,7 +604,7 @@ export function createWorkspaceStoreV2({
         if (mine) {
           for (const [id, fp] of based) { page.versions.set(id, fp); page.sameAs.delete(id); }
           for (const [id, fp] of alike) page.sameAs.set(id, fp);
-          for (const conversation of conversations) if (isStub(conversation) && based.has(conversation.id)) page.stubFields.set(conversation.id, canonical(stubShape(conversation)));
+          for (const [id, fields] of fieldsWritten) if (based.has(id)) page.stubFields.set(id, fields);
           for (const id of removedIds) page.forget(id);
           page.shared = sharedBase;
           page.memory = memoryEntry?.fp ?? null;
@@ -676,7 +679,7 @@ export function createWorkspaceStoreV2({
     if (!workspace || !meta) return;
     for (const conversation of workspace.conversations) {
       page.versions.set(conversation.id, meta.conversations[conversation.id].fp);
-      if (isStub(conversation)) page.stubFields.set(conversation.id, canonical(stubShape(conversation)));
+      page.stubFields.set(conversation.id, canonical(stubShape(conversation)));
     }
     page.shared = { fp: meta.shared.fp, json: serialize(splitWorkspace(workspace).shared, 'The shared workspace data') };
     page.memory = meta.memory?.fp ?? null;
@@ -692,7 +695,7 @@ export function createWorkspaceStoreV2({
       held: conversations.filter(isStub).map(conversation => conversation.id),
       conversations: conversations.filter(conversation => conversation?.id && !isStub(conversation)).map(conversation => {
         const { json: text } = encodeConversation(conversation, `Conversation ${conversation.id}`);
-        return [conversation.id, fingerprintText(text), text];
+        return [conversation.id, fingerprintText(text), text, canonical(stubShape(conversation))];
       }),
       shared: { fp: fingerprintText(json), json }
     };
@@ -702,9 +705,10 @@ export function createWorkspaceStoreV2({
   function pageTook(versions, held = []) {
     if (!page.following || !versions) return;
     const heldById = new Map(held.map(conversation => [conversation?.id, conversation]));
-    for (const [id, fp, text] of versions.conversations || []) {
+    for (const [id, fp, text, fields] of versions.conversations || []) {
       page.forget(id);
       page.versions.set(id, fp);
+      if (fields) page.stubFields.set(id, fields);
       const conversation = heldById.get(id);
       if (!text || !conversation || isStub(conversation)) continue;
       const { json } = encodeConversation(conversation, `Conversation ${id}`);
@@ -739,7 +743,7 @@ export function createWorkspaceStoreV2({
       return {
         workspace: { ...shared.value, conversations: ids.filter(id => conversations.has(id)).map(id => conversations.get(id)) },
         gone: { conversationIds: gone, folderIds: goneOf('folders'), astraIds: goneOf('astras') },
-        versions: { conversations: [...conversations].map(([id, conversation]) => [id, meta.conversations[id].fp, encodeConversation(conversation, `Conversation ${id}`).json]), gone, shared: { fp: meta.shared.fp, json: sharedRaw } }
+        versions: { conversations: [...conversations].map(([id, conversation]) => [id, meta.conversations[id].fp, encodeConversation(conversation, `Conversation ${id}`).json, canonical(stubShape(conversation))]), gone, shared: { fp: meta.shared.fp, json: sharedRaw } }
       };
     });
   }
@@ -1246,6 +1250,8 @@ export function createWorkspaceStoreV2({
     pageLoaded,
     versionsIn,
     pageTook,
+    // What a conversation was like when this page got it (without its messages), or null.
+    pageBaseOf: id => (page.following ? page.fieldsOf(id) : null),
     changedElsewhere,
     rewrite,
     readMemoryState,

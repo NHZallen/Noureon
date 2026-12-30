@@ -1,12 +1,14 @@
 import {
   applyRemoteDeltaPage,
   createRemoteBaseline,
+  rewindRemoteBaseline,
   validateRemoteBaseline
 } from './cloud-sync-v2-baseline.js';
 import {
   getCloudSyncJournalKey,
   normalizeCloudSyncJournal
 } from './cloud-sync-journal.js';
+import { isCheckDue, watermarkToReadFrom } from './cloud-sync-v2-check.js';
 import { withWorkspaceStorageExclusive } from './workspace-storage-coordinator.js';
 import { noteStep } from '../runtime/diagnostics/steps.js';
 
@@ -17,6 +19,8 @@ const REMOTE_BASELINE_KEY_PREFIX = `chatCloudSyncRemoteBaseline_v${REMOTE_BASELI
 // later; a page closed in between left this device with an old conversation that the cloud would never call changed again. It counts only for the copy it was written with (`watermark`), and `ids: null`, like
 // a record that is missing, says that it is not known: then every conversation is put together with the cloud's, as at the first sync.
 const UNAPPLIED_KEY_PREFIX = 'chatCloudSyncRemoteUnapplied_v1_';
+// When the copy was last looked over against the cloud (cloud-sync-v2-check.js).
+const CHECKED_KEY_PREFIX = 'chatCloudSyncChecked_v1_';
 
 function unappliedOf(raw, watermark) {
   try {
@@ -56,11 +60,14 @@ export function createPersistentWorkspaceRemoteReader({
   storage,
   userId,
   username,
-  withLock = withWorkspaceStorageExclusive
+  withLock = withWorkspaceStorageExclusive,
+  now = Date.now,
+  logger = console
 } = {}) {
   const baselineKey = getCloudSyncRemoteBaselineKey(username);
   const journalKey = getCloudSyncJournalKey(username);
   const unappliedKey = `${UNAPPLIED_KEY_PREFIX}${username.trim()}`;
+  const checkedKey = `${CHECKED_KEY_PREFIX}${username.trim()}`;
 
   const readBaselineAndJournal = async () => (
     typeof storage.readItems === 'function'
@@ -102,7 +109,40 @@ export function createPersistentWorkspaceRemoteReader({
     await storage.setItem(unappliedKey, JSON.stringify({ watermark, ids: [] }));
   });
 
-  async function read({ assertCurrent = () => {} } = {}) {
+  /**
+   * Looks the copy over against the cloud and reads again what differs. Resolves { baseline, pages, whole, note } (the pages read again, to be put in like any others, and what notes the look once they are stored), or null when there is nothing to do. A look that fails
+   * is no reason for the sync to fail: it is made again at the next read.
+   */
+  async function lookOver(baseline, assertCurrent) {
+    const readFrom = async start => {
+      let read = start;
+      const delta = await repository.fetchWorkspaceDelta(read.watermark);
+      assertCurrent();
+      for (const page of delta.pages) read = applyRemoteDeltaPage(read, page);
+      return { baseline: read, pages: delta.pages };
+    };
+    const differs = async copy => {
+      const summary = await repository.fetchSyncSummary();
+      assertCurrent();
+      return summary ? watermarkToReadFrom(copy, summary) : undefined;
+    };
+    const noteDone = off => storage.setItem(checkedKey, JSON.stringify({ at: now(), ...(off ? { off: true } : {}) }));
+    const nothing = createRemoteBaseline({ userId, watermark: '0', rows: emptyRemoteRows() });
+    const from = await differs(baseline);
+    if (from === undefined) return null;
+    if (from === null) {
+      await noteDone();
+      return null;
+    }
+    logger.warn('Noureon Sync V2 found that this device had missed changes of the cloud; they are read again.');
+    let again = await readFrom(from === '0' ? nothing : rewindRemoteBaseline(baseline, from));
+    if (from !== '0' && typeof await differs(again.baseline) === 'string') again = { ...await readFrom(nothing), whole: true };
+    const off = typeof await differs(again.baseline) === 'string';
+    return { whole: from === '0', ...again, note: () => noteDone(off) };
+  }
+
+  // `check`: look the copy over against the cloud too ('due': at most once a day; 'now').
+  async function read({ assertCurrent = () => {}, check = null } = {}) {
     const [baselineRaw, journalRaw, unappliedRaw] = await readBaselineAndJournal();
     noteStep('copy');
     assertCurrent();
@@ -129,8 +169,9 @@ export function createPersistentWorkspaceRemoteReader({
       // The conversations the cloud changed since the baseline (a row of it, one of its messages, or its deletion): the ones a device that keeps
       // some of its conversations as stubs has to read in full to put the cloud's change in, with those an earlier read left unapplied. Unknown (null) when the baseline was not trusted.
       const unapplied = baselineTrusted ? unappliedOf(unappliedRaw, baseline.watermark) : null;
-      const touchedConversationIds = unapplied && new Set(unapplied);
-      for (const page of delta.pages) {
+      let touchedConversationIds = unapplied && new Set(unapplied);
+      const pages = [...delta.pages];
+      const takePage = page => {
         rowCount += Array.isArray(page?.changes) ? page.changes.length : 0;
         if (touchedConversationIds) {
           for (const change of Array.isArray(page?.changes) ? page.changes : []) {
@@ -142,6 +183,9 @@ export function createPersistentWorkspaceRemoteReader({
             if (id) touchedConversationIds.add(id);
           }
         }
+      };
+      for (const page of delta.pages) {
+        takePage(page);
         baseline = applyRemoteDeltaPage(baseline, page);
       }
       if (normalizeWatermark(delta.nextSeq) !== baseline.watermark) {
@@ -150,10 +194,26 @@ export function createPersistentWorkspaceRemoteReader({
         throw error;
       }
       assertCurrent();
+      let again = null;
+      if (baselineTrusted && typeof repository.fetchSyncSummary === 'function' && (check === 'now' || (check === 'due' && isCheckDue(await storage.getItem(checkedKey), now())))) {
+        again = await lookOver(baseline, assertCurrent).catch(error => {
+          assertCurrent();
+          logger.warn('Noureon Sync V2 could not look its copy of the cloud over; it is tried again.', error);
+          return null;
+        });
+        if (again) {
+          for (const page of again.pages) takePage(page);
+          pages.push(...again.pages);
+          // (All of it read again: every conversation is put together with the cloud's.)
+          if (again.whole) touchedConversationIds = null;
+          baseline = again.baseline;
+        }
+      }
       if (!baselineTrusted || rowCount > 0) {
         await persistBaselineAndWatermark(baseline, touchedConversationIds, assertCurrent);
         assertCurrent();
       }
+      await again?.note();
       return {
         rows: {
           folders: baseline.rows.folders,
@@ -167,7 +227,7 @@ export function createPersistentWorkspaceRemoteReader({
         baselineReset: !baselineTrusted,
         touchedConversationIds: touchedConversationIds ? [...touchedConversationIds] : null,
         markApplied: () => markApplied(baseline.watermark),
-        pageCount: delta.pages.length,
+        pageCount: pages.length,
         rowCount,
         watermark: baseline.watermark
       };

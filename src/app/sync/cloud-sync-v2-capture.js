@@ -4,7 +4,7 @@
 
 import { encodeWorkspaceConversationShadow } from './cloud-sync-v2-codecs.js';
 import { filterEncodedWorkspaceByTombstones } from './cloud-sync-v2-deletions.js';
-import { countShadowUploadRows, createShadowUploadDelta, markCutMessagesDeleted, mergeShadowUploadIntoBaseline } from './cloud-sync-v2-delta.js';
+import { countShadowUploadRows, createShadowUploadDelta, markCutMessagesDeleted, mergeShadowUploadIntoBaseline, withChangedFields } from './cloud-sync-v2-delta.js';
 import { preserveDeferredConversationFolderRows, reconcileEncodedMessageIds } from './cloud-sync-v2-merge.js';
 import { MESSAGE_PLACE_TAKEN, emptyShadowRows, normalizeVerifiedShadowBaseline } from './cloud-sync-v2-shared.js';
 import { isStub } from '../runtime/kernel/conversation-stub.js';
@@ -90,17 +90,18 @@ export function createCapture(ctx, remote) {
   // The rows sent and read back. The baseline becomes what the cloud now holds (when it was trusted before), else it is dropped.
   // `onSent`: they are in the cloud (whoever only needs that does not wait for the reading back).
   async function sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, assertCurrent, onSent }) {
+    const sent = hadTrustedBaseline ? withChangedFields(uploadRows, baselineBeforeUpload) : uploadRows;
     try {
       if (writeMigrationState) {
         await repository.setMigrationState('shadow', state.backupMarker);
         assertCurrent();
       }
       if (uploadRows.folders.length) {
-        await repository.upsertFolders(uploadRows.folders);
+        await repository.upsertFolders(sent.folders);
         assertCurrent();
       }
       if (uploadRows.conversations.length) {
-        await repository.upsertConversations(uploadRows.conversations);
+        await repository.upsertConversations(sent.conversations);
         assertCurrent();
       }
       if (uploadRows.messages.length) {
@@ -112,7 +113,7 @@ export function createCapture(ctx, remote) {
         assertCurrent();
       }
       onSent();
-      const verification = await repository.verify(uploadRows);
+      const verification = await repository.verify(sent);
       assertCurrent();
       const verified = typeof verification === 'boolean' ? verification : verification?.verified === true;
       if (!verified) {
@@ -148,7 +149,15 @@ export function createCapture(ctx, remote) {
       return ctx.setStatus({ state: options.online() ? 'idle' : 'offline' });
     }
     assertCurrent();
-    const capture = resolvedCapture || await resolveCaptureState(workspace, metadata, assertCurrent);
+    // It is not known what the cloud holds (an upload failed): what it holds is brought in first, and what is sent is read after that. Compared with the cloud alone, what another device changed meanwhile
+    // looked like a change of this one, and was sent back as it had been (NOU-284).
+    const readsForItself = typeof options.readCaptureState === 'function' && typeof options.commitWorkspace === 'function';
+    let brought = false;
+    if (readsForItself && !resolvedCapture && !(state.baselineTrusted && state.uploadBaseline)) {
+      await remote.refreshWorkspaceNow(assertCurrent, { check: null });
+      brought = true;
+    }
+    const capture = resolvedCapture || await resolveCaptureState(workspace, brought ? null : metadata, assertCurrent);
     const latestWorkspace = capture.workspace;
     const attemptedRevision = capture.revision;
     assertCurrent();

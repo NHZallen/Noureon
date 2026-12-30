@@ -1,4 +1,4 @@
-import { shadowRowsEqual } from './cloud-sync-v2-codecs.js';
+import { nameChangedFields, shadowRowsEqual } from './cloud-sync-v2-codecs.js';
 
 const SHADOW_COLLECTIONS = Object.freeze([
   'folders',
@@ -120,6 +120,15 @@ export function createShadowUploadDelta(encoded = {}, remoteRows = {}, {
   };
 }
 
+/** The rows as they are sent: a conversation or a project the cloud has already says which of its fields this device changed (`changed`). */
+export function withChangedFields(uploadRows = {}, cloudRows = {}) {
+  const named = collection => {
+    const known = new Map((cloudRows[collection] || []).map(row => [row?.id, row]));
+    return (uploadRows[collection] || []).map(row => (known.has(row?.id) ? { ...row, changed: nameChangedFields(row, known.get(row.id)) } : row));
+  };
+  return { ...uploadRows, folders: named('folders'), conversations: named('conversations') };
+}
+
 export function mergeShadowUploadIntoBaseline(remoteRows = {}, uploadedRows = {}) {
   const next = {};
   for (const collection of SHADOW_COLLECTIONS) {
@@ -168,23 +177,30 @@ const MESSAGE_ROW_FIELDS = COMPARABLE_FIELDS.messages;
 
 /**
  * The messages the cloud still has for a conversation that was cut back (an edit removed a message and all after it): its
- * rows past the end of the conversation, made before the cut, are sent as deleted. Without it the cloud kept them, and they
+ * rows that this device does not have any more, made before the cut, are sent as deleted. Without it the cloud kept them, and they
  * came back into the conversation. Only conversations marked with a cut (`metadata.messagesCutAt`) are touched, and only the
  * rows that were already there at the time of the cut, so messages another device wrote since are left alone.
+ * One whose place a message of this device takes now (written after the cut on another device, it moved up) is put aside: its
+ * place is below zero, as the server puts one aside. It stayed where it was before, and nothing could be sent from then on (NOU-284).
  */
 export function markCutMessagesDeleted(encoded = {}, baseline = {}, deletedAt = new Date().toISOString()) {
   const baselineMessages = Array.isArray(baseline.messages) ? baseline.messages : [];
   const localMessages = Array.isArray(encoded.messages) ? encoded.messages : [];
+  const cutOf = new Map((Array.isArray(encoded.conversations) ? encoded.conversations : [])
+    .filter((conversation) => conversation?.id)
+    .map((conversation) => [conversation.id, Date.parse(conversation?.metadata?.messagesCutAt || '')]));
+  const localIds = new Set(localMessages.map((row) => row?.id));
+  const places = new Set(localMessages.map((row) => `${row?.conversation_id}:${row?.sequence}`));
+  const aside = (Date.parse(deletedAt) || 0) * 1000;
   const removed = [];
-  for (const conversation of Array.isArray(encoded.conversations) ? encoded.conversations : []) {
-    const cutAt = Date.parse(conversation?.metadata?.messagesCutAt || '');
-    if (!conversation?.id || !Number.isFinite(cutAt)) continue;
-    const kept = localMessages.filter((row) => row?.conversation_id === conversation.id).length;
-    for (const row of baselineMessages) {
-      if (row?.conversation_id !== conversation.id || row.deleted_at) continue;
-      if (!(Number(row.sequence) >= kept) || !(Date.parse(row.created_at || '') <= cutAt)) continue;
-      removed.push(Object.fromEntries(MESSAGE_ROW_FIELDS.map((field) => [field, field === 'deleted_at' ? deletedAt : row[field] ?? null])));
-    }
+  for (const row of baselineMessages) {
+    if (!cutOf.has(row?.conversation_id) || localIds.has(row.id)) continue;
+    const inTheWay = places.has(`${row.conversation_id}:${row.sequence}`);
+    const cutAway = !row.deleted_at && Date.parse(row.created_at || '') <= cutOf.get(row.conversation_id);
+    if (!cutAway && !(inTheWay && row.deleted_at)) continue;
+    const changes = { deleted_at: row.deleted_at || deletedAt, ...(inTheWay ? { sequence: -(aside + removed.length) } : {}) };
+    removed.push({ ...Object.fromEntries(MESSAGE_ROW_FIELDS.map((field) => [field, row[field] ?? null])), ...changes });
   }
-  return removed.length ? { ...encoded, messages: [...localMessages, ...removed] } : encoded;
+  // (First, so that a place is free before the message that goes there is sent.)
+  return removed.length ? { ...encoded, messages: [...removed, ...localMessages] } : encoded;
 }

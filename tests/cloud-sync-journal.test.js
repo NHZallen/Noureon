@@ -8,6 +8,7 @@ import {
   createCloudSyncRevision,
   createFullResyncCloudSyncJournal,
   diffCloudSyncWorkspaceEntities,
+  fieldsOfDirtyEntities,
   getCloudSyncJournalKey,
   markCloudSyncJournalDirty,
   mergeCloudSyncDirtyEntities,
@@ -246,3 +247,27 @@ test('revision generation uses the injected cryptographic UUID provider', () => 
     cryptoProvider: { randomUUID: () => firstRevision }
   }), firstRevision);
 });
+
+// ---- which fields were changed (NOU-284) ----
+const withFields = (journal, before, after, revision) => {
+  const dirtyEntities = diffCloudSyncWorkspaceEntities(before, after);
+  return markCloudSyncJournalDirty(journal, { username: 'ada', revision, dirtyEntities, dirtyFields: fieldsOfDirtyEntities(before, after, dirtyEntities) });
+};
+const one = more => ({ conversations: [{ id: 'a', title: 'x', pinned: false, messages: [], ...more }], folders: [], astras: [] });
+
+test('the journal names the fields that were changed since the last upload, also one that was changed back', () => {
+  let journal = withFields(null, one(), one({ title: 'y' }), 'r1');
+  journal = withFields(journal, one({ title: 'y' }), one({ title: 'y', pinned: true, messages: [{ id: 'm' }] }), 'r2');
+  journal = withFields(journal, one({ title: 'y', pinned: true }), one({ title: 'y', pinned: false }), 'r3');
+  assert.deepEqual(journal.dirtyFields, { conversations: { a: ['pinned', 'title'] } });
+  assert.deepEqual(normalizeCloudSyncJournal(JSON.stringify(journal), { username: 'ada' }).dirtyFields, journal.dirtyFields, 'it is read back');
+  const { journal: clean } = acknowledgeCloudSyncJournal(journal, 'r3', { username: 'ada', fullResyncCompleted: true });
+  assert.equal(clean.dirtyFields, undefined, 'and forgotten once it was sent');
+});
+
+test('a chat made here has changed no field; one that was changed before the fields were kept is not known, and stays so', () => {
+  assert.deepEqual(withFields(null, { conversations: [] }, one(), 'r1').dirtyFields, { conversations: { a: [] } });
+  const old = markCloudSyncJournalDirty(null, { username: 'ada', revision: 'r1', dirtyEntities: { unknown: false, conversations: ['a'], folders: [], astras: [] } });
+  assert.equal(withFields(old, one(), one({ title: 'y' }), 'r2').dirtyFields, undefined);
+});
+

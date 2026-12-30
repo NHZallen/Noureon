@@ -6,6 +6,7 @@ import {
   cloudValuesEqual,
   enqueueRecoveringTask,
   mergeConcurrentWorkspaceAppData,
+  mergeConversationVersions,
   mergeRemoteWorkspaceAppData,
   mergeWorkspaceAppData,
   settleCloudUpload,
@@ -442,3 +443,29 @@ test('a chat written in at two places at once keeps the messages of both, in the
   // Two people never write in the same millisecond, two devices can: other words are another message.
   assert.deepEqual(ids(chat([...start, mine[0]]), chat([...start, theirs[0]])), ['q1', 'a1', 'q3', 'q2']);
 });
+
+// ---- field by field (NOU-284) ----
+const chatOf = more => ({ id: 'c', title: 'Old', pinned: false, archived: false, folderId: null, createdAt: '2026-12-30T00:00:00.000Z', lastUpdatedAt: '2026-12-30T00:00:00.000Z', messages: [{ id: '1', role: 'user', parts: [{ text: 'hi' }], createdAt: '2026-12-30T00:00:00.000Z' }], ...more });
+
+test('with what a chat was like before, a rename on one side and a pin on the other are both kept, whichever side has more messages', () => {
+  const more = [...chatOf().messages, { id: '2', role: 'user', parts: [{ text: 'more' }], createdAt: '2026-12-30T00:01:00.000Z' }];
+  for (const [mine, theirs] of [[{}, {}], [{ messages: more }, {}], [{}, { messages: more }]]) {
+    const merged = mergeConversationVersions(chatOf({ title: 'New', ...mine }), chatOf({ pinned: true, ...theirs }), chatOf());
+    assert.deepEqual([merged.title, merged.pinned, merged.messages.length], ['New', true, mine.messages || theirs.messages ? 2 : 1]);
+  }
+});
+
+test('a chat nothing was changed in here takes every field of the cloud, and keeps the messages only it has', () => {
+  const mine = chatOf({ messages: [...chatOf().messages, { id: '2', role: 'user', parts: [{ text: 'mine' }], createdAt: '2026-12-30T00:01:00.000Z' }] });
+  const merged = mergeConversationVersions(mine, chatOf({ title: 'Theirs', archived: true }), mine);
+  assert.deepEqual([merged.title, merged.archived, merged.messages.map(message => message.id)], ['Theirs', true, ['1', '2']]);
+  const same = chatOf();
+  assert.equal(mergeConversationVersions(chatOf(), same, chatOf()), same, 'the very object when there is nothing of this side in it');
+});
+
+test('a field both changed stays as it is here, and an empty field is empty however it is written', () => {
+  const merged = mergeConversationVersions(chatOf({ title: 'Mine', council: undefined }), chatOf({ title: 'Theirs', council: { members: ['a'] } }), chatOf({ council: null }));
+  assert.equal(merged.title, 'Mine');
+  assert.deepEqual(merged.council, { members: ['a'] });
+});
+

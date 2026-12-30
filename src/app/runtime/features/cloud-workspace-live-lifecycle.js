@@ -11,7 +11,8 @@ import {
 import { preserveLocalFolderUiState } from '../../sync/cloud-workspace-app-data.js';
 import {
   applyAstraTombstones,
-  applyWorkspaceTombstones
+  applyWorkspaceTombstones,
+  withoutDeletedMessages
 } from '../../sync/cloud-sync-v2-deletions.js';
 import { CLI_MERGED_FIELDS } from '../../../data/cli-settings-merge.js';
 import { SETTINGS_STAMPS_FIELD } from '../../../data/settings-merge.js';
@@ -291,14 +292,14 @@ export function createCloudWorkspaceLiveLifecycle({
       .filter(conversation => conversation?.id && conversation.deletedAt)
       .map(conversation => conversation.id));
     const activeConversationId = getActiveConversation()?.id || null;
-    const current = applyAstraTombstones(
+    const current = withoutDeletedMessages(applyAstraTombstones(
       applyWorkspaceTombstones(liveSnapshot, tombstoneIndex),
       astraTombstoneIds
-    );
+    ), options.deletedMessageIds);
     const remoteWithLocalUi = preserveLocalFolderUiState(current, normalizedRemote);
     // (Some conversations may be stubs, their messages not in memory: cloud-live-stub-merge.js.)
     const protectedRemote = options.recordLevel
-      ? mergeRemoteWithStubs(current, remoteWithLocalUi, null, mergeWorkspaceAppData, { keepLiveOnly: true })
+      ? mergeRemoteWithStubs(current, remoteWithLocalUi, null, (live, remote) => mergeWorkspaceAppData(live, remote, { baseOf: options.baseOf }), { keepLiveOnly: true, baseOf: options.baseOf })
       : mergeRemoteWithStubs(current, remoteWithLocalUi, protectedConversation, mergeRemoteWorkspaceAppData);
     protectedConversation = null;
     // A normal cloud update represents moving a chat to the trash by setting deletedAt,
@@ -429,7 +430,7 @@ export function createCloudWorkspaceLiveLifecycle({
   window.addEventListener('astra:cloud-app-data', event => applyAppData(event.detail));
   window.addEventListener('astra:cloud-workspace-committed', event => applyAppData(
     event.detail?.workspace,
-    { recordLevel: true, tombstones: event.detail?.tombstones, taking: event.detail?.taking }
+    { recordLevel: true, tombstones: event.detail?.tombstones, taking: event.detail?.taking, baseOf: event.detail?.baseOf, deletedMessageIds: event.detail?.deletedMessageIds }
   ));
   window.addEventListener('astra:cloud-config', event => applyConfig(event.detail));
   // The lists of the CLI tools, merged with the cloud's while the settings were being sent: this page takes them up at once.

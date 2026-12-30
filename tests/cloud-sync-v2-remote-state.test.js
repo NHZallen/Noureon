@@ -259,3 +259,114 @@ test('failed or stopped delta reads never persist a new baseline', async () => {
   );
   assert.equal(fixture.atomicWrites.length, 0);
 });
+
+// ---- the copy of the cloud looked over against the cloud (cloud-sync-v2-check.js, NOU-284) ----
+/** A cloud that numbers its rows, tells what came after a number, and says in a few numbers what it holds. `hide`: rows a reading passes over once (a write that was numbered first and finished last). */
+function checkedCloud(rows, { hide = [] } = {}) {
+  const hidden = new Set(hide);
+  const calls = { deltas: [], summaries: 0 };
+  const all = () => rows.map(({ collection, ...row }) => ({ collection, sync_seq: row.sync_seq, row: { ...row, user_id: userId } })).sort((a, b) => a.sync_seq - b.sync_seq);
+  return {
+    rows, calls,
+    fetchWorkspaceDelta: async after => {
+      calls.deltas.push(String(after));
+      const changes = all().filter(change => change.sync_seq > Number(after) && !hidden.has(change.sync_seq));
+      hidden.clear();
+      const last = String(changes.at(-1)?.sync_seq ?? after);
+      return { pages: [{ changes, next_seq: last, has_more: false }], nextSeq: last, rowCount: changes.length };
+    },
+    fetchSyncSummary: async () => {
+      calls.summaries += 1;
+      const numbers = list => [list.length, String(list.reduce((sum, row) => sum + row.sync_seq, 0)), String(Math.min(...list.map(row => row.sync_seq)))];
+      return {
+        seq: String(Math.max(...rows.map(row => row.sync_seq))),
+        conversations: rows.filter(row => row.collection === 'conversations').map(row => {
+          const messages = rows.filter(entry => entry.conversation_id === row.id);
+          return [row.id, String(row.sync_seq), messages.length, String(messages.reduce((sum, entry) => sum + entry.sync_seq, 0)), String(Math.min(row.sync_seq, ...messages.map(entry => entry.sync_seq)))];
+        }),
+        others: Object.fromEntries(['folders', 'astras'].map(kind => [kind, rows.filter(row => row.collection === kind)]).filter(([, list]) => list.length).map(([kind, list]) => [kind, numbers(list)]))
+      };
+    }
+  };
+}
+const chatRow = (id, sync_seq) => ({ collection: 'conversations', id, sync_seq });
+const messageRow = (id, conversation_id, sync_seq) => ({ collection: 'messages', id, conversation_id, sync_seq });
+
+/** A device that read this cloud once (without what is hidden), and its reader. */
+async function deviceOf(cloud, { now = () => 1_000_000_000_000 } = {}) {
+  const { createPersistentWorkspaceRemoteReader } = subject();
+  const fixture = createStorageFixture([['chatCloudSyncJournal_v1_alice', JSON.stringify(cleanJournal('0'))]]);
+  const clock = { now };
+  const reader = createPersistentWorkspaceRemoteReader({ repository: cloud, storage: fixture.storage, userId, username, withLock: task => task(), now: () => clock.now(), logger: { warn() {} } });
+  await reader.read();
+  await (await reader.read()).markApplied();
+  return { reader, fixture, clock };
+}
+const idsOf = state => state.rows.messages.map(row => row.id).sort();
+
+test('a change that was missed is found, read again from just before it, and named as one to put in the workspace', async () => {
+  const cloud = checkedCloud([chatRow('a', 1), chatRow('b', 2), messageRow('a1', 'a', 3), messageRow('b1', 'b', 4), messageRow('b2', 'b', 5)], { hide: [4] });
+  const { reader } = await deviceOf(cloud);
+  const without = await reader.read();
+  assert.deepEqual(idsOf(without), ['a1', 'b2'], 'nobody noticed it before');
+  const state = await reader.read({ check: 'due' });
+  assert.deepEqual(idsOf(state), ['a1', 'b1', 'b2']);
+  assert.deepEqual([...state.touchedConversationIds].sort(), ['a', 'b']);
+  assert.equal(cloud.calls.deltas.at(-1), '1', 'only from before the lowest number of the chat that differs');
+  // It is stored: the next start has it too, and asks no more.
+  assert.deepEqual(idsOf(await reader.read()), ['a1', 'b1', 'b2']);
+});
+
+test('the copy is looked over once a day, or when it is asked for; and a copy that is right costs one small question', async () => {
+  const cloud = checkedCloud([chatRow('a', 1), messageRow('a1', 'a', 2)]);
+  const { reader, clock } = await deviceOf(cloud);
+  await reader.read({ check: 'due' });
+  await reader.read({ check: 'due' });
+  assert.equal(cloud.calls.summaries, 1);
+  const deltas = cloud.calls.deltas.length;
+  await reader.read({ check: 'now' });
+  assert.equal(cloud.calls.summaries, 2);
+  assert.equal(cloud.calls.deltas.length, deltas + 1, 'nothing was read again');
+  const later = clock.now() + 25 * 60 * 60 * 1000;
+  clock.now = () => later;
+  await reader.read({ check: 'due' });
+  assert.equal(cloud.calls.summaries, 3);
+});
+
+test('a copy that holds what the cloud does not have is thrown away and read whole, and every conversation is put together again', async () => {
+  const cloud = checkedCloud([chatRow('a', 1), chatRow('b', 2), messageRow('a1', 'a', 3), messageRow('b1', 'b', 4)]);
+  const { reader } = await deviceOf(cloud);
+  cloud.rows.splice(1, 1);
+  cloud.rows.splice(cloud.rows.findIndex(row => row.id === 'b1'), 1, messageRow('a2', 'a', 4));
+  const state = await reader.read({ check: 'now' });
+  assert.deepEqual(idsOf(state), ['a1', 'a2']);
+  assert.deepEqual(state.rows.conversations.map(row => row.id), ['a']);
+  assert.equal(state.touchedConversationIds, null);
+});
+
+test('numbers that stay different are not believed: the copy is kept, and the look is left alone for a week', async () => {
+  const cloud = checkedCloud([chatRow('a', 1), messageRow('a1', 'a', 2)]);
+  const { reader, clock } = await deviceOf(cloud);
+  const told = cloud.fetchSyncSummary;
+  cloud.fetchSyncSummary = async () => { const summary = await told(); summary.conversations[0][2] += 1; return summary; };
+  assert.deepEqual(idsOf(await reader.read({ check: 'due' })), ['a1']);
+  const asked = cloud.calls.summaries;
+  const start = clock.now();
+  clock.now = () => start + 3 * 24 * 60 * 60 * 1000;
+  await reader.read({ check: 'due' });
+  assert.equal(cloud.calls.summaries, asked);
+  clock.now = () => start + 8 * 24 * 60 * 60 * 1000;
+  await reader.read({ check: 'due' });
+  assert.ok(cloud.calls.summaries > asked);
+});
+
+test('a look that fails, a database without the function, and a cloud that was written in meanwhile stop nothing', async () => {
+  const cloud = checkedCloud([chatRow('a', 1), messageRow('a1', 'a', 2)]);
+  const { reader, fixture } = await deviceOf(cloud);
+  const told = cloud.fetchSyncSummary;
+  for (const answer of [async () => { throw new Error('offline'); }, async () => null, async () => ({ ...await told(), seq: '99' })]) {
+    cloud.fetchSyncSummary = answer;
+    assert.deepEqual(idsOf(await reader.read({ check: 'due' })), ['a1']);
+    assert.equal(fixture.values.has('chatCloudSyncChecked_v1_alice'), false, 'it is made again at the next read');
+  }
+});

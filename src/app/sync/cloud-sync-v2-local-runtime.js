@@ -4,6 +4,7 @@
 
 import { repairWorkspaceEntityIds } from './cloud-sync-v2-id-repair.js';
 import { createConversationShadowSync } from './cloud-sync-v2-controller.js';
+import { withoutDeletedMessages } from './cloud-sync-v2-deletions.js';
 import { withoutDeleted } from './cloud-sync-v2-remote-apply.js';
 import { mergeRemoteIntoEntityDirtyLocal, mergeWorkspacePreservingLocalTopLevel } from './cloud-sync-v2-merge.js';
 import { createConversationShadowRepository } from './cloud-sync-v2-repository.js';
@@ -186,7 +187,7 @@ export function initializeConversationShadowSync({
       const raw = workspaceStore ? await readStoredWorkspace(workspaceStore) : await storage.getItem(storageKey);
       return hydrateLocalAstraAssets(parseLocalWorkspace(raw));
     },
-    commitWorkspace: ({ remoteWorkspace, tombstoneIndex, astraTombstoneIds, assertCurrent, touchedConversationIds, remoteMessageCounts }) => withWorkspaceStorageExclusive(async () => {
+    commitWorkspace: ({ remoteWorkspace, tombstoneIndex, astraTombstoneIds, assertCurrent, touchedConversationIds, remoteMessageCounts, deletedMessageIds }) => withWorkspaceStorageExclusive(async () => {
       const { storedWorkspace, repaired, journal: storedJournal } = await readStoredRepaired({
         // The cloud's changes are put in the conversations it touched; when it does not say which, everything is read.
         needsFull: touchedConversationIds === null || touchedConversationIds === undefined,
@@ -204,7 +205,7 @@ export function initializeConversationShadowSync({
         );
       }
       assertCurrent();
-      const sanitizedLatest = withoutDeleted(latestWorkspace, tombstoneIndex, astraTombstoneIds);
+      const sanitizedLatest = withoutDeletedMessages(withoutDeleted(latestWorkspace, tombstoneIndex, astraTombstoneIds), deletedMessageIds);
       // What is still a stub here is what the cloud did not change since it was last put in: it stays a stub. (Put together with the cloud's copy, the one with messages won: every sync brought every
       // conversation into memory whole, had it written out and compared several times, and the page stood still for a second, twice at each start, NOU-283.)
       const stubs = new Map((sanitizedLatest.conversations || []).filter(isStub).map(conversation => [conversation.id, conversation]));
@@ -214,8 +215,8 @@ export function initializeConversationShadowSync({
       // A local change not uploaded yet (the journal is dirty) is kept over the cloud's version of the same entity.
       const committedWorkspace = withoutDeleted(
         journal.dirty
-          ? mergeRemoteIntoEntityDirtyLocal(sanitizedLatest, remote, journal.dirtyEntities)
-          : mergeWorkspacePreservingLocalTopLevel(sanitizedLatest, remote),
+          ? mergeRemoteIntoEntityDirtyLocal(sanitizedLatest, remote, journal.dirtyEntities, journal.dirtyFields)
+          : mergeWorkspacePreservingLocalTopLevel(sanitizedLatest, remote, { asSent: !journal.fullResyncRequired }),
         tombstoneIndex,
         astraTombstoneIds
       );
@@ -235,7 +236,8 @@ export function initializeConversationShadowSync({
         const versions = store?.versionsIn?.(detail.workspace);
         return held => store?.pageTook?.(versions, held);
       };
-      window.dispatchEvent(new window.CustomEvent('astra:cloud-workspace-committed', { detail: { ...detail, taking } }));
+      const baseOf = conversation => getWorkspaceStore()?.pageBaseOf?.(conversation?.id) || null;
+      window.dispatchEvent(new window.CustomEvent('astra:cloud-workspace-committed', { detail: { ...detail, taking, baseOf } }));
     }),
     userId: user.id,
     cryptoProvider,

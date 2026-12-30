@@ -11,7 +11,7 @@ export function createPageBase({ canonical }) {
   const versions = new Map();
   /** id -> the fingerprint of the page's own text of a conversation that says the same as the stored one (its fields come in another order): nothing the page changed. */
   const sameAs = new Map();
-  /** id -> the fields (canonical text) a stub had when the page got it. */
+  /** id -> the fields (canonical text, no messages) a conversation had when the page got it, a stub or whole: what the page changed since is told from them, field by field. */
   const stubFields = new Map();
   let shared = null; // { fp, json }: the folders, the Nouras… as they were stored when the page took them
   let memory; // the fingerprint of the memory state
@@ -40,6 +40,8 @@ export function createPageBase({ canonical }) {
     stubFields,
     /** Whether the page's text of this conversation (its fingerprint) is what it got, unchanged. */
     untouched: (id, fp) => versions.get(id) === fp || sameAs.get(id) === fp,
+    /** The conversation `id` as the page got it (without its messages), or null. */
+    fieldsOf(id) { try { return JSON.parse(stubFields.get(id)); } catch { return null; } },
     forget(id) { versions.delete(id); sameAs.delete(id); stubFields.delete(id); },
     get shared() { return shared; },
     set shared(value) { shared = value; },

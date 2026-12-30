@@ -249,14 +249,26 @@ test('a conversation cut back by an edit has the cloud\'s messages past its end 
     ]
   };
   const marked = markCutMessagesDeleted(encoded, baseline, '2026-10-01T12:01:00.000Z');
-  const removed = marked.messages.slice(encoded.messages.length);
+  const removed = marked.messages.slice(0, -encoded.messages.length);
   assert.deepEqual(removed.map((row) => [row.id, row.sequence, row.deleted_at]), [
     ['b2', 3, '2026-10-01T12:01:00.000Z'],
     ['c', 4, '2026-10-01T12:01:00.000Z'],
     ['c2', 5, '2026-10-01T12:01:00.000Z']
   ]);
   assert.deepEqual(Object.keys(removed[0]).sort(), ['conversation_id', 'created_at', 'deleted_at', 'id', 'metadata', 'parts', 'role', 'sequence', 'status', 'user_id'], 'only what the upload takes: no server fields');
-  assert.equal(marked.messages.slice(0, 3).every((row, index) => row === encoded.messages[index]), true, 'the conversation itself is as it was');
+  assert.equal(marked.messages.slice(-3).every((row, index) => row === encoded.messages[index]), true, 'the conversation itself is as it was');
+});
+
+test('what was cut away gives up its place to a message that came after the cut, before that one is sent', () => {
+  const baseline = { messages: [remoteMessage('a', 0, '2026-10-01T11:00:00.000Z'), remoteMessage('old', 1, '2026-10-01T11:01:00.000Z'), remoteMessage('late', 2, '2026-10-01T12:30:00.000Z')] };
+  const encoded = { conversations: [{ id: 'conversation-1', metadata: { messagesCutAt: '2026-10-01T12:00:00.000Z' } }], messages: [baseline.messages[0], { ...baseline.messages[2], sequence: 1 }] };
+  const [aside, ...rest] = markCutMessagesDeleted(encoded, baseline, '2026-10-01T12:40:00.000Z').messages;
+  assert.deepEqual([aside.id, aside.deleted_at], ['old', '2026-10-01T12:40:00.000Z']);
+  assert.ok(aside.sequence < 0);
+  assert.deepEqual(rest.map((row) => row.id), ['a', 'late']);
+  // One that is deleted already and stands in the way is put aside too, and keeps the time of its deletion.
+  baseline.messages[1].deleted_at = '2026-10-01T12:00:01.000Z';
+  assert.equal(markCutMessagesDeleted(encoded, baseline, '2026-10-01T12:40:00.000Z').messages[0].deleted_at, '2026-10-01T12:00:01.000Z');
 });
 
 test('without a cut, or without anything past the end, nothing is marked', () => {

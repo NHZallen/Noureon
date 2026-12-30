@@ -2,7 +2,7 @@
 // already has, a conversation whose folder change waits, and the merge of a cloud workspace into a local one (with the entities changed
 // here kept as they are).
 
-import { mergeConversationVersions, mergeWorkspaceAppData } from './cloud-sync-versioning.js';
+import { mergeConversationVersions, mergeFields, mergeWorkspaceAppData } from './cloud-sync-versioning.js';
 import { messageSequenceKey } from './cloud-sync-v2-shared.js';
 
 export function preserveDeferredConversationFolderRows(encoded, baseline, deferredIds) {
@@ -61,10 +61,11 @@ export function reconcileEncodedMessageIds(encoded, baseline) {
 
   const cutOf = new Map((encoded?.conversations || []).map(row => [row?.id, Date.parse(row?.metadata?.messagesCutAt || '')]));
   const localIds = new Set((encoded?.messages || []).map(row => row?.id));
-  // Whether the message of the cloud at a place is this one under another id, or one that is no longer meant to be there (deleted, or from before the cut of an edit).
-  const mayTake = (row, other) => Boolean(other.deleted_at)
-    || (row.role === other.role && (JSON.stringify(row.parts) === JSON.stringify(other.parts) || (sameMoment(row.created_at, other.created_at) && (isMadeId(row.id) || isMadeId(other.id)))))
-    || Date.parse(other.created_at || '') <= cutOf.get(row.conversation_id);
+  // The message of the cloud at a place, and one of this device that goes there: the same one under another id (it takes the cloud's), or one that is no longer meant to be there (deleted, or from before the cut
+  // of an edit). That one is put aside (cloud-sync-v2-delta.js markCutMessagesDeleted), and the new one keeps its own id: it used to take the other's, and a device that still had the old message took the two
+  // for one (NOU-284).
+  const isSame = (row, other) => row.role === other.role && (JSON.stringify(row.parts) === JSON.stringify(other.parts) || (sameMoment(row.created_at, other.created_at) && (isMadeId(row.id) || isMadeId(other.id))));
+  const isAway = (row, other) => Boolean(other.deleted_at) || Date.parse(other.created_at || '') <= cutOf.get(row.conversation_id);
   const localKeys = new Set();
   const finalLocalIds = new Set();
   const messages = [];
@@ -81,10 +82,11 @@ export function reconcileEncodedMessageIds(encoded, baseline) {
     const remoteId = remoteIdByKey.get(key);
     // (A message that moved: another one was put before it. The message that stands at its new place moves too, being one of this chat here.)
     const other = remoteId && remoteId !== row.id && !localIds.has(remoteId) ? remoteRowById.get(remoteId) : null;
-    if (other && (remoteOwnerKey || !mayTake(row, other))) {
+    const takes = Boolean(other && !remoteOwnerKey && !other.deleted_at && isSame(row, other));
+    if (other && !takes && !isAway(row, other)) {
       return { encoded, safe: false, reason: 'place-taken' };
     }
-    const finalId = other ? remoteId : row.id;
+    const finalId = takes ? remoteId : row.id;
     if (finalLocalIds.has(finalId)) {
       return { encoded, safe: false, reason: 'duplicate-reconciled-message-id' };
     }
@@ -94,19 +96,28 @@ export function reconcileEncodedMessageIds(encoded, baseline) {
   return { encoded: { ...encoded, messages }, safe: true, reason: null };
 }
 
-export function mergeWorkspacePreservingLocalTopLevel(local = {}, remote = {}) {
-  return { ...local, ...mergeWorkspaceAppData(local, remote) };
+/** `baseOf`: mergeWorkspaceAppData. `asSent: true`: everything here is as it was sent (the journal is clean), so whatever differs was changed by the cloud. */
+export function mergeWorkspacePreservingLocalTopLevel(local = {}, remote = {}, { asSent = false, baseOf = asSent ? conversation => conversation : undefined } = {}) {
+  return { ...local, ...mergeWorkspaceAppData(local, remote, { baseOf }) };
 }
 
-export function mergeRemoteIntoEntityDirtyLocal(local = {}, remote = {}, dirtyEntities = {}) {
-  const normallyMerged = mergeWorkspacePreservingLocalTopLevel(local, remote);
+// `entity` as it was before this device changed the fields `names`: what those were does not matter, only that they were something else (mergeFields).
+const CHANGED = Object.freeze({ changedHere: true });
+const baseFrom = (entity, names) => (names && entity ? { ...entity, ...Object.fromEntries(names.map(name => [name, CHANGED])) } : null);
+
+/** `dirtyFields`: which fields of the things changed here were changed (cloud-sync-journal.js); one of which that is not known is kept as this device has it, as a whole. */
+export function mergeRemoteIntoEntityDirtyLocal(local = {}, remote = {}, dirtyEntities = {}, dirtyFields = {}) {
+  const changedHere = new Set(dirtyEntities.conversations || []);
+  // (A chat that is not named as changed here is as it was sent, when the names are all known.)
+  const normallyMerged = mergeWorkspacePreservingLocalTopLevel(local, remote, {
+    baseOf: conversation => (changedHere.has(conversation?.id) ? baseFrom(conversation, dirtyFields.conversations?.[conversation.id]) : dirtyEntities.unknown === false ? conversation : null)
+  });
   const localConversations = new Map((local.conversations || []).map(item => [item?.id, item]));
   const remoteConversations = new Map((remote.conversations || []).map(item => [item?.id, item]));
-  const dirtyConversationIds = new Set(dirtyEntities.conversations || []);
   const dirtyFolderIds = new Set(dirtyEntities.folders || []);
   const dirtyAstraIds = new Set(dirtyEntities.astras || []);
   const conversations = normallyMerged.conversations.map(preferred => {
-    if (!dirtyConversationIds.has(preferred?.id)) return preferred;
+    if (!changedHere.has(preferred?.id) || dirtyFields.conversations?.[preferred.id]) return preferred;
     const localConversation = localConversations.get(preferred?.id);
     const remoteConversation = remoteConversations.get(preferred?.id);
     if (!localConversation || !remoteConversation) return preferred;
@@ -128,9 +139,12 @@ export function mergeRemoteIntoEntityDirtyLocal(local = {}, remote = {}, dirtyEn
     return merged;
   });
   const localFolders = new Map((local.folders || []).map(item => [item?.id, item]));
+  const remoteFolders = new Map((remote.folders || []).map(item => [item?.id, item]));
   const folders = normallyMerged.folders.map(folder => {
     const selected = dirtyFolderIds.has(folder?.id) && localFolders.has(folder.id)
-      ? localFolders.get(folder.id)
+      ? remoteFolders.has(folder.id) && dirtyFields.folders?.[folder.id]
+        ? mergeFields(baseFrom(localFolders.get(folder.id), dirtyFields.folders[folder.id]), localFolders.get(folder.id), remoteFolders.get(folder.id), ['conversationIds', 'isOpen'])
+        : localFolders.get(folder.id)
       : folder;
     return {
       ...selected,
@@ -140,9 +154,12 @@ export function mergeRemoteIntoEntityDirtyLocal(local = {}, remote = {}, dirtyEn
     };
   });
   const localAstras = new Map((local.astras || []).map(item => [item?.id, item]));
-  const astras = normallyMerged.astras.map(astra => (
-    dirtyAstraIds.has(astra?.id) && localAstras.has(astra.id) ? localAstras.get(astra.id) : astra
-  ));
+  const remoteAstras = new Map((remote.astras || []).map(item => [item?.id, item]));
+  const astras = normallyMerged.astras.map(astra => {
+    if (!dirtyAstraIds.has(astra?.id) || !localAstras.has(astra.id)) return astra;
+    const base = baseFrom(localAstras.get(astra.id), dirtyFields.astras?.[astra.id]);
+    return base && remoteAstras.has(astra.id) ? mergeFields(base, localAstras.get(astra.id), remoteAstras.get(astra.id)) : localAstras.get(astra.id);
+  });
   return {
     ...normallyMerged,
     conversations,

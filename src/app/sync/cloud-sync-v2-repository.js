@@ -2,7 +2,7 @@
 // watermark (fetch_workspace_delta), the deletion markers, and the permanent deletes. Each call is one round of requests; what the rows mean
 // is the business of the other parts of the sync (cloud-sync-v2-shared.js names them).
 
-import { getShadowRowDifferingFields } from './cloud-sync-v2-codecs.js';
+import { getSentFieldsMissing, getShadowRowDifferingFields } from './cloud-sync-v2-codecs.js';
 import { SCHEMA_VERSION, TRASH_SYNC_CAPABILITY, messageSequenceKey } from './cloud-sync-v2-shared.js';
 
 const REMOTE_FETCH_PAGE_SIZE = 1000;
@@ -301,7 +301,7 @@ export function createConversationShadowRepository({
         const remoteById = new Map((data || []).map(row => [row.id, row]));
         for (const local of chunk) {
           const remote = remoteById.get(local.id);
-          const differingFields = getShadowRowDifferingFields(local, remote);
+          const differingFields = getSentFieldsMissing(local, remote);
           if (!differingFields.length) continue;
           if (collection === 'messages' && remote && await writtenByLiveRun(local.id)) continue;
           return mismatch(collection, local, remote, differingFields);
@@ -443,6 +443,16 @@ export function createConversationShadowRepository({
     return { pages, nextSeq: currentSequence, rowCount };
   }
 
+  // What the cloud holds of each conversation in a few numbers (cloud-sync-v2-check.js); null when the database does not have the function yet.
+  async function fetchSyncSummary() {
+    const { data, error } = await supabase.rpc('workspace_sync_summary');
+    if (error) {
+      if (String(error.code || '') === 'PGRST202' || String(error.code || '') === '42883') return null;
+      throw error;
+    }
+    return typeof data === 'string' ? JSON.parse(data) : data;
+  }
+
   async function fetchTombstones() {
     return fetchRangePages(() => supabase
       .from('workspace_tombstones')
@@ -485,6 +495,7 @@ export function createConversationShadowRepository({
     verify,
     fetchWorkspace,
     fetchWorkspaceDelta,
+    fetchSyncSummary,
     fetchTombstones,
     permanentlyDeleteConversations,
     permanentlyDeleteFolder,

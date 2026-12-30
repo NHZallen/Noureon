@@ -3,13 +3,15 @@
 // conversation the sync did not touch keeps the page's own object (whatever its state: a stub, or whole and maybe changed since the last save); one the
 // sync touched is put together by the usual merge, and a stub of the page that it replaces is filled in place, so whoever holds it sees it whole.
 
+import { mergeConversationVersions } from '../../sync/cloud-sync-versioning.js';
 import { hydrateInPlace, isStub } from '../kernel/conversation-stub.js';
 
 /**
  * `keepLiveOnly`: the merge is one that keeps the conversations only the page has. `merge(live, remote, protectedConversation)` is the usual merge (cloud-sync-versioning.js `mergeRemoteWorkspaceAppData`). Without stubs on either side it is the merge.
+ * `baseOf(conversation)`: what a chat of the page was like when the page got it (mergeConversationVersions).
  * Returns what the merge returns, with the conversations of the stubs put back.
  */
-export function mergeRemoteWithStubs(live, remote, protectedConversation, merge, { keepLiveOnly = false } = {}) {
+export function mergeRemoteWithStubs(live, remote, protectedConversation, merge, { keepLiveOnly = false, baseOf = () => null } = {}) {
   const remoteConversations = remote?.conversations || [];
   const liveConversations = live?.conversations || [];
   const stubsAnywhere = remoteConversations.some(isStub) || liveConversations.some(isStub);
@@ -32,8 +34,10 @@ export function mergeRemoteWithStubs(live, remote, protectedConversation, merge,
       conversations.push(liveById.get(id) || remoteConversation);
       continue;
     }
-    const mergedConversation = mergedById.get(id) || remoteConversation;
     const liveConversation = liveById.get(id);
+    // (A stub of the page whose fields were changed and not saved yet keeps them.)
+    const base = liveConversation && isStub(liveConversation) ? baseOf(liveConversation) : null;
+    const mergedConversation = base ? mergeConversationVersions({ ...liveConversation, messages: remoteConversation.messages }, remoteConversation, base) : mergedById.get(id) || remoteConversation;
     // The page held it as a stub: that object is filled with what the merge made of it (not a new object beside it).
     conversations.push(liveConversation && isStub(liveConversation) ? hydrateInPlace(liveConversation, mergedConversation) : mergedConversation);
   }

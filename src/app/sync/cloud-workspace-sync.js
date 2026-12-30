@@ -614,7 +614,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
 
   /**
    * "Sync now": sends what is waiting, fetches what the cloud has and applies it (the newer side wins, as always), sends what
-   * that queued, and says how it stands. Conversations are not touched: they sync by their own way.
+   * that queued, and says how it stands. The conversations sync by their own way: they are brought in too, and looked over against the cloud (cloud-sync-v2-check.js).
    */
   async function syncNow() {
     if (globalThis.navigator?.onLine === false) return { ok: false, reason: 'offline', status: getStatus() };
@@ -637,6 +637,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     }
     await waitForRunningFlush();
     await flush();
+    await conversationShadowSync?.refresh?.({ check: 'now' });
     await refreshMeta();
     const status = getStatus();
     const ok = Object.values(status.kinds).every((entry) => entry.state === 'synced');
