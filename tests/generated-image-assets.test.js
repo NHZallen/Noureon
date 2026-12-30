@@ -165,3 +165,19 @@ test('each picture gets one address however often it is drawn; past forty, the o
   assert.equal(taken.includes('blob:1'), false);
   assert.equal(taken[0], 'blob:2');
 });
+
+test('when a picture above takes its shape, the person stays at the first thing that begins on the screen', async () => {
+  const store = createGeneratedImageAssetStore({ setItem: async () => {}, getItem: async () => new Blob(['picture'], { type: 'image/png' }), createObjectURL: () => 'blob:1', revokeObjectURL: () => {} });
+  // The chat box shows from 0 down; the card above grows by 100, so everything under it moves down by 100 and the box has to follow.
+  let grown = 0;
+  const node = (top, height = 20, children = []) => ({ children, getBoundingClientRect: () => ({ top: top + grown, bottom: top + grown + height, height }), querySelectorAll: () => children });
+  const inside = node(40);
+  const above = node(-500, 100);
+  const reachingIn = node(-30, 200, [node(-30), inside]);
+  const scroller = { nodeType: 1, scrollHeight: 2000, clientHeight: 600, scrollTop: 500, getBoundingClientRect: () => ({ top: 0 }), ownerDocument: { defaultView: { getComputedStyle: () => ({ overflowY: 'auto' }) } },
+    querySelectorAll: (selector) => (selector === '.message-item' ? [above, reachingIn] : []) };
+  const card = { parentElement: scroller, style: { setProperty: () => { grown = 100; }, set aspectRatio(_value) {}, get aspectRatio() { return ''; } } };
+  const element = { addEventListener() {}, closest: () => card, style: {}, dataset: {}, classList: { add() {} } };
+  await store.bind({ querySelector: () => null, querySelectorAll: () => [element] }, [{ id: 'p', storageKey: 'k', mediaType: 'image/png', width: 4, height: 3 }]);
+  assert.equal(scroller.scrollTop, 600);
+});

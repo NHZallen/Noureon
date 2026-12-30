@@ -67,6 +67,18 @@ const scrollerOf = (element) => {
   return null;
 };
 
+// The first thing that begins on the screen (one that begins above it and reaches in does not tell where the content under it went). Only the messages that reach into
+// the screen are looked through: a long chat has many thousands of things above them.
+const firstOnScreen = (scroller, top) => {
+  const begins = (node) => { const box = node.getBoundingClientRect(); return box.top >= top && box.height > 0; };
+  for (const message of scroller.querySelectorAll('.message-item')) {
+    if (message.getBoundingClientRect().bottom <= top) continue;
+    const found = begins(message) ? message : [...message.querySelectorAll('*')].find(begins);
+    if (found) return found;
+  }
+  return [...scroller.querySelectorAll('*')].find(begins) || null;
+};
+
 // Puts the cards in the shape of their pictures before the pictures are drawn, all at once, and keeps the person where they are: the chat stays at its end if it was there,
 // otherwise the first thing on the screen stays where it was (a browser with no scroll anchoring, Safari, would move what is read as the cards above it change).
 const shapeCards = (cards) => {
@@ -78,8 +90,7 @@ const shapeCards = (cards) => {
   let anchorTop = 0;
   if (scroller && !atEnd) {
     const top = scroller.getBoundingClientRect().top;
-    // The first thing that begins on the screen (one that begins above it and reaches in does not tell where the content under it went).
-    anchor = [...scroller.querySelectorAll('*')].find((node) => node.getBoundingClientRect().top >= top && node.getBoundingClientRect().height > 0) || null;
+    anchor = firstOnScreen(scroller, top);
     anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
   }
   for (const { card, width, height } of todo) {
