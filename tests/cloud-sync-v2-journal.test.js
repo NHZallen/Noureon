@@ -246,7 +246,7 @@ function createSupabase({
   };
 }
 
-function initialize({ storage, remote, schedule, cancel, now } = {}) {
+function initialize({ storage, remote, schedule, cancel, now, onWorkspaceCommitted } = {}) {
   return initializeConversationShadowSync({
     window: {},
     supabase: remote.supabase,
@@ -258,6 +258,7 @@ function initialize({ storage, remote, schedule, cancel, now } = {}) {
     schedule,
     cancel,
     now,
+    onWorkspaceCommitted,
     logger: { warn() {}, info() {} }
   });
 }
@@ -859,3 +860,92 @@ test('on-demand: when the record of the cloud is lost, everything is read in ful
     }
   });
 });
+
+// ---- what the cloud did not change stays a stub, and what was read but not written is not forgotten (NOU-283) ----
+const unappliedKey = `chatCloudSyncRemoteUnapplied_v1_${username}`;
+/** A session, with what it told the page. */
+async function session({ storage, remote }) {
+  const told = [];
+  const sync = initialize({ storage, remote, onWorkspaceCommitted: detail => told.push(detail.workspace) });
+  assert.equal((await sync.ready).state, 'ready');
+  return { sync, told };
+}
+const stubsOf = async workspace => {
+  const { isStub } = await import('../src/app/runtime/kernel/conversation-stub.js');
+  return workspace.conversations.map(conversation => isStub(conversation));
+};
+/** A message of the cloud says something else now (another device), at the same place: the number of messages is what it was. */
+const changeInCloud = (remote, id, text) => {
+  const row = remote.data.workspace_messages.find(entry => entry.conversation_id === id && entry.role === 'model');
+  row.parts = [{ text }];
+  delete row.sync_seq;
+};
+const answerOf = (storage, id) => storage.workspace().conversations.find(conversation => conversation.id === id).messages[1].parts[0].text;
+
+test('on-demand: a start at which nothing changed gives the page the conversations as stubs, writes nothing, and says so once', async () => {
+  await withOnDemand(async ({ storage, remote, calls }) => {
+    const before = storage.workspace();
+    const { told } = await session({ storage, remote });
+    assert.equal(told.length, 1);
+    assert.deepEqual(await stubsOf(told[0]), [true, true, true]);
+    assert.deepEqual(calls.read, []);
+    assert.deepEqual(storage.workspace(), before);
+  });
+});
+
+test('on-demand: a conversation the cloud changed is brought in, also when it has as many messages as before; the others stay stubs', async () => {
+  await withOnDemand(async ({ storage, remote }) => {
+    changeInCloud(remote, secondId, 'said on another device');
+    const { told } = await session({ storage, remote });
+    assert.deepEqual(await stubsOf(told[0]), [true, false, true]);
+    assert.equal(answerOf(storage, secondId), 'said on another device');
+    assert.equal(answerOf(storage, thirdId), 'ok');
+    assert.deepEqual(JSON.parse(storage.values.get(unappliedKey)).ids, [], 'and nothing is left to bring in');
+  });
+});
+
+test('on-demand: a page that was closed after it had read the cloud and before it wrote brings the change in at the next start, though the cloud calls nothing changed then', async () => {
+  await withOnDemand(async ({ storage, store, remote }) => {
+    changeInCloud(remote, secondId, 'said on another device');
+    const { save } = store;
+    store.save = async () => { throw new Error('the page was closed'); };
+    await initialize({ storage, remote }).ready;
+    store.save = save;
+    assert.equal(answerOf(storage, secondId), 'ok', 'it is not written');
+    assert.deepEqual(JSON.parse(storage.values.get(unappliedKey)).ids, [secondId], 'but remembered');
+    // (Another change is read meanwhile by a session that fails too: both are remembered.)
+    changeInCloud(remote, thirdId, 'and this');
+    store.save = async () => { throw new Error('closed again'); };
+    await initialize({ storage, remote }).ready;
+    store.save = save;
+    assert.deepEqual(JSON.parse(storage.values.get(unappliedKey)).ids.sort(), [secondId, thirdId].sort());
+    await session({ storage, remote });
+    assert.deepEqual([answerOf(storage, secondId), answerOf(storage, thirdId)], ['said on another device', 'and this']);
+    assert.deepEqual(JSON.parse(storage.values.get(unappliedKey)).ids, []);
+  });
+});
+
+for (const [name, spoil] of [
+  ['is missing (an older version of the page kept none)', values => values.delete(unappliedKey)],
+  ['belongs to another reading of the cloud', values => values.set(unappliedKey, JSON.stringify({ watermark: '1', ids: [] }))],
+  ['cannot be read', values => values.set(unappliedKey, '{"watermark"')]
+]) {
+  test(`on-demand: when the record of what is not brought in yet ${name}, every conversation is put together with the cloud's once`, async () => {
+    await withOnDemand(async ({ storage, remote }) => {
+      // This device has an old answer, and the cloud's copy it keeps has the new one.
+      const copyKey = `chatCloudSyncRemoteBaseline_v1_${username}`;
+      const copy = JSON.parse(storage.values.get(copyKey));
+      const text = 'long said, never written here';
+      copy.rows.messages.find(row => row.conversation_id === secondId && row.role === 'model').parts = [{ text }];
+      storage.values.set(copyKey, JSON.stringify(copy));
+      remote.data.workspace_messages.find(row => row.conversation_id === secondId && row.role === 'model').parts = [{ text }];
+      spoil(storage.values);
+      await session({ storage, remote });
+      assert.equal(answerOf(storage, secondId), text);
+      assert.deepEqual(JSON.parse(storage.values.get(unappliedKey)).ids, []);
+      const { told } = await session({ storage, remote });
+      assert.deepEqual(await stubsOf(told[0]), [true, true, true], 'and from then on they stay stubs');
+    });
+  });
+}
+

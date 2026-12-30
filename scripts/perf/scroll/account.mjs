@@ -6,8 +6,13 @@ export async function fillAccount(stack, person, { chats: count = 172 } = {}) {
   const at = (index) => new Date(Date.UTC(2026, 11, 1, 0, index)).toISOString();
   const chats = Array.from({ length: count }, (_, index) => ({ id: randomUUID(), title: `對話 ${index} 的標題`, model: 'test/model', provider: 'openrouter', metadata: {}, created_at: at(index), updated_at: at(index) }));
   await as.query('select public.upsert_workspace_conversations($1::jsonb)', [JSON.stringify(chats)]);
-  const answer = (index) => `## 第 ${index} 段\n\n${'這是一段說明文字，裡面有一些內容。'.repeat(120)}\n\n| a | b |\n|---|---|\n| ${index} | x |\n\n\`\`\`js\nconst n = ${index};\n\`\`\``;
-  const messages = Array.from({ length: 740 }, (_, index) => ({ id: randomUUID(), conversation_id: chats[index % count].id, role: Math.floor(index / count) % 2 ? 'model' : 'user', parts: [{ text: Math.floor(index / count) % 2 ? answer(index).repeat(index % 40 ? 1 : 12) : `問題 ${index}` }], status: 'complete', sequence: Math.floor(index / count), created_at: at(index), updated_at: at(index), metadata: {} }));
+  // An answer with the record of its steps in front, as a reply with tools has it: most of what is stored of an account is that (14 KB on average, 156 KB at most).
+  const answer = (index) => {
+    const steps = index % 40 === 1 ? 60 : 1 + index % 9;
+    const run = { v: 1, steps: Array.from({ length: steps }, (_, step) => ({ kind: 'search', title: `找資料 ${step}`, code: `const found = {"n": ${step}};\nprint("步驟 \\"${step}\\"")\n`.repeat(8), output: `第 ${step} 步的結果 "引號" https://example.org/${index}/${step}\n`.repeat(30) })), sources: Array.from({ length: 6 }, (_, n) => ({ n: n + 1, title: `來源 ${n}`, url: `https://example.org/${index}/${n}`, snippet: '一段摘要文字。'.repeat(20) })) };
+    return `\`\`\`noureon-run\n${JSON.stringify(run)}\n\`\`\`\n\n## 第 ${index} 段\n\n${'這是一段說明文字，裡面有一些內容。'.repeat(40)}\n\n| a | b |\n|---|---|\n| ${index} | x |\n\n\`\`\`js\nconst n = ${index};\n\`\`\``;
+  };
+  const messages = Array.from({ length: 740 }, (_, index) => ({ id: randomUUID(), conversation_id: chats[index % count].id, role: Math.floor(index / count) % 2 ? 'model' : 'user', parts: [{ text: Math.floor(index / count) % 2 ? answer(index) : `問題 ${index}` }], status: 'complete', sequence: Math.floor(index / count), created_at: at(index), updated_at: at(index), metadata: {} }));
   for (let from = 0; from < messages.length; from += 100) await as.query('select public.upsert_workspace_messages($1::jsonb)', [JSON.stringify(messages.slice(from, from + 100))]);
   return { chats, bytes: JSON.stringify(messages).length };
 }

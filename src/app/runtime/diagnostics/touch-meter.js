@@ -1,9 +1,12 @@
 // Numbers of a real phone, for a list that does not follow the finger (NOU-283): the address with `?meter=1` shows them in a corner, for a screenshot. Nothing is kept and nothing is sent.
 //
 // busy: the longest times nothing else could run, and when they began (ms since the page began). touch: how long a touch waited until the page heard of it, whether the phone waited for the page's answer (`held`),
-// and how long after the finger began to move the list did.
+// and how long after the finger began to move the list did. Behind a long time stand the steps of the sync that began in it, or the one before it (steps.js).
+
+import { listenToSteps } from './steps.js';
 
 const LONG_MS = 60;
+const NAMED_MS = 150;
 const SHOWN = 8;
 
 export function startTouchMeter(win = window, doc = document) {
@@ -12,9 +15,15 @@ export function startTouchMeter(win = window, doc = document) {
   const now = () => win.performance.now();
   const busy = [];
   const touches = [];
+  const steps = [];
+  listenToSteps((name) => { steps.push([now(), name]); });
+  const during = (at, length) => {
+    const inside = steps.filter(([when]) => when >= at && when <= at + length);
+    return (inside.length ? inside : steps.filter(([when]) => when < at).slice(-1)).map(([, name]) => name).join(',');
+  };
   const draw = () => {
     const longest = [...busy].sort((a, b) => b[1] - a[1]).slice(0, SHOWN).sort((a, b) => a[0] - b[0]);
-    box.textContent = `busy ${busy.reduce((sum, [, length]) => sum + length, 0)}\n${longest.map(([at, length]) => `${at}+${length}`).join(' ')}\n${touches.slice(-SHOWN).map((one) => `touch ${one.at} wait ${one.wait}${one.held ? ' held' : ''}${one.moved === null ? '' : ` moved ${one.moved}`}`).join('\n')}`;
+    box.textContent = `busy ${busy.reduce((sum, [, length]) => sum + length, 0)}\n${longest.map(([at, length]) => `${at}+${length}${length >= NAMED_MS && during(at, length) ? `(${during(at, length)})` : ''}`).join(' ')}\n${touches.slice(-SHOWN).map((one) => `touch ${one.at} wait ${one.wait}${one.held ? ' held' : ''}${one.moved === null ? '' : ` moved ${one.moved}`}`).join('\n')}`;
   };
   let last = now();
   win.setInterval(() => {

@@ -330,3 +330,7 @@ Allen 試過後決定預設開。`isOnDemandLoadingEnabled`：沒有設定時是
 ### 13.14 更新紀錄改回啟動時載入（2026-11-12，Allen 決定）
 
 §13.13 把 `update-logs`（約 194 KB）改成「這個版本比上次看過的新才載」。Allen 要求更新紀錄不要按需載入，已改回：`main.js` 啟動資料一起載入 `data/update-logs.js`，`shell.js` 靜態匯入，`latest-update-notice.js` 回到原本的寫法（拿掉 `loadUpdateLogs` 與版本比較的提早返回），刪掉 `tests/latest-update-notice-lazy.test.js`。§13.13 對它的數字（啟動載入 93 個檔、2345 KB）因此約增加 194 KB。
+
+### 13.15 同步不再把空殼變成整份對話（2026-12-30，NOU-283）
+
+雲端沒改過的對話在同步後保持空殼；還沒寫進工作空間的雲端修改記在 `chatCloudSyncRemoteUnapplied_v1_<使用者>`。原因、做法和數字在 `2026-12-03-performance-plan.md` 的「第三輪」。

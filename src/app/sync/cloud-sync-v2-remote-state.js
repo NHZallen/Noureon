@@ -8,9 +8,24 @@ import {
   normalizeCloudSyncJournal
 } from './cloud-sync-journal.js';
 import { withWorkspaceStorageExclusive } from './workspace-storage-coordinator.js';
+import { noteStep } from '../runtime/diagnostics/steps.js';
 
 const REMOTE_BASELINE_VERSION = 1;
 const REMOTE_BASELINE_KEY_PREFIX = `chatCloudSyncRemoteBaseline_v${REMOTE_BASELINE_VERSION}_`;
+
+// Which conversations the stored copy of the cloud (the baseline) has changes of that are not in the workspace of this device yet: { watermark, ids }. The copy is stored as it is read, the workspace a moment
+// later; a page closed in between left this device with an old conversation that the cloud would never call changed again. It counts only for the copy it was written with (`watermark`), and `ids: null`, like
+// a record that is missing, says that it is not known: then every conversation is put together with the cloud's, as at the first sync.
+const UNAPPLIED_KEY_PREFIX = 'chatCloudSyncRemoteUnapplied_v1_';
+
+function unappliedOf(raw, watermark) {
+  try {
+    const { watermark: of, ids } = JSON.parse(raw) || {};
+    return of === watermark && Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : null;
+  } catch {
+    return null;
+  }
+}
 
 function normalizeWatermark(value) {
   if (typeof value === 'bigint') return value >= 0n ? value.toString() : null;
@@ -45,17 +60,19 @@ export function createPersistentWorkspaceRemoteReader({
 } = {}) {
   const baselineKey = getCloudSyncRemoteBaselineKey(username);
   const journalKey = getCloudSyncJournalKey(username);
+  const unappliedKey = `${UNAPPLIED_KEY_PREFIX}${username.trim()}`;
 
   const readBaselineAndJournal = async () => (
     typeof storage.readItems === 'function'
-      ? storage.readItems([baselineKey, journalKey])
+      ? storage.readItems([baselineKey, journalKey, unappliedKey])
       : Promise.all([
           storage.getItem(baselineKey),
-          storage.getItem(journalKey)
+          storage.getItem(journalKey),
+          storage.getItem(unappliedKey)
         ])
   );
 
-  const persistBaselineAndWatermark = async (baseline, assertCurrent) => withLock(async () => {
+  const persistBaselineAndWatermark = async (baseline, unapplied, assertCurrent) => withLock(async () => {
     assertCurrent();
     const journalRaw = await storage.getItem(journalKey);
     const journal = normalizeCloudSyncJournal(journalRaw, { username });
@@ -65,7 +82,8 @@ export function createPersistentWorkspaceRemoteReader({
     };
     const entries = [
       { key: baselineKey, value: JSON.stringify(baseline) },
-      { key: journalKey, value: JSON.stringify(nextJournal) }
+      { key: journalKey, value: JSON.stringify(nextJournal) },
+      { key: unappliedKey, value: JSON.stringify({ watermark: baseline.watermark, ids: unapplied ? [...unapplied] : null }) }
     ];
     assertCurrent();
     if (typeof storage.setItemsAtomic === 'function') {
@@ -76,8 +94,17 @@ export function createPersistentWorkspaceRemoteReader({
     assertCurrent();
   });
 
+  // What was read up to `watermark` is in the workspace now. (Not when another tab has read further meanwhile: what it read may not be.)
+  const markApplied = watermark => withLock(async () => {
+    const journal = normalizeCloudSyncJournal(await storage.getItem(journalKey), { username });
+    if (normalizeWatermark(journal.lastRemoteWatermark) !== watermark) return;
+    if (unappliedOf(await storage.getItem(unappliedKey), watermark)?.length === 0) return;
+    await storage.setItem(unappliedKey, JSON.stringify({ watermark, ids: [] }));
+  });
+
   async function read({ assertCurrent = () => {} } = {}) {
-    const [baselineRaw, journalRaw] = await readBaselineAndJournal();
+    const [baselineRaw, journalRaw, unappliedRaw] = await readBaselineAndJournal();
+    noteStep('copy');
     assertCurrent();
     const journal = normalizeCloudSyncJournal(journalRaw, { username });
     const storedBaseline = validateRemoteBaseline(baselineRaw, { userId });
@@ -100,8 +127,9 @@ export function createPersistentWorkspaceRemoteReader({
       }
       let rowCount = 0;
       // The conversations the cloud changed since the baseline (a row of it, one of its messages, or its deletion): the ones a device that keeps
-      // some of its conversations as stubs has to read in full to put the cloud's change in. Unknown (null) when the baseline was not trusted.
-      const touchedConversationIds = baselineTrusted ? new Set() : null;
+      // some of its conversations as stubs has to read in full to put the cloud's change in, with those an earlier read left unapplied. Unknown (null) when the baseline was not trusted.
+      const unapplied = baselineTrusted ? unappliedOf(unappliedRaw, baseline.watermark) : null;
+      const touchedConversationIds = unapplied && new Set(unapplied);
       for (const page of delta.pages) {
         rowCount += Array.isArray(page?.changes) ? page.changes.length : 0;
         if (touchedConversationIds) {
@@ -123,7 +151,7 @@ export function createPersistentWorkspaceRemoteReader({
       }
       assertCurrent();
       if (!baselineTrusted || rowCount > 0) {
-        await persistBaselineAndWatermark(baseline, assertCurrent);
+        await persistBaselineAndWatermark(baseline, touchedConversationIds, assertCurrent);
         assertCurrent();
       }
       return {
@@ -138,6 +166,7 @@ export function createPersistentWorkspaceRemoteReader({
         snapshotFallback: false,
         baselineReset: !baselineTrusted,
         touchedConversationIds: touchedConversationIds ? [...touchedConversationIds] : null,
+        markApplied: () => markApplied(baseline.watermark),
         pageCount: delta.pages.length,
         rowCount,
         watermark: baseline.watermark

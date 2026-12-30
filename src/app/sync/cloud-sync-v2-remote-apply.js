@@ -6,6 +6,7 @@ import { decodeWorkspaceConversationShadow } from './cloud-sync-v2-codecs.js';
 import { applyAstraTombstones, applyWorkspaceTombstones, createAstraTombstoneIndex, createTombstoneIndex } from './cloud-sync-v2-deletions.js';
 import { mergeWorkspacePreservingLocalTopLevel } from './cloud-sync-v2-merge.js';
 import { cloneShadowRows, normalizeWorkspaceCommitResult } from './cloud-sync-v2-shared.js';
+import { noteStep } from '../runtime/diagnostics/steps.js';
 
 // A workspace without what was deleted forever (conversations and folders by their markers, Nouras by theirs).
 export const withoutDeleted = (workspace, tombstoneIndex, astraTombstoneIds) => applyAstraTombstones(
@@ -29,6 +30,7 @@ export function createRemoteApply(ctx) {
       if (remoteState.snapshotFallback === true) state.fullSnapshotFallbackCount += 1;
       // Which conversations the cloud changed since the last read (null: not known); the commit that follows takes it.
       state.touchedConversationIds = Array.isArray(remoteState.touchedConversationIds) ? remoteState.touchedConversationIds : null;
+      state.markRemoteApplied = remoteState.markApplied || null;
       ctx.setStatus({
         deltaSupported: typeof remoteState.deltaSupported === 'boolean' ? remoteState.deltaSupported : state.status.deltaSupported,
         deltaPages: Number.isInteger(remoteState.pageCount) ? remoteState.pageCount : 0,
@@ -43,6 +45,7 @@ export function createRemoteApply(ctx) {
       return remoteState;
     }
     state.touchedConversationIds = null;
+    state.markRemoteApplied = null;
     const tombstones = await repository.fetchTombstones();
     assertCurrent();
     const rows = await repository.fetchWorkspace();
@@ -89,12 +92,14 @@ export function createRemoteApply(ctx) {
 
   // The cloud's workspace as the page keeps it: decoded, its files brought here, without what was deleted forever.
   const readRemoteWorkspace = async (rows, tombstoneIndex, astraTombstoneIds, assertCurrent) => {
+    noteStep('decode');
     const hydrated = await options.hydrateRemoteWorkspace(decodeWorkspaceConversationShadow(rows), { allowNetwork: true });
     assertCurrent();
     return withoutDeleted(hydrated, tombstoneIndex, astraTombstoneIds);
   };
 
   const announce = (workspace, tombstoneIndex, astraTombstoneIds, failureMessage) => {
+    noteStep('tell');
     try {
       options.onWorkspaceCommitted({
         workspace,
@@ -130,8 +135,13 @@ export function createRemoteApply(ctx) {
       }
       const touchedConversationIds = state.touchedConversationIds ?? null;
       state.touchedConversationIds = null;
+      const markRemoteApplied = state.markRemoteApplied;
+      state.markRemoteApplied = null;
+      noteStep(`write ${touchedConversationIds?.length ?? 'all'}`);
       const commitResult = await options.commitWorkspace({ remoteWorkspace, tombstoneIndex, astraTombstoneIds, assertCurrent, touchedConversationIds, remoteMessageCounts });
       ({ workspace: committedWorkspace, changed } = normalizeWorkspaceCommitResult(commitResult));
+      // (It is written: the next start need not put these in again. Left unsaid, it does.)
+      try { await markRemoteApplied?.(); } catch (error) { options.logger.warn('What was brought in from the cloud could not be noted; it is brought in again at the next start.', error); }
     } else {
       const local = localWorkspace || await options.normalizeWorkspace(await options.readWorkspace() || {});
       assertCurrent();

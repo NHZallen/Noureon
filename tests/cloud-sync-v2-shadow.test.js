@@ -2900,9 +2900,9 @@ test('ready settles tombstoned merge before legacy load and subsequent runtime s
   assert.equal(atomicReads.length >= 3, true);
   const baselineKey = 'chatCloudSyncRemoteBaseline_v1_ordering';
   assert.equal(atomicReads.every(keys => (
-    keys.length === 2
-    && keys[1] === journalKey
-    && (keys[0] === appDataKey || keys[0] === baselineKey)
+    keys[1] === journalKey
+    // (The copy of the cloud is read together with what of it is not in the workspace yet.)
+    && (keys.length === 2 ? keys[0] === appDataKey : keys.length === 3 && keys[0] === baselineKey && keys[2] === 'chatCloudSyncRemoteUnapplied_v1_ordering')
   )), true);
   assert.equal(atomicReads.some(keys => keys[0] === baselineKey), true);
   const legacyLoadedWorkspace = JSON.parse(stored.get(appDataKey));

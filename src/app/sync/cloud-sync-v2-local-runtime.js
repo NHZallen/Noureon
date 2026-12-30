@@ -205,11 +205,17 @@ export function initializeConversationShadowSync({
       }
       assertCurrent();
       const sanitizedLatest = withoutDeleted(latestWorkspace, tombstoneIndex, astraTombstoneIds);
+      // What is still a stub here is what the cloud did not change since it was last put in: it stays a stub. (Put together with the cloud's copy, the one with messages won: every sync brought every
+      // conversation into memory whole, had it written out and compared several times, and the page stood still for a second, twice at each start, NOU-283.)
+      const stubs = new Map((sanitizedLatest.conversations || []).filter(isStub).map(conversation => [conversation.id, conversation]));
+      const remote = stubs.size
+        ? { ...remoteWorkspace, conversations: (remoteWorkspace?.conversations || []).map(conversation => stubs.get(conversation?.id) || conversation) }
+        : remoteWorkspace;
       // A local change not uploaded yet (the journal is dirty) is kept over the cloud's version of the same entity.
       const committedWorkspace = withoutDeleted(
         journal.dirty
-          ? mergeRemoteIntoEntityDirtyLocal(sanitizedLatest, remoteWorkspace, journal.dirtyEntities)
-          : mergeWorkspacePreservingLocalTopLevel(sanitizedLatest, remoteWorkspace),
+          ? mergeRemoteIntoEntityDirtyLocal(sanitizedLatest, remote, journal.dirtyEntities)
+          : mergeWorkspacePreservingLocalTopLevel(sanitizedLatest, remote),
         tombstoneIndex,
         astraTombstoneIds
       );

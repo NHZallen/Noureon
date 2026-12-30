@@ -17,6 +17,7 @@ import { CLI_MERGED_FIELDS } from '../../../data/cli-settings-merge.js';
 import { SETTINGS_STAMPS_FIELD } from '../../../data/settings-merge.js';
 import { SKILL_MERGED_FIELDS } from '../../../data/skill-settings-merge.js';
 import { SERVICES, getService, provideService } from '../services.js';
+import { noteStep } from '../diagnostics/steps.js';
 
 // The only settings the merge of the CLI tools and the skills hands to the page (see sync/cloud-workspace-sync.js): any other field of the event is dropped,
 // so that what a script puts in an event (the keys of the models, say) cannot get into the settings this way.
@@ -267,6 +268,7 @@ export function createCloudWorkspaceLiveLifecycle({
       if (deferredRenderTimer == null) deferredRenderTimer = schedule(renderWhenResponseSettles, 100);
       return;
     }
+    noteStep('page');
     // (Which stored versions the page is based on from now on: kernel/workspace-tabs.js, cloud-sync-v2-local-runtime.js.)
     const taken = options.taking?.();
     const tombstoneIndex = normalizeTombstones(options.tombstones);
