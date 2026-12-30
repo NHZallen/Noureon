@@ -295,21 +295,21 @@ export async function executeCouncil({
   };
 
   // ----- the members: each searches, opens pages, loads skills and reads the connectors by itself (only what may be read without asking)
+  // (The members ask at the same time: what is kept is the reading itself, so none of them gets the list before it is there.)
   let connectorList = null;
   const connectorClients = new Map();
-  const readableConnectors = async () => {
-    if (connectorList) return connectorList;
-    connectorList = [];
-    if (!connectors || spec.tools.connectors !== true || !userId) return connectorList;
+  const readConnectors = async () => {
+    if (!connectors || spec.tools.connectors !== true || !userId) return [];
     try {
-      connectorList = (await connectors.forRun(userId))
+      return (await connectors.forRun(userId))
         .map((connector) => ({ ...connector, tools: connector.tools.filter((tool) => tool.kind === 'read' && tool.state === 'allow') }))
         .filter((connector) => connector.tools.length);
     } catch (error) {
       onProblem('connectors_failed', error);
+      return [];
     }
-    return connectorList;
   };
+  const readableConnectors = () => (connectorList ||= readConnectors());
   // The files of the project the chat is in (docs/superpowers/specs/2026-11-01-project-files-multimodal-design.md, R9): each member gets its own loader, read-only; a member that can see pictures also gets
   // view_project_file. The synthesizer is not given them (it has the answers of the members).
   const projectFiles = spec.tools.projectFiles;

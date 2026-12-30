@@ -525,3 +525,24 @@ test('the members look into the files of the project the chat is in, read-only; 
   assert.match(answer, /Hsinchu office opens in March/);
   assert.deepEqual(loads, [], 'nothing was read from the storage: the text came with the request, and no picture was looked at');
 });
+
+test('members that ask for the connectors at the same time all get them, and the list is read once', async () => {
+  let reads = 0;
+  const connectors = {
+    forRun: async () => {
+      reads += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return [{ id: 'linear', name: 'Linear', tools: [{ name: 'list_issues', description: 'Lists issues.', inputSchema: { type: 'object' }, kind: 'read', state: 'allow' }] }];
+    },
+    clientFor: () => ({ callTool: async () => ({ text: '', isError: false, images: 0 }), close: async () => {} })
+  };
+  const raw = rawSpec();
+  raw.tools.connectors = true;
+  const checked = validateRunSpec(raw);
+  const w = world();
+  const result = await executeCouncil({ ...checked, secrets: checked.spec.secrets, userId: 'user-1', connectors, fetchImpl: w.fetchImpl });
+  assert.equal(result.status, 'done');
+  for (const member of ['haiku', 'glm']) assert.ok(JSON.stringify(onlyModel(w.requests, member)[0].body.tools || []).includes('connector_call'), `${member} has the connectors`);
+  // (The synthesizer reads its own list: it may also change things.)
+  assert.ok(reads <= 2, `read ${reads} times`);
+});
