@@ -7,6 +7,7 @@
 // that very picture, so nothing jumps.
 
 import { panelState } from '../../../shared/apps/app-state.js';
+import { createCheckedPanels } from './app-checked.js';
 import { appWords } from '../../../shared/apps/app-words.js';
 import { createWaitingLine, tellStep } from '../waiting/waiting-line.js';
 import { getPageWords, stepAt } from './app-words-of-page.js';
@@ -71,7 +72,7 @@ function growing(body, change, follow) {
   if (atEnd) keepAtEnd(follow, RISE_MS + 40);
 }
 
-export function createAppHost({ client = createRoomClient(), getLanguage = () => 'zh-TW', clipboard = () => globalThis.navigator?.clipboard, now = () => performance.now(), logger = console } = {}) {
+export function createAppHost({ client = createRoomClient(), checkedPanels = createCheckedPanels(), getLanguage = () => 'zh-TW', clipboard = () => globalThis.navigator?.clipboard, now = () => performance.now(), logger = console } = {}) {
   /** Every app there is, by its code: the same code may stand in several places. */
   const apps = new Set();
   const words = () => getPageWords(getLanguage());
@@ -145,11 +146,14 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
   const open = async (app) => {
     const before = app.kept || panelState(messageOf(app)?.__astraRenderedMessage?.metadata?.uiState, app.code);
     const began = now();
+    const language = getLanguage();
+    const checked = checkedPanels.get(app.code, language);
     let result = null;
     for (let tries = 1; !result || (result.step === 'load' && !result.ok && tries <= LOADS && now() - began < LOADS_MS); tries += 1) {
       result = await client.open(app.code, {
-        language: getLanguage(),
+        language,
         kept: before?.kept || null,
+        checked,
         onDraw: (tree) => { app.tree = tree; app.moved = true; app.view.show(tree); },
         onWish: (wish) => doWish(app, wish),
         onBreak: (lost) => { if (lost) void again(app); else { app.broke = true; tell(app, words().stopped); } },
@@ -166,6 +170,7 @@ export function createAppHost({ client = createRoomClient(), getLanguage = () =>
       if (!result.empty) { logger.warn?.(`An interactive panel was not shown (${result.step}): ${result.message}`); app.why = `${result.step === 'draw' ? '' : `${result.step}: `}${result.message}`; }
       return app;
     }
+    if (!checked) checkedPanels.add(app.code, language, result.finds);
     app.room = result.room;
     if (app.slow) app.room.pace(true);
     app.used ||= Boolean(before);

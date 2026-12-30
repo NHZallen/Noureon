@@ -74,7 +74,7 @@ export function createRoomClient({ createWorker = makeWorker, createInPage = cre
    * Opens a room for the text of a `ui` block. Resolves with `{ ok: true, tree, live, makes, finds, room }` or `{ ok: false, step, message, empty, needs, makes }`; never rejects.
    * `onDraw(tree)`, `onWish(wish)`, `onBreak()` and `onWell()` are called while it is used.
    */
-  function open(text, { language, kept = null, onDraw = () => {}, onWish = () => {}, onBreak = () => {}, onWell = () => {} } = {}) {
+  function open(text, { language, kept = null, checked = null, onDraw = () => {}, onWish = () => {}, onBreak = () => {}, onWell = () => {} } = {}) {
     count += 1;
     const key = `app-${count}`;
     return new Promise((resolve) => {
@@ -165,7 +165,7 @@ export function createRoomClient({ createWorker = makeWorker, createInPage = cre
         }
       });
       watch(OPEN_MS);
-      try { post({ type: 'open', key, text, language, kept }); } catch { lose(true); }
+      try { post({ type: 'open', key, text, language, kept, checked }); } catch { lose(true); }
     });
   }
 

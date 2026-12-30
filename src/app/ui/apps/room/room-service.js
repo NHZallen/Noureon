@@ -1,7 +1,7 @@
 // What the worker does (room-worker.js wires it to the page): opens a room for each app, passes the presses on, and keeps their clocks. No worker or page names in here, so
 // the tests run it as it is.
 //
-// In:  { type: 'open', key, text, language, kept } · { type: 'press', key, id, to, args } · { type: 'seen', key } (the last picture is on the page) · { type: 'pace', key, slow } ·
+// In:  { type: 'open', key, text, language, kept, checked } · { type: 'press', key, id, to, args } · { type: 'seen', key } (the last picture is on the page) · { type: 'pace', key, slow } ·
 //      { type: 'close', key } · { type: 'keep', key } (gives what the person has set) · { type: 'draft', key, text, language } (a block that is still being written)
 // Out: { type: 'opened', key, tree, live, makes, finds } · { type: 'failed', key, step, message, empty, needs, makes } · { type: 'drawn', key, id, tree, wishes, live } · { type: 'broke', key, id, tree, message } ·
 //      { type: 'drafted', key, tree, name } · { type: 'kept', key, kept } · { type: 'gone', key } (there is no such room) · { type: 'heard' } and { type: 'done' } around every message, whatever it was ({ type: 'ping' } does nothing else):
@@ -80,7 +80,7 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
     }
   }
 
-  async function open({ key, text, language, kept = null }) {
+  async function open({ key, text, language, kept = null, checked = null }) {
     let app;
     try { app = compileApp(text); } catch (error) { post({ type: 'failed', key, step: 'compile', message: error.message, empty: false, needs: [], makes: [] }); return; }
     const failed = (step, message, empty = false) => post({ type: 'failed', key, step, message, empty, needs: app.unknown, makes: [...outerNames(app.tree)] });
@@ -94,7 +94,8 @@ export function createRoomService({ loadEngine, post, setTimer = setTimeout, cle
       return;
     }
     try {
-      const { finds } = tryApp(() => openRoom(app, { language }), { written: writtenTexts(app.tree), now });
+      // One that passed before is not tried again (ui/apps/app-checked.js); what it asks to have photographed was found then.
+      const { finds } = checked || tryApp(() => openRoom(app, { language }), { written: writtenTexts(app.tree), now });
       // With what was set the last time. When that does not fit any more the app begins as it was written.
       let room = openRoom(app, { language, kept });
       let first = null;
