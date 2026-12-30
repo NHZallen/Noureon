@@ -53,7 +53,7 @@ function commonPageMarkup(content) {
     <div class="rp-page">
       <header class="rp-header z-20">
         <a href="/" class="rp-brand" aria-label="Noureon">
-          <img src="/logo.png" alt="" width="28" height="28">
+          <img src="/logo-mark.webp" alt="" width="28" height="28">
           <span>Noureon</span>
         </a>
         <div class="rp-lang" id="recovery-language-switcher">

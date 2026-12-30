@@ -203,7 +203,7 @@ export function buildUserSectionMarkup(text) {
             <div class="us-actions"><button id="account-email-link-btn" type="submit" class="us-btn is-primary" data-lang-key="bindEmail">綁定 Email</button></div>
           </form>
           <div class="us-row">
-            <span class="us-mark"><img src="/google-g-logo.png" width="18" height="18" alt="" aria-hidden="true"></span>
+            <span class="us-mark"><img src="/google-g-logo-small.png" width="18" height="18" alt="" aria-hidden="true"></span>
             <div class="us-row-text">
               <span class="us-row-title">Google</span>
             </div>

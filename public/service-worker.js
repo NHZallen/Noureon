@@ -10,9 +10,8 @@ const NAVIGATION_TIMEOUT = Symbol('navigation-timeout');
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',
-  '/logo.png',
+  '/logo-mark.webp',
   '/icon-192.png',
-  '/icon-512.png',
   '/vendor/mhchem.min.js'
 ];
 

@@ -96,7 +96,7 @@ export function enhanceAuthShell(document) {
   setText(googleButton, 'supabaseGoogleLogin', '使用 Google 登入');
   googleButton.classList.add('flex', 'items-center', 'justify-center', 'gap-2');
   const googleLogo = document.createElement('img');
-  googleLogo.src = '/google-g-logo.png';
+  googleLogo.src = '/google-g-logo-small.png';
   googleLogo.width = 20;
   googleLogo.height = 20;
   googleLogo.alt = '';
