@@ -28,7 +28,8 @@ function whereOf(params, values) {
     let sql;
     if (op === 'is') sql = `${left} is ${{ null: 'null', true: 'true', false: 'false' }[value]}`;
     else if (op === 'in') sql = `${left}::text in (${(value.slice(1, -1).match(/"(?:[^"\\]|\\.)*"|[^,]+/g) || ['']).map((entry) => put(entry.replace(/^"|"$/g, ''))).join(',') || 'null'})`;
-    else sql = `${left} ${{ eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', like: 'like', ilike: 'ilike' }[op]} ${put(value)}`;
+    // (As PostgREST does: in `like`, `*` stands for `%`.)
+    else sql = `${left} ${{ eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', like: 'like', ilike: 'ilike' }[op]} ${put(op === 'like' || op === 'ilike' ? value.replaceAll('*', '%') : value)}`;
     return not ? `not (${sql})` : sql;
   };
   const parts = [];

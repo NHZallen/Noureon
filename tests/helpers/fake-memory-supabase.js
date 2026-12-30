@@ -31,11 +31,13 @@ export function createFakeTable({ now = () => new Date().toISOString() } = {}) {
     }
     return { data: changed };
   };
-  const select = (filters, { order, from, to, limit } = {}) => {
+  const select = (filters, { order, from, to, limit, offset } = {}) => {
     let found = [...rows.values()].filter((stored) => Object.entries(filters).every(([column, value]) => (value === 'is.null' ? stored[column] === null : value.startsWith?.('like.') ? stored[column].startsWith(value.slice(5).replace('*', '')) : String(stored[column]) === String(value))));
     if (order) found = found.sort((left, right) => String(left[order]).localeCompare(String(right[order])));
     if (from !== undefined) found = found.slice(from, to + 1);
-    if (limit) found = found.slice(0, limit);
+    if (offset) found = found.slice(offset);
+    // (The real database answers at most a thousand rows at a time.)
+    found = found.slice(0, Math.min(limit || 1000, 1000));
     return { data: found.map(clone) };
   };
 
@@ -73,7 +75,7 @@ export function createFakeTable({ now = () => new Date().toISOString() } = {}) {
   // The service client of the server (server/supabase-rest.js).
   const filtersOf = (given) => Object.fromEntries(Object.entries(given || {}).map(([column, condition]) => [column, String(condition).replace(/^eq\./, '')]));
   const service = {
-    select: async (_table, { filters, limit, order } = {}) => select(filtersOf(Object.fromEntries(Object.entries(filters || {}).map(([column, condition]) => [column, condition.startsWith('like.') || condition === 'is.null' ? condition : condition]))), { limit, order }).data,
+    select: async (_table, { filters, limit, order, offset } = {}) => select(filtersOf(filters), { limit, order, offset }).data,
     insert: async (_table, row) => {
       const result = insert(row);
       if (result.error) throw Object.assign(new Error(result.error.message), { code: result.error.code });

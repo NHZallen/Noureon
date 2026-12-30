@@ -43,7 +43,7 @@ export function createServiceClient({ url, serviceKey, fetchImpl = fetch, timeou
     /** Calls a database function with named arguments; returns what it returns. */
     rpc: (name, args = {}) => call(`rpc/${encodeURIComponent(name)}`, { method: 'POST', body: args }),
     /** Rows of a table. `filters`: { column: 'eq.value' } (PostgREST filter syntax), `select`: the columns. */
-    select: (table, { filters, select = '*', limit, order } = {}) => call(`${encodeURIComponent(table)}?select=${encodeURIComponent(select)}${filters ? `&${filterQuery(filters)}` : ''}${order ? `&order=${encodeURIComponent(order)}` : ''}${limit ? `&limit=${Number(limit)}` : ''}`),
+    select: (table, { filters, select = '*', limit, order, offset } = {}) => call(`${encodeURIComponent(table)}?select=${encodeURIComponent(select)}${filters ? `&${filterQuery(filters)}` : ''}${order ? `&order=${encodeURIComponent(order)}` : ''}${limit ? `&limit=${Number(limit)}` : ''}${offset ? `&offset=${Number(offset)}` : ''}`),
     /** Changes the rows that match; returns the changed rows (minimal columns). */
     /** Adds a row; a row that is already there is an error (code 23505). Returns the row's `returning` columns. */
     insert: (table, row, { returning = 'version' } = {}) => call(`${encodeURIComponent(table)}?select=${encodeURIComponent(returning)}`, { method: 'POST', body: row, extraHeaders: { Prefer: 'return=representation' } }),

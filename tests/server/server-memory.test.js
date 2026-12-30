@@ -218,3 +218,22 @@ test('a curator whose model fails leaves the memory as it was and does not throw
   await memoryOut.afterReply();
   assert.equal(rowCount(table, `${USER}\u0000note:`), 0);
 });
+
+test('a reply reads the notes, the settings and its own place, however many records the account has', async () => {
+  const table = createFakeTable();
+  // Old events and places come before the notes in the order of the keys: more than a thousand of them must not push the notes out.
+  for (let index = 0; index < 1200; index += 1) table.write({ user_id: USER, record_key: `event:${String(index).padStart(5, '0')}`, payload: { id: `e${index}` } });
+  for (let index = 0; index < 1100; index += 1) table.write({ user_id: USER, record_key: `cursor:c${index}`, payload: {} });
+  for (let index = 0; index < 1005; index += 1) table.write({ user_id: USER, record_key: `note:${String(index).padStart(5, '0')}`, payload: createNote({ id: String(index).padStart(5, '0'), text: `Fact ${index}` }) });
+  table.write({ user_id: USER, record_key: 'meta:settings', payload: { learn: false } });
+  table.write({ user_id: USER, record_key: `cursor:${ID_A}`, payload: { appliedOps: ['op-1'] } });
+  const memory = createMemoryRecords({ db: table.service });
+  const state = await memory.load(USER, { conversationId: ID_A });
+  assert.equal(state.notes.length, 1005);
+  assert.equal(state.settings.learn, false);
+  assert.deepEqual(state.cursor.appliedOps, ['op-1']);
+  assert.equal(state.versions.get(`cursor:${ID_A}`), 1);
+  assert.ok(state.versions.size < 1010, 'and nothing else of the account');
+  const all = await memory.load(USER, { conversationId: '', allCursors: true });
+  assert.equal(all.cursors.size, 1101);
+});

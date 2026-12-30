@@ -9,10 +9,22 @@ import { changedNotes, cursorKey, eventKey, expiredEventKeys, keyKind, mergeNote
 const TABLE = 'workspace_memory_records';
 const COLUMNS = 'record_key,payload,version,updated_at,deleted_at';
 const ATTEMPTS = 4;
+// The database answers at most so many rows at a time.
+const PAGE = 1000;
 
 export function createMemoryRecords({ db, now = () => new Date().toISOString() }) {
   const readRows = (userId, { prefix = '' } = {}) => db.select(TABLE, { select: COLUMNS, filters: { user_id: `eq.${userId}`, ...(prefix ? { record_key: `like.${prefix}*` } : {}), deleted_at: 'is.null' }, order: 'record_key', limit: 1000 });
   const readRow = async (userId, key) => (await db.select(TABLE, { select: COLUMNS, filters: { user_id: `eq.${userId}`, record_key: `eq.${key}` }, limit: 1 }))[0] || null;
+
+  /** Every row that matches, however many. */
+  async function readAll(userId, filters) {
+    const rows = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await db.select(TABLE, { select: COLUMNS, filters: { user_id: `eq.${userId}`, deleted_at: 'is.null', ...filters }, order: 'record_key', limit: PAGE, ...(offset ? { offset } : {}) });
+      rows.push(...page);
+      if (page.length < PAGE) return rows;
+    }
+  }
 
   /** Saves one row with the version that was read; returns { ok: true, version } or { ok: false, row } when it moved on. */
   async function save(userId, key, payload, baseVersion) {
@@ -32,9 +44,18 @@ export function createMemoryRecords({ db, now = () => new Date().toISOString() }
   return {
     /** Who a person is in a shared project: { owner_id, role }, or null when they are not in it (the notes of the project are the owner's; server/shared-project-memory.js). */
     projectAccess: async (userId, projectId) => (await db.rpc('server_project_memory_access', { p_user_id: userId, p_project_id: projectId })) || null,
-    /** What a reply needs: all the notes (with the version each was read at), the settings, and how far the conversation was read. */
-    async load(userId, { conversationId = '' } = {}) {
-      const rows = await readRows(userId);
+    /**
+     * What a reply needs: all the notes (with the version each was read at), the settings, and how far the conversation was read. Only those: the events and the places
+     * of other conversations are not read (they come before the notes in the order of the keys, and past a thousand rows the notes were cut off).
+     * `allCursors`: how far every conversation was read (the rebuild).
+     */
+    async load(userId, { conversationId = '', allCursors = false } = {}) {
+      const [noteRows, settingsRows, cursorRows] = await Promise.all([
+        readAll(userId, { record_key: 'like.note:*' }),
+        readAll(userId, { record_key: `eq.${SETTINGS_KEY}` }),
+        allCursors ? readAll(userId, { record_key: 'like.cursor:*' }) : conversationId ? readAll(userId, { record_key: `eq.${cursorKey(conversationId)}` }) : []
+      ]);
+      const rows = [...noteRows, ...settingsRows, ...cursorRows];
       const versions = new Map(rows.map((row) => [row.record_key, row.version]));
       const notes = rows.map((row) => noteFromRow(row, { now })).filter(Boolean);
       const settings = normalizeSettings(rows.find((row) => row.record_key === SETTINGS_KEY)?.payload);

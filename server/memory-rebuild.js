@@ -42,7 +42,7 @@ export function createRebuildJobs({ memory, db, models = MODELS, fetchImpl = (..
       const runModel = createMemoryModelRunner({ streamApiCall: access.streamApiCall, models: [model] });
       // The memory of the account is built from the chats outside the projects that keep their notes for themselves.
       const conversations = (await readConversations(db, userId)).filter((conversation) => !conversation.scopeId);
-      let loaded = await memory.load(userId, { conversationId: '' });
+      let loaded = await memory.load(userId, { conversationId: '', allCursors: true });
       const store = {
         getNotes: () => loaded.notes,
         getCursor: (id) => loaded.cursors.get(id) || normalizeCursor(null),
@@ -50,11 +50,11 @@ export function createRebuildJobs({ memory, db, models = MODELS, fetchImpl = (..
           // Read fresh first: another device or a reply may have changed a note meanwhile (a change that moved on is joined, as everywhere).
           const fresh = await memory.load(userId, { conversationId });
           await memory.saveWrite(userId, { before: fresh, result, conversationId });
-          loaded = await memory.load(userId, { conversationId });
+          loaded = await memory.load(userId, { conversationId, allCursors: true });
         },
         setCursor: async (conversationId, patch) => {
           await memory.setCursor(userId, conversationId, patch);
-          loaded = await memory.load(userId, { conversationId });
+          loaded = await memory.load(userId, { conversationId, allCursors: true });
         },
         // The server only adds to the notes (the page may clear them first).
         clearAll: async () => {}
