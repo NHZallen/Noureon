@@ -41,7 +41,8 @@ test('service worker refreshes and precaches the new logo asset', async () => {
   const serviceWorker = await readFile(projectFile('public/service-worker.js'), 'utf8');
 
   assert.match(serviceWorker, /noureon-cache-[\s\S]*__BUILD_ID__/);
-  assert.match(serviceWorker, /'\/logo\.png'/);
+  // (The mark the pages show, at the size they show it; logo.png stays for the services that ask for it.)
+  assert.match(serviceWorker, /'\/logo-mark\.webp'/);
   const manifest = JSON.parse(await readFile(projectFile('public/manifest.json'), 'utf8'));
   assert.equal('orientation' in manifest, false);
 });
