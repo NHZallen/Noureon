@@ -152,3 +152,24 @@ test('persistence finds the split store of the signed-in user in the registry wh
     setActiveWorkspaceStore('alice', null);
   }
 });
+
+test('reading for the words only leaves the files where they are', async () => {
+  const username = 'supabase:user-1';
+  const storage = createFakeStorage();
+  const store = createWorkspaceStoreV2({ storage, username, logger: quiet });
+  const data = 'QUJD'.repeat(50_000);
+  await store.save({ conversations: [conversation('c1', [{ text: 'about the picture' }, { inlineData: { mimeType: 'image/png', data } }])], folders: [], astras: [] });
+  const asked = [];
+  const { getItem, readItems } = storage;
+  storage.getItem = (key) => { asked.push(key); return getItem.call(storage, key); };
+  storage.readItems = (names) => { asked.push(...names); return readItems.call(storage, names); };
+  const reopened = createWorkspaceStoreV2({ storage, username, logger: quiet });
+
+  const words = (await reopened.readConversations(['c1'], { withFiles: false })).found.get('c1');
+  assert.equal(words.messages[0].parts[0].text, 'about the picture');
+  assert.ok(words.messages[0].parts[1].inlineData.data !== data, 'a marker stands for the file');
+  assert.equal(asked.filter((key) => key.includes(':att:')).length, 0, 'no file is read');
+
+  const whole = (await reopened.readConversations(['c1'])).found.get('c1');
+  assert.ok(whole.messages[0].parts[1].inlineData.data === data);
+});

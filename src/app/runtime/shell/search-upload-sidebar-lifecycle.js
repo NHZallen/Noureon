@@ -169,7 +169,7 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
                     });
                     processedConvIds.add(conv.id);
                 }
-            }, { shouldStop });
+            }, { shouldStop, textOnly: true });
         return results;
     };
 
@@ -246,7 +246,11 @@ export function createSearchUploadSidebarLifecycle(dependencies = {}) {
             const lowerCaseQuery = query.toLowerCase();
             const searchIn = scope === 'keyword-title' ? ['title'] : ['title', 'content'];
             try {
-              const finished = await forEachConversationMessages(conversations, (conv, conversationMessages) => {
+              // (A search of the titles needs no messages: nothing is read for it.)
+              const read = searchIn.includes('content')
+                  ? (visit, options) => forEachConversationMessages(conversations, visit, { ...options, textOnly: true })
+                  : async (visit) => { for (const conv of conversations) visit(conv, []); return true; };
+              const finished = await read((conv, conversationMessages) => {
                     let matchFound = false;
                     let titleHTML = escapeText(conv.title);
                     let snippetHTML = '';

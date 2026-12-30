@@ -312,10 +312,10 @@ export function createWorkspaceStoreV2({
   }
 
   // The conversation as the app uses it: parsed, with its attachments back in place. { ok: false, reason } when it cannot be completed.
-  async function hydrateRecord(meta, id, raw, cache) {
+  async function hydrateRecord(meta, id, raw, cache, withFiles = true) {
     const parsed = parseJson(raw);
     if (!parsed.ok || !isPlainObject(parsed.value)) return { ok: false, reason: 'unreadable' };
-    const atts = meta.conversations[id].atts || [];
+    const atts = withFiles ? meta.conversations[id].atts || [] : [];
     if (atts.length) {
       await readAttachments(atts, cache);
       if (hydrateConversation(parsed.value, cache).length) return { ok: false, reason: 'attachment-missing' };
@@ -323,7 +323,7 @@ export function createWorkspaceStoreV2({
     return { ok: true, value: parsed.value };
   }
 
-  async function readAllRecords(meta, wanted = meta.order) {
+  async function readAllRecords(meta, wanted = meta.order, withFiles = true) {
     const records = { conversations: new Map(), problems: [] };
     const cache = new Map();
     for (let start = 0; start < wanted.length; start += LOAD_BATCH_SIZE) {
@@ -335,7 +335,7 @@ export function createWorkspaceStoreV2({
           records.problems.push({ id, reason: 'missing' });
           continue;
         }
-        const hydrated = await hydrateRecord(meta, id, raw, cache);
+        const hydrated = await hydrateRecord(meta, id, raw, cache, withFiles);
         if (!hydrated.ok) {
           records.problems.push({ id, reason: hydrated.reason });
           continue;
@@ -850,12 +850,13 @@ export function createWorkspaceStoreV2({
   }
 
   // The full conversations (attachments back in place) for these ids, read now: { found: Map(id -> record), problems }. Nothing is changed.
-  function readConversations(ids) {
+  // `withFiles: false`: the files the messages hold stay where they are (a marker stands for each), for who reads only the words. What comes back is not to be saved.
+  function readConversations(ids, { withFiles = true } = {}) {
     return exclusive(async () => {
       const result = await readMeta();
       if (result.state !== 'ok') return { found: new Map(), problems: [{ reason: result.state }] };
       const known = [...new Set(ids)].filter(id => result.meta.conversations[id]);
-      const { conversations, problems } = await readAllRecords(result.meta, known);
+      const { conversations, problems } = await readAllRecords(result.meta, known, withFiles);
       for (const id of ids) if (!result.meta.conversations[id]) problems.push({ id, reason: 'not-indexed' });
       return { found: conversations, problems };
     });

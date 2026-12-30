@@ -12,7 +12,7 @@ export function createTimeAnalysisChart({ document, elements: ALL_ELEMENTS, getC
     let sentCache = null;
     const sentMessages = () => {
         if (!sentCache || Date.now() - sentCache.at > 60_000) {
-            sentCache = { at: Date.now(), promise: collectFromMessages(getConversations(), message => ({ createdAt: message.createdAt, role: message.role })).then(list => list || []) };
+            sentCache = { at: Date.now(), promise: collectFromMessages(getConversations(), message => ({ createdAt: message.createdAt, role: message.role }), { textOnly: true }).then(list => list || []) };
             sentCache.promise.catch(() => { sentCache = null; });
         }
         return sentCache.promise;

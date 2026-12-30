@@ -116,7 +116,7 @@ export function createHistoryIndex({ clean = (text) => text, scan = null } = {})
       await scan(todo, (conversation, messages) => {
         byConversation.set(conversation.id, { signature: signatureOf(conversation), pieces: piecesOf(conversation, clean, messages) });
         cut += 1;
-      });
+      }, { textOnly: true });
       if (cut) dirty = true;
       return cut;
     },

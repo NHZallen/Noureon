@@ -38,7 +38,10 @@ async function time(work, runs = 5) {
 
 window.bench = async () => {
   await setUp(200, 20, 768 * 1024);
+  const ids = Array.from({ length: 200 }, (_, index) => `c${index}`);
   return {
+    search: await time(() => store.readConversations(ids)),
+    searchWords: await time(() => store.readConversations(ids, { withFiles: false })),
     load: await time(() => store.load()),
     repair: await time(() => repairCloudWorkspaceGeneratedImageKeys({ storage, username, appDataKey: 'unused', workspaceStore: store, withExclusive: (work) => work() }))
   };

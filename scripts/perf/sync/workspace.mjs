@@ -3,6 +3,7 @@
 //   node scripts/perf/sync/workspace.mjs
 //
 // load: a retry (after the network returns, or a change from another device) used to read the whole workspace with every attachment first, and not use it.
+// search: reading every chat for a search, with the files (before) and with only the words (now).
 // repair: the repair of the keys of generated images, run on every page load.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -21,6 +22,7 @@ const cdp = await page.context().newCDPSession(page);
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 const result = await page.evaluate(() => window.bench());
 console.log(`reading the whole workspace (what a retry did first): ${result.load} ms`);
+console.log(`reading all chats for a search: ${result.search} ms with the files, ${result.searchWords} ms with the words only`);
 console.log(`image key repair, nothing to repair: ${result.repair} ms`);
 await browser.close();
 server.close();
