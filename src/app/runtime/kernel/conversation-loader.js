@@ -119,8 +119,8 @@ export function createConversationLoader({
   }
 
   /**
-   * Goes through these conversations one batch at a time and calls `visit(conversation, messages)` for each, without keeping what it read: a conversation that is
-   * whole gives the messages it has, a stub is read from its record and let go of after the visit (memory holds one batch more, not all of them). Resolves
+   * Goes through these conversations one batch at a time and calls `visit(conversation, messages, version)` for each, without keeping what it read: a conversation that is
+   * whole gives the messages it has, a stub is read from its record (`version` says which one that is) and let go of after the visit (memory holds one batch more, not all of them). Resolves
    * false when `shouldStop()` ended it early.
    */
   async function scanMessages(conversations, visit, { batch = 8, shouldStop = () => false, textOnly = false } = {}) {
@@ -130,20 +130,22 @@ export function createConversationLoader({
       const slice = list.slice(start, start + batch);
       const stubs = slice.filter(conversation => isStub(conversation));
       let records = new Map();
+      let of = null;
       if (stubs.length) {
         const store = getStore();
         if (!store) throw new ConversationLoadError(stubs.map(conversation => conversation.id), [{ reason: 'no-store' }]);
-        const { found, problems } = await store.readConversations(stubs.map(conversation => conversation.id), { withFiles: !textOnly });
+        const { found, problems, versions } = await store.readConversations(stubs.map(conversation => conversation.id), { withFiles: !textOnly });
         if (found.size !== stubs.length) {
           throw new ConversationLoadError(stubs.filter(conversation => !found.has(conversation.id)).map(conversation => conversation.id), problems);
         }
         records = found;
+        of = versions;
       }
       for (const conversation of slice) {
         if (shouldStop()) return false;
         // (A conversation filled meanwhile by someone else gives its own messages.)
-        const messages = isStub(conversation) ? (normalizeRecord(records.get(conversation.id)).messages || []) : conversation.messages;
-        visit(conversation, messages);
+        if (isStub(conversation)) visit(conversation, normalizeRecord(records.get(conversation.id)).messages || [], of?.get(conversation.id));
+        else visit(conversation, conversation.messages);
       }
     }
     return true;

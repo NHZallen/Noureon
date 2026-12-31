@@ -78,6 +78,38 @@ test('image key repair in the split store writes nothing when nothing needs repa
   assert.equal(storage.applies.length, writes);
 });
 
+test('image key repair looks at a conversation once: after that only at what was stored since, and again at a picture that is not here yet', async () => {
+  const username = 'supabase:user-1';
+  const storage = createFakeStorage();
+  const read = [];
+  const { readItems, getItem } = storage;
+  storage.readItems = keys => { read.push(...keys); return readItems(keys); };
+  storage.getItem = key => { read.push(key); return getItem(key); };
+  const store = createWorkspaceStoreV2({ storage, username, logger: quiet });
+  const chats = [conversation('c1', [image(username, 'img-1')]), conversation('c2'), conversation('c3', [image(username, 'img-3', 'generatedImage:old-owner:img-3')])];
+  const save = () => store.save({ conversations: chats, folders: [], astras: [], memoryState: { version: 2 } });
+  const repair = async () => {
+    read.length = 0;
+    const { changed } = await repairCloudWorkspaceGeneratedImageKeys({ storage, username, appDataKey: 'unused', workspaceStore: store, withExclusive: cb => cb() });
+    return { changed, read: read.filter(key => /:(?:conv:|shared|memory)/.test(key)).map(key => key.replace(/^.*?:(?=conv:|shared|memory)/, '')) };
+  };
+  await save();
+  assert.deepEqual(await repair(), { changed: false, read: ['conv:c1', 'conv:c2', 'conv:c3', 'shared', 'memory'] });
+  assert.deepEqual(await repair(), { changed: false, read: ['conv:c3'] }, 'the picture of c3 is not on this device yet');
+  chats[1].title = 'renamed';
+  chats.push(conversation('c4'));
+  await save();
+  assert.deepEqual((await repair()).read, ['conv:c2', 'conv:c3', 'conv:c4']);
+  // Its picture came: it is repaired, looked at once more, and then left alone.
+  storage.values.set('generatedImage:old-owner:img-3', new Blob(['x']));
+  assert.deepEqual(await repair(), { changed: true, read: ['conv:c3'] });
+  assert.deepEqual(await repair(), { changed: false, read: ['conv:c3'] });
+  assert.deepEqual(await repair(), { changed: false, read: [] });
+  // A note that cannot be read is no note.
+  storage.values.set(`chatImageKeysChecked_v1_${username}`, '{broken');
+  assert.equal((await repair()).read.length, 6);
+});
+
 test('account linking moves a split workspace to the cloud user, repairs its image keys, and removes the local user\'s records', async () => {
   const storage = createFakeStorage({ 'generatedImage:alice:img-1': new Blob(['image']) });
   const local = createWorkspaceStoreV2({ storage, username: 'alice', logger: quiet });

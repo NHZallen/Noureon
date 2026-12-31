@@ -212,6 +212,7 @@ test('login as another stored owner removes the previous workspace data', async 
     ['removeItem', 'chatCloudSyncRemoteBaseline_v1_alice'],
     ['removeItem', 'chatCloudSyncRemoteUnapplied_v1_alice'],
     ['removeItem', 'chatCloudSyncChecked_v1_alice'],
+    ['removeItem', 'chatImageKeysChecked_v1_alice'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_config'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_sensitive'],
     ['removeItem', 'chatCloudSyncBootstrapPending_v1_alice_vault'],

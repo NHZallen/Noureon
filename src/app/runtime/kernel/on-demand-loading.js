@@ -9,6 +9,7 @@ import { conversationStubFlags } from './conversation-stub-flags.js';
 import { isStub } from './conversation-stub.js';
 
 let loader = null;
+let wordsStore = null;
 let stopWork = () => {};
 const inUseProviders = new Set();
 
@@ -33,6 +34,13 @@ export async function forEachConversationMessages(conversations, visit, options 
   }
   return true;
 }
+
+/** What the search over the past conversations keeps of them on this device (workspace-store-v2.js readWords, keepWords). Without on-demand loading nothing is kept: every conversation is in memory. */
+export const keptWords = {
+  read: async ids => (await wordsStore?.readWords?.(ids)) || new Map(),
+  // (In the lock that orders this tab's writes with the other tabs': one that is deleted there meanwhile leaves nothing behind.)
+  keep: async entries => (wordsStore?.keepWords ? withWorkspaceStorageExclusive(() => wordsStore.keepWords(entries)) : 0)
+};
 
 /** `pick(message)` for every message of these conversations (what a statistic needs of them), read a batch at a time. */
 export async function collectFromMessages(conversations, pick, options = {}) {
@@ -106,10 +114,11 @@ export function startOnDemandLoading({ store, appDataStore, normalizeRecord, kee
   const timer = trimEveryMs > 0 ? setTimer(() => { loader?.trim().catch(error => logger.warn?.('Conversations could not be let go.', error)); }, trimEveryMs) : null;
   void backfillStubs(store, () => stopped, logger);
   const current = loader;
+  wordsStore = store;
   stopWork = () => {
     stopped = true;
     if (timer != null) clearTimer(timer);
-    if (loader === current) loader = null;
+    if (loader === current) loader = wordsStore = null;
   };
   return { loader: current, stop: stopWork };
 }

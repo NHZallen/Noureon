@@ -11,6 +11,7 @@
 //   meta          the index: the order of the conversations, the fingerprint and size of every record, where the data came from
 //   conv:<id>     one conversation as JSON (its large attachments replaced by a short marker, see below)
 //   att:<id>      one attachment: the base64 text of a file a person sent, named by a hash of its content (a file used twice is stored once)
+//   words:<id>    what the search over the past conversations keeps of one, made from it and made again when it is not there (keepWords); goes with it
 //   shared        everything else except the conversations and the memory state (folders, astras, personal memories, ...)
 //   memory        the memory state (it can be large, so it is a record of its own)
 //   failed        a marker left by a migration that did not pass its check
@@ -118,7 +119,8 @@ export function getWorkspaceV2Keys(username) {
     disabled: `${prefix}disabled`,
     conversation: id => `${prefix}conv:${id}`,
     attachment: id => `${prefix}att:${id}`,
-    stub: id => `${prefix}stub:${id}`
+    stub: id => `${prefix}stub:${id}`,
+    words: id => `${prefix}words:${id}`
   };
 }
 
@@ -567,6 +569,7 @@ export function createWorkspaceStoreV2({
           others.add(id);
         } else {
           removes.push(keys.conversation(id));
+          if (stubs) removes.push(keys.words(id));
           if (stubs || previous?.conversations[id]?.stubFp) removes.push(keys.stub(id));
           removedIds.push(id);
         }
@@ -809,8 +812,9 @@ export function createWorkspaceStoreV2({
   // Applies transform(value, { kind, id }) to every record (each conversation, the shared data, the memory state), one at a time, and writes
   // back only the ones it changed (transform changes the value in place and returns true). For repairs that must touch old data without
   // holding all of it in memory.
-  // `concerns(text)`: whether a conversation as it is stored can be one to change; one that cannot is not even read into an object.
-  function rewrite({ transform, beforeWrite = null, concerns = null } = {}) {
+  // `concerns(text, info)`: whether a conversation as it is stored can be one to change; one that cannot is not even read into an object.
+  // `skip(info)`: whether this record needs no look at all (`info.fp` says which version is stored); it is not read then.
+  function rewrite({ transform, beforeWrite = null, concerns = null, skip = () => false } = {}) {
     return exclusive(async () => {
       const current = await readMeta();
       if (current.state !== 'ok') return { changed: false, state: current.state };
@@ -818,14 +822,16 @@ export function createWorkspaceStoreV2({
       const puts = [];
       const entries = { ...meta.conversations };
       const changedConversationIds = [];
-      for (let start = 0; start < meta.order.length; start += LOAD_BATCH_SIZE) {
-        const batch = meta.order.slice(start, start + LOAD_BATCH_SIZE);
-        const values = await readMany(batch.map(id => keys.conversation(id)));
-        for (const [offset, id] of batch.entries()) {
-          if (concerns && typeof values[offset] === 'string' && !concerns(values[offset])) continue;
+      const toLookAt = meta.order.map(id => ({ kind: 'conversation', id, fp: meta.conversations[id].fp })).filter(info => !skip(info));
+      for (let start = 0; start < toLookAt.length; start += LOAD_BATCH_SIZE) {
+        const batch = toLookAt.slice(start, start + LOAD_BATCH_SIZE);
+        const values = await readMany(batch.map(info => keys.conversation(info.id)));
+        for (const [offset, info] of batch.entries()) {
+          const { id } = info;
+          if (concerns && typeof values[offset] === 'string' && !concerns(values[offset], info)) continue;
           const parsed = parseJson(values[offset]);
           if (!parsed.ok || !isPlainObject(parsed.value)) continue;
-          if (!(await transform(parsed.value, { kind: 'conversation', id }))) continue;
+          if (!(await transform(parsed.value, info))) continue;
           const json = serialize(parsed.value, `Conversation ${id}`);
           puts.push({ key: keys.conversation(id), value: json });
           entries[id] = { ...meta.conversations[id], fp: fingerprintText(json), size: json.length, updatedAt: parsed.value.lastUpdatedAt || parsed.value.createdAt || null };
@@ -834,8 +840,9 @@ export function createWorkspaceStoreV2({
       }
       let sharedEntry = meta.shared;
       let sharedChanged = false;
-      const sharedParsed = parseJson(await storage.getItem(keys.shared));
-      if (sharedParsed.ok && isPlainObject(sharedParsed.value) && await transform(sharedParsed.value, { kind: 'shared' })) {
+      const sharedInfo = { kind: 'shared', fp: meta.shared.fp };
+      const sharedParsed = skip(sharedInfo) ? { ok: false } : parseJson(await storage.getItem(keys.shared));
+      if (sharedParsed.ok && isPlainObject(sharedParsed.value) && await transform(sharedParsed.value, sharedInfo)) {
         const json = serialize(sharedParsed.value, 'The shared workspace data');
         puts.push({ key: keys.shared, value: json });
         sharedEntry = { fp: fingerprintText(json), size: json.length };
@@ -843,9 +850,10 @@ export function createWorkspaceStoreV2({
       }
       let memoryEntry = meta.memory;
       let memoryChanged = false;
-      if (meta.memory !== null) {
+      const memoryInfo = { kind: 'memory', fp: meta.memory?.fp };
+      if (meta.memory !== null && !skip(memoryInfo)) {
         const memoryParsed = parseJson(await storage.getItem(keys.memory));
-        if (memoryParsed.ok && await transform(memoryParsed.value, { kind: 'memory' })) {
+        if (memoryParsed.ok && await transform(memoryParsed.value, memoryInfo)) {
           const json = serialize(memoryParsed.value, 'The memory state');
           puts.push({ key: keys.memory, value: json });
           memoryEntry = { fp: fingerprintText(json), size: json.length };
@@ -931,6 +939,33 @@ export function createWorkspaceStoreV2({
       const { conversations, problems } = await readAllRecords(result.meta, known, withFiles);
       for (const id of ids) if (!result.meta.conversations[id]) problems.push({ id, reason: 'not-indexed' });
       return { found: conversations, problems, versions: new Map([...conversations.keys()].map(id => [id, result.meta.conversations[id].fp])) };
+    });
+  }
+
+  /** What was kept of these conversations (keepWords), of those that are stored as they were then: Map(id -> { fp, text }). */
+  function readWords(ids) {
+    return exclusive(async () => {
+      const result = await readMeta();
+      const known = result.state === 'ok' ? ids.filter(id => result.meta.conversations[id]) : [];
+      const values = known.length ? await readMany(known.map(id => keys.words(id))) : [];
+      const found = new Map();
+      for (const [offset, id] of known.entries()) {
+        const { fp } = result.meta.conversations[id];
+        if (typeof values[offset] === 'string' && values[offset].startsWith(`${fp}\n`)) found.set(id, { fp, text: values[offset].slice(fp.length + 1) });
+      }
+      return found;
+    });
+  }
+
+  /** Keeps a text beside each of these conversations ([{ id, fp, text }]; `fp`: the version it was made from): not beside one that is not stored any more, or was stored again since. */
+  function keepWords(entries) {
+    return exclusive(async () => {
+      const result = await readMeta();
+      const puts = result.state === 'ok' ? entries.filter(({ id, fp }) => result.meta.conversations[id]?.fp === fp).map(({ id, fp, text }) => ({ key: keys.words(id), value: `${fp}\n${text}` })) : [];
+      // (A tab of an older version takes a conversation out without its words: those go here.)
+      const left = puts.length ? (await storage.getKeys()).filter(name => String(name).startsWith(keys.words('')) && !result.meta.conversations[String(name).slice(keys.words('').length)]) : [];
+      if (puts.length) await storage.applyAtomic({ puts, removes: left });
+      return puts.length;
     });
   }
 
@@ -1258,7 +1293,7 @@ export function createWorkspaceStoreV2({
       return {
         state: 'ok',
         missing: meta.order.filter(id => !stored.has(keys.conversation(id))),
-        orphans: [...stored].filter(name => (name.startsWith(`${keys.prefix}conv:`) && !expected.has(name)) || (name.startsWith(`${keys.prefix}att:`) && !expectedAttachments.has(name)) || (name.startsWith(`${keys.prefix}stub:`) && !expected.has(name.replace(`${keys.prefix}stub:`, `${keys.prefix}conv:`)))),
+        orphans: [...stored].filter(name => (name.startsWith(`${keys.prefix}conv:`) && !expected.has(name)) || (name.startsWith(`${keys.prefix}att:`) && !expectedAttachments.has(name)) || ['stub:', 'words:'].some(kind => name.startsWith(keys.prefix + kind) && !expected.has(name.replace(keys.prefix + kind, `${keys.prefix}conv:`)))),
         missingAttachments: [...expectedAttachments].filter(name => !stored.has(name))
       };
     });
@@ -1338,6 +1373,8 @@ export function createWorkspaceStoreV2({
     pageBaseOf: id => (page.following ? page.fieldsOf(id) : null),
     changedElsewhere,
     rewrite,
+    readWords,
+    keepWords,
     readMemoryState,
     migrateFromLegacy,
     mergeStaleLegacy,

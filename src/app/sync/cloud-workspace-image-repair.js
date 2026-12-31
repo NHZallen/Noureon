@@ -58,22 +58,43 @@ export async function repairCloudWorkspaceGeneratedImageKeys({
   });
 }
 
+/** What was looked at and needs no repair: the version of each record. (Every start read every conversation again to find that out, NOU-284.) */
+export const getImageKeysCheckedKey = username => `chatImageKeysChecked_v1_${username}`;
+const nameOf = ({ kind, id }) => (kind === 'conversation' ? id : `:${kind}`);
+
 // The same repair for a workspace kept as one record per conversation: each record is read, repaired and (only if it changed) written
 // back one at a time, so the whole workspace is never held in memory, and the journal is marked in the same transaction.
 async function repairInSplitStore({ storage, username, workspaceStore, repair, withExclusive }) {
   return withExclusive(async () => {
     const journalKey = getCloudSyncJournalKey(username);
-    const journalRaw = await storage.getItem(journalKey);
+    const checkedKey = getImageKeysCheckedKey(username);
+    const checkedRaw = await storage.getItem(checkedKey);
+    const checkedBefore = parseWorkspace(checkedRaw) || {};
+    // One that was repaired, or whose picture is not on this device yet, is not noted: it is looked at again at the next start.
+    const checked = {};
+    const isFine = info => { checked[nameOf(info)] = info.fp; };
     const before = { conversations: [] };
     const after = { conversations: [] };
     let sharedBefore = null;
     let sharedAfter = null;
     let journal = null;
     const result = await workspaceStore.rewrite({
+      skip: info => {
+        if (checkedBefore[nameOf(info)] !== info.fp) return false;
+        isFine(info);
+        return true;
+      },
       // Only a chat with a generated image can need the repair, and only one with a key that is not this user's is copied (to say what changed).
-      concerns: (text) => text.includes('"generatedImage":'),
+      concerns: (text, info) => {
+        if (text.includes('"generatedImage":')) return true;
+        isFine(info);
+        return false;
+      },
       transform: async (value, info) => {
-        if (!hasForeignImageKey(value, username)) return false;
+        if (!hasForeignImageKey(value, username)) {
+          isFine(info);
+          return false;
+        }
         const copy = structuredClone(value);
         if (!(await repair({ value, storage, username }))) return false;
         if (info.kind === 'conversation') {
@@ -85,9 +106,9 @@ async function repairInSplitStore({ storage, username, workspaceStore, repair, w
         }
         return true;
       },
-      beforeWrite: () => {
+      beforeWrite: async () => {
         journal = markCloudSyncJournalDirty(
-          normalizeCloudSyncJournal(journalRaw, { username }),
+          normalizeCloudSyncJournal(await storage.getItem(journalKey), { username }),
           {
             username,
             dirtyEntities: diffCloudSyncWorkspaceEntities(
@@ -99,6 +120,8 @@ async function repairInSplitStore({ storage, username, workspaceStore, repair, w
         return { extraPuts: [{ key: journalKey, value: JSON.stringify(journal) }] };
       }
     });
+    const checkedNow = JSON.stringify(checked);
+    if (checkedNow !== checkedRaw && result.state === 'ok') await storage.setItem(checkedKey, checkedNow);
     return result.changed ? { changed: true, journal } : { changed: false };
   });
 }

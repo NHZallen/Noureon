@@ -597,6 +597,10 @@
       "note": "Reviewed 2026-10-30: no browser globals (the search over notes; docs/superpowers/specs/2026-10-30-memory-redesign-design.md)."
     },
     {
+      "path": "src/app/runtime/memory-notes/segment.js",
+      "note": "Reviewed 2026-12-31: no browser globals (the words of the texts bm25.js searches; docs/superpowers/specs/2026-12-30-sync-plan.md, section 12)."
+    },
+    {
       "path": "src/app/runtime/memory-notes/inject.js",
       "note": "Reviewed 2026-10-30: no browser globals (the first page, the slip and the search of notes; docs/superpowers/specs/2026-10-30-memory-redesign-design.md)."
     },

@@ -1,10 +1,10 @@
 // The search over the past conversations of this page (memory-notes/history-index.js): made from the conversations the page holds, brought up to date when it is used (only what changed is cut
 // again), with no model and nothing sent anywhere. The slip of the memory and the tool `search_memory` use it. Temporary conversations, deleted ones and the one being written are left out.
 
-import { forEachConversationMessages } from '../kernel/on-demand-loading.js';
+import { forEachConversationMessages, keptWords } from '../kernel/on-demand-loading.js';
 import { summarizeFileBlocks } from '../../ui/files/file-history-compaction.js';
 import { createHistoryIndex } from '../memory-notes/history-index.js';
-import { mediaPiecesOf, searchable as mediaSearchable } from '../memory-notes/media-pieces.js';
+import { mediaKindOf, mediaPiecesOf, searchable as mediaSearchable } from '../memory-notes/media-pieces.js';
 import { ensureConversationsLoaded } from '../kernel/on-demand-loading.js';
 import { messageCountOf } from '../kernel/conversation-stub.js';
 
@@ -15,13 +15,16 @@ export function createPageHistory({ getConversations, getProjectOf = () => '' })
   const allowFor = (scopeId = '', projectId = '') => (conversationId) => canSearchConversation({ scopeId, projectId }, getProjectOf(conversationId));
   const withAllow = ({ scopeId = '', projectId = '', ...options } = {}) => ({ ...options, allow: allowFor(scopeId, projectId) });
   // A file the person attached or a reply made is in the text as a block: the index sees a short summary of it, not the whole body.
-  const index = createHistoryIndex({ clean: summarizeFileBlocks, scan: forEachConversationMessages });
-  // The conversations that are only stubs are cut in the background (a batch at a time); what is asked meanwhile is answered from what the index holds.
+  const index = createHistoryIndex({ clean: summarizeFileBlocks, scan: forEachConversationMessages, kept: keptWords, hasMedia: (messages) => messages.some((message) => (Array.isArray(message?.parts) ? message.parts : []).some((part) => mediaKindOf(part?.inlineData?.mimeType))) });
+  // The conversations that are only stubs are taken up in the background (a few at a time); what is asked meanwhile is answered from what the index holds.
+  let vectors = null;
   let warming = null;
+  let mediaAsked = false;
   const warm = () => {
     if (warming) return;
     const conversations = getConversations() || [];
-    warming = Promise.all([index.warm(conversations), warmMedia(conversations)]).catch(() => 0).finally(() => { warming = null; });
+    // (The files are only for the vectors: with those off every conversation was read a second time, with its files, for nothing. After the words: they say in which of them there are files.)
+    warming = index.warm(conversations).catch(() => 0).then(() => (mediaAsked || vectors?.isEnabled?.() ? warmMedia(conversations) : 0)).catch(() => 0).finally(() => { warming = null; });
   };
   // The files of the conversations as pieces for the vectors. A conversation kept as a stub shows the pieces it had (without the bytes: `loadMedia` reads the conversation
   // when the piece has to be sent); until a stub has been looked at once, the set is not complete, and the vectors of what is missing from it must not be thrown away.
@@ -37,17 +40,17 @@ export function createPageHistory({ getConversations, getProjectOf = () => '' })
   });
   const warmMedia = (conversations) => {
     const todo = conversations.filter((conversation) => conversation?.__stub && mediaSearchable(conversation) && !mediaMeta.has(conversation.id));
-    if (!todo.length) return Promise.resolve(0);
-    return forEachConversationMessages(todo, (conversation, messages) => {
-      mediaMeta.set(conversation.id, { signature: mediaSignature(conversation), pieces: mediaPiecesOf({ ...conversation, messages }).map(lazyPiece) });
-    }).then(() => todo.length);
+    const take = (conversation, pieces) => { mediaMeta.set(conversation.id, { signature: mediaSignature(conversation), pieces }); };
+    for (const conversation of todo) if (index.hasMedia(conversation.id) === false) take(conversation, []);
+    const withFiles = todo.filter((conversation) => !mediaMeta.has(conversation.id));
+    if (!withFiles.length) return Promise.resolve(0);
+    return forEachConversationMessages(withFiles, (conversation, messages) => take(conversation, mediaPiecesOf({ ...conversation, messages }).map(lazyPiece))).then(() => withFiles.length);
   };
   const fresh = () => {
     const count = index.update(getConversations() || []);
     warm();
     return count;
   };
-  let vectors = null;
   return {
     /** For the slip: at most two pieces from two other conversations that clearly bear on the question. */
     search(question, options = {}) {
@@ -67,6 +70,7 @@ export function createPageHistory({ getConversations, getProjectOf = () => '' })
     /** The files of the conversations (pictures, videos, sounds, documents) as pieces for the vectors; the keyword index does not hold them. */
     mediaPieces() {
       const out = [];
+      mediaAsked = true;
       for (const conversation of getConversations() || []) {
         if (!mediaSearchable(conversation)) continue;
         if (conversation.__stub) {

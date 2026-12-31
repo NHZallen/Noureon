@@ -20,6 +20,7 @@ export function getStoredUserWorkspaceKeys(username) {
     `chatCloudSyncRemoteBaseline_v1_${username}`,
     `chatCloudSyncRemoteUnapplied_v1_${username}`,
     `chatCloudSyncChecked_v1_${username}`,
+    `chatImageKeysChecked_v1_${username}`,
     `chatCloudSyncBootstrapPending_v1_${username}_config`,
     `chatCloudSyncBootstrapPending_v1_${username}_sensitive`,
     `chatCloudSyncBootstrapPending_v1_${username}_vault`,
