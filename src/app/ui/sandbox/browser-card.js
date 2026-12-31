@@ -483,6 +483,12 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       cancel({ silent: true });
       return;
     }
+    // The model chosen for the browser could not be used, and another one works it: a line at the end of the list.
+    if (event?.event === 'fallback') {
+      if (event.name && notes.length < 20) notes.push({ label: t('browserFallback', { model: String(event.name).slice(0, 80) }), state: 'note' });
+      render();
+      return;
+    }
     // The work is done and the result is being written (by the model that talks with the person).
     if (event?.event === 'reporting') {
       reporting = true;

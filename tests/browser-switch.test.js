@@ -1,23 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { browserAsked, isBrowserOn, setBrowserOn } from '../src/app/runtime/server-reply/browser-switch.js';
+import { browserModelOf, browserReadiness } from '../src/app/runtime/browser-agent/browser-model.js';
+import { isBrowserOn, setBrowserOn } from '../src/app/runtime/server-reply/browser-switch.js';
 
 const storageWindow = (initial = null) => {
   const data = new Map(initial === null ? [] : [['noureon.browserAgentConversations', initial]]);
   return { localStorage: { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }, data };
 };
-const seeing = { provider: 'gemini', id: 'gemini-2.5-flash', name: 'Gemini' };
-const blind = { provider: 'openrouter', id: 'some/text-only-model', name: 'Text only' };
-
-test('the browser is asked for only when the conversation has it on and the model can see pictures', () => {
-  const win = storageWindow();
-  assert.equal(browserAsked(seeing, 'c1', win), false, 'off by default');
-  setBrowserOn('c1', true, win);
-  assert.equal(browserAsked(seeing, 'c1', win), true);
-  assert.equal(browserAsked(blind, 'c1', win), false, 'a model that cannot see');
-  assert.equal(browserAsked(seeing, 'c2', win), false, 'one conversation does not switch on another');
-});
 
 test('the switch is kept for each conversation and can be turned off again', () => {
   const win = storageWindow();
@@ -27,6 +17,7 @@ test('the switch is kept for each conversation and can be turned off again', () 
   assert.equal(setBrowserOn('c1', false, win), false);
   assert.equal(isBrowserOn('c1', win), false);
   assert.equal(isBrowserOn('c2', win), true);
+  assert.equal(isBrowserOn('c3', win), false, 'off by default, one conversation does not switch on another');
   assert.equal(setBrowserOn('', true, win), false, 'no conversation, nothing kept');
 });
 
@@ -41,5 +32,33 @@ test('what is kept stays small, and nonsense or storage that fails is "off"', ()
   const broken = { localStorage: { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } } };
   assert.equal(isBrowserOn('c1', broken), false);
   assert.equal(setBrowserOn('c1', true, broken), false);
-  assert.equal(browserAsked(seeing, 'c1', broken), false);
+});
+
+// ---- The model the person chose for the browser (NOU-291) ----
+const KIMI = 'nvidia/moonshotai/kimi-k3.1-pro';
+test('the chosen model works the browser when its key is there and it can see and use tools; else the model of the chat does', () => {
+  const chat = { id: 'gemini-4-neon', provider: 'gemini' };
+  const pick = (browserModel, keys = { nvidia: 'k' }) => browserModelOf({ config: { browserModel }, chat, getApiKey: (provider) => keys[provider] || '' })?.id || null;
+  assert.equal(pick(KIMI), KIMI);
+  assert.equal(pick(''), null, 'nothing chosen');
+  assert.equal(pick(KIMI, {}), null, 'no key');
+  assert.equal(pick('gone/model'), null, 'a model that is not there any more');
+  assert.equal(pick('gemini-4-neon', { gemini: 'k' }), null, 'the one of the chat');
+  assert.equal(pick('opencode-go/deepseek-v4-pro', { 'opencode-go': 'k' }), null, 'one that sees no pictures');
+  assert.equal(browserModelOf({ config: null, chat, getApiKey: () => 'k' }), null);
+});
+
+test('whether a conversation can have the browser: the model of the chat uses tools, and it or the chosen one sees pictures; else why not', () => {
+  const sees = { id: 'gemini-4-neon', provider: 'gemini' };
+  const words = { id: 'opencode-go/deepseek-v4-pro', provider: 'opencode-go' };
+  const ask = (chat, browserModel, keys = { nvidia: 'k' }) => { const { ok, worker, why } = browserReadiness({ config: { browserModel }, chat, getApiKey: (provider) => keys[provider] || '' }); return [ok, worker?.id || null, why]; };
+  assert.deepEqual(ask(sees, ''), [true, null, '']);
+  assert.deepEqual(ask(sees, KIMI), [true, KIMI, '']);
+  assert.deepEqual(ask(sees, KIMI, {}), [true, null, ''], 'the chosen one has no key: the one of the chat works it');
+  assert.deepEqual(ask(words, KIMI), [true, KIMI, ''], 'the one of the chat only gives the work');
+  assert.deepEqual(ask(words, ''), [false, null, 'sight'], 'the same as the chat, which sees nothing');
+  assert.deepEqual(ask(words, words.id), [false, null, 'sight']);
+  assert.deepEqual(ask(words, KIMI, {}), [false, null, 'key'], 'nobody can stand in');
+  assert.deepEqual(ask({ id: 'some/text-only-model', provider: 'openrouter' }, KIMI), [false, null, 'tools']);
+  assert.deepEqual(ask(null, KIMI), [false, null, 'tools']);
 });

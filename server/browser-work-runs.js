@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
-import { createWorkState, plainReport, reportSpecOf, withBrowserRecord, workSpecOf } from './browser-work.js';
+import { createWorkState, plainReport, reportSpecOf, withBrowserRecord, withFallback, workSpecOf } from './browser-work.js';
 import { ERROR_CODES } from './protocol.js';
 
 // How long the result waits for a reply that is being written in the conversation, and how long the telling of it may take.
@@ -78,7 +78,7 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
     const timer = setTimeout(() => stop.abort('time_limit'), reportMs);
     let made = null;
     try {
-      made = await write({ spec: reportSpecOf({ spec, messages: chat.messages || [], outcome }), secrets, signal: stop.signal, userId, onProblem: (what, error) => log(what, { runId, message: scrub(error?.message, secrets).slice(0, 200) }) });
+      made = await write({ spec: reportSpecOf({ spec, messages: chat.messages || [], outcome }), secrets: { providerKey: secrets.chatKey }, signal: stop.signal, userId, onProblem: (what, error) => log(what, { runId, message: scrub(error?.message, secrets).slice(0, 200) }) });
     } catch (error) {
       log('browser_report_failed', { runId, message: scrub(error?.message, secrets).slice(0, 200) });
     } finally {
@@ -143,6 +143,18 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
   return {
     end,
     finish,
+    /** Makes the reply of the worker (`args` of executor.js). */
+    work: (runId, execute, args) => withFallback({
+      write: execute,
+      args,
+      began: () => Boolean(active.get(runId)?.work?.record().steps.length),
+      onFallback: (name, error) => {
+        log('browser_model_fallback', { runId, provider: args.spec.model.provider, code: error?.code || '', message: scrub(error?.message, args.secrets).slice(0, 160) });
+        const event = { type: 'browser', event: 'fallback', name };
+        active.get(runId)?.work?.note(event);
+        tell(runId, { ev: event });
+      }
+    }),
     /** The writer of a message, listened to for its last write. */
     watched(messageId, writer) {
       return { ...writer, finish: async (parts, ...rest) => { this.wrote(messageId, parts); await writer.finish(parts, ...rest); } };
@@ -178,7 +190,7 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
             if (open && browser.sessions.lentTo?.(userId) && open.conversationId === spec.conversationId) await browser.sessions.takeBack(open.sessionId, userId);
             const work = workSpecOf({ chat: spec, order, resultMessageId: randomUUID(), messageId: messageId(), runId, now: now() });
             cards.set(work.work.messageId, null);
-            return { ok: true, runId: await begin({ userId, spec: { ...work, secrets: { providerKey: secrets.providerKey } } }) };
+            return { ok: true, runId: await begin({ userId, spec: { ...work, secrets: { providerKey: secrets.browserKey || secrets.providerKey, chatKey: secrets.providerKey } } }) };
           } catch (error) {
             log('browser_work_not_started', { code: error?.code || '', message: String(error?.message || '').slice(0, 160) });
             return { ok: false, reason: error?.code === ERROR_CODES.tooManyRuns ? 'too_many' : 'failed' };

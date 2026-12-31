@@ -13,7 +13,8 @@ import { serverReplyText } from './server-reply-texts.js';
 import { DEFAULT_SERVER_API_URL, resolveServerApiUrl } from './server-url.js';
 import { readRunStream } from './server-stream.js';
 import { netPolicyForRun } from '../cli/net-state.js';
-import { browserAsked } from './browser-switch.js';
+import { browserReadiness } from '../browser-agent/browser-model.js';
+import { isBrowserOn } from './browser-switch.js';
 import { takeTrace } from '../memory-store/memory-trace.js';
 import { imageGenerationForReply } from '../tool-models/image-generation-request.js';
 import { buildTitleSummaryPrompt } from '../settings/settings-title-summary-helpers.js';
@@ -297,6 +298,10 @@ export function createServerReply({
     const translator = documents?.translator || null;
     const translatorKey = translator && translator.provider !== modelInfo?.provider ? getApiKeyForProvider(translator.provider) : '';
     if (translator && translator.provider !== modelInfo?.provider && !translatorKey) return { ok: false, reason: 'no-key', notify: false };
+    // The browser: the switch of the conversation is on and there is a model that can work it, the chat's or (`worker`) the one the person chose.
+    const { ok: canBrowse, worker: browserModel } = browserReadiness({ config: research || vision ? null : config, chat: modelInfo, getApiKey: getApiKeyForProvider });
+    const browsing = canBrowse && isBrowserOn(conversation.id);
+    const browserKey = browsing && browserModel && browserModel.provider !== modelInfo.provider ? getApiKeyForProvider(browserModel.provider) : '';
     let described;
     try {
       described = await describeRequest(requestParts, { ...requestOptions, conversation, modelInfo, markMemoryUsed: !collect });
@@ -361,7 +366,7 @@ export function createServerReply({
         // The spaces: the model may make small apps for the person (server/spaces/tool.js).
         ...(spaces ? { spaces } : {}),
         // The browser (a temporary switch for the test site; the server decides who may use it).
-        ...(browserAsked(modelInfo, conversation.id) ? { browser: true, browserApart: true, ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
+        ...(browsing ? { browser: true, browserApart: true, ...(browserModel ? { browserModel: { provider: browserModel.provider, id: getModelApiId(browserModel), info: browserModel } } : {}), ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
         // The memory of notes: the server gives the model search_memory and memory_write (it reads the notes from the table, checks a write and saves it there).
         ...(memory ? { memory: memoryTools } : {}),
         // The files of the project the model may look into (data/project-files-tool.js): their names, and the text or where the server reads them from the cloud.
@@ -371,7 +376,7 @@ export function createServerReply({
         ...(visionCheck ? { visionCheck } : {}),
         ...(drawing ? { imageGeneration: drawing.imageGeneration } : {})
       },
-      secrets: { providerKey, ...(usageKeys ? { usageKeys } : {}), ...(embeddingKey ? { embeddingKey } : {}), ...(sttKey ? { sttKey } : {}), ...(search ? { searchKey: search.searchKey, ...(search.searchKeyAlt ? { searchKeyAlt: search.searchKeyAlt } : {}) } : {}), ...(translatorKey ? { translatorKey } : {}), ...(drawing ? { imageKey: drawing.imageKey } : {}) }
+      secrets: { providerKey, ...(browserKey ? { browserKey } : {}), ...(usageKeys ? { usageKeys } : {}), ...(embeddingKey ? { embeddingKey } : {}), ...(sttKey ? { sttKey } : {}), ...(search ? { searchKey: search.searchKey, ...(search.searchKeyAlt ? { searchKeyAlt: search.searchKeyAlt } : {}) } : {}), ...(translatorKey ? { translatorKey } : {}), ...(drawing ? { imageKey: drawing.imageKey } : {}) }
     };
     // Only what the request would be (a scheduled task keeps it): nothing is sent.
     if (collect) return { ok: true, spec };

@@ -237,8 +237,8 @@ export function createSubmitInputPreparationLifecycle({
     const addressIsForTool = hasAddress && (connectorChosen || cliIdsOfParts(userParts).length > 0) && canModelDecideWebSearch(conversation);
     // An address the page does not have to be read from (an example, code being discussed) does not turn the search on: the Decisions model's judgement,
     // when there is one; without one, an address always does, as before.
-    // A person who says not to search the web is not given a search, and a message for the browser agent (it opens the addresses and does the looking) turns no search on either.
-    const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser', BROWSER_ON_THRESHOLD), makesSpace && !spaceNeedsBrowser ? { isOn: () => false } : {});
+    // A person who says not to search the web is not given a search, and a message for the browser agent (it opens the addresses and does the looking; when a model can work it) turns no search on either.
+    const held = searchHeldBack(userMessage, conversation.id, verdictOf(decisions, 'browser', BROWSER_ON_THRESHOLD), (makesSpace && !spaceNeedsBrowser) || getService(SERVICES.browserReady)?.(conversation) === false ? { isOn: () => false } : {});
     // Gemini's own search cannot stand beside a tool: a message that asks for a scheduled task or a space goes without it, so that the model can make it (it searches when it runs).
     const toMake = conversation.provider === 'gemini' && Boolean(makesSpace || intents?.[0].asksToSchedule(userMessage) || intents?.[1].asksForSpace(userMessage, conversation));
     // (The request of the reply says so to the server: server-reply.js.)

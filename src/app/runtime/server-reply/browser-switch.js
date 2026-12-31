@@ -1,7 +1,6 @@
 // Whether a conversation has the browser agent switched on (the "＋" menu, ui/browser-agent/browser-agent-menu.js; docs/superpowers/specs/2026-11-16-browser-agent-design.md, §2.3). The choice is one
 // per conversation, off by default, and kept in this browser only (a list of conversation ids): a field of the conversation itself would be dropped or reset when the conversation comes back from the
 // cloud, and the reply is made for the device that sends it anyway. It only asks: the server decides (the list of who may use it, the settings).
-import { modelSupportsVision } from '../shell/model-registry.js';
 
 const KEY = 'noureon.browserAgentConversations';
 const MAX_KEPT = 200;
@@ -30,6 +29,3 @@ export function setBrowserOn(conversationId, on, win = globalThis) {
     return false;
   }
 }
-
-/** Whether the request of this reply asks for the browser: the switch of the conversation is on, and the model can see pictures (the page of a site is looked at through a picture). */
-export const browserAsked = (modelInfo, conversationId, win = globalThis) => isBrowserOn(conversationId, win) && Boolean(modelSupportsVision(modelInfo));

@@ -22,7 +22,7 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 
 /** The tools of a reply as a task keeps them: nothing of the message that was sent (its files, what it said), and nobody to ask (a picture is drawn without a question). */
 function keptTools(tools, { webSearch, advanced }) {
-  const { inputs: _inputs, transcription: _transcription, browserFirst: _browserFirst, schedules: _schedules, spaces: _spaces, memory, imageGeneration, cli, net, designs, ...rest } = tools;
+  const { inputs: _inputs, transcription: _transcription, browserFirst: _browserFirst, browserApart: _browserApart, browserModel: _browserModel, schedules: _schedules, spaces: _spaces, memory, imageGeneration, cli, net, designs, ...rest } = tools;
   return {
     ...rest,
     webSearch,

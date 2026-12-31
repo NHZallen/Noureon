@@ -409,3 +409,24 @@ test('opening the list, a login and going back wait for no server; what was chan
   await section.refresh();
   assert.ok(root().querySelector('.ba-row-open'), 'something new is drawn');
 });
+
+test('the model for the browser: the row says which one, the list is asked for with what holds, and a pick is saved; without the browser agent there is no such row', async () => {
+  const { state, configAccess } = config({ browserModel: '' });
+  const asked = [];
+  const saved = [];
+  const models = { words: (id) => (id ? `Name of ${id} · Maker` : ''), choose: (options) => asked.push(options) };
+  const { document } = page();
+  mountBrowserAgentSection({ document, text, client: fakeClient(), configAccess, saveConfig: async () => { saved.push(state.browserModel); }, models });
+  await tick(); await tick();
+  const row = document.querySelector('#browser-agent-section .ba-row-link');
+  assert.equal(row.querySelector('.ba-title').textContent, 'Model for the browser');
+  assert.equal(row.querySelector('.ba-desc').textContent, 'Same as the chat');
+  row.click();
+  assert.equal(asked[0].current, '');
+  await asked[0].onPick('a/b');
+  assert.deepEqual([state.browserModel, saved, row.querySelector('.ba-desc').textContent], ['a/b', ['a/b'], 'Name of a/b · Maker']);
+  row.click();
+  assert.equal(asked[1].current, 'a/b');
+  await asked[1].onPick('');
+  assert.deepEqual([state.browserModel, row.querySelector('.ba-desc').textContent], ['', 'Same as the chat']);
+});

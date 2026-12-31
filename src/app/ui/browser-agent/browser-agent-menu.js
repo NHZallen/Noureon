@@ -1,11 +1,11 @@
 // The "Browser agent" row of the "＋" menu (and, through the hidden button, of the sheet of a phone): a switch for the conversation that is open (docs/superpowers/specs/2026-11-16-browser-agent-design.md,
-// §2.3). It is a button of the menu that the sheet reads like the others (id `browser-agent-menu-btn`, `is-active` when on). A model that cannot see pictures cannot use it: the row stays, greyed, and says why when
-// pressed. Someone who has no place yet is told to redeem an invite code in the settings. The choice is kept per conversation in this browser (runtime/server-reply/browser-switch.js).
+// §2.3). It is a button of the menu that the sheet reads like the others (id `browser-agent-menu-btn`, `is-active` when on). When no model can work it (runtime/browser-agent/browser-model.js: the one of the chat sees no
+// pictures and no other is chosen in the settings) the row stays, greyed, and says why when pressed. Someone who has no place yet is told to redeem an invite code in the settings. The choice is kept per conversation in this browser (runtime/server-reply/browser-switch.js).
 
 import { SERVICES, provideService } from '../../runtime/services.js';
 import { renderComposerToolIcon } from '../../composer-tool-icons.js';
 import { isBrowserOn, setBrowserOn } from '../../runtime/server-reply/browser-switch.js';
-import { modelSupportsVision } from '../../runtime/shell/model-registry.js';
+import { pageBrowserReadiness } from '../../runtime/browser-agent/browser-model.js';
 import * as browserClient from '../../runtime/browser-agent/browser-agent-client.js';
 import { asksForBrowser } from '../../runtime/browser-agent/browser-intent.js';
 import { verdictOf } from '../../runtime/decisions/decision-store.js';
@@ -46,9 +46,8 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
     return button;
   };
 
-  const visionOf = (conversation) => {
-    try { return Boolean(modelSupportsVision(normalizeConversationModel(conversation))); } catch { return false; }
-  };
+  const readinessOf = (conversation) => { try { return pageBrowserReadiness(normalizeConversationModel(conversation)); } catch { return { ok: false, why: 'tools' }; } };
+  const WHY = { tools: 'baMenuNoTools', sight: 'baMenuNoVision', key: 'baMenuNoKey' };
 
   function sync() {
     const button = ensureButton();
@@ -63,7 +62,7 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
     }
     // A temporary chat (kept on this device only) is never made on the server, so there is no browser for it. (`isTemporary` alone is a new chat that has no message yet: it has the row.)
     const available = Boolean(conversation) && conversation.retentionMode !== 'ephemeral';
-    const sees = available && visionOf(conversation);
+    const sees = available && readinessOf(conversation).ok;
     button.style.display = available ? 'flex' : 'none';
     button.style.opacity = sees ? '' : '0.5';
     button.classList.toggle('is-active', sees && isBrowserOn(conversation?.id));
@@ -81,7 +80,7 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
   /** Asked as the menu opens, so that the row answers at once when it is pressed: its tag came half a second after the press. */
   const warm = () => {
     const conversation = getActiveConversation();
-    if (conversation && conversation.retentionMode !== 'ephemeral' && !isBrowserOn(conversation.id) && visionOf(conversation)) void askAccess();
+    if (conversation && conversation.retentionMode !== 'ephemeral' && !isBrowserOn(conversation.id)) void askAccess();
   };
 
   // The chip of the box draws again (browser-chip.js).
@@ -90,13 +89,15 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
   async function toggle() {
     const conversation = getActiveConversation();
     if (!conversation) return;
-    if (!visionOf(conversation)) { showNotification(text('baMenuNoVision'), 'warning'); return; }
-    const on = isBrowserOn(conversation.id);
+    const { ok, why } = readinessOf(conversation);
+    const on = ok && isBrowserOn(conversation.id);
     // Turning it off needs no answer from the server; turning it on asks whether this person has a place (kept for a minute).
     if (!on) {
       const answer = await askAccess();
       if (!answer.ok) { access = null; showNotification(text('baMenuUnavailable'), 'warning'); return; }
       if (!answer.allowed) { showNotification(text('baMenuNeedInvite'), 'warning'); return; }
+      // (After the place: the way out is in the settings of the browser agent, which someone without a place does not have.)
+      if (!ok) { showNotification(text(WHY[why]), 'warning'); return; }
     }
     const kept = setBrowserOn(conversation.id, !on);
     sync();
@@ -108,21 +109,32 @@ export function createBrowserAgentMenu({ document, getActiveConversation, normal
   // Whether the message asks for a browser: the judgement of the Decisions model (the question `browser`, decision-client.js) when there is one, the short list of phrases (browser-intent.js) when not.
   const wantsBrowser = (messageText, decisions) => verdictOf(decisions, 'browser') ?? asksForBrowser(messageText);
 
-  // A message that asks for a browser switches it on for its conversation, once, before the reply is made. A person who has no place yet, or a model that cannot see pictures, is told why not;
+  // A message that asks for a browser switches it on for its conversation, once, before the reply is made. A person who has no place yet, or no model that can work it, is told why not;
   // the message is sent either way. Resolves whether the switch was turned on.
   async function autoEnable(messageText, conversation = getActiveConversation(), decisions = null) {
     if (!conversation || conversation.retentionMode === 'ephemeral' || isBrowserOn(conversation.id) || !wantsBrowser(messageText, decisions)) return false;
-    if (!visionOf(conversation)) { showNotification(text('baMenuNoVision'), 'warning'); return false; }
     const answer = await askAccess();
     if (!answer.ok) { access = null; return false; }
     if (!answer.allowed) { showNotification(text('baMenuNeedInvite'), 'warning'); return false; }
+    const { ok, why } = readinessOf(conversation);
+    if (!ok) { showNotification(text(WHY[why]), 'warning'); return false; }
     const kept = setBrowserOn(conversation.id, true);
     sync();
     if (kept) tellSwitchChanged();
     return kept;
   }
 
-  return { sync, warm, toggle, autoEnable, wantsBrowser };
+  // A conversation that has it on, but whose model was changed to one that cannot (or whose chosen model lost its key): the reply goes without a browser, and the person is told, once for each model.
+  const told = new Set();
+  function tellIfUnable(conversation) {
+    const { ok, why } = readinessOf(conversation);
+    const key = `${conversation.id} ${conversation.model || ''} ${why}`;
+    if (ok || conversation.retentionMode === 'ephemeral' || told.has(key)) return;
+    told.add(key);
+    showNotification(text(WHY[why]), 'warning');
+  }
+
+  return { ready: (conversation) => readinessOf(conversation).ok, sync, warm, toggle, autoEnable, wantsBrowser, tellIfUnable };
 }
 
 /** Starts the row: it is put up to date whenever the "＋" button is pressed (before the menu or the sheet reads it), and once now. Returns the menu. */
@@ -138,6 +150,11 @@ export function startBrowserAgentMenu({ document, configAccess, i18n, getActiveC
   void import('../../runtime/sandbox/sandbox-texts.js').then((module) => { sandboxTexts = module; }).catch(() => {});
   createBrowserIdleWatch({ document, getActiveConversation, getStatus: getBrowserStatus, showNotification, words: (key, params) => (sandboxTexts ? sandboxTexts.sandboxText(language(), key, params) : '') });
   // (A promise only for a message that asks for a browser: any other message goes on without waiting.)
-  provideService(SERVICES.browserAutoOn, (messageText, conversation, decisions) => (conversation && !isBrowserOn(conversation.id) && menu.wantsBrowser(messageText, decisions) ? menu.autoEnable(messageText, conversation, decisions) : null));
+  provideService(SERVICES.browserReady, menu.ready);
+  provideService(SERVICES.browserAutoOn, (messageText, conversation, decisions) => {
+    if (!conversation) return null;
+    if (isBrowserOn(conversation.id)) { menu.tellIfUnable(conversation); return null; }
+    return menu.wantsBrowser(messageText, decisions) ? menu.autoEnable(messageText, conversation, decisions) : null;
+  });
   return menu;
 }

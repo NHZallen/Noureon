@@ -23,6 +23,7 @@ const expectedConfig = (defaultModelId) => ({
   sidebarPins: {},
   visualReplies: 'default',
   browserKeepLogin: true,
+  browserModel: '',
   localKeyProtection: null,
   decisionModel: 'typesafe/jev-1.16',
     reduceMotion: 'system',

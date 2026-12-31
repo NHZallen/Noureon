@@ -688,7 +688,12 @@ export function validateRunSpec(input) {
     const needsSttKey = isObject(tools?.transcription) && tools.transcription.provider !== 'whisper';
     if (secrets.sttKey !== undefined && (!text(secrets.sttKey, 600) || !needsSttKey)) fail('secrets.sttKey', 'must be a key, and only with tools.transcription of a provider');
     if (needsSttKey && !text(secrets.sttKey, 600)) fail('secrets.sttKey', 'is needed for speech to text');
-    for (const name of Object.keys(secrets)) if (!['providerKey', 'searchKey', 'searchKeyAlt', 'translatorKey', 'imageKey', 'embeddingKey', 'sttKey', 'usageKeys'].includes(name)) fail(`secrets.${name}`, 'is not a known field');
+    // The model the person chose for the browser (server/browser-work.js) comes with the key of its provider when that is not the reply's.
+    const worker = isObject(tools) && tools.browserModel !== undefined ? checkModelOf(tools.browserModel, 'tools.browserModel', fail) : null;
+    if (worker && (tools.browser !== true || tools.browserApart !== true)) fail('tools.browserModel', 'is only for a browser that is worked apart from the reply');
+    if (secrets.browserKey !== undefined && (!text(secrets.browserKey, 600) || !worker)) fail('secrets.browserKey', 'must be a key, and only with tools.browserModel');
+    if (worker && isObject(model) && worker.provider !== model.provider && !text(secrets.browserKey, 600)) fail('secrets.browserKey', 'is needed for a model of another provider');
+    for (const name of Object.keys(secrets)) if (!['providerKey', 'searchKey', 'searchKeyAlt', 'translatorKey', 'imageKey', 'embeddingKey', 'sttKey', 'usageKeys', 'browserKey'].includes(name)) fail(`secrets.${name}`, 'is not a known field');
     // The keys that tell what is left of a credit, for a reply that makes a space (server/spaces/tool.js tries its calls out).
     if (secrets.usageKeys !== undefined && (!isObject(secrets.usageKeys) || Object.entries(secrets.usageKeys).some(([name, key]) => !USAGE_NAMES.includes(name) || !text(key, 600)))) fail('secrets.usageKeys', 'must be keys by their names');
   }
@@ -733,6 +738,7 @@ export function validateRunSpec(input) {
         ...(tools.spaces ? { spaces: { timeZone: tools.spaces.timeZone, ...(tools.spaces.open ? { open: tools.spaces.open, ...(tools.spaces.here === true ? { here: true } : {}) } : {}), ...(tools.spaces.make === true ? { make: true } : {}), ...(tools.spaces.inProject === true ? { inProject: true } : {}) } } : {}),
         ...(tools.schedules ? { schedules: { timeZone: tools.schedules.timeZone, webSearch: tools.schedules.webSearch, advanced: tools.schedules.advanced } } : {}),
         ...(tools.browser === true ? { browser: true } : {}),
+        ...(tools.browser === true && tools.browserApart === true && tools.browserModel ? { browserModel: { provider: tools.browserModel.provider, id: tools.browserModel.id, info: tools.browserModel.info } } : {}),
         ...(tools.browser === true && tools.browserApart === true ? { browserApart: true } : {}),
         ...(tools.browser === true && tools.browserFirst === true ? { browserFirst: true } : {}),
         ...(tools.browser === true && tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}),
@@ -743,7 +749,7 @@ export function validateRunSpec(input) {
         ...(tools.inputs?.length ? { inputs: tools.inputs.map((file) => ({ name: file.name, mimeType: file.mimeType || '', data: file.data })) } : {})
       },
       ...(input.documents ? { documents: { linkedPages: input.documents.linkedPages === true, ...(translator ? { translator } : {}) } } : {}),
-      secrets: { providerKey: secrets.providerKey, ...(secrets.searchKey ? { searchKey: secrets.searchKey } : {}), ...(secrets.searchKeyAlt ? { searchKeyAlt: secrets.searchKeyAlt } : {}), ...(secrets.translatorKey ? { translatorKey: secrets.translatorKey } : {}), ...(secrets.sttKey ? { sttKey: secrets.sttKey } : {}), ...(secrets.imageKey ? { imageKey: secrets.imageKey } : {}), ...(secrets.embeddingKey ? { embeddingKey: secrets.embeddingKey } : {}), ...(tools.spaces && secrets.usageKeys ? { usageKeys: { ...secrets.usageKeys } } : {}) }
+      secrets: { providerKey: secrets.providerKey, ...(secrets.searchKey ? { searchKey: secrets.searchKey } : {}), ...(secrets.searchKeyAlt ? { searchKeyAlt: secrets.searchKeyAlt } : {}), ...(secrets.browserKey ? { browserKey: secrets.browserKey } : {}), ...(secrets.translatorKey ? { translatorKey: secrets.translatorKey } : {}), ...(secrets.sttKey ? { sttKey: secrets.sttKey } : {}), ...(secrets.imageKey ? { imageKey: secrets.imageKey } : {}), ...(secrets.embeddingKey ? { embeddingKey: secrets.embeddingKey } : {}), ...(tools.spaces && secrets.usageKeys ? { usageKeys: { ...secrets.usageKeys } } : {}) }
     }
   };
 }

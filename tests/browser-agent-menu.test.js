@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { createBrowserAgentMenu, startBrowserAgentMenu, BROWSER_MENU_BUTTON_ID } from '../src/app/ui/browser-agent/browser-agent-menu.js';
 import { isBrowserOn, setBrowserOn } from '../src/app/runtime/server-reply/browser-switch.js';
+import { SERVICES, getService, provideService } from '../src/app/runtime/services.js';
 import browserAgentTexts from '../src/data/i18n/parts/browser-agent.js';
 
 const en = browserAgentTexts.en;
@@ -20,7 +21,7 @@ const setup = ({ conversation = { id: 'c1' }, vision = true, access = { ok: true
   const menu = createBrowserAgentMenu({
     document,
     getActiveConversation: () => current,
-    normalizeConversationModel: () => (vision ? { provider: 'gemini', id: 'gemini-2.5-flash', name: 'Gemini' } : { provider: 'openrouter', id: 'some/text-only-model', name: 'Text only' }),
+    normalizeConversationModel: () => (vision ? { provider: 'gemini', id: 'gemini-4-neon', name: 'Gemini' } : { provider: 'opencode-go', id: 'opencode-go/deepseek-v4-pro', name: 'Text only' }),
     text,
     client: { getAccess: async () => { asked.push(1); return access; } },
     showNotification: (message, kind) => notes.push([message, kind])
@@ -124,7 +125,6 @@ test('words that ask for a browser switch it on once for the conversation, with 
   const blind = setup({ conversation: { id: 'c3' }, vision: false });
   assert.equal(await blind.menu.autoEnable('Open a browser'), false);
   assert.deepEqual(blind.notes.at(-1), [text('baMenuNoVision'), 'warning']);
-  assert.equal(blind.asked.length, 0, 'the server is not asked');
   blind.window.happyDOM.abort();
 
   const temporary = setup({ conversation: { id: 'c4', retentionMode: 'ephemeral' } });
@@ -173,4 +173,34 @@ test('the chip of the box stands while the browser agent is on and the model can
   window.dispatchEvent(new window.CustomEvent(BROWSER_SWITCH_EVENT));
   assert.deepEqual(draws, ['draw', 'draw'], 'a switch made in the menu draws the chips again');
   window.happyDOM.abort();
+});
+
+test('a chat model that sees no pictures: with a model for the browser that has its key the row works; without its key the person is told that; someone without a place is told about the place, not about models', async () => {
+  const keys = {};
+  provideService(SERVICES.replyParts, { getConfig: () => ({ browserModel: 'nvidia/moonshotai/kimi-k3.1-pro' }), getApiKeyForProvider: (provider) => keys[provider] || '' });
+  try {
+    const t = setup({ conversation: { id: 'c7' }, vision: false });
+    const button = t.menu.sync();
+    assert.equal(button.style.opacity, '0.5');
+    await t.menu.toggle();
+    assert.deepEqual(t.notes.at(-1), [en.baMenuNoKey, 'warning']);
+    keys.nvidia = 'k';
+    t.menu.sync();
+    assert.equal(button.style.opacity, '');
+    await t.menu.toggle();
+    assert.equal(isBrowserOn('c7'), true);
+    // The key goes away while it is on: nothing browses, the row can be switched on no more, and the person is told once.
+    delete keys.nvidia;
+    const before = t.notes.length;
+    t.menu.tellIfUnable({ id: 'c7' });
+    t.menu.tellIfUnable({ id: 'c7' });
+    assert.deepEqual(t.notes.slice(before), [[en.baMenuNoKey, 'warning']]);
+    assert.equal(t.menu.ready({ id: 'c7' }), false);
+    t.window.happyDOM.abort();
+    const stranger = setup({ conversation: { id: 'c8' }, vision: false, access: { ok: true, allowed: false, codes: [] } });
+    await stranger.menu.toggle();
+    assert.deepEqual(stranger.notes, [[en.baMenuNeedInvite, 'warning']]);
+    stranger.window.happyDOM.abort();
+  } finally { provideService(SERVICES.replyParts, null); }
+  assert.equal(getService(SERVICES.replyParts), null);
 });

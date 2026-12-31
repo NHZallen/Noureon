@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { formatSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { createServerReply, LOCAL_REASONS, localizeServerError, planServerReply, ServerReplyError } from '../src/app/runtime/server-reply/server-reply.js';
+import { setBrowserOn } from '../src/app/runtime/server-reply/browser-switch.js';
 import { SERVER_REPLY_TEXTS, serverReplyText } from '../src/app/runtime/server-reply/server-reply-texts.js';
 
 const KEY = 'sk-provider-key-value';
@@ -934,4 +935,28 @@ test('a task for the browser goes without Gemini\'s own search, which cannot sta
   assert.deepEqual(planServerReply({ conversation, webSearchEnabled: true, provider: 'gemini', advanced: true }), { ok: true, webSearch: 'off', advanced: true });
   assert.deepEqual(planServerReply({ conversation, webSearchEnabled: true, researchByModel: true, provider: 'openrouter' }), { ok: true, webSearch: 'research' });
   assert.deepEqual(planServerReply({ conversation: { id: 'c1', messages: [] }, webSearchEnabled: true, provider: 'gemini' }), { ok: true, webSearch: 'grounding' });
+});
+
+test('with the browser on, the model the person chose for it goes along with its key; without a key for it, or without a choice, nothing of it does', async () => {
+  const kept = globalThis.localStorage;
+  const store = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => { store.set(key, String(value)); } } });
+  try {
+    setBrowserOn(CONVERSATION.id, true);
+    const keys = { gemini: KEY, nvidia: 'nv-key' };
+    const sent = async (config, have = keys) => {
+      const { reply, calls } = harness({ getApiKeyForProvider: (name) => have[name] || '' });
+      assert.equal((await reply.start(startArgs({ modelInfo: { provider: 'gemini', id: 'gemini-4-neon', name: 'G' }, config }))).ok, true);
+      return JSON.parse(calls[0].options.body);
+    };
+    const chosen = await sent({ browserModel: 'nvidia/moonshotai/kimi-k3.1-pro' });
+    assert.equal(chosen.tools.browserApart, true);
+    assert.deepEqual([chosen.tools.browserModel.provider, chosen.tools.browserModel.id, chosen.secrets.browserKey, chosen.secrets.providerKey], ['nvidia', 'nvidia/moonshotai/kimi-k3.1-pro', 'nv-key', KEY]);
+    for (const spec of [await sent({}), await sent({ browserModel: 'nvidia/moonshotai/kimi-k3.1-pro' }, { gemini: KEY })]) {
+      assert.equal(spec.tools.browserApart, true);
+      assert.ok(!('browserModel' in spec.tools) && !('browserKey' in spec.secrets));
+    }
+  } finally {
+    if (kept === undefined) delete globalThis.localStorage; else globalThis.localStorage = kept;
+  }
 });

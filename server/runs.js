@@ -544,7 +544,7 @@ export function createRunManager({
             log('checkpoint_failed', { runId, message: String(error?.message || '').slice(0, 160) });
           }
         }
-      }) : isWork && spec.done ? spec.done : await (isResearch ? executeDeepResearch : execute)({
+      }) : isWork && spec.done ? spec.done : await (isResearch ? executeDeepResearch : isWork ? (args) => browserWork.work(runId, execute, args) : execute)({
         spec,
         secrets,
         signal: controller.signal,

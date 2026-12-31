@@ -208,6 +208,17 @@ test('the browser switch of a conversation is a plain true or false, kept for a 
   const firstOf = structuredClone(on); firstOf.tools.browserFirst = true;
   assert.equal(validateRunSpec(firstOf).spec.tools.browserFirst, true, 'the message is a task for the browser');
   assert.equal(validateRunSpec(on).spec.tools.browserFirst, undefined);
+  // The model the person chose for the browser comes with the key of its provider, and only when the browser is worked apart.
+  const worker = { provider: 'nvidia', id: 'moonshotai/kimi-k3.1-pro', info: { id: 'kimi' } };
+  const apart = structuredClone(on); Object.assign(apart.tools, { browserApart: true, browserModel: worker }); apart.secrets.browserKey = 'nv-key';
+  assert.deepEqual(validateRunSpec(apart).spec.tools.browserModel, worker);
+  assert.equal(validateRunSpec(apart).spec.secrets.browserKey, 'nv-key');
+  const keyless = structuredClone(apart); delete keyless.secrets.browserKey;
+  assert.equal(validateRunSpec(keyless).ok, false);
+  const together = structuredClone(apart); delete together.tools.browserApart;
+  assert.equal(validateRunSpec(together).ok, false);
+  const stray = structuredClone(on); stray.secrets.browserKey = 'nv-key';
+  assert.equal(validateRunSpec(stray).ok, false);
   const noKeep = structuredClone(on); noKeep.tools.browserKeepLogin = false;
   assert.equal(validateRunSpec(noKeep).spec.tools.browserKeepLogin, false, 'a person who does not want the login kept says so');
   const keeps = structuredClone(on); keeps.tools.browserKeepLogin = true;

@@ -209,7 +209,9 @@ export function normalizeBrowserRecord(browser) {
   const end = BROWSER_ENDS.includes(browser.end) && (browser.end !== 'lent' || lent) ? browser.end : 'done';
   // The work goes on, or went on, as a run of its own while the person talked (server/browser-work.js): the page follows it by this id.
   const run = /^[0-9a-f-]{36}$/i.test(browser.run) ? String(browser.run) : '';
-  return steps.length || run ? { end, ...(run ? { run } : {}), ...(lent ? { lent } : {}), steps, ...(plan.length ? { plan } : {}), ...(steers.length ? { steers } : {}), ...(frame ? { frame } : {}) } : null;
+  // The model chosen for the browser could not be used: the name of the one that worked it instead.
+  const fallback = run ? oneLine(browser.fallback, 80) : '';
+  return steps.length || run ? { end, ...(run ? { run } : {}), ...(fallback ? { fallback } : {}), ...(lent ? { lent } : {}), steps, ...(plan.length ? { plan } : {}), ...(steers.length ? { steers } : {}), ...(frame ? { frame } : {}) } : null;
 }
 
 const COUNCIL_STAGES = ['translation', 'firstRound', 'deliberation', 'synthesis'];

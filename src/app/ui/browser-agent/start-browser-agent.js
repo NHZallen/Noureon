@@ -1,8 +1,11 @@
 // Starts the settings tab of the browser agent (ui/browser-agent/browser-agent-settings.js), on every device. Loaded after the page, like the rail and the keyboard shortcuts; the tab is drawn again when the settings open.
 
 import { mountBrowserAgentSection } from './browser-agent-settings.js';
+import { BROWSER_SWITCH_EVENT } from './browser-chip.js';
 import * as client from '../../runtime/browser-agent/browser-agent-client.js';
 import { clearPendingInvite, readPendingInvite } from '../../runtime/browser-agent/browser-invite-link.js';
+import { MODELS, getProviderLabel } from '../../runtime/shell/model-registry.js';
+import { SERVICES, getService } from '../../runtime/services.js';
 import { USER_READY_EVENT, hasCloudAccount } from '../../runtime/features/user-ready.js';
 
 /** deps: document, configAccess (the settings), saveConfig(), getLanguage(), i18n (the tables of the texts). Returns { section }. */
@@ -11,7 +14,30 @@ export function startBrowserAgent({ document, configAccess, saveConfig = async (
   const language = () => { try { return getLanguage() || 'zh-TW'; } catch { return 'zh-TW'; } };
   const text = (key) => String((i18n[language()] || i18n['zh-TW'] || {})[key] ?? key);
   let section = null;
-  const mount = () => { section = mountBrowserAgentSection({ document, text, client, configAccess, saveConfig, locale: language() }); };
+  const keyOf = (provider) => { const parts = getService(SERVICES.replyParts); return !parts || Boolean(parts.getApiKeyForProvider(provider)); };
+  // The list of the models for the browser: the one of the scheduled tasks (its groups, its search), with the models that can work it.
+  const chooseModel = async ({ anchor, current, onPick }) => {
+    const parts = getService(SERVICES.replyParts);
+    if (!parts) return;
+    const [{ modelGroups }, { canWorkBrowser }, { openChoices }, { modelPickerText }] = await Promise.all([
+      import('../../runtime/schedule/task-choice.js'), import('../../runtime/browser-agent/browser-model.js'), import('../schedule/schedule-choices.js'), import('../model-picker/model-picker-texts.js'),
+      import('../../../styles/projects.css').catch(() => {}), import('../../../styles/schedule.css').catch(() => {}), import('../../../styles/schedule-wide.css').catch(() => {})
+    ]);
+    const able = new Set(MODELS.filter(canWorkBrowser).map((model) => model.id));
+    const words = (key) => modelPickerText(language(), key);
+    const groups = modelGroups({ config: parts.getConfig(), hasKey: (provider) => Boolean(parts.getApiKeyForProvider(provider)), current, recentLabel: words('recent'), betaLabel: words('beta') })
+      .map((group) => ({ label: group.label, items: group.models.filter(({ id }) => able.has(id)).map(({ id, name, provider, find }) => ({ value: id, label: name, note: provider, find })) }))
+      .filter((group) => group.items.length);
+    openChoices({
+      document, root: document.body, anchor, title: text('baModel'), current, phone: !win.matchMedia?.('(min-width: 768px)')?.matches,
+      search: { label: words('searchModels'), none: words('noResults') },
+      groups: [{ items: [{ value: '', label: text('baModelSame') }] }, ...groups],
+      // (The chip of the box depends on it: a model that sees nothing has the browser only with this one.)
+      onPick: async (id) => { await onPick(id); win.dispatchEvent(new win.CustomEvent(BROWSER_SWITCH_EVENT)); }
+    });
+  };
+  const models = { words: (id) => { const model = id && MODELS.find((entry) => entry.id === id); return model ? `${model.name} · ${keyOf(model.provider) ? getProviderLabel(model.provider) : text('baModelNoKey')}` : ''; }, choose: (options) => { void chooseModel(options).catch((error) => console.warn('The list of the models did not open.', error)); } };
+  const mount = () => { section = mountBrowserAgentSection({ document, text, client, configAccess, saveConfig, locale: language(), models }); };
   import('../../../styles/browser-agent-settings.css').catch((error) => { console.warn('The styles of the browser agent settings did not load.', error); }).then(mount);
   const settings = document.getElementById('settings-modal');
   if (settings && typeof win.MutationObserver === 'function') {

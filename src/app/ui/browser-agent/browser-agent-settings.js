@@ -28,6 +28,7 @@ const icon = (document, paths, size = 18) => {
 };
 // The marks in front of the rows (the same line style as the rest of the settings).
 const KEEP = '<path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 4v5h-5"></path>';
+const MODEL = '<rect x="5" y="5" width="14" height="14" rx="3"></rect><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"></path>';
 const CLOCK = '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>';
 const TRASH = '<path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"></path><path d="M9 7V4h6v3"></path>';
 const ACCOUNTS = '<circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6"></path><path d="M18 14.4c1.8.8 3 2.6 3 5.6"></path>';
@@ -50,9 +51,10 @@ export const formatSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 *
 
 /**
  * deps: document, text(key), client (runtime/browser-agent/browser-agent-client.js), configAccess + saveConfig (the "stay logged in" choice is a setting that goes to the cloud), locale.
+ * models: { words(id) (the name and who gives it, '' when there is none), choose({ anchor, current, onPick }) (opens the list) }, for the model that works the browser.
  * Adds the tab once (after "Tool models") and draws it. Returns { refresh() } or null when the page has no list of settings parts.
  */
-export function mountBrowserAgentSection({ document, text, client, configAccess = null, saveConfig = async () => {}, locale = 'en' }) {
+export function mountBrowserAgentSection({ document, text, client, configAccess = null, saveConfig = async () => {}, locale = 'en', models = null }) {
   const nav = document.getElementById('settings-nav');
   const anchorNav = nav?.querySelector('[data-section="tool-models"]') || nav?.lastElementChild;
   const anchorSection = document.getElementById('tool-models-section') || document.querySelector('.settings-section:last-of-type');
@@ -333,6 +335,32 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     return page;
   }
 
+  // The model that works the browser: the one of the chat, or one the person picks from the list (with its search).
+  function modelBlock() {
+    const block = el('section', 'ba-sec');
+    const card = el('div', 'ba-card');
+    const chosen = () => configAccess?.getConfig?.().browserModel || '';
+    const open = el('button', 'ba-row ba-row-link');
+    open.type = 'button';
+    open.setAttribute('aria-haspopup', 'listbox');
+    const words = body(text('baModel'), models.words(chosen()) || text('baModelSame'));
+    const chevron = el('span', 'ba-chevron');
+    chevron.append(icon(document, CHEVRON_RIGHT, 16));
+    open.append(mark(MODEL), words, chevron);
+    open.addEventListener('click', () => models.choose({
+      anchor: open,
+      current: chosen(),
+      onPick: async (id) => {
+        configAccess?.mutateConfig?.({ browserModel: id });
+        words.querySelector('.ba-desc').textContent = models.words(id) || text('baModelSame');
+        try { await saveConfig(); } catch { /* the choice stays on this device until the next save */ }
+      }
+    }));
+    card.append(open);
+    block.append(card);
+    return block;
+  }
+
   function stateBlock(profile) {
     const block = el('section', 'ba-sec');
     block.append(secTitle('baSecState'));
@@ -434,7 +462,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       if (view === 'login') root.append(loginPage(current));
       else if (view === 'accounts') root.append(accountsPage(list));
       else {
-        root.append(accountsEntry(list.length), stateBlock(profile?.ok ? profile : { exists: false }));
+        root.append(...(models && access.allowed ? [modelBlock()] : []), accountsEntry(list.length), stateBlock(profile?.ok ? profile : { exists: false }));
         if (access.codes.length) root.append(codesBlock(access.codes));
       }
     }

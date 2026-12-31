@@ -4,6 +4,7 @@
 // the reply that started it, and the record of that message is put right at the end (`withBrowserRecord`).
 
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
+import { modelSupportsVision } from '../src/app/runtime/shell/model-registry.js';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { MAX_PLAN_TASKS, MAX_TASK_CHARS } from './browser-plan.js';
 import { createBrowserFirst } from './browser-first.js';
@@ -139,6 +140,9 @@ export function workSpecOf({ chat, order, resultMessageId, messageId, runId, now
     `The work list:\n${order.tasks.map((task, index) => `${index + 1}. ${task.text}`).join('\n')}`
   ].filter(Boolean).join('\n\n');
   const { reasoningEffort, generation, language } = request;
+  // (The depth of thinking was chosen for the model of the chat: another one takes its own.)
+  const model = tools.browserModel || chat.model;
+  const depth = model === chat.model && reasoningEffort ? { reasoningEffort } : {};
   return {
     protocol: chat.protocol,
     clientVersion: chat.clientVersion,
@@ -146,7 +150,7 @@ export function workSpecOf({ chat, order, resultMessageId, messageId, runId, now
     conversationId: chat.conversationId,
     assistantMessageId: resultMessageId,
     sequence: null,
-    model: chat.model,
+    model,
     request: {
       history: shortHistory(request.history || []),
       // (A picture or a file of the message goes with it: "find this", "send this file there".)
@@ -154,7 +158,7 @@ export function workSpecOf({ chat, order, resultMessageId, messageId, runId, now
       systemInstruction: WORKER_INSTRUCTION(now),
       language,
       ...(generation ? { generation } : {}),
-      ...(reasoningEffort ? { reasoningEffort } : {})
+      ...depth
     },
     tools: { webSearch: 'off', searchProvider: tools.searchProvider, searchDepth: tools.searchDepth, advanced: false, browser: true, ...(tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}), ...(tools.inputs ? { inputs: tools.inputs } : {}) },
     work: {
@@ -200,14 +204,38 @@ export function withBrowserRecord(parts, record) {
   return parts.map((part, index) => (index === at ? { ...part, text: `${formatSandboxRunBlock({ ...run, browser: record })}${text}` } : part));
 }
 
+/**
+ * The work with the model the person chose for the browser; when that one cannot even begin (its key is refused, it is gone, there is no credit), the model of the chat does it. `began()`: something was done already
+ * (then a failure is a failure); `onFallback(name)` is told which model took over.
+ */
+export async function withFallback({ write, args, began, onFallback }) {
+  const { spec, secrets, signal } = args;
+  const { chat } = spec.work;
+  try {
+    return await write(args);
+  } catch (error) {
+    if (spec.model.id === chat.model.id && spec.model.provider === chat.model.provider) throw error;
+    if (began() || signal?.aborted) throw error;
+    // (The model of the chat sees no pictures: nobody can stand in, and the person is told what to change.)
+    if (!modelSupportsVision(chat.model.info)) {
+      error.message = `The model set for the browser, ${spec.model.info?.name || spec.model.id}, cannot be used now: ${error.message} The model of this chat cannot see pictures, so it cannot take over. The user can check the API key, or choose another model in the settings of the browser agent.`;
+      throw error;
+    }
+    onFallback(String(chat.model.info?.name || chat.model.id), error);
+    const { reasoningEffort } = chat.request;
+    return write({ ...args, resume: null, spec: { ...spec, model: chat.model, request: { ...spec.request, ...(reasoningEffort ? { reasoningEffort } : {}) } }, secrets: { ...secrets, providerKey: secrets.chatKey } });
+  }
+}
+
 /** Follows the events of the work, so that how it stands can be told at any moment, and kept when it breaks off. */
 export function createWorkState(order) {
   const state = { task: order.task, tasks: order.tasks.map((task) => ({ text: task.text, status: 'todo' })), domain: '', waiting: '' };
   const steps = [];
+  let fallback = '';
   return {
     get now() { return { ...state }; },
     /** The steps and the work list so far, as the record of a message keeps them. */
-    record: () => ({ steps: steps.slice(), plan: state.tasks.map((task) => ({ ...task })) }),
+    record: () => ({ steps: steps.slice(), plan: state.tasks.map((task) => ({ ...task })), ...(fallback ? { fallback } : {}) }),
     note(event) {
       if (event?.type !== 'browser') return;
       if (event.event === 'plan' && Array.isArray(event.tasks)) state.tasks = event.tasks.map((task) => ({ text: task.text, status: task.status || 'todo' }));
@@ -215,6 +243,7 @@ export function createWorkState(order) {
         state.domain = event.domain || state.domain;
         if (steps.length < 80) steps.push({ action: String(event.action || ''), domain: String(event.domain || ''), label: String(event.label || '') });
       }
+      if (event.event === 'fallback') fallback = event.name;
       if (event.event === 'ask') state.waiting = String(event.kind || 'question');
       if (event.event === 'answer') state.waiting = '';
     }

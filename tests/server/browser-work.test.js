@@ -60,21 +60,21 @@ function world({ rules, chat = [], from = null }) {
     store: createRunStore({ db, limits: LIMITS }), db, vault, browser,
     log: (what, info) => log.push([what, info]),
     fetchImpl: async (url, options) => {
-      const body = JSON.parse(options.body);
+      const body = { ...JSON.parse(options.body), key: new Headers(options.headers).get('authorization') };
       asked.push(body);
       const rule = rules.find((entry) => entry.when(body, asked));
       if (!rule) throw new Error('no rule for this request');
       return rule.then(body, options);
     }
   });
-  const send = (n, text, tools = {}) => manager.start({
+  const send = (n, text, tools = {}, { keys = {}, info = {} } = {}) => manager.start({
     userId: USER,
     spec: {
       protocol: 4, clientVersion: '20.9.0', conversationId: CHAT, assistantMessageId: uuid(n), sequence: n,
-      model: { provider: 'openrouter', id: 'openrouter:openai/gpt-6', info: { id: 'openrouter:openai/gpt-6', apiId: 'openai/gpt-6', provider: 'openrouter', name: 'GPT-6', visionCapable: true } },
+      model: { provider: 'openrouter', id: 'openrouter:openai/gpt-6', info: { id: 'openrouter:openai/gpt-6', apiId: 'openai/gpt-6', provider: 'openrouter', name: 'GPT-6', visionCapable: true, ...info } },
       request: { history: [], currentMessage: { parts: [{ text }] }, systemInstruction: 'You are the one who talks.', language: 'en' },
       tools: { webSearch: 'off', advanced: false, browser: true, browserApart: true, ...tools },
-      secrets: { providerKey: 'sk-test' }
+      secrets: { providerKey: 'sk-test', ...keys }
     }
   });
   return { manager, messages, runs, vault, log, asked, browserCalls, send, giveToPerson: () => { open = { sessionId: 'b12345678', conversationId: CHAT }; lent = 'mabc1234-abcdef012345'; } };
@@ -259,4 +259,33 @@ test('the server is updated while the browser works, and once more while the res
   assert.equal([...three.messages.values()].at(-1).parts[0].text, 'It rains.');
   assert.equal(liftSandboxRunBlock(three.messages.get(uuid(1)).parts[0].text).run.browser.end, 'done');
   await until(() => [...three.runs.values()].every((row) => row.status === 'done'), 'the records');
+});
+
+// ---- The model the person chose for the browser ----
+const KIMI = { provider: 'nvidia', id: 'moonshotai/kimi-k3.1-pro', info: { id: 'nvidia/moonshotai/kimi-k3.1-pro', apiId: 'moonshotai/kimi-k3.1-pro', provider: 'nvidia', name: 'Kimi', visionCapable: true } };
+const SEES = 'anthropic/claude-sonnet-5.6'; // a chat model that sees pictures; the one of `send` is on no such list
+const talks = [{ when: isReport, then: () => says('It rains.') }, { when: (body) => afterTool(body, 'browser_start'), then: () => says('I am looking.') }, { when: (body) => !isWorker(body), then: () => calls('browser_start', START) }];
+
+test('the chosen model works the browser with its own key; the one of the chat talks and tells the result with its own', async () => {
+  const w = world({ rules: [{ when: (body) => isWorker(body) && /kimi/.test(body.model), then: () => says('Rain.') }, ...talks] });
+  await w.send(1, 'open the news', { browserModel: KIMI }, { keys: { browserKey: 'nv-key' } });
+  await until(() => w.messages.size === 2, 'the result');
+  assert.equal(w.asked.find(isWorker).key, 'Bearer nv-key');
+  assert.ok(w.asked.filter((body) => !isWorker(body)).every((body) => body.key === 'Bearer sk-test' && /gpt-6/.test(body.model)));
+});
+
+test('a chosen model that cannot be used: the one of the chat works the browser, and the card says so; not when that one sees no pictures', async () => {
+  const refused = { when: (body) => isWorker(body) && /kimi/.test(body.model), then: () => new Response('{"error":{"message":"invalid key"}}', { status: 401 }) };
+  const w = world({ rules: [refused, { when: (body) => isWorker(body) && body.key === 'Bearer sk-test', then: () => says('Rain.') }, ...talks] });
+  await w.send(1, 'open the news', { browserModel: KIMI }, { keys: { browserKey: 'nv-key' }, info: { id: SEES } });
+  await until(() => w.messages.size === 2, 'the result');
+  const card = liftSandboxRunBlock(w.messages.get(uuid(1)).parts[0].text).run.browser;
+  assert.deepEqual([card.end, card.fallback], ['done', 'GPT-6']);
+  assert.equal([...w.messages.values()].at(-1).parts[0].text, 'It rains.');
+  assert.ok(!JSON.stringify(w.log).includes('nv-key'));
+  const blind = world({ rules: [refused, { when: (body) => isWorker(body) && !/kimi/.test(body.model), then: () => { throw new Error('it sees no pictures'); } }, ...talks] });
+  await blind.send(1, 'open the news', { browserModel: KIMI }, { keys: { browserKey: 'nv-key' } });
+  await until(() => blind.messages.size === 2, 'the message that says it did not work');
+  assert.equal(liftSandboxRunBlock(blind.messages.get(uuid(1)).parts[0].text).run.browser.end, 'failed');
+  assert.match(text(blind.asked.find(isReport)), /The model set for the browser, Kimi, cannot be used now: invalid key.*settings of the browser agent/, 'the person is told what to change');
 });
