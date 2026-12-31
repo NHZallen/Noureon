@@ -167,6 +167,8 @@ export function checkActionSize(action) {
   return json;
 }
 const safeScriptPath = (value) => { if (typeof value !== 'string' || !value.startsWith('/') || /[\s,:=]/.test(value)) throw new Error('bad script path'); return value; };
+// (page-look.mjs stands beside cdp-actions.mjs, which reads it.)
+const actionFiles = (scriptPath) => ['-v', `${scriptPath}:/app/cdp-actions.mjs:ro`, '-v', `${scriptPath.replace(/[^/]*$/, '')}page-look.mjs:/app/page-look.mjs:ro`];
 const SIDECAR_LIMITS = ['--cap-drop=ALL', '--security-opt', 'no-new-privileges', '--read-only', '--user', '65534:65534', '--memory', '256m', '--pids-limit', '64'];
 
 /** One DevTools action, run in a throw-away container that joins the browser's network (the DevTools port is never published). */
@@ -174,7 +176,7 @@ export function sidecarArgs({ sessionId, scriptPath, action }) {
   safeScriptPath(scriptPath);
   const json = checkActionSize(action);
   const viaStdin = STDIN_ACTIONS.includes(action?.type);
-  return ['run', '--rm', ...(viaStdin ? ['-i'] : []), '--network', `container:${containerName(sessionId)}`, ...SIDECAR_LIMITS, '-v', `${scriptPath}:/app/cdp-actions.mjs:ro`, SIDECAR_IMAGE, 'node', '/app/cdp-actions.mjs', viaStdin ? '--stdin' : json];
+  return ['run', '--rm', ...(viaStdin ? ['-i'] : []), '--network', `container:${containerName(sessionId)}`, ...SIDECAR_LIMITS, ...actionFiles(scriptPath), SIDECAR_IMAGE, 'node', '/app/cdp-actions.mjs', viaStdin ? '--stdin' : json];
 }
 
 /** The long-lived sidecar of one browser: the same limits and the same network as the one-action container, kept for the whole session; the actions come in on standard input (cdp-service.mjs). It ends by itself when standard input does. */
@@ -182,7 +184,7 @@ export const sidecarServiceName = (sessionId) => `noureon-sidecar-${checkSession
 export function sidecarServiceArgs({ sessionId, actionsPath, servicePath }) {
   safeScriptPath(actionsPath); safeScriptPath(servicePath);
   return ['run', '--rm', '-i', '--name', sidecarServiceName(sessionId), '--label', `noureon.sidecar=${checkSessionId(sessionId)}`, '--network', `container:${containerName(sessionId)}`, ...SIDECAR_LIMITS,
-    '-v', `${actionsPath}:/app/cdp-actions.mjs:ro`, '-v', `${servicePath}:/app/cdp-service.mjs:ro`, SIDECAR_IMAGE, 'node', '/app/cdp-service.mjs'];
+    ...actionFiles(actionsPath), '-v', `${servicePath}:/app/cdp-service.mjs:ro`, SIDECAR_IMAGE, 'node', '/app/cdp-service.mjs'];
 }
 export const sidecarRemoveArgs = (sessionId) => ['rm', '-f', sidecarServiceName(sessionId)];
 

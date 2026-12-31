@@ -103,3 +103,8 @@ test('empty is: nearly no words and nothing to act on', () => {
   assert.equal(looksEmpty(page(20, 3)), false);
   assert.equal(looksEmpty(page(400, 0)), false);
 });
+
+test('a page whose words are in a frame or a web component is not waited for as if it were empty', () => {
+  assert.equal(looksEmpty({ elements: [], text: '' }), true);
+  assert.equal(looksEmpty({ elements: [], text: '', content: 'words '.repeat(60) }), false);
+});

@@ -15,7 +15,7 @@ SERVICE="$APP/service"
 BACKUP="$APP/service.bak-before-update"
 UNIT=noureon-browser-host.service
 PAGE="${NOUREON_BROWSER_CHECK_URL:-https://example.com/}"
-FILES="auth.mjs cdp-actions.mjs cdp-service.mjs call.mjs check-origin.mjs config.mjs docker-adapter.mjs docker-args.mjs main.mjs server.mjs session-manager.mjs egress-proxy.mjs live.mjs live-proxy.mjs neko-api.mjs"
+FILES="auth.mjs cdp-actions.mjs page-look.mjs cdp-service.mjs call.mjs check-origin.mjs config.mjs docker-adapter.mjs docker-args.mjs main.mjs server.mjs session-manager.mjs egress-proxy.mjs live.mjs live-proxy.mjs neko-api.mjs"
 fail() { echo "STOP: $1" >&2; exit 1; }
 
 [ "$(id -u)" = "0" ] || fail "run this as root (sudo)"

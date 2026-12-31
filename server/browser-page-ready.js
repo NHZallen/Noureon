@@ -23,7 +23,8 @@ const sizeOf = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().length;
 // (On a page with nearly no words a few more are news: a small sign-in form.)
 const grew = (before, after) => after > before + (before < 80 ? 10 : Math.max(80, before * 0.1));
 /** Nothing to act on and nearly no words: the content is not out yet. */
-export const looksEmpty = (page) => (page?.elements?.length || 0) <= 1 && sizeOf(page?.text) < 200;
+// (`content` has the words of frames and web components too, which are not in the plain text: such a page is not waited for as if it were empty.)
+export const looksEmpty = (page) => (page?.elements?.length || 0) <= 1 && Math.max(sizeOf(page?.text), sizeOf(page?.content)) < 200;
 
 /**
  * `stopped()` is true when the reply was stopped, or the person holds the browser. Times are counted by the clock and by what was slept, whichever is more.

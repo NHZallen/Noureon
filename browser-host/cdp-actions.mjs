@@ -4,7 +4,9 @@
 //   node cdp-actions.mjs '{"type":"navigate","url":"https://example.com/"}'
 //   actions: navigate {url, tabId?}   screenshot {tabId?, format?: "png"|"jpeg", quality?}   text {tabId?, maxChars?}   tabs {op: "list"|"new"|"close"|"activate"|"reload", tabId?, url?}
 //   snapshot {tabId?, maxChars?}  the page as a list of things to act on, each with a number (`ref`) that stays good while the page stays the same document
-//   click {ref, tabId?}   type {ref, text, submit?, tabId?}   press {key, tabId?}   scroll {direction: "up"|"down"|"left"|"right"|"top"|"bottom", tabId?}   back {tabId?}   wait {ms}
+//   snapshot {inOrder: true, scrolled?, tabId?, maxChars?}  the same page as `content`: words and things in the order of the page, the part around the window when it is long (page-look.mjs); `elements` is every thing of it. `scrolled`: it follows a scroll, menus that stay on the screen are not told again
+//   click {ref, tabId?}   type {ref, text, submit?, tabId?}   press {key, tabId?}   scroll {direction: "up"|"down"|"left"|"right"|"top"|"bottom", by?, tabId?}   back {tabId?}   wait {ms}
+//   Without tabId an action is on the tab in front, which is the one the person sees; a click that opens a new tab answers with that one (`newTab`).
 //   clear-site {sites: ["example.com"]}  logs the browser out of those sites: their cookies and what they stored (local storage, caches) are removed; says how many cookies went
 //   download {ref? | url?, maxBytes?, tabId?}  does what makes the page send a file (a click on the thing, or the address) and takes the file itself out of the browser: { name, mime, size, base64 }; the file is not kept in the browser
 //   fill-card {card: {number, expMonth, expYear, expYear4, cvc, name, line1?, …}, origins: ["https://…"], tabId?}  (also on standard input)  types the card into the fields of the page it can find; says which fields it filled and which it did not find, never a value
@@ -13,6 +15,7 @@
 //   fill-login {username?, password?, origins: ["https://…"], tabId?}  (body arrives on standard input: `--stdin`)  fills the visible login fields of the page, only when the page is of one of `origins`; says which
 //   fields it filled, never their values. A password field is never read and never typed into by the other actions (logins go through the password vault, design doc §7).
 import { pathToFileURL } from 'node:url';
+import { FIELD_ROLES, MOST_WINDOWS, findRef, frameCorner, framesOf, lookAtPage } from './page-look.mjs';
 
 const MAX_URL = 4096;
 /** Only web pages may be opened. Not chrome://, file://, javascript:, data:, blob:, view-source:, devtools:, extension pages, or addresses with a password in them. */
@@ -95,10 +98,31 @@ async function inTabOrder(cdp, pages) {
     return orderByCreation(pages, listed.map((item) => item.id));
   } catch { return pages; }
 }
+// The tab in front: the one that is drawn. Of several windows (a site's sign-in window over the page) it is the one that has the keyboard, else the newest.
+async function stateOfTabs(cdp, pages) {
+  return Promise.all(pages.map(async (page) => {
+    let session;
+    try {
+      session = await attach(cdp, page.targetId);
+      const state = await cdp.send('Runtime.evaluate', { expression: '(document.visibilityState === "visible" ? 1 : 0) + (document.visibilityState === "visible" && document.hasFocus() ? 1 : 0)', returnByValue: true }, session, 2000);
+      return Number(state.result?.value) || 0;
+    } catch { return 0; } finally { if (session) await cdp.send('Target.detachFromTarget', { sessionId: session }).catch(() => {}); }
+  }));
+}
+async function frontTab(cdp, pages) {
+  if (pages.length < 2) return pages[0];
+  const states = await stateOfTabs(cdp, pages);
+  const best = Math.max(...states);
+  if (!best) return pages[0];
+  const front = pages.filter((_, i) => states[i] === best);
+  if (front.length === 1) return front[0];
+  const newestFirst = await fetch(`${cdp.devtools}/json/list`).then((answer) => answer.json(), () => []);
+  return newestFirst.map((item) => front.find((page) => page.targetId === item.id)).find(Boolean) || front[0];
+}
 async function pickTab(cdp, tabId) {
   const pages = await pagesOf(cdp);
   if (tabId) { const found = pages.find((p) => p.targetId === tabId); if (!found) throw new Error('no such tab'); return found.targetId; }
-  if (pages.length) return pages[0].targetId;
+  if (pages.length) return (await frontTab(cdp, pages)).targetId;
   return (await cdp.send('Target.createTarget', { url: 'about:blank' })).targetId;
 }
 async function attach(cdp, targetId) { return (await cdp.send('Target.attachToTarget', { targetId, flatten: true })).sessionId; }
@@ -152,6 +176,8 @@ async function describeHere(cdp, sessionId) {
   return JSON.parse(here.result?.value || '{}');
 }
 
+const enableDom = async (cdp, sessionId) => { await cdp.send('DOM.enable', {}, sessionId).catch(() => {}); await cdp.send('Runtime.enable', {}, sessionId).catch(() => {}); };
+
 // Where an element is on the screen (after scrolling it into view), as the middle of its first box.
 async function centerOf(cdp, sessionId, ref) {
   await cdp.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: ref }, sessionId).catch(() => {});
@@ -159,6 +185,18 @@ async function centerOf(cdp, sessionId, ref) {
   const quad = (quads || []).find((q) => q.length === 8);
   if (!quad) throw new Error('that element is not on the page any more or cannot be seen: take a new snapshot');
   return { x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4, y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4 };
+}
+// The same for a thing of a look, which may be in a frame of another site: the frame is brought into the window too, and its place is added.
+async function pointOf(cdp, sessionId, place) {
+  if (!place.frame) return centerOf(cdp, sessionId, place.node);
+  const frames = await framesOf(cdp, sessionId);
+  const chain = [];
+  for (let at = frames.find((frame) => frame.targetId === place.frame.targetId) || place.frame; at; at = frames.find((frame) => frame.sessionId === at.parentSession)) chain.unshift(at);
+  for (const frame of chain) await frameCorner(cdp, frame).then(({ backendNodeId }) => cdp.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }, frame.parentSession)).catch(() => {});
+  const inside = await centerOf(cdp, place.sessionId, place.node);
+  let { x, y } = inside;
+  for (const frame of chain) { const corner = await frameCorner(cdp, frame); x += corner.x; y += corner.y; }
+  return { x, y };
 }
 
 // Where a point of the page is on the live screen, as 0 to 1 of the whole screen: the picture the person sees has the tabs and the address bar over the page, so their height is added
@@ -196,7 +234,35 @@ const QUIET_PROBE = `new Promise((resolve) => {
   const tick = () => { const now = performance.now(); if (now - last >= 120 || now - start >= 1200) { observer.disconnect(); resolve(true); } else setTimeout(tick, 40); };
   setTimeout(tick, 120);
 })`;
-async function settle(cdp, sessionId) {
+// After a scroll only what comes in or goes counts (a moving advertisement changes its style all the time): 0.25 s when nothing does, as before.
+const QUIET_LIST_PROBE = `new Promise((resolve) => {
+  const start = performance.now(); let last = 0;
+  const observer = new MutationObserver((list) => { if (list.some((entry) => entry.addedNodes.length)) last = performance.now(); });
+  observer.observe(document, { subtree: true, childList: true });
+  const tick = () => { const now = performance.now(); if ((now - start >= 250 && (!last || now - last >= 150)) || now - start >= 1200) { observer.disconnect(); resolve(true); } else setTimeout(tick, 50); };
+  setTimeout(tick, 250);
+})`;
+// The tab an action opened (a link that opens in a new one), when there is one: it is in front now, so it is waited for until it is loaded (at most 10 s) and the answer is about it.
+async function openedTab(cdp, { targetId, before }) {
+  const known = new Set(before.map((page) => page.targetId));
+  const page = (await pagesOf(cdp).catch(() => [])).find((entry) => !known.has(entry.targetId) && entry.openerId === targetId);
+  if (!page) return null;
+  try {
+    const session = await attach(cdp, page.targetId);
+    let here = {};
+    for (let waited = 0; waited < 10_000; waited += 100) {
+      const state = await cdp.send('Runtime.evaluate', { expression: 'JSON.stringify({ url: location.href, title: document.title, ready: document.readyState })', returnByValue: true }, session, 5000).catch(() => null);
+      here = JSON.parse(state?.result?.value || '{}');
+      if (here.ready === 'complete' && here.url !== 'about:blank') break;
+      if (here.url === 'about:blank' && waited >= 3000) break; // (an empty tab stays empty)
+      await wait(100);
+    }
+    return { tabId: page.targetId, url: here.url || page.url, title: here.title || '', newTab: true };
+  } catch { return { tabId: page.targetId, url: page.url, title: page.title, newTab: true }; }
+}
+
+// `place` is where the action was (findRef); `tab` { targetId, before } are the tabs there were before it: a new one that it opened is what the answer is about.
+async function settle(cdp, sessionId, { place = null, tab = null } = {}) {
   const since = (method) => cdp.events.slice(cdp.mark || 0).some((e) => e.sessionId === sessionId && e.method === method);
   let loading = false;
   for (let waited = 0; waited < NAVIGATION_WINDOW_MS && !loading; waited += 25) {
@@ -204,18 +270,21 @@ async function settle(cdp, sessionId) {
     if (!loading) await wait(25);
   }
   loading = loading || since('Page.frameStartedLoading');
+  const opened = tab && await openedTab(cdp, tab);
+  if (opened) return opened;
   if (loading) {
     for (let i = 0; i < 200 && !since('Page.frameStoppedLoading'); i += 1) await wait(50);
     await wait(60);
   } else {
-    await cdp.send('Runtime.evaluate', { expression: QUIET_PROBE, awaitPromise: true, returnByValue: true }, sessionId, 4000).catch(() => null);
+    // (After an action in a frame of another site, the frame is what changes.)
+    await Promise.all([sessionId, ...(place?.frame ? [place.sessionId] : [])].map((session) => cdp.send('Runtime.evaluate', { expression: QUIET_PROBE, awaitPromise: true, returnByValue: true }, session, 4000).catch(() => null)));
     // The page may have started to load while it was being looked at (the old document answers until the new one arrives).
     if (since('Page.frameStartedLoading')) {
       for (let i = 0; i < 200 && !since('Page.frameStoppedLoading'); i += 1) await wait(50);
       await wait(60);
     }
   }
-  return describeHere(cdp, sessionId).catch(() => ({}));
+  return tab && await openedTab(cdp, tab) || describeHere(cdp, sessionId).catch(() => ({}));
 }
 
 
@@ -534,7 +603,9 @@ async function uploadFiles(cdp, action, targetId, sessionId) {
     total += Math.floor(file.base64.length * 0.75);
   }
   if (total > MAX_UPLOAD_BYTES) throw new Error('the files are larger than the page may be given at once');
-  const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: ref }, sessionId).catch(() => { throw new Error('that element is not on the page any more: take a new snapshot'); });
+  const place = await findRef(cdp, sessionId, ref);
+  if (place.frame) await enableDom(cdp, place.sessionId);
+  const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: place.node }, place.sessionId).catch(() => { throw new Error('that element is not on the page any more: take a new snapshot'); });
   const declaration = `function (files) {
     var input = this;
     if (!(input instanceof HTMLInputElement && input.type === "file")) {
@@ -553,7 +624,7 @@ async function uploadFiles(cdp, action, targetId, sessionId) {
     input.dispatchEvent(new Event("change", { bubbles: true }));
     return "ok:" + input.files.length;
   }`;
-  const answer = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: declaration, arguments: [{ value: list.map((file) => ({ name: file.name, mime: typeof file.mime === 'string' ? file.mime.slice(0, 100) : '', base64: file.base64 })) }], returnByValue: true }, sessionId, 45_000);
+  const answer = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: declaration, arguments: [{ value: list.map((file) => ({ name: file.name, mime: typeof file.mime === 'string' ? file.mime.slice(0, 100) : '', base64: file.base64 })) }], returnByValue: true }, place.sessionId, 45_000);
   const result = String(answer.result?.value || '');
   if (result === 'no_file_field') throw new Error('that element is not a file field: look for the button or field that takes a file');
   if (result === 'single_file_only') throw new Error('that field takes one file only');
@@ -586,7 +657,7 @@ async function downloadFile(cdp, action, targetId, sessionId) {
   };
   try {
     if (action.ref) {
-      const { x, y } = await centerOf(cdp, sessionId, checkRef(action.ref));
+      const { x, y } = await pointOf(cdp, sessionId, await findRef(cdp, sessionId, checkRef(action.ref)));
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
       await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, sessionId);
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, sessionId);
@@ -606,10 +677,81 @@ async function downloadFile(cdp, action, targetId, sessionId) {
   }
 }
 
+// ---- What scrolls: the page itself, or, where the page stands still (most web apps), the box in the middle of the window. In a page that is one frame, the frame. ----
+const SCROLLER = `(win) => {
+  const document = win.document;
+  const root = document.scrollingElement || document.documentElement;
+  const flow = (el) => win.getComputedStyle(el).overflowY;
+  const still = (el) => el && /hidden|clip/.test(flow(el));
+  if (root.scrollHeight > win.innerHeight + 4 && !still(document.documentElement) && !(still(document.body) && flow(document.documentElement) === 'visible')) return { root, box: root };
+  const scrolls = (el) => el.scrollHeight > el.clientHeight + 4 && el.clientHeight > 80 && /auto|scroll|overlay/.test(flow(el));
+  const up = (el) => { for (let at = el; at; at = at.assignedSlot || at.parentElement || at.getRootNode().host) if (scrolls(at)) return at; return null; };
+  const under = (x, y) => { let el = document.elementFromPoint(x, y); while (el && el.shadowRoot) { const deeper = el.shadowRoot.elementFromPoint(x, y); if (!deeper || deeper === el) break; el = deeper; } return el; };
+  for (const [x, y] of [[0.5, 0.5], [0.65, 0.65], [0.35, 0.6]]) {
+    const el = under(win.innerWidth * x, win.innerHeight * y);
+    if (el && /^I?FRAME$/.test(el.tagName)) return { root, box: root, frame: el };
+    const box = el && up(el);
+    if (box) return { root, box };
+  }
+  let largest = null; let area = 0;
+  for (const el of document.querySelectorAll('div,main,section,ul,ol,article,aside,nav')) if (el.clientHeight * el.clientWidth > area && scrolls(el)) { largest = el; area = el.clientHeight * el.clientWidth; }
+  return { root, box: largest || root };
+}`;
+// The same, going into the frames of the same site: { win, root, box, frame } (`frame` is one of another site, whose document is asked for in its own session). `use` is a function of (win, root, box).
+const withScroller = (use) => `(() => {
+  const find = ${SCROLLER};
+  let win = window; let found = find(win);
+  for (let depth = 0; depth < 4 && found.frame && found.frame.contentDocument; depth += 1) { win = found.frame.contentWindow; found = find(win); }
+  return (${use})(win, found.root, found.box, found.frame);
+})()`;
+/** The session whose document scrolls: the one of the tab, or of a frame of another site that fills the middle of the window. */
+async function scrollSession(cdp, sessionId) {
+  let session = sessionId;
+  for (let depth = 0; depth < 3; depth += 1) {
+    const found = await cdp.send('Runtime.evaluate', { expression: withScroller('(win, root, box, frame) => frame || null'), returnByValue: false }, session, 5000).catch(() => null);
+    if (!found?.result?.objectId) break;
+    const { node } = await cdp.send('DOM.describeNode', { objectId: found.result.objectId }, session).catch(() => ({ node: null }));
+    const next = (await framesOf(cdp, sessionId)).find((frame) => frame.targetId === node?.frameId);
+    if (!next) break;
+    session = next.sessionId;
+    await enableDom(cdp, session);
+  }
+  return session;
+}
+
+async function lookInOrder(cdp, sessionId, action) {
+  const where = await cdp.send('Runtime.evaluate', { expression: 'JSON.stringify({ url: location.href, title: document.title, text: (document.body ? document.body.innerText : "").slice(0, 12000), width: innerWidth, view: innerHeight })', returnByValue: true }, sessionId);
+  const page = JSON.parse(where.result?.value || '{}');
+  // The value of a field that holds a secret (and of one that cannot be checked) is not given: the page says of each field with a value what kind it is.
+  const secretsOf = async (session, things) => {
+    const fields = [...things].filter(([, thing]) => FIELD_ROLES.has(thing.role) && thing.value !== undefined);
+    await Promise.all(fields.slice(0, 120).map(async ([node, thing]) => {
+      const checked = await isPasswordField(cdp, session, node).catch(() => ({ password: true }));
+      if (checked.password) { delete thing.value; thing.role = 'password field'; } else if (checked.kind) { delete thing.value; thing.filled = true; thing.secret = checked.kind; }
+    }));
+    for (const [, thing] of fields.slice(120)) delete thing.value;
+  };
+  const [look, scroll, tabs] = await Promise.all([
+    lookAtPage(cdp, sessionId, { maxChars: action.maxChars, view: { width: page.width || 1280, height: page.view || 800 }, url: page.url, scrolled: action.scrolled === true, secretsOf }),
+    scrollState(cdp, sessionId),
+    pagesOf(cdp).then((pages) => pages.length, () => 1)
+  ]);
+  const text = String(page.text || '').replace(/\n{3,}/g, '\n\n');
+  const { partial = false, ...part } = look.part;
+  return { url: page.url, title: page.title, scroll, tabs, ...look, part: { ...part, above: partial && scroll.y > 4 }, text: text.slice(0, 4000), truncated: text.length > 4000 };
+}
+
+async function scrollState(cdp, sessionId) {
+  const session = await scrollSession(cdp, sessionId);
+  const state = await cdp.send('Runtime.evaluate', { expression: withScroller('(win, root, box) => JSON.stringify({ y: Math.round(box === root ? win.scrollY : box.scrollTop), height: box.scrollHeight, view: box === root ? win.innerHeight : box.clientHeight })'), returnByValue: true }, session, 5000).catch(() => null);
+  return JSON.parse(state?.result?.value || '{}');
+}
+
 async function pageAction(cdp, action, targetId, sessionId) {
   cdp.mark = cdp.events.length;
   if (action.type === 'snapshot') {
     await maskForModel(cdp, sessionId);
+    if (action.inOrder === true) return { ok: true, tabId: targetId, ...await lookInOrder(cdp, sessionId, action) };
     await cdp.send('Accessibility.enable', {}, sessionId).catch(() => {});
     const { nodes } = await cdp.send('Accessibility.getFullAXTree', {}, sessionId, 30_000);
     const elements = elementsOfTree(nodes);
@@ -633,44 +775,67 @@ async function pageAction(cdp, action, targetId, sessionId) {
   if (action.type === 'download') return downloadFile(cdp, action, targetId, sessionId);
   if (action.type === 'upload') return uploadFiles(cdp, action, targetId, sessionId);
   if (action.type === 'click') {
-    const ref = checkRef(action.ref);
-    const { x, y } = await centerOf(cdp, sessionId, ref);
+    const place = await findRef(cdp, sessionId, checkRef(action.ref));
+    const { x, y } = await pointOf(cdp, sessionId, place);
+    const before = await pagesOf(cdp);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, sessionId);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, sessionId);
     const at = await screenPointOf(cdp, sessionId, x, y);
-    return { ok: true, tabId: targetId, ...(at ? { at } : {}), ...(await settle(cdp, sessionId)) };
+    return { ok: true, tabId: targetId, ...(at ? { at } : {}), ...(await settle(cdp, sessionId, { place, tab: { targetId, before } })) };
   }
   if (action.type === 'type') {
     const ref = checkRef(action.ref);
     if (typeof action.text !== 'string' || action.text.length > 2000) throw new Error('text must be a string of at most 2000 characters');
-    const { objectId, password, kind } = await isPasswordField(cdp, sessionId, ref);
+    const place = await findRef(cdp, sessionId, ref);
+    if (place.frame) await enableDom(cdp, place.sessionId);
+    const { objectId, password, kind } = await isPasswordField(cdp, place.sessionId, place.node);
     if (password) throw new Error('a password field is filled with the login tool, not typed into');
     if (['card', 'code', 'bank'].includes(kind)) throw new Error('a field for a card, a code or a bank number is filled by the user (browser_request_payment, browser_request_code, or taking over), not typed into');
     // Where the field is (the circle of the model goes there); a field that cannot be measured only has no circle.
-    const at = await centerOf(cdp, sessionId, ref).then((point) => screenPointOf(cdp, sessionId, point.x, point.y), () => null);
-    const focused = await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { this.focus(); if (typeof this.select === "function") this.select(); return document.activeElement === this; }', returnByValue: true }, sessionId);
+    const at = await pointOf(cdp, sessionId, place).then((point) => screenPointOf(cdp, sessionId, point.x, point.y), () => null);
+    const focused = await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { this.focus(); if (typeof this.select === "function") this.select(); return this.getRootNode().activeElement === this; }', returnByValue: true }, place.sessionId);
     if (focused.result?.value !== true) throw new Error('that element cannot take text');
-    if (action.text) await cdp.send('Input.insertText', { text: action.text }, sessionId); else await pressKey(cdp, sessionId, 'Delete');
-    if (action.submit) await pressKey(cdp, sessionId, 'Enter');
-    return { ok: true, tabId: targetId, ...(at ? { at } : {}), ...(await settle(cdp, sessionId)) };
+    const before = action.submit ? await pagesOf(cdp) : null;
+    if (action.text) await cdp.send('Input.insertText', { text: action.text }, place.sessionId); else await pressKey(cdp, place.sessionId, 'Delete');
+    if (action.submit) await pressKey(cdp, place.sessionId, 'Enter');
+    return { ok: true, tabId: targetId, ...(at ? { at } : {}), ...(await settle(cdp, sessionId, { place, tab: before && { targetId, before } })) };
   }
   if (action.type === 'press') {
+    const before = await pagesOf(cdp);
     await pressKey(cdp, sessionId, String(action.key));
-    return { ok: true, tabId: targetId, ...(await settle(cdp, sessionId)) };
+    return { ok: true, tabId: targetId, ...(await settle(cdp, sessionId, { tab: { targetId, before } })) };
   }
   if (action.type === 'scroll') {
-    const SCROLLS = { up: 'scrollBy(0, -innerHeight * 0.8)', down: 'scrollBy(0, innerHeight * 0.8)', left: 'scrollBy(-innerWidth * 0.8, 0)', right: 'scrollBy(innerWidth * 0.8, 0)', top: 'scrollTo(0, 0)', bottom: 'scrollTo(0, document.documentElement.scrollHeight)' };
-    const expression = SCROLLS[action.direction];
-    if (!expression) throw new Error('direction is up, down, left, right, top or bottom');
-    await cdp.send('Runtime.evaluate', { expression }, sessionId);
-    await wait(250);
-    const here = await cdp.send('Runtime.evaluate', { expression: 'JSON.stringify({ y: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight })', returnByValue: true }, sessionId);
-    return { ok: true, tabId: targetId, scroll: JSON.parse(here.result?.value || '{}') };
+    if (!['up', 'down', 'left', 'right', 'top', 'bottom'].includes(action.direction)) throw new Error('direction is up, down, left, right, top or bottom');
+    // `by`: how many pixels down the last look ended (page-look.mjs `part.to`): the scroll goes on there, at least a part of a window.
+    const by = Number.isFinite(action.by) && action.by > 0 ? Math.floor(action.by) : 0;
+    const session = await scrollSession(cdp, sessionId);
+    const moved = await cdp.send('Runtime.evaluate', { expression: withScroller(`(win, root, box) => {
+      const y = () => Math.round(box === root ? win.scrollY : box.scrollTop);
+      const view = box === root ? win.innerHeight : box.clientHeight;
+      const width = box === root ? win.innerWidth : box.clientWidth;
+      const from = [y(), box.scrollLeft];
+      const go = { up: { top: -view * 0.8 }, down: { top: ${by} ? Math.min(view * ${MOST_WINDOWS}, Math.max(view * 0.3, ${by} - 40)) : view * 0.8 }, left: { left: -width * 0.8 }, right: { left: width * 0.8 }, top: { top: -box.scrollHeight }, bottom: { top: box.scrollHeight } }[${JSON.stringify(action.direction)}];
+      (box === root ? win : box).scrollBy({ ...go, behavior: 'instant' });
+      return JSON.stringify([from, [y(), box.scrollLeft]]);
+    }`), returnByValue: true }, session);
+    const [from, to] = JSON.parse(moved.result?.value || '[[0,0],[0,0]]');
+    // A list that brings in more when its end is near is given a moment; a page that adds nothing is not waited for longer.
+    await cdp.send('Runtime.evaluate', { expression: QUIET_LIST_PROBE, awaitPromise: true, returnByValue: true }, session, 4000).catch(() => null);
+    return { ok: true, tabId: targetId, moved: from[0] !== to[0] || from[1] !== to[1], scroll: await scrollState(cdp, sessionId) };
   }
   if (action.type === 'back') {
     const history = await cdp.send('Page.getNavigationHistory', {}, sessionId);
-    if (history.currentIndex < 1) throw new Error('there is no page to go back to');
+    if (history.currentIndex < 1) {
+      // A tab that a link opened has no page before it: back closes it, and the tab it came from is in front again (as a phone does it).
+      const pages = await pagesOf(cdp);
+      const from = pages.find((page) => page.targetId === pages.find((own) => own.targetId === targetId)?.openerId);
+      if (!from) throw new Error('there is no page to go back to');
+      await cdp.send('Target.closeTarget', { targetId });
+      await cdp.send('Target.activateTarget', { targetId: from.targetId });
+      return { ok: true, tabId: from.targetId, url: from.url, title: from.title, closedTab: true };
+    }
     await cdp.send('Page.navigateToHistoryEntry', { entryId: history.entries[history.currentIndex - 1].id }, sessionId);
     return { ok: true, tabId: targetId, ...(await settle(cdp, sessionId)) };
   }
@@ -706,16 +871,8 @@ export async function runAction(action, devtools = 'http://127.0.0.1:9222') {
     if (action.type === 'tabs') {
       if (action.op === 'list') {
         const pages = (await inTabOrder(cdp, await pagesOf(cdp))).slice(0, 12);
-        // The tab in front is the one that is visible (a tab that is not in front draws nothing).
-        const visible = await Promise.all(pages.map(async (p) => {
-          try {
-            const session = await attach(cdp, p.targetId);
-            const state = await cdp.send('Runtime.evaluate', { expression: 'document.visibilityState', returnByValue: true }, session, 5000);
-            await cdp.send('Target.detachFromTarget', { sessionId: session }).catch(() => {});
-            return state.result?.value === 'visible';
-          } catch { return false; }
-        }));
-        return { ok: true, tabs: pages.map((p, i) => ({ tabId: p.targetId, url: p.url, title: p.title, active: visible[i] })) };
+        const front = await frontTab(cdp, pages);
+        return { ok: true, tabs: pages.map((p) => ({ tabId: p.targetId, url: p.url, title: p.title, active: p.targetId === front?.targetId })) };
       }
       if (action.op === 'activate') {
         if (!action.tabId) throw new Error('tabId is needed');

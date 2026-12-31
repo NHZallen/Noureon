@@ -82,6 +82,7 @@ test('a DevTools action runs in a throw-away container in the browser network, w
   const args = sidecarArgs({ sessionId: GOOD.sessionId, scriptPath: '/opt/noureon-browser/cdp-actions.mjs', action: { type: 'navigate', url: 'https://example.com/' } });
   assert.ok(pairs(args).includes(`--network container:${containerName(GOOD.sessionId)}`));
   assert.ok(args.includes('--cap-drop=ALL') && args.includes('--read-only') && pairs(args).includes('--user 65534:65534'));
+  assert.ok(pairs(args).includes('-v /opt/noureon-browser/page-look.mjs:/app/page-look.mjs:ro'), 'the file the actions read stands beside them');
   assert.equal(args.at(-1), JSON.stringify({ type: 'navigate', url: 'https://example.com/' }), 'the action is one argument, never a shell string');
   assert.throws(() => sidecarArgs({ sessionId: GOOD.sessionId, scriptPath: '/x y', action: {} }), /script path/);
   assert.throws(() => sidecarArgs({ sessionId: GOOD.sessionId, scriptPath: '/x', action: { big: 'a'.repeat(9000) } }), /too large/);
@@ -193,6 +194,7 @@ test('the long-lived sidecar has the limits of the one-action sidecar, its own n
   assert.ok(args.includes('-i') && args.includes('--rm'));
   assert.ok(args.includes('container:noureon-browser-sess-12345678') && args.includes(sidecarServiceName('sess-12345678')));
   assert.ok(!args.includes('--privileged') && !args.includes('-p') && !args.includes('--publish'), 'no port is published');
+  assert.ok(args.includes('/opt/s/page-look.mjs:/app/page-look.mjs:ro'));
   assert.deepEqual(args.slice(-3), ['node:22-alpine', 'node', '/app/cdp-service.mjs']);
   assert.deepEqual(sidecarRemoveArgs('sess-12345678'), ['rm', '-f', 'noureon-sidecar-sess-12345678']);
   assert.throws(() => sidecarServiceArgs({ sessionId: 'sess-12345678', actionsPath: '/opt/s/a.mjs:rw', servicePath: '/opt/s/b.mjs' }), /bad script path/);

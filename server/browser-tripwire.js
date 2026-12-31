@@ -46,7 +46,8 @@ const ABOUT_PAY = [
   /\b(pago|pagar|total a pagar|finalizar (la )?compra)\b/i
 ];
 
-const CLICKABLE = new Set(['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'switch']);
+// ('clickable' is something that can be clicked and does not say what it is: it counts as a button.)
+const CLICKABLE = new Set(['button', 'clickable', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'switch']);
 const any = (list, name) => list.some((pattern) => pattern.test(name));
 
 /** Whether the page takes a card (the elements of a snapshot). */
@@ -67,11 +68,12 @@ export function tripwireFor(element, page = {}) {
   if (!element || !CLICKABLE.has(element.role)) return null;
   const name = String(element.name || '').trim();
   if (!name || name.length > 120) return null;
+  const isButton = element.role === 'button' || element.role === 'clickable';
   if (any(PAY, name)) return 'payment';
   if (any(DELETE, name)) return 'delete';
   if (any(CHANGE, name)) return 'change';
-  if (page.takesCard && element.role === 'button' && any(SEND, name)) return 'payment';
-  if (page.subject && element.role === 'button' && GENERIC_NAME.test(name)) return page.subject;
+  if (page.takesCard && isButton && any(SEND, name)) return 'payment';
+  if (page.subject && isButton && GENERIC_NAME.test(name)) return page.subject;
   return null;
 }
 
