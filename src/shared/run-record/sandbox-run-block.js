@@ -187,7 +187,8 @@ export function normalizeConnectors(connectors) {
 }
 
 // What the browser agent did in a reply (server/executor.js): the steps as the card showed them and how it ended. The message draws the tag "Done" from it.
-const BROWSER_ENDS = ['running', 'done', 'failed', 'cancelled', 'timeup'];
+// `lent`: the browser stayed with the person when the reply was over; `lent` of the record is the mark the page finds it by (server/browser-sessions.js).
+const BROWSER_ENDS = ['running', 'done', 'failed', 'cancelled', 'timeup', 'lent'];
 const BROWSER_TASK_STATES = ['todo', 'doing', 'done'];
 const oneLine = (value, limit) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
 export function normalizeBrowserRecord(browser) {
@@ -204,7 +205,9 @@ export function normalizeBrowserRecord(browser) {
     .slice(0, 12);
   // What the person added while the browser worked (the reply was not cut for it).
   const steers = (Array.isArray(browser.steers) ? browser.steers : []).map((entry) => ({ text: oneLine(entry?.text, 300), at: Math.max(0, Math.min(1000, Math.round(Number(entry?.at) || 0))) })).filter((entry) => entry.text).slice(0, 20);
-  return steps.length ? { end: BROWSER_ENDS.includes(browser.end) ? browser.end : 'done', steps, ...(plan.length ? { plan } : {}), ...(steers.length ? { steers } : {}), ...(frame ? { frame } : {}) } : null;
+  const lent = browser.end === 'lent' && /^[a-z0-9]{6,12}-[a-f0-9]{12}$/.test(browser.lent) ? browser.lent : '';
+  const end = BROWSER_ENDS.includes(browser.end) && (browser.end !== 'lent' || lent) ? browser.end : 'done';
+  return steps.length ? { end, ...(lent ? { lent } : {}), steps, ...(plan.length ? { plan } : {}), ...(steers.length ? { steers } : {}), ...(frame ? { frame } : {}) } : null;
 }
 
 const COUNCIL_STAGES = ['translation', 'firstRound', 'deliberation', 'synthesis'];

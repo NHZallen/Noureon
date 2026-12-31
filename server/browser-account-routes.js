@@ -2,7 +2,7 @@
 // delete it all), and for the people in charge: stopping every browser and making codes. Whoever is signed in may ask where they stand; the rest follows the rules named on each route.
 //   GET    /v1/browser/access                     -> { allowed, admin, revoked, codes: [{ code, used, usedBy? }] }   (usedBy: the address of the person, masked)
 //   POST   /v1/browser/redeem                     { code } -> { ok }
-//   GET    /v1/browser/status                     -> { open, conversationId?, state?, idleMsLeft?, taskMsLeft?, closedReason? }   (the person's own browser, for the countdown of the tag)
+//   GET    /v1/browser/status                     -> { open, conversationId?, state?, idleMsLeft?, taskMsLeft?, lent?, sessionId?, closedReason? }   (the person's own browser, for the countdown of the tag; `lent`: they have it to themselves)
 //   GET    /v1/browser/profile                    -> { exists, sizeBytes?, updatedAt?, lastUsedAt?, sites: [], keepDays }   (sites to be logged out of at the next start; keepDays 0: kept for ever)
 //   POST   /v1/browser/profile/keep               { days } -> { ok }     (after how many days without use a login goes: 0 never, 30, 90, 180, 365)
 //   POST   /v1/browser/profile/logout             { origin } -> { ok }   (the site is logged out when the next browser starts, or now when one is running)

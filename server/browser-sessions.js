@@ -150,7 +150,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       const session = own(id, userId);
       // While the person holds the browser the model looks at nothing: a look puts the dots back on the fields the eye of the person has opened (the host does it before every look of the model), and a look
       // that was already on its way when they took over (an action that looks at the page by itself, a wait that ended) would close the eye at once (found with the host, 2026-11-20).
-      if ((action?.type === 'snapshot' || action?.type === 'screenshot') && session.holder && !(session.holdGraceUntil && now() > session.holdGraceUntil)) {
+      if ((action?.type === 'snapshot' || action?.type === 'screenshot') && (session.lent || (session.holder && !(session.holdGraceUntil && now() > session.holdGraceUntil)))) {
         throw new BrowserSessionError('The user holds the browser.', 'held');
       }
       return host.action(session.id, action, options);
@@ -175,8 +175,8 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       const answer = await host.control(session.id, request);
       session.holder = request?.mode === 'user' ? String(request.viewerId || 'viewer') : null;
       session.holdGraceUntil = 0;
-      // Given back to the model: what was shown as typed is dots again (a look of the model puts them back first anyway).
-      if (!session.holder) hide(session);
+      // Given back to the model: what was shown as typed is dots again (a look of the model puts them back first anyway), and the browser is not the person's own any more.
+      if (!session.holder) { session.lent = ''; hide(session); }
       return answer;
     },
     /** The eye of the live screen: shows what is typed into fields that hold a secret as it is typed, and only while the person holds the browser (they ask for the dots again, or give the browser back). */
@@ -193,6 +193,20 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       if (session?.holder && session.holdGraceUntil && now() > session.holdGraceUntil) { session.holder = null; session.holdGraceUntil = 0; hide(session); }
       return Boolean(session?.holder);
     },
+    /**
+     * The browser is the person's own from now on (they asked for it, or a reply ended while they held it; NOU-290): the model does nothing in it and cannot close it, also after the reply is over and while no
+     * screen is connected, until they give it back (`control`), a message of theirs asks the model to go on in it (`takeBack`), or it is closed. Returns the mark of this time (the message keeps it: the page
+     * finds the browser of a message again by it); lending what is lent already gives the same mark.
+     */
+    lend(id, userId) {
+      const session = own(id, userId);
+      if (!session.lent) session.lent = `${now().toString(36)}-${randomBytes(6).toString('hex')}`;
+      return session.lent;
+    },
+    /** The mark of the browser the person has as their own, or ''. */
+    lentTo(userId) { return byId.get(byUser.get(userId))?.lent || ''; },
+    /** The model has the browser again (a message of the person asked for something in it). */
+    async takeBack(id, userId) { return this.control(id, userId, { mode: 'model' }); },
     async screen(id, userId, ratio) { return host.setScreen(own(id, userId).id, ratio); },
     /** What the person does with the tabs from the screen (the list, a new tab, switching, closing, reloading, back, an address): only these, only for the owner of the browser. */
     async tabAction(id, userId, request) {
@@ -275,10 +289,10 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
     /** A reply (`key`: anything of its own) is at work with this browser from now on, until `workDone(key)`: while one is, another conversation has to ask before it takes the browser. */
     atWork(id, userId, key) { if (byId.get(id)?.userId === userId) workers.set(key, id); },
     workDone(key) { workers.delete(key); },
-    /** Whether somebody is using the browser the person has open: a reply at work, or the person holding it on the live screen. */
+    /** Whether somebody is using the browser the person has open: a reply at work, or the person (holding it on the live screen, or having it as their own). */
     inUse(userId) {
       const id = byUser.get(userId);
-      return Boolean(id) && (this.heldByUser(userId) || [...workers.values()].includes(id));
+      return Boolean(id) && (this.heldByUser(userId) || Boolean(byId.get(id)?.lent) || [...workers.values()].includes(id));
     },
     /**
      * Gives the browser the person has open to another conversation, when nobody is using it: { sessionId }, or null (none is open, it is in use, or this conversation wants the logins treated otherwise).
@@ -317,7 +331,8 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
     count: () => byId.size,
     has: (userId) => byUser.has(userId),
     /**
-     * Where the person's browser stands now, for the countdown on the tag of a finished reply: { open, conversationId?, state?, idleMsLeft?, taskMsLeft?, closedReason? }. `closedReason` ('idle', 'task_max')
+     * Where the person's browser stands now, for the countdown on the tag of a finished reply: { open, conversationId?, state?, idleMsLeft?, taskMsLeft?, lent?, sessionId?, closedReason? }.
+     * `lent` (with the `sessionId` for the live screen) is there while the person has it as their own. `closedReason` ('idle', 'task_max')
      * is there when the host closed the last one by itself within the last day. Asks the host once; a host that does not answer says the browser is not known to be open.
      */
     async status(userId) {
@@ -329,6 +344,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
         const live = state?.state === 'ready' || state?.state === 'starting' || state?.state === 'queued';
         return {
           open: live, conversationId: session.conversationId || '', state: state?.state || '',
+          ...(session.lent ? { lent: session.lent, sessionId: session.id } : {}),
           ...(Number.isFinite(state?.idleMsLeft) ? { idleMsLeft: Math.max(0, Math.round(state.idleMsLeft)) } : {}),
           ...(Number.isFinite(state?.taskMsLeft) ? { taskMsLeft: Math.max(0, Math.round(state.taskMsLeft)) } : {})
         };

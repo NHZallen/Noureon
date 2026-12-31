@@ -13,6 +13,7 @@ function setup({ allowed = true, sessions = {} } = {}) {
     sessions: {
       viewer: async (...a) => { calls.push(['viewer', ...a]); return sessions.viewer ? sessions.viewer() : { viewerId: 'v-1', token: 'tok', host: 'live.example.com', wsPath: '/s/x/api/ws' }; },
       closeViewer: async (...a) => { calls.push(['closeViewer', ...a]); },
+      closeSoon: (...a) => { calls.push(['closeSoon', ...a]); if (a[1] !== 'user-1' || a[0] !== SID) throw new BrowserSessionError('no', 'not_found'); return true; },
       control: async (...a) => { calls.push(['control', ...a]); return { control: a[2].mode }; },
       reveal: async (...a) => { calls.push(['reveal', ...a]); return { ok: true, on: a[2] }; },
       screen: async (...a) => { calls.push(['screen', ...a]); return { ratio: a[2], width: 1280, height: 720 }; },
@@ -119,4 +120,12 @@ test('the viewer of a lost stream goes with ?reconnect=1, which the sessions are
   assert.deepEqual(t.calls.at(-1), ['closeViewer', SID, 'user-1', 'v-1', { reconnecting: true }]);
   await t.run('DELETE', `/v1/browser/${SID}/viewer/v-1`);
   assert.deepEqual(t.calls.at(-1), ['closeViewer', SID, 'user-1', 'v-1', { reconnecting: false }]);
+});
+
+test('the person closes the browser they have as their own, after the reply is over; nobody else can (NOU-290)', async () => {
+  const t = setup();
+  assert.deepEqual((await t.run('POST', `/v1/browser/${SID}/close`)).sent, { status: 200, payload: { ok: true } });
+  assert.deepEqual(t.calls, [['closeSoon', SID, 'user-1']]);
+  assert.ok((await t.run('POST', '/v1/browser/b99999999999/close')).failed, 'not a browser of theirs');
+  assert.ok((await setup({ allowed: false }).run('POST', `/v1/browser/${SID}/close`)).failed);
 });

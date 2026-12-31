@@ -430,3 +430,31 @@ test('the server does not stop while a browser is on its way out', async () => {
   await all;
   assert.equal(w.saved.length, 1);
 });
+
+test('a browser given to the person stays theirs with no screen connected, until it is given back, taken back or closed; the model looks at nothing in it (NOU-290)', async () => {
+  const w = world();
+  w.host.control = async (id, request) => ({ control: request.mode });
+  w.host.closeViewer = async () => ({});
+  const { sessionId } = await w.sessions.open(A, { conversationId: 'c1' });
+  assert.equal(w.sessions.lentTo(A), '');
+  assert.throws(() => w.sessions.lend(sessionId, B), (error) => error.code === 'not_found');
+  const mark = w.sessions.lend(sessionId, A);
+  assert.match(mark, /^[a-z0-9]{1,12}-[a-f0-9]{12}$/);
+  assert.equal(w.sessions.lend(sessionId, A), mark, 'lent already: the same mark');
+  await w.sessions.control(sessionId, A, { mode: 'user', viewerId: 'v1' });
+  await w.sessions.closeViewer(sessionId, A, 'v1');
+  assert.equal(w.sessions.heldByUser(A), false);
+  assert.equal(w.sessions.lentTo(A), mark, 'the page was closed: it is still theirs');
+  assert.equal(w.sessions.inUse(A), true, 'another conversation asks first');
+  assert.equal(w.sessions.takeOver(A, 'c2'), null);
+  await assert.rejects(w.sessions.action(sessionId, A, { type: 'screenshot' }), (error) => error.code === 'held');
+  w.host.get = async () => ({ state: 'ready', taskMsLeft: 60_000 });
+  assert.deepEqual(await w.sessions.status(A), { open: true, conversationId: 'c1', state: 'ready', lent: mark, sessionId, taskMsLeft: 60_000 });
+  await w.sessions.takeBack(sessionId, A);
+  assert.equal(w.sessions.lentTo(A), '');
+  assert.equal(w.sessions.inUse(A), false);
+  const second = w.sessions.lend(sessionId, A);
+  assert.notEqual(second, mark, 'the next time has a mark of its own');
+  await w.sessions.control(sessionId, A, { mode: 'model' });
+  assert.equal(w.sessions.lentTo(A), '', 'given back on the screen');
+});

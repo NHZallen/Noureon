@@ -1,0 +1,149 @@
+// The browser stays with the person when the reply is over (src/app/ui/sandbox/browser-keep.js, NOU-290).
+import assert from 'node:assert/strict';
+import test, { after, beforeEach } from 'node:test';
+import { Window } from 'happy-dom';
+
+const page = new Window();
+globalThis.document = page.document;
+globalThis.MutationObserver = page.MutationObserver;
+const { registerServerRequest } = await import('../src/app/runtime/cli/cli-server-bridge.js');
+const { browserTagElement } = await import('../src/app/ui/sandbox/browser-tag.js');
+const { createSandboxLedger } = await import('../src/app/ui/sandbox/sandbox-ledger.js');
+const { letGoOfKept } = await import('../src/app/ui/sandbox/browser-keep.js');
+const { normalizeBrowserRecord } = await import('../src/shared/run-record/sandbox-run-block.js');
+after(() => {
+  letGoOfKept();
+  delete globalThis.document;
+  delete globalThis.MutationObserver;
+  page.happyDOM.abort();
+});
+
+const wait = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
+const markNow = (tail = 'abcdef012345') => `${Date.now().toString(36)}-${tail}`;
+const STEP = { action: 'lend', domain: '', label: 'Handed the browser to you' };
+let status = { open: false };
+let asked = [];
+beforeEach(() => {
+  letGoOfKept();
+  page.document.body.replaceChildren();
+  asked = [];
+  status = { open: false };
+  registerServerRequest(async (method, path, options) => {
+    asked.push([method, path, options?.body || '']);
+    return path === '/v1/browser/status' ? { ok: true, data: status } : { ok: true, data: { ok: true } };
+  });
+});
+
+const message = (record) => {
+  const drawing = new Window().document;
+  const holder = drawing.createElement('div');
+  holder.append(browserTagElement(drawing, record, { language: 'en' }));
+  const html = holder.innerHTML;
+  const element = page.document.createElement('div');
+  page.document.body.append(element);
+  const draw = () => { element.innerHTML = html; };
+  draw();
+  return { element, draw };
+};
+
+const reply = async () => {
+  const host = page.document.createElement('div');
+  page.document.body.append(host);
+  const stops = [];
+  const connected = [];
+  const ledger = createSandboxLedger({ document: page.document, host, language: 'en', summary: true, onBrowserLive: (card, sessionId) => { connected.push(card); return { sessionId, stop: async () => { stops.push(sessionId); } }; } });
+  ledger.event({ type: 'browser', event: 'call', ...STEP });
+  ledger.event({ type: 'browser', event: 'live', sessionId: 'b12345678' });
+  ledger.event({ type: 'browser', event: 'lend' });
+  await wait();
+  return { ledger, host, stops, card: () => connected[0] };
+};
+
+test('the record keeps the mark of a browser that stayed; a mark that is not one is an ordinary end', () => {
+  const mark = markNow();
+  assert.deepEqual(normalizeBrowserRecord({ end: 'lent', lent: mark, steps: [STEP] }), { end: 'lent', lent: mark, steps: [STEP] });
+  assert.deepEqual(normalizeBrowserRecord({ end: 'lent', lent: '"><b>', steps: [STEP] }), { end: 'done', steps: [STEP] });
+  assert.deepEqual(normalizeBrowserRecord({ end: 'done', lent: mark, steps: [STEP] }), { end: 'done', steps: [STEP] });
+});
+
+test('the reply is over: the same card, still in the person\'s hands, goes into the saved message and stays there when it is drawn again; giving it back folds it into the tag', async () => {
+  const { ledger, stops, card } = await reply();
+  assert.equal(card().control, 'user');
+  assert.equal(page.document.querySelector('.bcard-capsule .bcard-text').textContent, 'You are in control');
+  ledger.event({ type: 'answering' });
+  await wait(10);
+  assert.equal(card().phase, 'run', 'the words of the answer do not fold it');
+  const mark = markNow();
+  status = { open: true, lent: mark, sessionId: 'b12345678', conversationId: 'c1', taskMsLeft: 7_000_000 };
+  ledger.remove();
+  const saved = message({ end: 'lent', lent: mark, steps: [STEP] });
+  await wait();
+  assert.equal(saved.element.querySelector('.bcard'), card().element, 'the very card of the live screen');
+  assert.equal(stops.length, 0, 'the screen was never let go');
+  assert.equal(page.document.querySelectorAll('.bcard').length, 1);
+  saved.draw();
+  await wait();
+  assert.equal(saved.element.querySelector('.bcard'), card().element);
+  saved.element.querySelector('.bcard-give').click();
+  assert.equal(card().phase, 'done');
+  assert.equal(card().view, 'pill');
+  // The message is drawn once more: the browser is not theirs any more, it is the plain tag.
+  status = { open: true, conversationId: 'c1', idleMsLeft: 1_700_000 };
+  saved.draw();
+  await wait();
+  assert.equal(saved.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
+});
+
+test('a reply that is over while the model has the browser lets its screen go, as before', async () => {
+  const { ledger, stops, card } = await reply();
+  card().liveState({ control: 'model' });
+  ledger.remove();
+  await wait();
+  assert.deepEqual(stops, ['b12345678']);
+  assert.equal(page.document.querySelectorAll('.bcard').length, 0);
+});
+
+test('the page was loaded again: the browser is found by its mark and its screen is asked for; the cross closes it on the server', async () => {
+  const mark = markNow();
+  status = { open: true, lent: mark, sessionId: 'b12345678', conversationId: 'c1', taskMsLeft: 7_000_000 };
+  const saved = message({ end: 'lent', lent: mark, steps: [STEP] });
+  await wait(150);
+  assert.equal(saved.element.querySelector('.bcard').dataset.view, 'front');
+  assert.equal(saved.element.querySelector('.bcard-capsule .bcard-text').textContent, 'You are in control');
+  assert.ok(asked.some(([method, path]) => method === 'POST' && path === '/v1/browser/b12345678/viewer'));
+  saved.element.querySelectorAll('.bcard-buttons .bcard-round')[1].click();
+  assert.match(page.document.querySelector('.bcard-dialog-body').textContent, /stay logged in/);
+  page.document.querySelector('.bcard-dialog-button.is-danger').click();
+  await wait();
+  assert.ok(asked.some(([method, path]) => method === 'POST' && path === '/v1/browser/b12345678/close'));
+  assert.equal(saved.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
+});
+
+test('an old message, another browser, or a server that does not answer: the plain tag, and an old mark asks nothing', async () => {
+  const old = `${(Date.now() - 5 * 3_600_000).toString(36)}-abcdef012345`;
+  const first = message({ end: 'lent', lent: old, steps: [STEP] });
+  await wait();
+  assert.equal(asked.length, 0);
+  assert.equal(first.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
+  status = { open: true, lent: markNow('ffffffffffff'), sessionId: 'b12345678' };
+  const other = message({ end: 'lent', lent: markNow(), steps: [STEP] });
+  await wait();
+  assert.equal(other.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
+  assert.ok(!asked.some(([, path]) => path.endsWith('/viewer')));
+});
+
+test('a later reply takes the browser back: the card of the message is the tag, and the new one has the screen', async () => {
+  const { ledger, card } = await reply();
+  const mark = markNow();
+  status = { open: true, lent: mark, sessionId: 'b12345678', taskMsLeft: 7_000_000 };
+  ledger.remove();
+  const saved = message({ end: 'lent', lent: mark, steps: [STEP] });
+  await wait();
+  const next = await reply();
+  assert.equal(card().phase, 'done');
+  assert.equal(saved.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
+  assert.equal(next.card().phase, 'run');
+  next.ledger.remove();
+  await wait(10);
+  letGoOfKept();
+});

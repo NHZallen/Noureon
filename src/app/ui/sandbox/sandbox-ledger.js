@@ -116,6 +116,8 @@ export function createSandboxLedger({ document, host, before = null, language = 
     // The same screen may be told again (the page joined the reply again, or a step failed and the next one says where the screen is): the card has one connection to it, and the one before is let go
     // first. (Each one the host counts: three at once, and the next are refused.)
     if (event.event === 'live' || event.event === 'warm') {
+      // (What an earlier message still showed as the person's own browser is over: the model works it again.)
+      void import('./browser-keep.js').then(({ letGoOfKept }) => letGoOfKept()).catch(() => {});
       const before = liveConnection;
       liveConnection = browserCard.then(async (card) => {
         // `warm`: the browser is ready before the model uses it: the screen is joined out of sight, and the card shows with the first step.
@@ -628,8 +630,13 @@ export function createSandboxLedger({ document, host, before = null, language = 
       list.remove();
       outer?.remove();
       // The live screen of the browser card is let go with it (a card made afterwards, when the page joins the reply again, connects to it afresh).
-      browserCard?.then((card) => card.dispose?.()).catch(() => {});
-      liveConnection?.then((connection) => connection?.stop?.()).catch(() => {});
+      // The person holds the browser: the card goes on in the saved message (browser-keep.js).
+      const connection = liveConnection;
+      browserCard?.then(async (card) => {
+        if (card.held) return (await import('./browser-keep.js')).keepCard({ card, connection, startedAt });
+        card.dispose?.();
+        return connection?.then((live) => live?.stop?.());
+      }).catch(() => {});
       askHost?.remove();
       urls.forEach((url) => document.defaultView.URL.revokeObjectURL(url));
     }

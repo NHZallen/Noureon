@@ -73,6 +73,9 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   let focus = null;
   let ratio = DEFAULT_RATIO;
   let control = 'model';
+  // The reply is over while the person holds the browser: it stays with them, and the card is done when they give it back (browser-keep.js).
+  let replyOver = false;
+  let ownCancel = null;
   let eyeOpen = false;
   // The last picture kept on the screen while the stream comes back (an object address), and the way it goes.
   let frozenUrl = '';
@@ -205,6 +208,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   let failedLabel = '';
   const labelNow = () => {
     if (phase === 'queued') return queuedLabel;
+    if (holds() && timeNotice && noticeTurn) return timeNotice;
     if (holds()) return t('browserYouHold');
     if (asking && phase === 'run') return askWords(language, asking.kind).need;
     if (phase === 'done') return t('browserDone');
@@ -313,9 +317,9 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     const ask = make('div', 'bcard-dialog-text');
     ask.textContent = t('browserCancelAsk');
     const body = make('div', 'bcard-dialog-body');
-    body.textContent = t('browserCancelBody');
+    body.textContent = t(replyOver ? 'browserCancelBodyOwn' : 'browserCancelBody');
     const keep = make('button', 'bcard-dialog-button', { type: 'button' });
-    keep.textContent = t('browserCancelNo');
+    keep.textContent = t(replyOver ? 'browserCancelNoOwn' : 'browserCancelNo');
     const yes = make('button', 'bcard-dialog-button is-danger', { type: 'button' });
     yes.textContent = t('browserCancelYes');
     const row = make('div', 'bcard-dialog-row');
@@ -341,6 +345,13 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   let endReason = '';
   const cancel = ({ silent = false, reason = '' } = {}) => {
     if (phase === 'done' || phase === 'failed' || phase === 'cancelled') return;
+    // The person closes the browser they had to themselves: the work of the reply was done long before, so nothing was stopped.
+    if (replyOver && !silent) {
+      control = 'model';
+      finishOwn();
+      ownCancel?.();
+      return;
+    }
     endReason = reason;
     steps.forEach((step) => { if (step.state === 'run') step.state = 'fail'; });
     closePlan('fail');
@@ -467,11 +478,23 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       cancel({ silent: true });
       return;
     }
+    // The browser is the person's own now (they asked for it): as if they had taken it over on the screen.
+    if (event?.event === 'lend') {
+      if (phase === 'queued') phase = 'run';
+      if (phase !== 'run') return;
+      finishRunning('done');
+      control = 'user';
+      hideModelCircle();
+      render();
+      if (live) live.controller?.onTakeOver?.();
+      return;
+    }
     // Fifteen minutes are left of the time of one task (the browser closes then): said on the capsule for a while and kept in the list.
     if (event?.event === 'timeleft') {
       const minutes = Math.max(1, Math.round(Number(event.minutes) || 15));
       const words = t('browserTimeLeft', { minutes });
-      if (notes.length < 20) notes.push({ label: words, state: 'note' });
+      const told = notes.find((note) => note.label === timeNotice);
+      if (told) told.label = words; else if (notes.length < 20) notes.push({ label: words, state: 'note' });
       timeNotice = words;
       noticeTurn = true;
       if (!noticeTimer) {
@@ -498,6 +521,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       return;
     }
     if (event?.event !== 'call') return;
+    replyOver = false;
     if (phase === 'queued') {
       phase = 'run';
       view = 'front';
@@ -534,11 +558,21 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   // The reply is over (the browser may not have been closed by the model): what ran is done.
   const complete = () => {
     if (phase !== 'run' && phase !== 'queued') return;
+    if (holds()) { replyOver = true; closePlan('done'); render(); return; }
     // A list was written but the browser never came into use (or was only joined out of sight): there is nothing to show, and the screen is let go.
     if (!steps.length && (!live || quiet)) { phase = 'done'; root.hidden = true; quiet = false; notify(); return; }
     finishRunning('done');
     closePlan('done');
     over('done');
+  };
+
+  // Given back when the reply is long over: the card is the tag, with what was on the screen last as its picture.
+  const finishOwn = () => {
+    if (!replyOver || control === 'user') return;
+    const last = grabFrame(focus?.view.element || liveView?.element);
+    closeFocus({ to: 'pill' });
+    if (last) { try { still.src = last.toDataURL('image/jpeg', 0.85); still.hidden = false; stillRatio = `${last.width} / ${last.height}`; } catch { /* the picture of before stays */ } }
+    complete();
   };
 
   // The screen is put away: what was shown as typed is dots again (the eye is the big screen's).
@@ -629,7 +663,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       },
       onStop: () => askCancel(),
       onTakeOver: () => { control = 'user'; hideModelCircle(); render(); live?.controller?.onTakeOver?.(); },
-      onGiveBack: () => { control = 'model'; reopenFocus = false; circleViews().forEach((entry) => entry.hideCursor('user')); render(); live?.controller?.onGiveBack?.(); if (asking?.kind === 'takeover') asking.panel.finish?.('done'); },
+      onGiveBack: () => { control = 'model'; reopenFocus = false; circleViews().forEach((entry) => entry.hideCursor('user')); render(); live?.controller?.onGiveBack?.(); if (asking?.kind === 'takeover') asking.panel.finish?.('done'); finishOwn(); },
       onRatio: (key) => { setRatio(key); live?.controller?.onRatio?.(key); }
     };
     // Whatever the card does not answer itself goes to the owner of the live picture (looked up when it is asked, so a later owner is the one).
@@ -805,7 +839,12 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       if (control !== 'user') eyeOpen = false;
       focus?.update({ ...(typeof next.url === 'string' ? { url: next.url } : {}), control, ...('reveal' in next || control !== 'user' ? { reveal: eyeOpen } : {}) });
       render();
+      finishOwn();
     },
+    /** What the cross does once the reply is over and the browser stayed with the person. */
+    onOwnCancel(fn) { ownCancel = fn; },
+    /** The person has the browser in their hands: the card stays when the reply is over. */
+    get held() { return holds(); },
     /** The circle goes to a point of the screen (0 to 1), the model's or the person's. */
     moveCursor(x, y, who) {
       if (who === 'user') hideModelCircle();

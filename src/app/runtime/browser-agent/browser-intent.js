@@ -6,9 +6,12 @@ const PHRASES = [
   // zh-TW / zh-CN
   /(?:開|打開|開啟|啟動|幫我開|幫我用|使用|用)(?:一個|個|真的|真實的)?\s*(?:瀏覽器|浏览器)/,
   /(?:開|开|打开|启动|使用|用)(?:一个|个|真的)?\s*浏览器/,
+  // (kept open for the person themselves: 「開著瀏覽器給我用」, 「瀏覽器借我用」, 「把瀏覽器開著」)
+  /(?:開|开)(?:著|着)\s*(?:瀏覽器|浏览器)|(?:瀏覽器|浏览器)(?:先|就|一直)?(?:開|开)(?:著|着)|(?:瀏覽器|浏览器)\s*(?:借我|(?:給|给|讓|让)我(?:自己)?(?:用|操作|玩|看))/,
   /瀏覽器代理|浏览器代理/,
   // English
-  /\b(?:open|launch|start|use|fire up)\s+(?:up\s+)?(?:a|the|your|my)?\s*(?:real\s+|web\s+)?browser\b/i,
+  /\b(?:open|launch|start|use|fire up|lend me|give me)\s+(?:up\s+)?(?:a|the|your|my)?\s*(?:real\s+|web\s+)?browser\b/i,
+  /\b(?:keep|leave)\s+(?:a|the|your|my)?\s*browser\s+(?:open|running)\b/i,
   /\bbrowser agent\b/i,
   // French
   /\b(?:ouvre|ouvrir|lance|lancer|utilise|utiliser)\b[^.!?\n]{0,24}\bnavigateur\b/i,

@@ -203,5 +203,5 @@ export function connectBrowserLive({ card, sessionId, api, document, createSourc
     }
   });
 
-  return { stop: () => { over = true; unlisten(); return release(); } };
+  return { sessionId, stop: () => { over = true; unlisten(); return release(); } };
 }

@@ -165,6 +165,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // What the browser agent did, kept with the reply (the page draws the tag "Done" from it once the live card is gone): the steps as the card showed them, and how it ended.
   const browserTrace = [...listOf(before.browser)];
   let browserEnded = '';
+  // The browser stays with the person when the reply is over (browser-tools.js, `leaveToUser`): the mark of it.
+  let browserLent = '';
   const noteBrowser = (event) => {
     if (event?.type !== 'browser') return;
     if (event.event === 'call' && browserTrace.length < 80) browserTrace.push({ action: String(event.action || '').slice(0, 20), domain: String(event.domain || '').slice(0, 120), label: String(event.label || '').slice(0, 160) });
@@ -180,7 +182,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const browserSteers = [];
   let browserFrame = '';
   // (While the reply still runs the record says so: a page that comes back to the message draws the live card again, not the tag "Done".)
-  const browserRecord = (status = '') => (browserTrace.length ? { end: browserEnded || (status === 'running' ? 'running' : signal?.aborted ? 'cancelled' : 'done'), steps: browserTrace.slice(), ...(browserPlan.length ? { plan: browserPlan.map((task) => ({ ...task })) } : {}), ...(browserSteers.length ? { steers: browserSteers.map((entry) => ({ ...entry })) } : {}), ...(browserFrame ? { frame: browserFrame } : {}) } : null);
+  const browserRecord = (status = '') => (browserTrace.length ? { end: browserLent ? 'lent' : browserEnded || (status === 'running' ? 'running' : signal?.aborted ? 'cancelled' : 'done'), ...(browserLent ? { lent: browserLent } : {}), steps: browserTrace.slice(), ...(browserPlan.length ? { plan: browserPlan.map((task) => ({ ...task })) } : {}), ...(browserSteers.length ? { steers: browserSteers.map((entry) => ({ ...entry })) } : {}), ...(browserFrame ? { frame: browserFrame } : {}) } : null);
   const record = (status, { downloads = status !== 'running' } = {}) => ({
     status,
     steps: downloads ? downloadSteps() : [],
@@ -992,6 +994,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       onProblem('reply_interrupted', error);
     }
   } finally {
+    browserLent = browserLoader?.leaveToUser?.() || '';
     // A stopped reply does not wait for these (a connector that is slow to close, a browser that was still starting): they are let go in the background, and the person's stop is done at once.
     const letGo = Promise.all([closeConnectors(), browserLoader?.releaseUnused?.().catch(() => {})]);
     if (signal?.aborted) void letGo.catch(() => {});

@@ -2,6 +2,7 @@
 //   POST   /v1/browser/:sessionId/viewer             -> { viewerId, token, host, wsPath, ratioSizes }  (a temporary member of the browser's neko; the page then opens wss://host + wsPath)
 //   DELETE /v1/browser/:sessionId/viewer/:viewerId   -> { ok }   (?reconnect=1: the stream was lost while the person holds the browser, a new viewer takes it over: the hold stays for a minute)
 //   POST   /v1/browser/:sessionId/control            { mode: 'user' | 'model', viewerId? } -> { control }
+//   POST   /v1/browser/:sessionId/close              -> { ok }   (the person closes the browser they have as their own; its login state is kept)
 //   POST   /v1/browser/:sessionId/reveal            { on: boolean } -> { ok, on }  (the eye: what the person types into a field that holds a secret is shown as typed, only while they hold the browser; the model never sees it)
 //   POST   /v1/browser/:sessionId/tabs               { op: 'list' | 'new' | 'close' | 'activate' | 'reload' | 'back' | 'navigate', tabId?, url? } -> { tabs?, tabId?, url? }
 //   POST   /v1/browser/:sessionId/screen             { ratio: '4:3' | '16:9' | 'portrait' } -> { ratio, width, height }
@@ -31,6 +32,7 @@ export function createBrowserLiveRoutes({ browser, limiter = null, log = noop })
         return [200, await browser.sessions.control(match[1], user.id, { mode: body.mode, viewerId: body.viewerId })];
       }
     },
+    { method: 'POST', re: new RegExp(`^/v1/browser/${ID}/close$`), run: async ({ user, match }) => { browser.sessions.closeSoon(match[1], user.id); return [200, { ok: true }]; } },
     {
       method: 'POST', re: new RegExp(`^/v1/browser/${ID}/reveal$`), body: 128,
       run: async ({ user, match, body, problem }) => {

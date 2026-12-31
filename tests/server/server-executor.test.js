@@ -535,3 +535,25 @@ test('taken up after a restart, the saved message still has the searches and the
   assert.equal(run.order, 'twt');
   assert.deepEqual(run.web.map((step) => step.target), ['weather']);
 });
+
+test('a browser given to the person: the record of the message says it stayed with them and holds its mark, also when they stop the reply', async () => {
+  let round = 0;
+  let mark = '';
+  const browser = browserFor({});
+  Object.assign(browser.sessions, { lend: () => { mark = 'mabc1234-abcdef012345'; return mark; }, lentTo: () => mark, heldByUser: () => false, status: async () => ({ open: true, taskMsLeft: 7_000_000 }) });
+  const result = await executeReply({
+    spec: specFor({ tools: { webSearch: 'off', advanced: false, browser: true } }),
+    secrets,
+    userId: '123e4567-e89b-12d3-a456-426614174000',
+    browser,
+    fetchImpl: async () => {
+      round += 1;
+      return streamResponse(round === 1 ? sse(toolCall('call_1', 'browser_lend', { to: 'user' })) : sse(content('It is yours.')));
+    }
+  });
+  assert.equal(result.status, 'done');
+  assert.equal(result.run.browser.end, 'lent');
+  assert.equal(result.run.browser.lent, mark);
+  assert.equal(result.run.browser.steps[0].action, 'lend');
+  assert.match(result.parts[0].text, /"browser":\{"end":"lent","lent":"mabc1234-abcdef012345"/);
+});

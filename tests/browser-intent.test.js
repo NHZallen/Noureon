@@ -6,10 +6,11 @@ import { asksForBrowser, opensASite, refusesBrowser } from '../src/app/runtime/b
 test('a request for a browser in any of the five languages is one; talk about a browser is not', () => {
   for (const yes of [
     '幫我開瀏覽器查一下機票', '請打開瀏覽器去看看', '用瀏覽器幫我訂位', '开浏览器搜一下', 'Open a browser and find flights', 'please use the browser to check this', 'Launch a real browser for me',
-    'Ouvre le navigateur et cherche des vols', 'Открой браузер и найди рейсы', 'Abre el navegador y busca vuelos', 'use the browser agent'
+    'Ouvre le navigateur et cherche des vols', 'Открой браузер и найди рейсы', 'Abre el navegador y busca vuelos', 'use the browser agent',
+    '開著瀏覽器給我用', '瀏覽器借我用一下', '把瀏覽器開著', 'keep the browser open for me', 'lend me a browser'
   ]) assert.equal(asksForBrowser(yes), true, yes);
   for (const no of [
-    '', '這個網頁在瀏覽器裡打不開', 'which browser is faster?', 'it works in the browser', 'Pourquoi mon navigateur est lent ?', 'Какой браузер лучше?', '¿Qué navegador es mejor?', 'Open the file and summarize it'
+    '', '這個網頁在瀏覽器裡打不開', 'which browser is faster?', '瀏覽器給我的感覺很慢', 'leave the browser alone', 'it works in the browser', 'Pourquoi mon navigateur est lent ?', 'Какой браузер лучше?', '¿Qué navegador es mejor?', 'Open the file and summarize it'
   ]) assert.equal(asksForBrowser(no), false, no);
   assert.equal(asksForBrowser(null), false);
 });
