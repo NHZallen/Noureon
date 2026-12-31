@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { initializeCloudWorkspaceSync } from '../src/app/sync/cloud-workspace-sync.js';
-import { createAndUnlockSyncVault, decryptSyncVaultPayload, getSyncVaultStorageKey, getUnlockedSyncVaultKey, lockSyncVault } from '../src/app/sync/sync-vault.js';
+import { createAndUnlockSyncVault, decryptSyncVaultPayload, encryptSyncVaultPayload, getSyncVaultStorageKey, getUnlockedSyncVaultKey, lockSyncVault } from '../src/app/sync/sync-vault.js';
 import { digestSettings } from '../src/data/settings-merge.js';
 import { SERVICES, getService, withdrawService } from '../src/app/runtime/services.js';
 
@@ -60,6 +60,25 @@ const makeCloud = (row = null) => {
           }
         })
       }),
+      // The keys go up as an update of the row they were merged with: with the time of its keys, or none.
+      update: (payload) => {
+        const wanted = {};
+        const query = {
+          eq: (name, value) => { wanted[name] = value; return query; },
+          is: (name) => { wanted[name] = undefined; return query; },
+          select: () => ({
+            maybeSingle: async () => {
+              if (state.failing.upsert > 0) { state.failing.upsert -= 1; return { data: null, error: new Error('cloud refused the upload') }; }
+              state.beforeUpdate?.();
+              if (!state.row || Object.entries(wanted).some(([name, value]) => name !== 'user_id' && (state.row[name] ?? undefined) !== value)) return { data: null, error: null };
+              state.upserts.push(payload);
+              state.row = { ...state.row, ...payload };
+              return { data: state.row, error: null };
+            }
+          })
+        };
+        return query;
+      },
       upsert: (payload) => ({
         select: () => ({
           single: async () => {
@@ -416,4 +435,29 @@ test('a long value that is left out of a live change is asked for, not taken for
       assert.equal(cloud.state.upserts.length, sentBefore);
     } finally { cleanup(); }
   }));
+});
+
+test('two devices that send their keys at the same moment: the later one sees that the other was first, puts the keys together again, and both are there', async () => {
+  await withNavigator(true, async () => {
+    const cloud = makeCloud({ user_id: USER.id });
+    const storage = makeStorage({ chat_lastUser: USERNAME });
+    await createAndUnlockSyncVault({ storage, username: USERNAME, password: 'a long sync password' });
+    const { api } = await start({ cloud, storage });
+    try {
+      const { keyId } = JSON.parse(await storage.getItem(KEYS.vault));
+      const theirs = await encryptSyncVaultPayload(JSON.parse(store({ gemini: 'theirs' }, { gemini: 5 })), getUnlockedSyncVaultKey(USERNAME), { keyId });
+      let once = false;
+      cloud.state.beforeUpdate = () => {
+        if (once) return;
+        once = true;
+        cloud.state.row = { ...cloud.state.row, sensitive_config: theirs, sensitive_config_updated_at: '2026-10-22T11:59:59.000Z' };
+      };
+      await storage.setItem(KEYS.sensitive, store({ nvidia: 'mine' }, { nvidia: 6 }));
+      await api.queueLocalChange('sensitive');
+      await api.flush();
+      assert.deepEqual((await sealed(cloud)).apiKeys, { nvidia: 'mine', gemini: 'theirs' });
+      assert.equal(JSON.parse(await storage.getItem(KEYS.sensitive)).apiKeys.gemini, 'theirs');
+      assert.equal(api.getStatus().kinds.sensitive.state, 'synced');
+    } finally { await api.stop(); lockSyncVault(USERNAME); cleanup(); }
+  });
 });

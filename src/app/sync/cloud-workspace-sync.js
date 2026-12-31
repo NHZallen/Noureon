@@ -2,15 +2,16 @@ import { getSupabaseClient } from '../auth/supabase-client.js';
 import { holdsKeys, keysWereCleared, mergeKeyConfigs } from './api-key-merge.js';
 import { createRuntimeStorageAdapter } from '../runtime/kernel/storage-adapter.js';
 import {
-  clearPreviousSyncVaultKeys,
   decryptSyncVaultPayload,
   encryptSyncVaultPayload,
+  followSyncVaultRecord,
   getPreviousSyncVaultKeys,
-  getSyncVaultRotationStorageKey,
   getSyncVaultStorageKey,
   getUnlockedSyncVaultKey,
+  getUnlockedSyncVaultKeyId,
   lockSyncVault,
-  restoreRememberedSyncVault
+  restoreRememberedSyncVault,
+  tidySyncVaultLeftovers
 } from './sync-vault.js';
 import { createCloudAssetTransport } from './cloud-assets.js';
 import { repairCloudWorkspaceGeneratedImageKeys } from './cloud-workspace-image-repair.js';
@@ -112,7 +113,6 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     sensitive: `chatSensitiveConfig_v1_${username}`,
     vault: getSyncVaultStorageKey(username)
   };
-  const rotationKey = getSyncVaultRotationStorageKey(username);
   const metaKey = `chatCloudSyncMeta_v1_${username}`;
   const assets = createCloudAssetTransport({ supabase, storage, userId: user.id });
   const cloudAssetRuntime = Object.freeze({
@@ -178,7 +178,22 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     return next[kind];
   };
 
+  // Two may ask at the same time (the start of the sync and the unlock that this device remembers): the later answer is the one that counts, so whoever asked first waits for it too. It would go on with
+  // what was known before, at the start with nothing, and take the cloud for empty.
+  let lastFetch = null;
   async function fetchRemote() {
+    const asked = askRemote();
+    lastFetch = asked;
+    await asked;
+    while (lastFetch !== asked) {
+      const later = lastFetch;
+      await later;
+      if (later === lastFetch) break;
+    }
+    return remote;
+  }
+
+  async function askRemote() {
     const requestEpoch = ++remoteWriteEpoch;
     const { data, error } = await supabase.from(TABLE).select(REMOTE_SYNC_COLUMNS).eq('user_id', user.id).maybeSingle();
     if (error) throw error;
@@ -246,28 +261,49 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
       throw error;
     }
     if (kind === 'config') return value ? assets.externalize(await mergeConfigWithCloud(value)) : null;
-    const rotation = parseJson(await storage.getItem(rotationKey));
     if (kind === 'vault') {
-      if (rotation || meta.sensitive?.dirty) return undefined;
-      return value;
+      if (!value) return value;
+      await fetchRemote();
+      const there = remote?.vault_record?.id;
+      if (!there || there === value.id) return value;
+      // Another device was first: its record is taken (reconcileKind), this one does not go up. Otherwise it names the one it replaces, or the cloud refuses it.
+      if (vaultIsBehind(value)) {
+        scheduleRemoteRefresh();
+        return undefined;
+      }
+      return { ...value, after: there };
     }
-    if (!await readLocal('vault')) return null;
-    if (rotation?.state && rotation.state !== 'pending') return undefined;
+    const record = await readLocal('vault');
+    if (!record) return null;
+    // The keys go after the record they are sealed for.
+    if (meta.vault?.dirty && pending.has('vault')) return undefined;
+    if (vaultIsBehind(record)) {
+      scheduleRemoteRefresh();
+      return undefined;
+    }
+    await followSyncVaultRecord({ storage, username });
     const key = getUnlockedSyncVaultKey(username);
     // Locked: the keys wait. Only their deletion does not: the cloud's copy goes at once, and the moments of the deletion follow after the unlock (so that the other devices delete theirs too).
     if (!key) return keysWereCleared(value) ? null : undefined;
     const merged = await mergeKeysWithCloud(value, key);
-    return holdsKeys(merged) ? encryptSyncVaultPayload(merged, key) : null;
+    return holdsKeys(merged) ? encryptSyncVaultPayload(merged, key, { keyId: getUnlockedSyncVaultKeyId(username) }) : null;
   }
+
+  // The cloud has a record of the sync password that this device has never had, and its own is not made in place of it: it was closed while another device changed the password.
+  const vaultIsBehind = (record) => {
+    const there = remote?.vault_record?.id;
+    return Boolean(there && record && record.id !== there && meta.vault?.recordId !== there);
+  };
 
   // The keys are merged with the cloud's, provider by provider, before they go up (sync/api-key-merge.js): a key another device added meanwhile is not lost. What this device did not have is given to it.
   async function mergeKeysWithCloud(value, key) {
     let cloud = null;
+    // (Not reachable: nothing is sent now. To send this device's keys alone, on what was known of the cloud before, would take away those of the other devices.)
+    await fetchRemote();
     try {
-      await fetchRemote();
-      if (remote?.sensitive_config) cloud = await decryptRotatedSensitivePayload(remote.sensitive_config, [key, ...getPreviousSyncVaultKeys(username)]);
+      if (remote?.sensitive_config) cloud = await decryptWithAny(remote.sensitive_config, [key, ...getPreviousSyncVaultKeys(username)]);
     } catch (error) {
-      // Not reachable (the upload fails too then), or sealed with a password that is gone: this device's keys are what there is.
+      // Sealed with a password that is gone: this device's keys are what there is.
       console.warn('Noureon could not read the API keys in the cloud before sending; this device\'s are sent.', error);
     }
     if (!cloud) return value;
@@ -285,6 +321,13 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     });
     window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: kept }));
   }
+
+  // The keys only over the ones they were merged with: two devices that send at the same moment would leave the cloud with the keys of one, and the times of the two writes do not always tell which came last.
+  const writeKeysOver = (payload) => {
+    const { timestamp } = CLOUD_SYNC_KINDS.sensitive;
+    const own = supabase.from(TABLE).update(payload).eq('user_id', user.id);
+    return (remote[timestamp] ? own.eq(timestamp, remote[timestamp]) : own.is(timestamp, null)).select(REMOTE_SYNC_COLUMNS).maybeSingle();
+  };
 
   async function uploadKind(kind) {
     if (activeUploads.has(kind)) return { complete: false };
@@ -316,23 +359,20 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
         updated_at: clientTimestamp
       };
       const uploadEpoch = ++remoteWriteEpoch;
-      const { data, error } = await supabase.from(TABLE).upsert(payload, { onConflict: 'user_id' }).select(REMOTE_SYNC_COLUMNS).single();
+      const { data, error } = await (kind === 'sensitive' && value && remote ? writeKeysOver(payload) : supabase.from(TABLE).upsert(payload, { onConflict: 'user_id' }).select(REMOTE_SYNC_COLUMNS).single());
       if (error) throw error;
+      // Another device sent its keys since these were put together: they are put together again with those (it stays pending).
+      if (!data) return { complete: false, again: true };
       if (uploadEpoch === remoteWriteEpoch) remote = data;
       const remoteUpdatedAt = data[definition.timestamp] || data.updated_at || clientTimestamp;
       let settled;
       await mutateMeta(latest => {
         settled = settleCloudUpload(latest[kind], localRevision, remoteUpdatedAt);
-        return { ...latest, [kind]: settled.state };
+        return { ...latest, [kind]: { ...settled.state, ...(kind === 'vault' && { recordId: value?.id }) } };
       });
       if (settled.complete) {
         kindErrors.delete(kind);
         lastSyncedAt = Date.now();
-      }
-      if (kind === 'sensitive' && settled.complete && await storage.getItem(rotationKey)) {
-        await storage.removeItem(rotationKey);
-        clearPreviousSyncVaultKeys(username);
-        await queueLocalChange('vault');
       }
       return { complete: settled.complete, localRevision };
     } finally {
@@ -350,12 +390,12 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     if (value == null && !remoteSnapshot?.[definition.timestamp]) return false;
     let hydrated = value;
     if (kind === 'config') hydrated = await assets.hydrate(value);
-    if (kind === 'sensitive') {
+    if (kind === 'sensitive' && value != null) {
+      await followSyncVaultRecord({ storage, username });
       const key = getUnlockedSyncVaultKey(username);
-      if (value != null) {
-        if (!key) return false;
-        hydrated = await decryptSyncVaultPayload(value, key);
-      }
+      // (Sealed for another record than the one that is open: it waits until that one is here and is unlocked.)
+      if (!key || (value.vault && value.vault !== getUnlockedSyncVaultKeyId(username))) return false;
+      hydrated = await decryptSyncVaultPayload(value, key);
     }
     const timestamp = remoteSnapshot[definition.timestamp] || remoteSnapshot.updated_at;
     let applied = false;
@@ -379,7 +419,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
       else await storage.setItem(keys[kind], JSON.stringify(hydrated));
       meta = {
         ...latest,
-        [kind]: { ...(latest[kind] || {}), remoteUpdatedAt: timestamp, dirty: false }
+        [kind]: { ...(latest[kind] || {}), remoteUpdatedAt: timestamp, dirty: false, ...(kind === 'vault' && { recordId: hydrated?.id }) }
       };
       await storage.setItem(metaKey, JSON.stringify(meta));
       applied = true;
@@ -396,7 +436,9 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
       if (cloudLacks && await readLocal('vault') && getUnlockedSyncVaultKey(username)) await queueLocalChange('sensitive');
     }
     if (kind === 'vault') {
-      lockSyncVault(username);
+      // Still the same data key: it stays open. Another one (the password was changed): it is let go of, and so is what this device remembers, and the person unlocks with the new password or a passkey.
+      if (hydrated) await followSyncVaultRecord({ storage, username });
+      else lockSyncVault(username);
       window.dispatchEvent(new window.CustomEvent('astra:cloud-vault', { detail: hydrated }));
     }
     return true;
@@ -417,7 +459,15 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     const remoteValue = remote?.[definition.column];
     const remoteUpdatedAt = remote?.[definition.timestamp] || remote?.updated_at;
 
-    if (activeUploads.has(kind) || meta[kind]?.dirty) return false;
+    if (activeUploads.has(kind)) return false;
+    if (kind === 'vault' && vaultIsBehind(local)) {
+      // Whatever this device had in mind for its older record (a mark that it should go up) is void.
+      await setMeta('vault', { dirty: false, localRevision: crypto.randomUUID() });
+      pending.delete('vault');
+      waiting.delete('vault');
+      return applyRemote('vault');
+    }
+    if (meta[kind]?.dirty) return false;
     if (remoteValue == null) {
       if (remote?.[definition.timestamp] && shouldApplyCloudRemote(meta[kind], remoteUpdatedAt)) return applyRemote(kind);
       // (The cloud was emptied and that is known here already: what is here is not news. A change is marked `dirty`, above.)
@@ -429,8 +479,10 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     return false;
   }
 
+  // (The record of the sync password first: the keys are sealed for it.)
+  const KINDS_IN_ORDER = ['config', 'vault', 'sensitive'];
   async function reconcileRemoteKinds() {
-    for (const kind of Object.keys(CLOUD_SYNC_KINDS)) {
+    for (const kind of KINDS_IN_ORDER) {
       try {
         await reconcileKind(kind);
       } catch (error) {
@@ -467,7 +519,8 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
       for (const kind of kinds) {
         // One that fails does not stop the others from going; it is shown on the settings page and retried.
         try {
-          const result = await uploadKind(kind);
+          let result = await uploadKind(kind);
+          for (let tries = 0; result.again && tries < 3; tries += 1) result = await uploadKind(kind);
           if (result.complete && meta[kind]?.localRevision === result.localRevision) { pending.delete(kind); moved = true; }
         } catch (error) {
           kindErrors.set(kind, String(error?.message || error));
@@ -534,7 +587,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     }, SYNC_DEBOUNCE_MS);
   }
 
-  async function decryptRotatedSensitivePayload(payload, candidateKeys) {
+  async function decryptWithAny(payload, candidateKeys) {
     let lastError;
     for (const candidateKey of candidateKeys) {
       if (!candidateKey) continue;
@@ -547,39 +600,60 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     throw lastError || new Error('No sync-vault key could decrypt the sensitive payload.');
   }
 
+  // The vault was opened. What the cloud has is looked at first: an unlock says nothing about whose record is the later one, so it does not send this device's (whoever makes a record marks it itself).
   async function handleSyncVaultUnlocked(event) {
     if (event?.detail?.username !== username) return;
-    const rotation = parseJson(await storage.getItem(rotationKey));
-    const previousKeys = getPreviousSyncVaultKeys(username);
-    await queueLocalChange('vault');
-    const rotationSensitiveRevision = rotation || previousKeys.length
-      ? await queueLocalChange('sensitive')
-      : null;
     try {
       await fetchRemote();
-      if ((rotation || previousKeys.length) && remote?.sensitive_config) {
-        const decrypted = await decryptRotatedSensitivePayload(
-          remote.sensitive_config,
-          [...previousKeys, getUnlockedSyncVaultKey(username)]
-        );
-        let kept = null;
-        await withWorkspaceStorageExclusive(async () => {
-          const latest = await readStoredMeta();
-          if (!rotationSensitiveRevision || latest.sensitive?.localRevision !== rotationSensitiveRevision) return;
-          kept = mergeKeyConfigs(parseJson(await storage.getItem(keys.sensitive)), decrypted).value;
-          await storage.setItem(keys.sensitive, JSON.stringify(kept));
-        });
-        if (kept) {
-          window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: kept }));
-          await queueLocalChange('sensitive');
-        }
-      } else if (!rotation && !previousKeys.length) {
-        await reconcileKind('sensitive');
-        if (!remote?.sensitive_config) await queueLocalChange('sensitive');
-      }
+      await reconcileKind('vault');
+      if (!remote?.vault_record && await readLocal('vault')) await queueLocalChange('vault');
+      await reconcileKind('sensitive');
+      if (!remote?.sensitive_config) await queueLocalChange('sensitive');
     } catch (error) {
-      console.warn('Noureon encrypted API key sync failed; the local rotation remains queued:', error);
+      console.warn('Noureon encrypted API key sync failed; it is tried again later:', error);
     }
+  }
+
+  /**
+   * A new data key (vault-renewal.js) for a changed password or a passkey that was taken away. Nothing else goes up or is applied meanwhile. Throws with the codes `vault-needs-connection` (nothing was
+   * changed) and `vault-changed-elsewhere` (another device was first: its record is taken).
+   */
+  async function renewVault(request) {
+    if (globalThis.navigator?.onLine === false) throw Object.assign(new Error('Offline.'), { code: 'vault-needs-connection' });
+    await waitForRunningFlush();
+    if (pending.has('vault')) await flush();
+    const { renewSyncVault } = await import('./vault-renewal.js');
+    await waitForRunningFlush();
+    syncing = true;
+    activeUploads.set('vault', 'renewal');
+    activeUploads.set('sensitive', 'renewal');
+    let failed = null;
+    try {
+      const done = await renewSyncVault({ supabase, storage, username, keys, metaKey, fetchRemote, readStoredMeta, exclusive: withWorkspaceStorageExclusive }, request);
+      remoteWriteEpoch += 1;
+      remote = done.remote;
+      for (const kind of done.sensitiveSettled ? ['vault', 'sensitive'] : ['vault']) {
+        pending.delete(kind);
+        waiting.delete(kind);
+        kindErrors.delete(kind);
+      }
+      if (done.sensitiveSettled) lastSyncedAt = Date.now();
+      if (done.keysChanged) window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: done.keysChanged }));
+    } catch (error) {
+      failed = error;
+    } finally {
+      activeUploads.delete('vault');
+      activeUploads.delete('sensitive');
+      syncing = false;
+    }
+    await refreshMeta();
+    if (failed?.code === 'vault-changed-elsewhere') await reconcileKind('vault').catch(() => {});
+    if (realtimeDeferred) scheduleRemoteRefresh();
+    if (pending.size) {
+      clearTimeout(timer);
+      timer = setTimeout(flush, SYNC_DEBOUNCE_MS);
+    }
+    if (failed) throw failed;
   }
 
   let conversationShadowSync = null;
@@ -623,7 +697,7 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     await flush();
     try {
       await fetchRemote();
-      for (const kind of Object.keys(CLOUD_SYNC_KINDS)) {
+      for (const kind of KINDS_IN_ORDER) {
         try {
           await reconcileKind(kind);
         } catch (error) {
@@ -645,9 +719,9 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     return { ok, status: getStatus() };
   }
 
-  const api = { enabled: true, queueLocalChange, flush, getStatus, syncNow, refresh: async () => {
+  const api = { enabled: true, queueLocalChange, flush, getStatus, syncNow, renewVault, refresh: async () => {
     await fetchRemote();
-    for (const kind of Object.keys(CLOUD_SYNC_KINDS)) await reconcileKind(kind);
+    for (const kind of KINDS_IN_ORDER) await reconcileKind(kind);
   } };
   if (bootstrapQueue?.handoff) await bootstrapQueue.handoff(api);
   else provideService(SERVICES.workspaceSync, api);
@@ -732,11 +806,16 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
   try {
     await fetchRemote();
     await upgradeSyncMetadata();
-    for (const kind of Object.keys(CLOUD_SYNC_KINDS)) await reconcileKind(kind);
-    for (const kind of Object.keys(CLOUD_SYNC_KINDS)) if (meta[kind]?.dirty) pending.add(kind);
-    if (pending.size) timer = setTimeout(flush, 0);
+    for (const kind of KINDS_IN_ORDER) await reconcileKind(kind);
+    if (Number(remote?.vault_record?.version) > 1) await tidySyncVaultLeftovers({ storage, username });
   } catch (error) {
     console.warn('Noureon cloud sync is unavailable until its database migration is installed:', error);
+  }
+  // What had not gone up when the page was closed: it goes now, or when the cloud can be reached (a start without a connection forgot it until the next change).
+  for (const kind of Object.keys(CLOUD_SYNC_KINDS)) if (meta[kind]?.dirty) pending.add(kind);
+  if (pending.size) {
+    clearTimeout(timer);
+    timer = setTimeout(flush, 0);
   }
   conversationShadowSync = (deps.initializeConversationShadowSync || initializeConversationShadowSync)({
     window,

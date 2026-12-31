@@ -18,12 +18,12 @@ export function createRecoverySlotsStore({ getSupabase }) {
     return id;
   };
 
-  /** { slots } of the signed-in person ({ slots: [] } when nothing is kept). */
+  /** { slots, raw } of the signed-in person ({ slots: [] } when nothing is kept). `raw`: the list just as the cloud has it (a change that depends on it says what it saw). */
   async function load() {
     const id = await userId();
     const { data, error } = await getSupabase().from(TABLE).select('slots').eq('user_id', id).maybeSingle();
     if (error) throw error;
-    return { slots: normalizeRecoverySlots(data?.slots) };
+    return { slots: normalizeRecoverySlots(data?.slots), raw: Array.isArray(data?.slots) ? data.slots : [] };
   }
 
   /** Keeps these slots. Resolves the slots that were kept. */

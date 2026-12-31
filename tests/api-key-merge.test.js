@@ -34,3 +34,12 @@ test('the store notes when a key is changed or deleted on this device, not when 
   store.adoptApiKeys({ tavily: 't' });
   assert.equal(store.getApiKey('tavily'), 't', 'keys in the old form');
 });
+
+test('keys that arrive from the cloud do not put an older key over one that was changed here since', () => {
+  const store = createSensitiveConfigStore();
+  store.adoptApiKeys({ apiKeys: { openrouter: 'typed just now' }, keyStamps: { openrouter: 20 } });
+  store.adoptApiKeys({ apiKeys: { openrouter: 'from before', gemini: 'theirs' }, keyStamps: { openrouter: 10, gemini: 15 } });
+  assert.equal(store.getApiKeys().openrouter, 'typed just now');
+  assert.equal(store.getApiKeys().gemini, 'theirs');
+  assert.deepEqual(store.getKeyStamps(), { openrouter: 20, gemini: 15 });
+});

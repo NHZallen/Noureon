@@ -8,6 +8,8 @@ export function createSecurityErrors({ text, showNotification }) {
     if (error?.code === 'vault-password-too-short') return text('cloudSyncPasswordTooShort', '同步密碼至少需要 10 碼。');
     if (error?.code === 'vault-password-incorrect' || error?.message?.includes('Incorrect')) return text('cloudSyncPasswordIncorrect', '同步密碼不正確。');
     if (error?.code === 'vault-not-configured') return text('cloudSyncPasswordNotSet', '尚未設定同步密碼');
+    if (error?.code === 'vault-needs-connection') return text('cloudSyncNeedsConnection', '這個動作要連上雲端。請確認網路後再試一次。');
+    if (error?.code === 'vault-changed-elsewhere') return text('cloudSyncChangedElsewhere', '同步密碼已經在另一台裝置改過了。請用新的密碼解鎖。');
     return passkeyErrorText(error, text);
   };
 

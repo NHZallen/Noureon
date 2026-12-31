@@ -86,7 +86,7 @@ test('bootstrap queue captures a vault-unlocked event before cloud initializatio
     }
   });
 
-  assert.deepEqual(queued, ['vault']);
+  assert.deepEqual(queued, [], 'an unlock says nothing about whose record is the later one: it sends none');
   assert.equal(bootstrap.takePendingVaultUnlock(), true);
   assert.equal(bootstrap.takePendingVaultUnlock(), false);
   assert.equal(storage.values.has(getCloudSyncBootstrapPendingKey(username, 'vault')), false);

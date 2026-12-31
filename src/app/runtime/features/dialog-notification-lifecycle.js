@@ -161,6 +161,7 @@ export function createDialogNotificationLifecycle({
   });
   provideService(SERVICES.confirmDialog, (message, title) => showCustomConfirm(message, title));
   const showCustomPrompt = (message, title = null, inputType = 'text') => showCustomDialog({ title: title || getText('dialogPromptTitle', '請輸入'), message, input: { type: inputType, placeholder: getText('dialogInputPlaceholder', '請在此輸入…') }, buttons: [{ text: getText('cancel', '取消'), class: 'bg-[var(--hover-bg)] px-4 py-2 rounded-md hover:bg-[var(--active-bg)]', value: () => null }, { text: getText('confirm', '確定'), class: 'px-4 py-2 rounded-md btn-primary', value: (val) => val }] });
+  provideService(SERVICES.promptDialog, showCustomPrompt);
 
   return {
     showNotification,

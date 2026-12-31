@@ -115,12 +115,6 @@ test('monolithic workspace Realtime also limits owner-filtered events to insert 
   assert.doesNotMatch(channel, /event:\s*'DELETE'|event:\s*'\*'/);
 });
 
-test('vault rotation preserves upload order', async () => {
-  const source = await readFile(new URL('../src/app/sync/cloud-workspace-sync.js', import.meta.url), 'utf8');
-  assert.match(source, /if\s*\(rotation\s*\|\|\s*meta\.sensitive\?\.dirty\)\s*return undefined/);
-  assert.match(source, /kind\s*===\s*'sensitive'[\s\S]*?storage\.removeItem\(rotationKey\)[\s\S]*?queueLocalChange\('vault'\)/);
-});
-
 test('"sync now" sends, fetches and reports per kind, looks the conversations over, and a failed kind does not stop the others', async () => {
   const source = await readFile(new URL('../src/app/sync/cloud-workspace-sync.js', import.meta.url), 'utf8');
   const syncNowAt = source.indexOf('async function syncNow()');
@@ -131,11 +125,11 @@ test('"sync now" sends, fetches and reports per kind, looks the conversations ov
   // Offline says so; running first waits for a flush already going; then upload, fetch + reconcile every kind, upload again.
   assert.match(syncNow, /onLine === false\) return \{ ok: false, reason: 'offline'/);
   assert.ok(syncNow.indexOf('await flush()') < syncNow.indexOf('await fetchRemote()'));
-  assert.match(syncNow, /for \(const kind of Object\.keys\(CLOUD_SYNC_KINDS\)\)[\s\S]*await reconcileKind\(kind\)/);
+  assert.match(syncNow, /for \(const kind of KINDS_IN_ORDER\)[\s\S]*await reconcileKind\(kind\)/);
   assert.ok(syncNow.lastIndexOf('await flush()') > syncNow.indexOf('await fetchRemote()'));
   assert.match(syncNow, /await conversationShadowSync\?\.refresh\?\.\(\{ check: 'now' \}\)/, 'the conversations are brought in and looked over (cloud-sync-v2-check.js)');
   // Each kind that fails is told, and the others still go.
-  assert.match(source, /try \{\s*const result = await uploadKind\(kind\);[\s\S]*?\} catch \(error\) \{\s*kindErrors\.set\(kind/);
+  assert.match(source, /try \{\s*let result = await uploadKind\(kind\);[\s\S]*?\} catch \(error\) \{\s*kindErrors\.set\(kind/);
   // A kind is synced, pending, waiting for the vault, or failed.
   assert.match(source, /return \{ state: 'failed'[\s\S]*return \{ state: 'waiting' \}[\s\S]*'pending' : 'synced'/);
 });

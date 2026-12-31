@@ -1,5 +1,6 @@
 import { normalizeApiKeyValue as defaultNormalizeApiKeyValue } from '../kernel/config-normalization.js';
 import { SENSITIVE_API_KEY_FIELDS, registerApiKeySource } from './sensitive-config-redaction.js';
+import { withWorkspaceStorageExclusive } from '../../sync/workspace-storage-coordinator.js';
 
 const PROVIDER_KEY_ALIASES = Object.freeze({
   gemini: 'gemini',
@@ -87,11 +88,13 @@ export function createSensitiveConfigStore({
     return getApiKeys();
   }
 
-  /** The keys the cloud gave ({ apiKeys, keyStamps }): put over the ones here, with their own moments. */
+  /** The keys the cloud gave ({ apiKeys, keyStamps }): put over the ones here, with their own moments. One that was changed here since then stays. */
   function adoptApiKeys(detail) {
     if (!detail || typeof detail !== 'object') return getApiKeys();
-    apiKeys = { ...apiKeys, ...normalizeApiKeyUpdates(detail.apiKeys || (detail.keyStamps ? {} : detail), normalizeApiKeyValue) };
-    keyStamps = { ...keyStamps, ...(detail.keyStamps || {}) };
+    const given = detail.keyStamps || {};
+    const notOlder = (entries) => Object.fromEntries(Object.entries(entries).filter(([provider]) => !(Number(keyStamps[provider]) > (Number(given[provider]) || 0))));
+    apiKeys = { ...apiKeys, ...notOlder(normalizeApiKeyUpdates(detail.apiKeys || (detail.keyStamps ? {} : detail), normalizeApiKeyValue)) };
+    keyStamps = { ...keyStamps, ...notOlder(given) };
     return getApiKeys();
   }
 
@@ -123,7 +126,9 @@ export function createSensitiveConfigPersistence({
   getKeyStamps = () => ({}),
   replaceApiKeys,
   onSaved = () => {},
-  eventTarget = globalThis.window
+  eventTarget = globalThis.window,
+  // The sync reads the keys, puts those of the cloud with them and writes them back; a key saved here in the middle of that would be written over.
+  exclusive = withWorkspaceStorageExclusive
 } = {}) {
   async function markCloudSyncPending() {
     try {
@@ -172,7 +177,7 @@ export function createSensitiveConfigPersistence({
     const serializedConfig = JSON.stringify({ apiKeys: getApiKeys(), keyStamps: getKeyStamps() });
     await markCloudSyncPending();
     try {
-      await setItem(key, serializedConfig);
+      await exclusive(() => setItem(key, serializedConfig));
     } catch (error) {
       // Locked: what is kept stays as it is (the page holds no keys now, and must not replace them with nothing). What the person typed stays in memory and is saved
       // after the unlock, which is asked for now.
@@ -190,7 +195,7 @@ export function createSensitiveConfigPersistence({
     const key = getSensitiveConfigKey();
     if (!key) return;
     await markCloudSyncPending();
-    await removeItem(key);
+    await exclusive(() => removeItem(key));
     replaceApiKeys({});
     await markCloudSyncPending();
   }

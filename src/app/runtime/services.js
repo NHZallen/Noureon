@@ -18,6 +18,8 @@ export const SERVICES = Object.freeze({
   // The page's own dialog that asks "are you sure" (dialog-notification-lifecycle.js): (message, title) -> a promise of true or false. The sign-in part uses it to ask before logging out, as
   // the rest of the page asks, instead of the browser's own box (which some browsers hold back, and a page that is driven by a tool cannot answer).
   confirmDialog: 'confirm-dialog',
+  // The same for a question with an answer to type: (message, title, inputType) -> a promise of the text, or null.
+  promptDialog: 'prompt-dialog',
   // The settings as { getConfig, update(patch), save() } (cloud-workspace-live-lifecycle.js): for the parts that start by themselves for a signed-in account and keep a setting (security/local-key-policy-sync.js).
   settingsAccess: 'settings-access',
   // (messageText, conversation) -> a promise of true when the words of the message switched the browser agent on for the conversation (null for a message that does not ask for a browser) (ui/browser-agent/browser-agent-menu.js).

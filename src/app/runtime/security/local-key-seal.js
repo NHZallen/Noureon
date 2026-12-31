@@ -17,7 +17,7 @@ export const VAULT_PREFIX = 'nv1';
 
 import { commitNow, openDatabase } from '../kernel/idb-open.js';
 import { LocalKeyError, markLocalKeysUnreadable, readProtection, sealRuleOf, sensitiveKeyOwner } from './local-key-rules.js';
-import { getUnlockedSyncVaultKey } from '../../sync/sync-vault.js';
+import { getPreviousSyncVaultKeys, getUnlockedSyncVaultKey } from '../../sync/sync-vault.js';
 
 export { LocalKeyError, sealRuleOf, localKeysWereUnreadable } from './local-key-rules.js';
 
@@ -41,7 +41,8 @@ export function createLocalKeySeal({
   cryptoProvider = globalThis.crypto,
   onUnreadable = () => {},
   getProtection = (username) => readProtection(username),
-  getVaultKey = (username) => getUnlockedSyncVaultKey(username)
+  getVaultKey = (username) => getUnlockedSyncVaultKey(username),
+  getPreviousVaultKeys = (username) => getPreviousSyncVaultKeys(username)
 } = {}) {
   let deviceKeyPromise = null;
   // The protection with a passkey: the API keys are sealed with the data key of the sync vault instead of the key of the device, so they open only while the vault is
@@ -57,7 +58,20 @@ export function createLocalKeySeal({
     async open(storageKey, stored) {
       const key = getVaultKey(sensitiveKeyOwner(storageKey));
       if (!key) throw new LocalKeyError('local-keys-locked', 'The keys on this device are locked.');
-      return decryptWith(key, stored, storageKey);
+      try {
+        return { value: await decryptWith(key, stored, storageKey), sealed: true };
+      } catch (error) {
+        // The sync password was changed on another device: this was sealed with the data key before. It is sealed with the present one when it is written next, which the sync does as soon as it brings the keys
+        // of the renewed vault (to seal it again here, on the side, could put it over keys that are being written now).
+        for (const earlier of getPreviousVaultKeys(sensitiveKeyOwner(storageKey))) {
+          try {
+            return { value: await decryptWith(earlier, stored, storageKey), sealed: true };
+          } catch {
+            // Not with this one.
+          }
+        }
+        throw error;
+      }
     }
   };
 
@@ -140,7 +154,7 @@ export function createLocalKeySeal({
       }
       if (vaultSealer.owns(stored)) {
         try {
-          return { value: await vaultSealer.open(storageKey, stored), sealed: true };
+          return await vaultSealer.open(storageKey, stored);
         } catch (error) {
           // Locked: not unreadable. The caller must not take it for "there are no keys".
           if (error?.code === 'local-keys-locked') return { value: null, sealed: true, locked: true };

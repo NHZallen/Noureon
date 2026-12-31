@@ -18,6 +18,7 @@ import { createSecurityNotifier } from './settings-security-notice.js';
 import { createDevicesControls } from './settings-security-devices.js';
 import { bindAccountLinkingActions } from './settings-account-linking-actions.js';
 import { bindSyncVaultActions } from './settings-sync-vault-actions.js';
+import { createVaultRenewal } from './settings-vault-renewal.js';
 
 export function createSettingsSyncVaultControls({
   window,
@@ -116,7 +117,8 @@ export function createSettingsSyncVaultControls({
   const authenticator = createAuthenticatorControls({ document, window, getSupabase: () => getSupabase(), getCurrentUser, getElements, text, showNotification, notifyError, notifySecurity });
   // The passkeys ask the person to confirm through the same function the other actions use, which asks them (the passkeys) in turn.
   const identity = {};
-  const passkeys = createPasskeyControls({ document, window, storage, getSupabase: () => getSupabase(), getCurrentUser, getElements, text, showNotification, notifyError, confirmIdentity: (options) => identity.confirm(options), notifySecurity, isKeyguardOn: () => keyguard?.isProtected(), ...(passkeyApi && { passkey: passkeyApi }) });
+  const renewVault = createVaultRenewal({ getPasskeys: () => passkeys, confirmIdentity: (options) => identity.confirm(options) });
+  const passkeys = createPasskeyControls({ document, window, storage, getSupabase: () => getSupabase(), getCurrentUser, getElements, text, showNotification, notifyError, confirmIdentity: (options) => identity.confirm(options), notifySecurity, isKeyguardOn: () => keyguard?.isProtected(), renewVault: (request) => renewVault(request), ...(passkeyApi && { passkey: passkeyApi }) });
   // The card of the protection of the keys with a passkey is loaded when the settings draw it (it is only for the people who use it).
   let keyguardLoaded = null;
   const keyguardApi = () => (keyguardLoaded ||= import('./settings-security-keyguard.js').then((module) => module.createKeyguardControls({ window, storage, getCurrentUser, getElements, text, showNotification, notifyError, confirmIdentity: (options) => identity.confirm(options), passkeys })));
@@ -337,7 +339,7 @@ export function createSettingsSyncVaultControls({
       window, document, storage, getCurrentUser, showNotification, text, getSupabase, reloadPage, scheduleTimeout,
       isBusy: () => busy, setBusy, getAccountTurnstile: () => accountTurnstile, notifyError, setAccountMessage, authErrorText,
       requireMatchingPasswords, requireMatchingLoginPasswords, refreshAccountLinking, refreshSyncVaultControls, recoveryStore, setRecoveryOpen,
-      confirmIdentity: identity.confirm, notifySecurity, passkeys, dispatchUnlocked, queueCloudSyncKind, setLoginPasswordOpen, setManageOpen
+      confirmIdentity: identity.confirm, notifySecurity, passkeys, renewVault, dispatchUnlocked, queueCloudSyncKind, setLoginPasswordOpen, setManageOpen
     };
     bindAccountLinkingActions(elements, ctx);
     bindSyncVaultActions(elements, ctx);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  MAX_RECOVERY_SLOTS, addRecoverySlot, createPasskeySlot, findRecoverySlotByCredential, normalizeRecoverySlots, openRecoverySlot, removeRecoverySlot
+  MAX_RECOVERY_SLOTS, addRecoverySlot, addSlotBox, canRenewSlot, createPasskeySlot, findRecoverySlotByCredential, normalizeRecoverySlots, openRecoverySlot, removeRecoverySlot, renewSlot
 } from '../src/app/sync/vault-recovery-slots.js';
 import { isInAppBrowser, passkeyPrfAvailability, readAnyRecoveryPasskey, registerRecoveryPasskey } from '../src/app/sync/passkey-prf.js';
 
@@ -25,11 +25,46 @@ test('a slot holds the data key of the vault sealed: nothing readable is in it, 
 test('a wrong secret, a changed slot, or a short secret does not open it', async () => {
   const slot = await make();
   await assert.rejects(openRecoverySlot(slot, secretB()), { code: 'recovery-slot-unreadable' });
-  const flipped = { ...slot, ciphertext: Buffer.from(Buffer.from(slot.ciphertext, 'base64').map((byte, index) => (index === 0 ? byte ^ 1 : byte))).toString('base64') };
+  const { box, ...before } = slot;
+  assert.deepEqual([...(await openRecoverySlot(before, secretA())).keyBytes], [...dataKey()], 'a slot from before there were boxes opens too');
+  const flipped = { ...before, ciphertext: Buffer.from(Buffer.from(slot.ciphertext, 'base64').map((byte, index) => (index === 0 ? byte ^ 1 : byte))).toString('base64') };
   await assert.rejects(openRecoverySlot(flipped, secretA()), { code: 'recovery-slot-unreadable' });
+  const flip = (text) => Buffer.from(Buffer.from(text, 'base64').map((byte, index) => (index === 0 ? byte ^ 1 : byte))).toString('base64');
+  for (const changed of [{ ...box, key: { ...box.key, text: flip(box.key.text) } }, { ...box, priv: { ...box.priv, text: flip(box.priv.text) } }]) {
+    await assert.rejects(openRecoverySlot({ ...slot, box: changed }, secretA()), { code: 'recovery-slot-unreadable' });
+  }
   await assert.rejects(openRecoverySlot({ ...slot, prfSalt: Buffer.alloc(32, 9).toString('base64') }, secretA()), { code: 'recovery-slot-unreadable' }, 'the salt is part of the key');
   await assert.rejects(openRecoverySlot(slot, new Uint8Array(16)), { code: 'recovery-secret-invalid' });
   await assert.rejects(openRecoverySlot({ type: 'x' }, secretA()), { code: 'recovery-slot-invalid' });
+});
+
+test('a new data key goes into a slot without its passkey: the passkey then gives the new one, and nothing of the old one is left', async () => {
+  const slot = await make();
+  const next = Uint8Array.from({ length: 32 }, (_, index) => 255 - index);
+  const renewed = await renewSlot(slot, { fromKeyBytes: dataKey(), keyBytes: next, keyId: 'k2' });
+  assert.equal(renewed.vault, 'k2');
+  assert.deepEqual([...(await openRecoverySlot(renewed, secretA())).keyBytes], [...next]);
+  assert.equal(renewed.ciphertext, '');
+  assert.deepEqual([renewed.id, renewed.label, renewed.credentialId, renewed.box.pub], [slot.id, slot.label, slot.credentialId, slot.box.pub]);
+  assert.deepEqual(normalizeRecoverySlots([renewed]), [renewed], 'it is still a slot for a page from before');
+  const again = await renewSlot(renewed, { fromKeyBytes: next, keyBytes: dataKey() });
+  assert.deepEqual([...(await openRecoverySlot(again, secretA())).keyBytes], [...dataKey()]);
+  await assert.rejects(openRecoverySlot(renewed, secretB()), { code: 'recovery-slot-unreadable' });
+});
+
+test('a new data key is never sealed for a public half that was swapped, for a slot of another vault, or for one without a box', async () => {
+  const slot = await make();
+  const { box: _box, ...before } = slot;
+  const theirs = await make({ secret: secretB(), keyBytes: new Uint8Array(32).fill(9) }); // somebody who can write the database but does not have the data key
+  const swapped = { ...slot, box: theirs.box };
+  const mixed = { ...slot, box: { ...slot.box, pub: theirs.box.pub } };
+  const other = { ...slot, id: 'another-slot' };
+  for (const bad of [swapped, mixed, other, before, { ...slot, box: {} }, theirs]) {
+    assert.equal(await canRenewSlot(bad, dataKey()), false);
+    await assert.rejects(renewSlot(bad, { fromKeyBytes: dataKey(), keyBytes: new Uint8Array(32) }), { code: 'recovery-slot-unreadable' });
+  }
+  const boxed = await addSlotBox(before, { secret: secretA(), keyBytes: dataKey() });
+  assert.equal(await canRenewSlot(boxed, dataKey()), true, 'a slot from before gets a box when its passkey answers');
 });
 
 test('two slots of the same key are different (a new IV and id each time)', async () => {

@@ -4,15 +4,15 @@ import test from 'node:test';
 import { SERVICES, getService, provideService, withdrawService } from '../src/app/runtime/services.js';
 
 import {
-  cancelSyncVaultRotation,
-  changeSyncVaultPassword,
   createAndUnlockSyncVault,
   createLegacySyncVaultRecord,
+  createRenewedVaultRecord,
   createSyncVaultRecord,
   decryptSyncVaultPayload,
   encryptSyncVaultPayload,
   getSyncVaultStorageKey,
-  getSyncVaultRotationStorageKey,
+  getPreviousSyncVaultKeys,
+  getUnlockedSyncVaultKeyId,
   getUnlockedSyncVaultKey,
   isSyncVaultUnlocked,
   lockSyncVault,
@@ -24,14 +24,24 @@ import {
   restoreRememberedSyncVault,
   setSyncVaultRememberPolicy,
   syncVaultPolicy,
-  takePreviousSyncVaultKey,
+  followSyncVaultRecord,
+  openRenewedSyncVault,
+  tidySyncVaultLeftovers,
   openSyncVaultRecordKeyBytes,
-  resetSyncVaultPasswordWithKeyBytes,
   unlockSyncVault,
   unlockSyncVaultRecord,
   unlockSyncVaultWithKeyBytes,
   verifySyncVaultKeyBytes
 } from '../src/app/sync/sync-vault.js';
+
+// The password changed the way the settings do it (vault-renewal.js, without the cloud): a new record with a new data key takes the place of this one.
+const changePassword = async ({ storage, username, currentPassword, nextPassword }) => {
+  const record = await readSyncVaultRecord(storage, username);
+  const made = await createRenewedVaultRecord({ record, keyBytes: await openSyncVaultRecordKeyBytes(currentPassword, record), password: nextPassword });
+  await openRenewedSyncVault({ username, record: made.record, keyBytes: made.keyBytes });
+  await storage.setItem(getSyncVaultStorageKey(username), JSON.stringify(made.record));
+  return made.record;
+};
 
 function createStorage() {
   const values = new Map();
@@ -47,7 +57,8 @@ test('sync vault stores only a salted encrypted verifier and rejects a wrong pas
   const password = 'correct horse battery staple';
   const { record } = await createSyncVaultRecord(password, { cryptoProvider: webcrypto });
 
-  assert.equal(record.version, 2);
+  assert.equal(record.version, 3);
+  assert.ok(record.id && record.keyId);
   assert.equal(record.algorithm, 'AES-GCM');
   assert.ok(record.wrappedKey, 'the data key is kept wrapped by the password, never in the clear');
   assert.equal(record.kdf, 'PBKDF2-SHA-256');
@@ -82,13 +93,7 @@ test('sync vault supports create lock unlock change migration and removal for ev
   await unlockSyncVault({ storage, username: localUsername, password: firstPassword, cryptoProvider: webcrypto });
   assert.equal(isSyncVaultUnlocked(localUsername), true);
 
-  await changeSyncVaultPassword({
-    storage,
-    username: localUsername,
-    currentPassword: firstPassword,
-    nextPassword,
-    cryptoProvider: webcrypto
-  });
+  await changePassword({ storage, username: localUsername, currentPassword: firstPassword, nextPassword });
   lockSyncVault(localUsername);
   await assert.rejects(
     () => unlockSyncVault({ storage, username: localUsername, password: firstPassword, cryptoProvider: webcrypto }),
@@ -125,25 +130,59 @@ test('sync vault encrypts and decrypts private cloud payloads without exposing p
   );
 });
 
-test('changing the sync password wraps the same data key again: what was encrypted stays readable and nothing is rotated', async () => {
+test('a renewed vault has another data key: the old password with the old record opens nothing that is sealed after it, and what was sealed before still opens for who has the new one', async () => {
   const storage = createStorage();
-  const username = 'supabase:rotation-user';
-  await createAndUnlockSyncVault({ storage, username, password: 'old encryption password', cryptoProvider: webcrypto });
-  const encrypted = await encryptSyncVaultPayload({ apiKeys: { tavily: 'preserved-secret' } }, getUnlockedSyncVaultKey(username), { cryptoProvider: webcrypto });
-  const before = await readSyncVaultRecord(storage, username);
-  await changeSyncVaultPassword({ storage, username, currentPassword: 'old encryption password', nextPassword: 'new encryption password', cryptoProvider: webcrypto });
-  const after = await readSyncVaultRecord(storage, username);
+  const username = 'supabase:renewed-user';
+  const old = await createAndUnlockSyncVault({ storage, username, password: 'old encryption password', cryptoProvider: webcrypto });
+  const before = await encryptSyncVaultPayload({ apiKeys: { tavily: 'from-before' } }, getUnlockedSyncVaultKey(username));
+  const record = await changePassword({ storage, username, currentPassword: 'old encryption password', nextPassword: 'new encryption password' });
+  assert.notEqual(record.id, old.id);
+  assert.notEqual(record.keyId, old.keyId);
+  assert.equal(getUnlockedSyncVaultKeyId(username), record.keyId);
+  const after = await encryptSyncVaultPayload({ apiKeys: { tavily: 'from-after' } }, getUnlockedSyncVaultKey(username), { keyId: record.keyId });
+  assert.equal(after.vault, record.keyId);
 
-  assert.notEqual(after.wrappedKey, before.wrappedKey);
-  assert.notEqual(after.salt, before.salt);
-  assert.equal(storage.values.has(getSyncVaultRotationStorageKey(username)), false, 'no rotation: the data key did not change');
-  assert.equal(takePreviousSyncVaultKey(username), null);
-  assert.deepEqual(await decryptSyncVaultPayload(encrypted, getUnlockedSyncVaultKey(username), { cryptoProvider: webcrypto }), { apiKeys: { tavily: 'preserved-secret' } });
+  await assert.rejects(decryptSyncVaultPayload(after, await unlockSyncVaultRecord('old encryption password', old)), 'the old password and the old record');
+  await assert.rejects(unlockSyncVaultRecord('old encryption password', record), /Incorrect sync vault password/);
+  assert.deepEqual(await decryptSyncVaultPayload(after, await unlockSyncVaultRecord('new encryption password', record)), { apiKeys: { tavily: 'from-after' } });
+  assert.equal(getPreviousSyncVaultKeys(username).length, 1);
+  assert.deepEqual(await decryptSyncVaultPayload(before, getPreviousSyncVaultKeys(username)[0]), { apiKeys: { tavily: 'from-before' } });
+});
+
+test('the earlier data keys go along, the latest first and no more than twenty', async () => {
+  let keyBytes = webcrypto.getRandomValues(new Uint8Array(32));
+  let record = { version: 2 };
+  const all = [];
+  for (let index = 0; index < 23; index += 1) {
+    all.unshift(keyBytes);
+    const made = await createRenewedVaultRecord({ record, keyBytes, password: 'a changing password', iterations: 1 });
+    ({ record, keyBytes } = made);
+  }
+  assert.equal(record.previous.length, 20);
+  const username = 'supabase:many-changes';
+  await openRenewedSyncVault({ username, record, keyBytes });
+  const keys = getPreviousSyncVaultKeys(username);
+  for (let index = 0; index < 20; index += 1) {
+    const sealed = await encryptSyncVaultPayload({ index }, await webcrypto.subtle.importKey('raw', all[index], 'AES-GCM', false, ['encrypt']));
+    assert.deepEqual(await decryptSyncVaultPayload(sealed, keys[index]), { index });
+  }
   lockSyncVault(username);
-  await assert.rejects(() => unlockSyncVault({ storage, username, password: 'old encryption password', cryptoProvider: webcrypto }), /Incorrect sync vault password/);
-  await unlockSyncVault({ storage, username, password: 'new encryption password', cryptoProvider: webcrypto });
-  assert.deepEqual(await decryptSyncVaultPayload(encrypted, getUnlockedSyncVaultKey(username), { cryptoProvider: webcrypto }), { apiKeys: { tavily: 'preserved-secret' } });
-  await cancelSyncVaultRotation({ storage, username });
+});
+
+test('a device whose record was replaced lets go of the key it held, and of the unlock it remembered', async () => {
+  const phone = createStorage();
+  const username = 'supabase:left-behind';
+  const old = await createAndUnlockSyncVault({ storage: phone, username, password: 'old encryption password' });
+  assert.equal(await followSyncVaultRecord({ storage: phone, username }), true, 'the record is the same: it stays open');
+  const made = await createRenewedVaultRecord({ record: old, keyBytes: await openSyncVaultRecordKeyBytes('old encryption password', old), password: 'new encryption password' });
+  phone.values.set(getSyncVaultStorageKey(username), JSON.stringify(made.record)); // it came from the cloud
+  assert.equal(await followSyncVaultRecord({ storage: phone, username }), false);
+  assert.equal(isSyncVaultUnlocked(username), false);
+  assert.equal(phone.values.has(getRememberedSyncVaultStorageKey(username)), false);
+  assert.equal(await restoreRememberedSyncVault({ storage: phone, username }), false);
+  await unlockSyncVault({ storage: phone, username, password: 'new encryption password' });
+  assert.equal(getUnlockedSyncVaultKeyId(username), made.record.keyId);
+  lockSyncVault(username);
 });
 
 test('a vault of version 1 is turned into version 2 when it is opened with its password: the same data key, the old record kept, what was encrypted before still opens', async () => {
@@ -171,18 +210,17 @@ test('a vault of version 1 is turned into version 2 when it is opened with its p
   assert.equal(storage.values.has(`chatSyncVaultV1Backup_v1_${username}`), false, 'clearing the vault clears the kept record too');
 });
 
-test('changing the password of a vault of version 1 upgrades it on the way, and the data key stays', async () => {
+test('the record of version 1 kept beside the present one, and what an earlier way of changing the password left, go once the cloud has the present form', async () => {
   const storage = createStorage();
-  const username = 'supabase:legacy-change';
-  const { record: legacy, key: legacyKey } = await createLegacySyncVaultRecord('legacy first password', { cryptoProvider: webcrypto });
-  const encrypted = await encryptSyncVaultPayload({ apiKeys: { a: 'kept' } }, legacyKey, { cryptoProvider: webcrypto });
-  await storage.setItem(getSyncVaultStorageKey(username), JSON.stringify(legacy));
-  await changeSyncVaultPassword({ storage, username, currentPassword: 'legacy first password', nextPassword: 'legacy second password', cryptoProvider: webcrypto });
-  assert.equal((await readSyncVaultRecord(storage, username)).version, 2);
-  assert.deepEqual(await decryptSyncVaultPayload(encrypted, getUnlockedSyncVaultKey(username), { cryptoProvider: webcrypto }), { apiKeys: { a: 'kept' } });
+  const username = 'supabase:tidy';
+  storage.values.set(`chatSyncVaultV1Backup_v1_${username}`, '{}');
+  storage.values.set(`chatSyncVaultRotationPending_v1_${username}`, '{}');
+  storage.values.set(getSyncVaultStorageKey(username), '{}');
+  await tidySyncVaultLeftovers({ storage, username });
+  assert.deepEqual([...storage.values.keys()], [getSyncVaultStorageKey(username)]);
 });
 
-test('the data key itself (what a passkey keeps) opens the vault only when it is the key of the record, and a forgotten password is replaced with it', async () => {
+test('the data key itself (what a passkey keeps) opens the vault only when it is the key of the record', async () => {
   const storage = createStorage();
   const username = 'supabase:key-user';
   await createAndUnlockSyncVault({ storage, username, password: 'the first password', cryptoProvider: webcrypto });
@@ -198,14 +236,7 @@ test('the data key itself (what a passkey keeps) opens the vault only when it is
   assert.equal(isSyncVaultUnlocked(username), false);
   await unlockSyncVaultWithKeyBytes({ storage, username, keyBytes, cryptoProvider: webcrypto });
   assert.deepEqual(await decryptSyncVaultPayload(encrypted, getUnlockedSyncVaultKey(username), { cryptoProvider: webcrypto }), { apiKeys: { b: 'secret' } });
-
-  // The password is forgotten: the key from the passkey is wrapped by a new one, and the old one no longer works.
   lockSyncVault(username);
-  await resetSyncVaultPasswordWithKeyBytes({ storage, username, keyBytes, nextPassword: 'a brand new password', cryptoProvider: webcrypto });
-  lockSyncVault(username);
-  await assert.rejects(() => unlockSyncVault({ storage, username, password: 'the first password', cryptoProvider: webcrypto }), /Incorrect sync vault password/);
-  await unlockSyncVault({ storage, username, password: 'a brand new password', cryptoProvider: webcrypto });
-  assert.deepEqual(await decryptSyncVaultPayload(encrypted, getUnlockedSyncVaultKey(username), { cryptoProvider: webcrypto }), { apiKeys: { b: 'secret' } });
 });
 
 test('sync vault creation and removal mark cloud sync before and after storage mutation', async () => {
@@ -265,7 +296,7 @@ test('an unlock is remembered on this device and opens the vault again in a new 
   await removeSyncVault({ storage, username: REMEMBER_USER });
 });
 
-test('every way of opening the vault remembers the unlock: the password, the data key of a passkey, a changed password', async () => {
+test('every way of opening the vault remembers the unlock: the password, the data key of a passkey', async () => {
   const storage = createStorage();
   const keyOf = () => storage.values.get(getRememberedSyncVaultStorageKey(REMEMBER_USER));
   await createAndUnlockSyncVault({ storage, username: REMEMBER_USER, password: 'first password 123', cryptoProvider: webcrypto });
@@ -278,9 +309,6 @@ test('every way of opening the vault remembers the unlock: the password, the dat
   await forgetRememberedSyncVault({ storage, username: REMEMBER_USER });
   await unlockSyncVaultWithKeyBytes({ storage, username: REMEMBER_USER, keyBytes: await openSyncVaultRecordKeyBytes('first password 123', await readSyncVaultRecord(storage, REMEMBER_USER)), cryptoProvider: webcrypto });
   assert.equal(keyOf(), first);
-  await forgetRememberedSyncVault({ storage, username: REMEMBER_USER });
-  await changeSyncVaultPassword({ storage, username: REMEMBER_USER, currentPassword: 'first password 123', nextPassword: 'second password 123', cryptoProvider: webcrypto });
-  assert.equal(keyOf(), first, 'a new password wraps the same data key');
   await removeSyncVault({ storage, username: REMEMBER_USER });
   assert.equal(keyOf(), undefined, 'removing the vault forgets it');
 });

@@ -3,6 +3,8 @@ import test from 'node:test';
 
 import { Window } from 'happy-dom';
 import { createSettingsSyncVaultControls } from '../src/app/runtime/settings/settings-sync-vault-controls.js';
+import { SERVICES, provideService } from '../src/app/runtime/services.js';
+import { renewSyncVault } from '../src/app/sync/vault-renewal.js';
 import { createAndUnlockSyncVault, getUnlockedSyncVaultKey, isSyncVaultUnlocked, lockSyncVault, openSyncVaultRecordKeyBytes, readSyncVaultRecord, unlockSyncVault } from '../src/app/sync/sync-vault.js';
 import { deviceName } from '../src/app/runtime/security/device-name.js';
 import { bytesToBase64, openRecoverySlot } from '../src/app/sync/vault-recovery-slots.js';
@@ -55,6 +57,34 @@ const fakeTable = (row = null, { blockWrites = false } = {}) => {
   return table;
 };
 
+// The sync of the settings, as far as a new data key needs it: the real change (vault-renewal.js) on a cloud that holds the record this device has, and the slots of the table.
+const provideSync = ({ storage, table }) => {
+  const keys = { vault: `chatSyncVault_v1_${user.username}`, sensitive: `chatSensitiveConfig_v1_${user.username}` };
+  const read = async (key) => JSON.parse(await storage.getItem(key) || 'null');
+  storage.setItemsAtomic = async (items) => { for (const { key, value } of items) await storage.setItem(key, value); };
+  const seen = [];
+  const cloud = {
+    storage, username: user.username, keys, metaKey: 'meta', readStoredMeta: async () => await read('meta') || {}, exclusive: (work) => work(),
+    fetchRemote: async () => ({ vault_record: await read(keys.vault), sensitive_config: null }),
+    supabase: {
+      rpc: async (_name, args) => {
+        seen.push(args);
+        assert.deepEqual(args.p_from_slots, table.row?.slots || [], 'what the change says it saw is what is there');
+        if (args.p_slots.length || table.row) table.row = { ...table.row, slots: args.p_slots };
+        return { data: { vault_record_updated_at: 'now', sensitive_config_updated_at: 'now', updated_at: 'now' }, error: null };
+      }
+    }
+  };
+  provideService(SERVICES.workspaceSync, { queueLocalChange: async () => true, renewVault: (request) => renewSyncVault(cloud, request) });
+  return seen;
+};
+// The dialog that asks for the sync password (removing a passkey).
+const answerDialogs = (answer) => {
+  const asked = [];
+  provideService(SERVICES.promptDialog, async (message, title, type) => { asked.push({ message, title, type }); return typeof answer === 'function' ? answer() : answer; });
+  return asked;
+};
+
 const setup = async ({ row = null, availability = 'yes', password = 'old-password-123', recovery = false, withVault = true, blockWrites = false } = {}) => {
   const window = new Window();
   window.document.body.innerHTML = '<div id="settings-modal"><ul id="settings-nav"><li class="settings-nav-item" data-section="personalization">P</li></ul><div id="personalization-section" class="settings-section"></div></div>';
@@ -62,6 +92,8 @@ const setup = async ({ row = null, availability = 'yes', password = 'old-passwor
   const storage = { getItem: async (key) => values.get(key) || null, setItem: async (key, value) => values.set(key, value), removeItem: async (key) => values.delete(key) };
   const table = fakeTable(row, { blockWrites });
   const passkey = fakePasskeys({ availability });
+  const renewals = provideSync({ storage, table });
+  const dialogs = answerDialogs(password);
   const notices = [];
   const requests = [];
   const events = [];
@@ -91,7 +123,7 @@ const setup = async ({ row = null, availability = 'yes', password = 'old-passwor
     byId('sync-vault-forgot-btn').click();
     await flush();
   }
-  return { window, controls, storage, values, table, passkey, notices, requests, events, byId };
+  return { window, controls, storage, values, table, passkey, notices, requests, events, byId, renewals, dialogs };
 };
 
 const addPasskey = async (fixture, password = 'old-password-123') => {
@@ -171,25 +203,131 @@ test('passkey card: a write the table refuses (for example no authenticator code
   assert.equal(fixture.byId('security-passkey-list').children.length, 0);
 });
 
-test('changing the sync password leaves the passkeys alone: no prompt, no update, nothing sent to the server, and the slot still opens the vault', async () => {
-  const fixture = await setup();
-  await addPasskey(fixture);
-  const slotBefore = JSON.stringify(fixture.table.row.slots);
-  const taps = fixture.passkey.calls.readAny;
-  fixture.byId('sync-vault-manage-toggle').click();
-  fixture.byId('sync-vault-current-password').value = 'old-password-123';
-  fixture.byId('sync-vault-next-password').value = 'brand-new-password-1';
-  fixture.byId('sync-vault-next-confirmation').value = 'brand-new-password-1';
+const changePassword = async (fixture, { current = 'old-password-123', next = 'brand-new-password-1' } = {}) => {
+  if (fixture.byId('sync-vault-manage-panel').classList.contains('hidden')) fixture.byId('sync-vault-manage-toggle').click();
+  fixture.byId('sync-vault-current-password').value = current;
+  fixture.byId('sync-vault-next-password').value = next;
+  fixture.byId('sync-vault-next-confirmation').value = next;
   fixture.byId('sync-vault-change-btn').click();
   await flush();
+};
+const keyOf = async (fixture, password) => [...await openSyncVaultRecordKeyBytes(password, await readSyncVaultRecord(fixture.storage, user.username))];
+const keyInSlot = async (slot) => [...(await openRecoverySlot(slot, secretFor(slot.credentialId))).keyBytes];
+// A slot as it was made before there were boxes.
+const asBefore = ({ box: _box, ...slot }) => slot;
+
+test('changing the sync password gives the vault a new key and puts it into every passkey, with no passkey asked and no password sent', async () => {
+  const fixture = await setup();
+  await addPasskey(fixture);
+  await addPasskey(fixture);
+  const before = await keyOf(fixture, 'old-password-123');
+  await changePassword(fixture);
 
   assert.equal(fixture.requests.length, 0, 'no copy goes to the server');
-  assert.equal(fixture.passkey.calls.readAny, taps, 'no passkey was asked');
-  assert.equal(JSON.stringify(fixture.table.row.slots), slotBefore, 'the slot is exactly as it was');
-  assert.doesNotMatch(fixture.byId('security-passkey-list').textContent, /更新/);
-  const record = await readSyncVaultRecord(fixture.storage, user.username);
-  const { keyBytes } = await openRecoverySlot(fixture.table.row.slots[0], secretFor('cred-1'));
-  assert.deepEqual([...keyBytes], [...await openSyncVaultRecordKeyBytes('brand-new-password-1', record)], 'the same key, now wrapped by the new password');
+  assert.equal(fixture.passkey.calls.readAny, 0, 'no passkey was asked');
+  const after = await keyOf(fixture, 'brand-new-password-1');
+  assert.notDeepEqual(after, before);
+  assert.equal(fixture.table.row.slots.length, 2);
+  for (const slot of fixture.table.row.slots) assert.deepEqual(await keyInSlot(slot), after);
+  assert.doesNotMatch(JSON.stringify(fixture.renewals), /old-password-123|brand-new-password-1/);
+  assert.match(fixture.notices.at(-1).message, /其他裝置要重新解鎖/);
+
+  // The passkey of the page still opens it (what it had read before is not what is there now).
+  lockSyncVault(user.username);
+  await fixture.controls.refreshSyncVaultControls();
+  fixture.byId('sync-vault-unlock-passkey-btn').click();
+  await flush();
+  assert.equal(isSyncVaultUnlocked(user.username), true);
+});
+
+test('changing the sync password with a wrong current one, or with no connection, changes nothing and says why', async () => {
+  const fixture = await setup();
+  const before = await readSyncVaultRecord(fixture.storage, user.username);
+  await changePassword(fixture, { current: 'not-the-password' });
+  assert.match(fixture.notices.at(-1).message, /不正確/);
+  provideService(SERVICES.workspaceSync, { queueLocalChange: async () => true });
+  await changePassword(fixture);
+  assert.match(fixture.notices.at(-1).message, /連上雲端/);
+  assert.deepEqual(await readSyncVaultRecord(fixture.storage, user.username), before);
+  assert.deepEqual(fixture.events, []);
+});
+
+test('a passkey from before asks for one tap when the password changes and stays; one that does not answer has to be added again, and the person is asked first', async () => {
+  const fixture = await setup();
+  await addPasskey(fixture);
+  await addPasskey(fixture);
+  fixture.table.row.slots = fixture.table.row.slots.map(asBefore);
+  await fixture.controls.refreshSyncVaultControls();
+  await flush();
+  const asked = [];
+  let answer = false;
+  fixture.window.confirm = (question) => { asked.push(question); return answer; };
+
+  await changePassword(fixture);
+  assert.equal(fixture.passkey.calls.readAny, 1);
+  assert.match(asked[0], / 2。/, 'the one that did not answer is named');
+  assert.equal(fixture.renewals.length, 0, 'the person said no: nothing changed');
+  await keyOf(fixture, 'old-password-123');
+  assert.ok(fixture.table.row.slots[0].box, 'the one that answered is in the new form already');
+
+  answer = true;
+  fixture.passkey.cancel = true;
+  await changePassword(fixture);
+  assert.equal(fixture.table.row.slots.length, 1);
+  assert.deepEqual(await keyInSlot(fixture.table.row.slots[0]), await keyOf(fixture, 'brand-new-password-1'));
+});
+
+test('a slot that was swapped in the database never gets the new key', async () => {
+  const fixture = await setup();
+  await addPasskey(fixture);
+  const other = await setup();
+  await addPasskey(other);
+  const [mine] = fixture.table.row.slots;
+  const swapped = { ...mine, box: other.table.row.slots[0].box };
+  const again = await setup({ row: { slots: [swapped] } });
+  again.passkey.cancel = true;
+  let question = '';
+  again.window.confirm = (text) => { question = text; return true; };
+  await changePassword(again);
+  assert.match(question, /重新新增/);
+  assert.deepEqual(again.table.row.slots, []);
+});
+
+test('unlocking with a passkey from before gives it the new form', async () => {
+  const fixture = await setup();
+  await addPasskey(fixture);
+  fixture.table.row.slots = fixture.table.row.slots.map(asBefore);
+  lockSyncVault(user.username);
+  await fixture.controls.refreshSyncVaultControls();
+  await flush();
+  fixture.byId('sync-vault-unlock-passkey-btn').click();
+  await flush();
+  assert.equal(isSyncVaultUnlocked(user.username), true);
+  assert.ok(fixture.table.row.slots[0].box);
+});
+
+test('removing a passkey asks for the sync password and gives the vault a new key: the one that went opens nothing of it, the others do', async () => {
+  const fixture = await setup();
+  await addPasskey(fixture);
+  await addPasskey(fixture);
+  const [gone, stays] = fixture.table.row.slots;
+  answerDialogs('not-the-password');
+  chooseRowAction(fixture, 'remove');
+  await flush();
+  assert.equal(fixture.table.row.slots.length, 2, 'a wrong password removes nothing');
+  answerDialogs(null);
+  chooseRowAction(fixture, 'remove');
+  await flush();
+  assert.equal(fixture.renewals.length, 0, 'the person said no');
+  const asked = answerDialogs('old-password-123');
+  chooseRowAction(fixture, 'remove');
+  await flush();
+  assert.equal(asked[0].type, 'password');
+  assert.deepEqual(fixture.table.row.slots.map((slot) => slot.id), [stays.id]);
+  const now = await keyOf(fixture, 'old-password-123');
+  assert.deepEqual(await keyInSlot(fixture.table.row.slots[0]), now);
+  assert.notDeepEqual(await keyInSlot(gone), now);
+  assert.deepEqual(fixture.events, ['passkey-added', 'passkey-added', 'passkey-removed']);
 });
 
 test('unlocking with a passkey: one tap opens the vault with no password, and a passkey of another vault is refused', async () => {
@@ -257,7 +395,7 @@ test('forgot the sync password: the recovery panel offers the passkey only, and 
   await assert.rejects(unlockSyncVault({ storage: fixture.storage, username: user.username, password: 'old-password-123' }), /Incorrect/);
   await unlockSyncVault({ storage: fixture.storage, username: user.username, password: 'a-completely-new-password' });
   const { keyBytes } = await openRecoverySlot(fixture.table.row.slots[0], secretFor('cred-1'));
-  assert.deepEqual([...keyBytes], [...await openSyncVaultRecordKeyBytes('a-completely-new-password', await readSyncVaultRecord(fixture.storage, user.username))], 'the slot was not touched and still opens the vault');
+  assert.deepEqual([...keyBytes], [...await openSyncVaultRecordKeyBytes('a-completely-new-password', await readSyncVaultRecord(fixture.storage, user.username))], 'the passkey opens the vault with its new key');
   assert.match(fixture.notices.at(-1).message, /已重設/);
 });
 
@@ -313,14 +451,14 @@ test('changing the password and making a new vault send nothing to the server: n
   assert.equal(fresh.requests.length, 0);
 });
 
-test('dangerous actions ask for a passkey tap once (no authenticator set up), and not again within ten minutes; adding a passkey asks for none', async () => {
+test('clearing the sync password asks for a passkey tap (no authenticator set up); adding or removing a passkey asks for the sync password', async () => {
   const fixture = await setup();
   await addPasskey(fixture);
   assert.equal(fixture.passkey.calls.readAny, 0, 'adding needs only the sync password');
 
   chooseRowAction(fixture, 'remove');
   await flush();
-  assert.equal(fixture.passkey.calls.readAny, 1, 'removing a passkey asks the person to confirm');
+  assert.equal(fixture.passkey.calls.readAny, 0, 'removing one asks for the sync password instead');
   assert.equal(fixture.table.row.slots.length, 0);
 
   await addPasskey(fixture);
@@ -328,7 +466,7 @@ test('dangerous actions ask for a passkey tap once (no authenticator set up), an
   fixture.byId('sync-vault-current-password').value = 'old-password-123';
   fixture.byId('sync-vault-reset-btn').click();
   await flush();
-  assert.equal(fixture.passkey.calls.readAny, 1, 'the confirmation holds for a while: clearing the sync password asks nothing more');
+  assert.equal(fixture.passkey.calls.readAny, 1);
   assert.equal(fixture.table.row, null, 'what is kept in the cloud for the recovery is removed');
   assert.equal(await readSyncVaultRecord(fixture.storage, user.username), null, 'and the vault of this device');
 });
@@ -368,6 +506,7 @@ test('each change that protects the account tells the server, so the owner gets 
   await flush();
   assert.deepEqual(fixture.events, ['passkey-added', 'sync-password-changed']);
 
+  answerDialogs('brand-new-password-1');
   chooseRowAction(fixture, 'remove');
   await flush();
   fixture.byId('sync-vault-current-password').value = 'brand-new-password-1';

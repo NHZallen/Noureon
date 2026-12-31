@@ -2,20 +2,18 @@
 // change and remove the sync password that encrypts the API keys. `ctx` holds the page's shared helpers.
 
 import {
-  changeSyncVaultPassword,
   createAndUnlockSyncVault,
   lockSyncVault,
   openSyncVaultRecordKeyBytes,
   readSyncVaultRecord,
   removeSyncVault,
-  resetSyncVaultPasswordWithKeyBytes,
   unlockSyncVault
 } from '../../sync/sync-vault.js';
 import { readProtection } from '../security/local-key-rules.js';
 
 export function bindSyncVaultActions(elements, {
   window, storage, getCurrentUser, showNotification, text, isBusy, setBusy, notifyError, requireMatchingPasswords, refreshSyncVaultControls, recoveryStore,
-  setRecoveryOpen, confirmIdentity, notifySecurity, passkeys, dispatchUnlocked, queueCloudSyncKind, setManageOpen
+  setRecoveryOpen, confirmIdentity, notifySecurity, passkeys, renewVault, dispatchUnlocked, queueCloudSyncKind, setManageOpen
 }) {
   // The keys sealed by the protection with a passkey are released before the vault that holds their key goes (security/local-key-protection.js).
   const releaseKeys = async (username) => {
@@ -97,14 +95,13 @@ export function bindSyncVaultActions(elements, {
       requireMatchingPasswords(elements.recoveryPassword.value, elements.recoveryConfirmation.value);
       if (!await confirmIdentity({ onlyIfSet: true })) return;
       setBusy(true);
-      await resetSyncVaultPasswordWithKeyBytes({ storage, username: user.username, keyBytes: await passkeys.openKey(), nextPassword: elements.recoveryPassword.value });
-      await queueCloudSyncKind('vault');
+      if (!await renewVault({ keyBytes: await passkeys.openKey(), password: elements.recoveryPassword.value })) return;
       setRecoveryOpen(false);
       elements.recoveryPassword.value = '';
       elements.recoveryConfirmation.value = '';
       dispatchUnlocked(user.username);
       notifySecurity('sync-password-reset');
-      showNotification(text('cloudSyncPasswordReset', '同步密碼已重設，既有加密同步資料仍可繼續使用。'));
+      showNotification(text('cloudSyncPasswordReset', '同步密碼已重設，API 金鑰都還在。其他裝置要重新解鎖。'));
       await refreshSyncVaultControls();
       stayAtSync();
     } catch (error) {
@@ -152,19 +149,17 @@ export function bindSyncVaultActions(elements, {
       const user = getCurrentUser();
       requireMatchingPasswords(elements.nextPassword.value, elements.nextConfirmation.value);
       setBusy(true);
-      // The passkeys' slots hold the data key of the vault, which does not change: only the wrap of the sync password does.
-      await changeSyncVaultPassword({
-        storage,
-        username: user.username,
-        currentPassword: elements.currentPassword.value,
-        nextPassword: elements.nextPassword.value
-      });
+      // The vault gets a new data key with the new password: a device that is not there any more opens nothing that is saved from now on.
+      const record = await readSyncVaultRecord(storage, user.username);
+      if (!record) throw Object.assign(new Error('No sync vault password has been configured.'), { code: 'vault-not-configured' });
+      const keyBytes = await openSyncVaultRecordKeyBytes(elements.currentPassword.value, record);
+      if (!await renewVault({ keyBytes, password: elements.nextPassword.value })) return;
       elements.currentPassword.value = '';
       elements.nextPassword.value = '';
       elements.nextConfirmation.value = '';
       dispatchUnlocked(user.username);
       notifySecurity('sync-password-changed');
-      showNotification(text('cloudSyncPasswordChanged', '同步密碼已變更。'));
+      showNotification(text('cloudSyncPasswordChanged', '同步密碼已變更，其他裝置要重新解鎖。裝置遺失的話，記得到各家後台撤銷 API 金鑰。'));
       setManageOpen(false);
       await refreshSyncVaultControls();
       stayAtSync();

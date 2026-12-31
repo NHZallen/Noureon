@@ -53,7 +53,6 @@ export function installCloudSyncBootstrapQueue({
   const unlockedHandler = event => {
     if (event.detail?.username !== username) return;
     pendingVaultUnlock = true;
-    void queueLocalChange('vault');
   };
   window.addEventListener?.('astra:sync-vault-unlocked', unlockedHandler);
 
