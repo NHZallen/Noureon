@@ -77,5 +77,15 @@ export function tripwireFor(element, page = {}) {
   return null;
 }
 
+const SURE = /\b(sure|certain|proceed|continue|confirm)\b|確定|確認|繼續|\b(sûre?s?|certain|continuer|confirmer)\b|уверен|продолжить|подтвер|\b(segur[oa]s?|continuar|confirmar)\b/i;
+/** What OK on a question of the page (a small window: "Delete this?") would do: 'payment', 'delete', 'change' or null. One that only asks "Are you sure?" is what its page is about. */
+export function dialogKind(message, { subject = null } = {}) {
+  const text = String(message || '').slice(0, 1000);
+  if (any(DELETE, text) || any(ABOUT_DELETE, text)) return 'delete';
+  if (any(PAY, text) || any(ABOUT_PAY, text)) return 'payment';
+  if (any(CHANGE, text)) return 'change';
+  return SURE.test(text) ? subject : null;
+}
+
 /** A download that can run on the person's computer: asked about before it is kept. */
 export const EXECUTABLE_FILE = /\.(exe|msi|bat|cmd|com|scr|ps1|vbs|jar|apk|dmg|pkg|app|sh|run|deb|rpm)$/i;

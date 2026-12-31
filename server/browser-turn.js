@@ -13,7 +13,7 @@ export const PAGE_GONE = 'Not done: an earlier action of this turn led to anothe
 export const THING_CHANGED = 'Not done: the thing with that number is not what it was before the earlier actions of this turn. Here is the page now, with new numbers.';
 
 // What leaves the page of the actions before it in place (after the others it is gone, so it is shown before them).
-const STAYS = new Set(['browser_click', 'browser_type', 'browser_press', 'browser_scroll', 'browser_wait', 'browser_snapshot', 'browser_upload', 'browser_download', 'browser_fill_login', 'browser_request_confirmation']);
+const STAYS = new Set(['browser_click', 'browser_hover', 'browser_type', 'browser_press', 'browser_scroll', 'browser_wait', 'browser_snapshot', 'browser_upload', 'browser_download', 'browser_fill_login', 'browser_request_confirmation']);
 const LEAVES = new Set(['browser_open', 'browser_back', 'browser_tabs']);
 
 export function createBrowserTurn() {

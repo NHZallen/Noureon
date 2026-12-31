@@ -6,6 +6,10 @@
 //   snapshot {tabId?, maxChars?}  the page as a list of things to act on, each with a number (`ref`) that stays good while the page stays the same document
 //   snapshot {inOrder: true, scrolled?, tabId?, maxChars?}  the same page as `content`: words and things in the order of the page, the part around the window when it is long (page-look.mjs); `elements` is every thing of it. `scrolled`: it follows a scroll, menus that stay on the screen are not told again
 //   click {ref, tabId?}   type {ref, text, submit?, tabId?}   press {key, tabId?}   scroll {direction: "up"|"down"|"left"|"right"|"top"|"bottom", by?, tabId?}   back {tabId?}   wait {ms}
+//   hover {ref, tabId?}  puts the mouse over a thing (a menu that opens that way)      scroll with {ref} moves the part of the page that thing is in
+//   type on a list of choices chooses the one with those words; on a date, a time, a colour or a slider it sets the value (2027-01-31, 14:30, 2027-01-31T14:30, #ff0000, 40)
+//   click {force: true}  clicks a thing that something else lies over (the click of the page itself, not of the mouse)
+//   click, type and press take {dialog: {message, text?}}: OK is pressed when the page asks exactly that; any other question is answered with Cancel, a message is closed. What a page asked is in `dialogs`.
 //   Without tabId an action is on the tab in front, which is the one the person sees; a click that opens a new tab answers with that one (`newTab`).
 //   clear-site {sites: ["example.com"]}  logs the browser out of those sites: their cookies and what they stored (local storage, caches) are removed; says how many cookies went
 //   download {ref? | url?, maxBytes?, tabId?}  does what makes the page send a file (a click on the thing, or the address) and takes the file itself out of the browser: { name, mime, size, base64 }; the file is not kept in the browser
@@ -42,14 +46,14 @@ async function versionOf(devtools) {
     await new Promise((resolve) => { setTimeout(resolve, 100); });
   }
 }
-async function connect(devtools) {
+export async function connect(devtools, { onDialog = null, onEvent = null } = {}) {
   const version = await versionOf(devtools);
   const socket = new WebSocket(version.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', () => reject(new Error('could not open the DevTools socket')), { once: true }); });
   let nextId = 1; const waiting = new Map(); const events = [];
   socket.addEventListener('message', (event) => {
     const m = JSON.parse(String(event.data));
-    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } else if (m.method) events.push(m);
+    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } else if (m.method) { if (onEvent?.(m) !== false) events.push(m); if (m.method === 'Page.javascriptDialogOpening') onDialog?.(m, send); }
   });
   const send = (method, params = {}, sessionId, limitMs = 20_000) => new Promise((resolve, reject) => {
     const id = nextId++;
@@ -57,7 +61,26 @@ async function connect(devtools) {
     waiting.set(id, (m) => { clearTimeout(timer); m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result); });
     socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
-  return { send, events, devtools, close: () => socket.close() };
+  return { send, events, devtools, socket, close: () => socket.close() };
+}
+
+// ---- The small windows of a page (alert, confirm, prompt, "leave this page?") ----
+// A page stands still while one is open, and only a connection that was there when it opened can close it. An action answers those that open while it goes on; the watch of the long-lived sidecar
+// (cdp-service.mjs) those that open between two actions. A message is closed. A question is answered with Cancel, unless the action says that it is to be OK and the page asks just that: what is agreed to
+// is what the server has read (it asks the person about paying and deleting).
+const sameWords = (a, b) => String(a ?? '').replace(/\s+/g, ' ').trim() === String(b ?? '').replace(/\s+/g, ' ').trim();
+export function answerTo({ type, message }, expected) {
+  if (type === 'alert' || type === 'beforeunload') return { accept: true };
+  // (The message the server has is cut at the same length as the one that is told.)
+  if (!expected || !sameWords(clip(message, 500), expected.message)) return { accept: false };
+  return { accept: true, ...(type === 'prompt' ? { promptText: String(expected.text ?? '').slice(0, 2000) } : {}) };
+}
+/** Answers the window an event tells of: { type, message, answer }, for the answer of the action. */
+export async function answerDialog(event, send, expected) {
+  const { type, message } = event.params;
+  const answer = answerTo({ type, message }, expected);
+  await send('Page.handleJavaScriptDialog', answer, event.sessionId, 5000).catch(() => {});
+  return { type, message: clip(message, 500), answer: answer.accept ? 'ok' : 'cancel' };
 }
 
 // The browser's own windows (the address bar's drop-down, the tab strip, DevTools…) are also "page" targets; they are not what a person sees as a tab, and the
@@ -179,25 +202,116 @@ async function describeHere(cdp, sessionId) {
 const enableDom = async (cdp, sessionId) => { await cdp.send('DOM.enable', {}, sessionId).catch(() => {}); await cdp.send('Runtime.enable', {}, sessionId).catch(() => {}); };
 
 // Where an element is on the screen (after scrolling it into view), as the middle of its first box.
-async function centerOf(cdp, sessionId, ref) {
+async function centerOf(cdp, sessionId, ref, { x: across = 0.5, y: down = 0.5 } = {}) {
   await cdp.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: ref }, sessionId).catch(() => {});
   const { quads } = await cdp.send('DOM.getContentQuads', { backendNodeId: ref }, sessionId).catch(() => ({ quads: [] }));
   const quad = (quads || []).find((q) => q.length === 8);
-  if (!quad) throw new Error('that element is not on the page any more or cannot be seen: take a new snapshot');
-  return { x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4, y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4 };
+  if (!quad) throw new Error('that element is not on the page any more or cannot be seen: take a new snapshot (one of a menu that opens under the mouse is there after a hover over the menu)');
+  const at = (i) => (quad[i] * (1 - across) + quad[i + 2] * across) * (1 - down) + (quad[i + 6] * (1 - across) + quad[i + 4] * across) * down;
+  return { x: at(0), y: at(1) };
 }
 // The same for a thing of a look, which may be in a frame of another site: the frame is brought into the window too, and its place is added.
-async function pointOf(cdp, sessionId, place) {
-  if (!place.frame) return centerOf(cdp, sessionId, place.node);
+async function pointOf(cdp, sessionId, place, where) {
+  if (!place.frame) return centerOf(cdp, sessionId, place.node, where);
   const frames = await framesOf(cdp, sessionId);
   const chain = [];
   for (let at = frames.find((frame) => frame.targetId === place.frame.targetId) || place.frame; at; at = frames.find((frame) => frame.sessionId === at.parentSession)) chain.unshift(at);
   for (const frame of chain) await frameCorner(cdp, frame).then(({ backendNodeId }) => cdp.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }, frame.parentSession)).catch(() => {});
-  const inside = await centerOf(cdp, place.sessionId, place.node);
+  const inside = await centerOf(cdp, place.sessionId, place.node, where);
   let { x, y } = inside;
   for (const frame of chain) { const corner = await frameCorner(cdp, frame); x += corner.x; y += corner.y; }
   return { x, y };
 }
+
+const objectOf = async (cdp, place) => {
+  if (place.frame) await enableDom(cdp, place.sessionId);
+  const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: place.node }, place.sessionId).catch(() => { throw new Error('that element is not on the page any more: take a new snapshot'); });
+  return object;
+};
+
+// Whether a click on a thing would reach it: the page is asked what lies at its middle, and, when that is something else, with the thing in the middle of the window (a bar at the top may lie over it) and at
+// other places of it. { x, y } (0 to 1 of the thing) is a place that is open; { cover } the words of what lies over it. Something small that lies there is taken for a part of the thing itself (the drawing
+// of a button, the words in a field).
+const OPEN_PLACE_FN = `function (places, still) {
+  const up = (node) => node.assignedSlot || node.parentNode || node.host || null;
+  const within = (node, top) => { for (let at = node; at; at = up(at)) if (at === top) return true; return false; };
+  const doc = this.ownerDocument;
+  const hitAt = (x, y) => { let hit = doc.elementFromPoint(x, y); while (hit && hit.shadowRoot) { const deeper = hit.shadowRoot.elementFromPoint(x, y); if (!deeper || deeper === hit) break; hit = deeper; } return hit; };
+  const near = this.closest && this.closest('a[href],button,label,[role=button],[role=option],[role=menuitem],[role=tab],[role=link]');
+  const labels = this.labels ? [...this.labels] : [];
+  let cover = null;
+  const open = (place) => {
+    const box = this.getClientRects()[0];
+    if (!box) return true;
+    const x = box.left + box.width * place[0]; const y = box.top + box.height * place[1];
+    if (x < 0 || y < 0 || x >= doc.defaultView.innerWidth || y >= doc.defaultView.innerHeight) return true;
+    const hit = hitAt(x, y);
+    if (!hit || within(hit, this) || within(this, hit) || (near && within(hit, near)) || labels.some((label) => within(hit, label)) || (this.control && within(hit, this.control))) return true;
+    let top = hit;
+    for (let at = hit; at && !within(this, at); at = up(at)) if (at.nodeType === 1) top = at;
+    const size = top.getBoundingClientRect(); const own = this.getBoundingClientRect();
+    const fixed = /fixed|sticky/.test(doc.defaultView.getComputedStyle(top).position);
+    if (!fixed && size.width * size.height <= Math.max(own.width * own.height * 3, 2500)) return true;
+    cover = (top.innerText || top.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
+    return false;
+  };
+  if (open(places[0])) return { x: places[0][0], y: places[0][1] };
+  if (!still) { this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); if (open(places[0])) return { x: places[0][0], y: places[0][1] }; }
+  for (const place of places.slice(1)) if (open(place)) return { x: place[0], y: place[1] };
+  return { cover };
+}`;
+const PLACES = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.15], [0.5, 0.85]];
+const openPlace = async (cdp, sessionId, objectId, places, still) => (await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: OPEN_PLACE_FN, arguments: [{ value: places }, { value: still }], returnByValue: true }, sessionId, 5000).catch(() => null))?.result?.value || { x: 0.5, y: 0.5 };
+/** Where to click a thing so that the click reaches it; an error with the words of what lies over it when there is no such place. */
+async function openPointOf(cdp, sessionId, place) {
+  const covered = (words) => new Error(`that element is covered by something else on the page${words ? ` (it says: "${words}")` : ''}, so it was not clicked. Close or finish what covers it first`);
+  // (This also brings it, and the frames it is in, into the window.)
+  await pointOf(cdp, sessionId, place);
+  const object = await objectOf(cdp, place);
+  const found = await openPlace(cdp, place.sessionId, object.objectId, PLACES, false);
+  if (found.cover !== undefined) throw covered(found.cover);
+  const point = await pointOf(cdp, sessionId, place, found);
+  // In a frame of another site: something of the page around it may lie over the frame.
+  for (let frame = place.frame; frame; frame = (await framesOf(cdp, sessionId)).find((entry) => entry.sessionId === frame.parentSession)) {
+    if (frame.parentSession !== sessionId) continue;
+    const corner = await frameCorner(cdp, frame);
+    const owner = await cdp.send('DOM.resolveNode', { backendNodeId: corner.backendNodeId }, sessionId);
+    const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: corner.backendNodeId }, sessionId);
+    const over = await openPlace(cdp, sessionId, owner.object.objectId, [[(point.x - model.border[0]) / model.width, (point.y - model.border[1]) / model.height]], true);
+    if (over.cover !== undefined) throw covered(over.cover);
+  }
+  return point;
+}
+
+// A field whose value is chosen, not typed: a list of choices, a date, a time, a colour, a slider. Set the way the page notices it (its own setter, then the two events). null for any other field.
+const CHOOSE_FN = `function (text) {
+  const win = this.ownerDocument.defaultView;
+  const tell = () => { this.dispatchEvent(new win.Event('input', { bubbles: true })); this.dispatchEvent(new win.Event('change', { bubbles: true })); };
+  const plain = (value) => String(value).replace(/\\s+/g, ' ').trim().toLowerCase();
+  if (this.tagName === 'SELECT') {
+    if (this.disabled) return { disabled: true };
+    const options = [...this.options].filter((option) => !option.disabled);
+    const wanted = plain(text);
+    const only = (list) => (list.length === 1 ? list[0] : null);
+    const found = options.find((option) => plain(option.text) === wanted) || options.find((option) => plain(option.value) === wanted) || (wanted && (only(options.filter((option) => plain(option.text).startsWith(wanted))) || only(options.filter((option) => plain(option.text).includes(wanted)))));
+    if (!found) return { options: options.slice(0, 30).map((option) => option.text) };
+    this.focus();
+    if (this.multiple) found.selected = true; else this.selectedIndex = found.index;
+    tell();
+    return { value: found.text };
+  }
+  const LIKE = { date: '2027-01-31', time: '14:30', 'datetime-local': '2027-01-31T14:30', month: '2027-01', week: '2027-W05', color: '#ff0000', range: '40' };
+  if (this.tagName !== 'INPUT' || !Object.hasOwn(LIKE, this.type)) return null;
+  if (this.disabled || this.readOnly) return { disabled: true };
+  const before = this.value;
+  const set = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set;
+  if (this.type === 'range' && !(Number.isFinite(Number(text)) && text.trim())) return { wants: LIKE.range };
+  set.call(this, this.type === 'color' ? text.trim().toLowerCase() : text.trim());
+  if ((text.trim() && !this.value) || (this.type === 'color' && this.value !== text.trim().toLowerCase())) { set.call(this, before); return { wants: LIKE[this.type] }; }
+  this.focus();
+  tell();
+  return { value: this.value };
+}`;
 
 // Where a point of the page is on the live screen, as 0 to 1 of the whole screen: the picture the person sees has the tabs and the address bar over the page, so their height is added
 // (measured with outerHeight - innerHeight, never written in). Gives null when it cannot be measured; it only tells the screen where the model's circle goes.
@@ -719,6 +833,29 @@ async function scrollSession(cdp, sessionId) {
   return session;
 }
 
+// The part of the page a thing is in, moved: the nearest box around it that scrolls that way, else its page.
+async function scrollBox(cdp, sessionId, action) {
+  const place = await findRef(cdp, sessionId, checkRef(action.ref));
+  const object = await objectOf(cdp, place);
+  const answer = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: `function (direction) {
+    const win = this.ownerDocument.defaultView;
+    const across = direction === 'left' || direction === 'right';
+    let box = null;
+    for (let at = this; at && !box; at = at.assignedSlot || at.parentElement || at.getRootNode().host) {
+      const style = win.getComputedStyle(at);
+      if (across ? at.scrollWidth > at.clientWidth + 4 && /auto|scroll|overlay|hidden/.test(style.overflowX) : at.scrollHeight > at.clientHeight + 4 && /auto|scroll|overlay/.test(style.overflowY)) box = at;
+    }
+    const root = this.ownerDocument.scrollingElement || this.ownerDocument.documentElement;
+    if (!box || box === this.ownerDocument.body || box === this.ownerDocument.documentElement) box = root;
+    const view = box === root ? { width: win.innerWidth, height: win.innerHeight } : { width: box.clientWidth, height: box.clientHeight };
+    const from = [box.scrollLeft, box.scrollTop];
+    box.scrollBy({ ...{ up: { top: -view.height * 0.8 }, down: { top: view.height * 0.8 }, left: { left: -view.width * 0.8 }, right: { left: view.width * 0.8 }, top: { top: -box.scrollHeight }, bottom: { top: box.scrollHeight } }[direction], behavior: 'instant' });
+    return Math.abs(box.scrollLeft - from[0]) + Math.abs(box.scrollTop - from[1]) >= 1;
+  }`, arguments: [{ value: action.direction }], returnByValue: true }, place.sessionId);
+  await cdp.send('Runtime.evaluate', { expression: QUIET_LIST_PROBE, awaitPromise: true, returnByValue: true }, place.sessionId, 4000).catch(() => null);
+  return answer.result?.value === true;
+}
+
 async function lookInOrder(cdp, sessionId, action) {
   const where = await cdp.send('Runtime.evaluate', { expression: 'JSON.stringify({ url: location.href, title: document.title, text: (document.body ? document.body.innerText : "").slice(0, 12000), width: innerWidth, view: innerHeight })', returnByValue: true }, sessionId);
   const page = JSON.parse(where.result?.value || '{}');
@@ -776,13 +913,25 @@ async function pageAction(cdp, action, targetId, sessionId) {
   if (action.type === 'upload') return uploadFiles(cdp, action, targetId, sessionId);
   if (action.type === 'click') {
     const place = await findRef(cdp, sessionId, checkRef(action.ref));
-    const { x, y } = await pointOf(cdp, sessionId, place);
     const before = await pagesOf(cdp);
+    if (action.force === true) {
+      const object = await objectOf(cdp, place);
+      await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { this.click(); }', userGesture: true }, place.sessionId);
+      return { ok: true, tabId: targetId, ...(await settle(cdp, sessionId, { place, tab: { targetId, before } })) };
+    }
+    const { x, y } = await openPointOf(cdp, sessionId, place);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, sessionId);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, sessionId);
     const at = await screenPointOf(cdp, sessionId, x, y);
     return { ok: true, tabId: targetId, ...(at ? { at } : {}), ...(await settle(cdp, sessionId, { place, tab: { targetId, before } })) };
+  }
+  if (action.type === 'hover') {
+    const place = await findRef(cdp, sessionId, checkRef(action.ref));
+    const { x, y } = await pointOf(cdp, sessionId, place);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
+    const at = await screenPointOf(cdp, sessionId, x, y);
+    return { ok: true, tabId: targetId, ...(at ? { at } : {}), ...(await settle(cdp, sessionId, { place })) };
   }
   if (action.type === 'type') {
     const ref = checkRef(action.ref);
@@ -794,9 +943,23 @@ async function pageAction(cdp, action, targetId, sessionId) {
     if (['card', 'code', 'bank'].includes(kind)) throw new Error('a field for a card, a code or a bank number is filled by the user (browser_request_payment, browser_request_code, or taking over), not typed into');
     // Where the field is (the circle of the model goes there); a field that cannot be measured only has no circle.
     const at = await pointOf(cdp, sessionId, place).then((point) => screenPointOf(cdp, sessionId, point.x, point.y), () => null);
-    const focused = await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { this.focus(); if (typeof this.select === "function") this.select(); return this.getRootNode().activeElement === this; }', returnByValue: true }, place.sessionId);
-    if (focused.result?.value !== true) throw new Error('that element cannot take text');
     const before = action.submit ? await pagesOf(cdp) : null;
+    const chosen = (await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: CHOOSE_FN, arguments: [{ value: action.text }], returnByValue: true }, place.sessionId)).result?.value;
+    if (chosen?.disabled) throw new Error('that field is switched off');
+    if (chosen?.options) throw new Error(`that list has no such choice, or more than one that fits; it has: ${chosen.options.map((option) => `"${clip(option, 40)}"`).join(', ')}`.slice(0, 280));
+    if (chosen?.wants) throw new Error(`that field takes a value like ${chosen.wants}`);
+    if (chosen) {
+      if (action.submit) await pressKey(cdp, place.sessionId, 'Enter');
+      return { ok: true, tabId: targetId, ...(at ? { at } : {}), value: clip(chosen.value, 80), ...(await settle(cdp, sessionId, { place, tab: before && { targetId, before } })) };
+    }
+    const focused = await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { this.focus(); if (typeof this.select === "function") this.select(); return this.getRootNode().activeElement !== this ? "" : this.isContentEditable && this.innerText.trim() ? "written" : "yes"; }', returnByValue: true }, place.sessionId);
+    if (!focused.result?.value) throw new Error('that element cannot take text (if it is a list that opens, click it, then click the choice)');
+    // An editor of the page (a post, a mail) has no text to select as a field has: everything in it is selected the way Ctrl+A does it, so that the new text takes its place.
+    if (focused.result.value === 'written') {
+      const all = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65, modifiers: 2 };
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...all, commands: ['selectAll'] }, place.sessionId);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...all }, place.sessionId);
+    }
     if (action.text) await cdp.send('Input.insertText', { text: action.text }, place.sessionId); else await pressKey(cdp, place.sessionId, 'Delete');
     if (action.submit) await pressKey(cdp, place.sessionId, 'Enter');
     return { ok: true, tabId: targetId, ...(at ? { at } : {}), ...(await settle(cdp, sessionId, { place, tab: before && { targetId, before } })) };
@@ -810,6 +973,7 @@ async function pageAction(cdp, action, targetId, sessionId) {
     if (!['up', 'down', 'left', 'right', 'top', 'bottom'].includes(action.direction)) throw new Error('direction is up, down, left, right, top or bottom');
     // `by`: how many pixels down the last look ended (page-look.mjs `part.to`): the scroll goes on there, at least a part of a window.
     const by = Number.isFinite(action.by) && action.by > 0 ? Math.floor(action.by) : 0;
+    if (action.ref !== undefined) return { ok: true, tabId: targetId, moved: await scrollBox(cdp, sessionId, action), scroll: await scrollState(cdp, sessionId) };
     const session = await scrollSession(cdp, sessionId);
     const moved = await cdp.send('Runtime.evaluate', { expression: withScroller(`(win, root, box) => {
       const y = () => Math.round(box === root ? win.scrollY : box.scrollTop);
@@ -864,8 +1028,17 @@ async function clearSites(cdp, action) {
   return { ok: true, cookies: removed };
 }
 
-export async function runAction(action, devtools = 'http://127.0.0.1:9222') {
-  const cdp = await connect(devtools);
+/** One action. `watched`: the windows of the page are answered by the watch of the sidecar (cdp-service.mjs); without it they are answered here. */
+export async function runAction(action, devtools = 'http://127.0.0.1:9222', { watched = false } = {}) {
+  const asked = [];
+  const answering = [];
+  const onDialog = watched ? null : (event, send) => { answering.push(answerDialog(event, send, action.dialog).then((told) => { asked.push(told); })); };
+  const result = await perform(action, devtools, onDialog);
+  await Promise.all(answering);
+  return asked.length ? { ...result, dialogs: asked } : result;
+}
+async function perform(action, devtools, onDialog) {
+  const cdp = await connect(devtools, { onDialog });
   try {
     if (action.type === 'clear-site') return await clearSites(cdp, action);
     if (action.type === 'tabs') {
@@ -951,7 +1124,7 @@ export async function runAction(action, devtools = 'http://127.0.0.1:9222') {
       }
       return { ok: true };
     }
-    if (['snapshot', 'click', 'type', 'press', 'scroll', 'back', 'fill-login', 'fill-code', 'fill-card', 'download', 'upload'].includes(action.type)) {
+    if (['snapshot', 'click', 'hover', 'type', 'press', 'scroll', 'back', 'fill-login', 'fill-code', 'fill-card', 'download', 'upload'].includes(action.type)) {
       const targetId = await pickTab(cdp, action.tabId);
       const sessionId = await attach(cdp, targetId);
       await cdp.send('Page.enable', {}, sessionId);

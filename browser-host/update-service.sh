@@ -54,6 +54,8 @@ try_one() {
   opened=$(ms)
   works=0
   host POST "/v1/sessions/$id/actions" --json "{\"type\":\"navigate\",\"url\":\"$PAGE\"}" >/dev/null && works=1
+  # (The look at the page has a file of its own: it is asked for once, so that a missing or broken one is seen here.)
+  if [ -f "$SERVICE/page-look.mjs" ]; then host POST "/v1/sessions/$id/actions" --json '{"type":"snapshot","inOrder":true}' 2>/dev/null | grep -q '"content":' || { works=0; echo "it could not look at the page" >&2; }; fi
   acted=$(ms)
   host DELETE "/v1/sessions/$id?save=1" --out /dev/null >/dev/null || works=0
   closed=$(ms)

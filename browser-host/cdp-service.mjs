@@ -5,7 +5,7 @@
 // is kept between two actions. A body with a secret in it arrives here on standard input as before (never as an argument) and is never quoted in an error. When the host closes
 // standard input, or goes away, this ends and the container with it.
 import readline from 'node:readline';
-import { runAction } from './cdp-actions.mjs';
+import { answerDialog, connect, isUserPage, runAction } from './cdp-actions.mjs';
 
 const MAX_PARALLEL = 6;
 const ACTION_LIMIT_MS = 50_000;
@@ -23,6 +23,41 @@ if (MASK_EVERY_MS > 0) {
   }, MASK_EVERY_MS).unref();
 }
 
+// The watch over the small windows of the pages (alert, confirm…): a page stands still while one is open, and only a connection that was there when it opened can close it, so this one is kept. While the
+// model is at work a window is answered at once; one that opens while nobody is (or the person holds the browser, and may answer it on the screen) is answered before the next action of the model.
+const FOR_THE_MODEL = new Set(['navigate', 'wait', 'snapshot', 'screenshot', 'text', 'click', 'hover', 'type', 'press', 'scroll', 'back', 'fill-login', 'fill-code', 'fill-card', 'download', 'upload']);
+const open = new Map();
+const told = [];
+const atWork = new Set();
+let watching = null;
+const answerOpen = async () => {
+  await Promise.all([...open].map(async ([session, { event, send }]) => {
+    open.delete(session);
+    told.push(await answerDialog(event, send, [...atWork].find((action) => action.dialog)?.dialog));
+  }));
+};
+async function watch() {
+  const cdp = await connect(devtools, {
+    onDialog: (event, send) => { open.set(event.sessionId, { event, send }); if (atWork.size) answerOpen(); },
+    onEvent: (event) => {
+      if (event.method === 'Page.javascriptDialogClosed' || event.method === 'Target.detachedFromTarget') open.delete(event.params.sessionId || event.sessionId);
+      if (event.method === 'Target.attachedToTarget' && isUserPage(event.params.targetInfo)) cdpOf.then((it) => it.send('Page.enable', {}, event.params.sessionId)).catch(() => {});
+      return false;
+    }
+  });
+  return cdp;
+}
+let cdpOf = null;
+function keepWatch() {
+  cdpOf = watch();
+  watching = cdpOf.then(async (cdp) => {
+    cdp.socket.addEventListener('close', () => { open.clear(); setTimeout(keepWatch, 1000).unref(); }, { once: true });
+    await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'page' }] });
+    return true;
+  }).catch(() => { setTimeout(keepWatch, 1000).unref(); return false; });
+}
+keepWatch();
+
 const queue = [];
 let running = 0;
 
@@ -33,8 +68,14 @@ async function handle(message) {
   let timer;
   const watchdog = new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, error: 'the action took more than 50 s' }), ACTION_LIMIT_MS); });
   let result;
-  try { result = await Promise.race([runAction(message.action || {}, devtools), watchdog]); } catch (error) { result = { ok: false, error: String(error?.message || error).slice(0, 300) }; }
+  const action = message.action || {};
+  const forModel = FOR_THE_MODEL.has(action.type);
+  const watched = await watching;
+  if (forModel) { atWork.add(action); await answerOpen(); }
+  try { result = await Promise.race([runAction(action, devtools, { watched }), watchdog]); } catch (error) { result = { ok: false, error: String(error?.message || error).slice(0, 300) }; }
   clearTimeout(timer);
+  atWork.delete(action);
+  if (forModel && result?.ok && told.length) result.dialogs = told.splice(0);
   if (result && typeof result === 'object') result.scriptMs = Date.now() - started;
   await answer(message.id, result);
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBrowserAsk } from '../../server/browser-ask.js';
-import { tripwireFor, pageSubject, pageTakesCard } from '../../server/browser-tripwire.js';
+import { dialogKind, tripwireFor, pageSubject, pageTakesCard } from '../../server/browser-tripwire.js';
 
 function setup(options = {}) {
   const events = [];
@@ -133,4 +133,14 @@ test('when the person ends the browser every open question ends as cancelled, an
   assert.equal(t.events.at(-1).decision, 'cancel');
   assert.deepEqual(t.asker.answer('ask-000001', { decision: 'confirm' }), { answered: false }, 'nothing is left to answer');
   t.asker.cancelAll(); // no question open: nothing happens
+});
+
+test('OK to a question of the page is judged by its words, and by its page when it only asks whether one is sure', () => {
+  assert.equal(dialogKind('Delete this file?'), 'delete');
+  assert.equal(dialogKind('確定要刪除這則貼文嗎？'), 'delete');
+  assert.equal(dialogKind('Pay now with the saved card?'), 'payment');
+  assert.equal(dialogKind('Leave the group?'), null);
+  assert.equal(dialogKind('Leave the group?', { subject: 'payment' }), null);
+  assert.equal(dialogKind('確定嗎？', { subject: 'delete' }), 'delete');
+  assert.equal(dialogKind('Are you sure?', { subject: 'payment' }), 'payment');
 });

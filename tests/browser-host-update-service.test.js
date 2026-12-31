@@ -13,7 +13,7 @@ const FILES = /^FILES="([^"]+)"/m.exec(readFileSync(SCRIPT, 'utf8'))[1].split(/\
 const OLD = '// the file of before\n';
 
 // `broken(service)`: whether a browser does not start with the files that are in the service folder now.
-function machine({ browser = '', root = '0', answers = true, state = 'ready', brokenWhenNew = false } = {}) {
+function machine({ browser = '', root = '0', answers = true, state = 'ready', brokenWhenNew = false, looks = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'update-'));
   const bin = join(dir, 'bin'); const service = join(dir, 'app', 'service');
   mkdirSync(bin); mkdirSync(service, { recursive: true });
@@ -31,7 +31,7 @@ new=0; cmp -s "${service}/main.mjs" "${dir}/old-main" || new=1
 case "$1 $2" in
   "GET /v1/health") ${answers ? 'exit 0' : '[ $new = 0 ]; exit $?'} ;;
   "GET "*) if [ $new = 1 ] && [ ${brokenWhenNew ? 1 : 0} = 1 ]; then echo 'HTTP 200'; echo '{"state":"failed"}'; else echo 'HTTP 200'; echo '{"sessionId":"x","state":"${state}"}'; fi ;;
-  *) echo 'HTTP 200'; echo '{"ok":true}' ;;
+  *) echo 'HTTP 200'; if [ $new = 0 ] || [ ${looks ? 1 : 0} = 1 ]; then echo '{"ok":true,"content":"Example"}'; else echo '{"ok":false}'; fi ;;
 esac`);
   writeFileSync(join(dir, 'old-main'), OLD);
   const run = (...args) => { const r = spawnSync('sh', [SCRIPT, ...args], { env: { PATH: `${bin}:${process.env.PATH}`, NOUREON_BROWSER_ENV: join(dir, 'host.env'), NOUREON_BROWSER_APP: join(dir, 'app') }, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; };
@@ -69,8 +69,8 @@ test('--yes puts the new files in place, tries one browser with them, and --undo
   } finally { m.done(); }
 });
 
-test('when the new one does not answer, or a browser does not start with it, the files of before are put back', () => {
-  for (const options of [{ answers: false }, { brokenWhenNew: true }]) {
+test('when the new one does not answer, a browser does not start with it, or it cannot look at a page, the files of before are put back', () => {
+  for (const options of [{ answers: false }, { brokenWhenNew: true }, { looks: false }]) {
     const m = machine(options);
     try {
       const r = m.run('--yes');

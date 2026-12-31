@@ -20,7 +20,7 @@ const chromium = () => {
 };
 
 test('the service: an answer for each line, a look and its picture together, a bad line ignored, an error that does not stop it, and it ends with its input', { skip: chromium() ? false : 'no Chromium here' }, async (t) => {
-  const site = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<title>Service page</title><button>Go</button>'); });
+  const site = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(req.url === '/late' ? '<title>Late</title><button onclick="setTimeout(() => { document.title = \'said \' + confirm(\'Late question?\') }, 500)">Go</button>' : '<title>Service page</title><button>Go</button>'); });
   await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cdp-service-'));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -60,6 +60,16 @@ test('the service: an answer for each line, a look and its picture together, a b
   assert.equal(bad.ok, false); assert.match(bad.error, /ref must be a number/);
   assert.equal((await ask(5, { type: 'wait', ms: 10 })).ok, true, 'it goes on after an error');
   assert.deepEqual([...answers.keys()].sort(), [1, 2, 3, 4, 5], 'one answer for each line that had a number');
+
+  // A question that opens when no action goes on stops the page: the watch answers it before the next action, which tells it once.
+  await ask(6, { type: 'navigate', url: `http://127.0.0.1:${site.address().port}/late` });
+  const late = await ask(7, { type: 'snapshot' });
+  assert.equal((await ask(8, { type: 'click', ref: late.elements[0].ref })).dialogs, undefined);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const [seen, shot] = await Promise.all([ask(9, { type: 'snapshot' }), ask(10, { type: 'screenshot', format: 'jpeg' })]);
+  assert.equal(seen.title, 'said false');
+  assert.deepEqual([...(seen.dialogs || []), ...(shot.dialogs || [])], [{ type: 'confirm', message: 'Late question?', answer: 'cancel' }]);
+  assert.equal((await ask(11, { type: 'text' })).dialogs, undefined);
 
   const ended = new Promise((resolve) => service.once('exit', resolve));
   service.stdin.end();

@@ -294,7 +294,8 @@ export function piecesOf({ shot, things: named, corner = { x: 0, y: 0 }, view = 
         if (list) mine.options = children[node].flatMap((child) => (word(nodes.nodeName[child]) === 'OPTGROUP' ? children[child] : [child])).filter((child) => word(nodes.nodeName[child]) === 'OPTION').map((child) => clip(optionText(child), 40));
         if (!mine.name) { const hint = hintOf(attributesOf(node)); if (hint) mine.hint = hint; }
         put({ y: box.y, bottom: box.y + box.height, box, ref: numberOf(nodes.backendNodeId[node]), thing: mine });
-        inThing.name = mine.all;
+        // (Its name and what is in it are told with it, not a second time as the words of the page.)
+        inThing.name = `${mine.all} ${plain(mine.value)}`;
         inThing.inside = true;
         inThing.loose = false;
         if (list) return;

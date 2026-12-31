@@ -20,6 +20,12 @@ const chromium = () => {
 const SKIP = { skip: chromium() ? false : 'no Chromium here' };
 
 const PAGES = {
+  '/asks': () => `<title>Asks</title><button onclick="alert('hi there');document.title='after'">Say</button><button onclick="document.title=''+confirm('Delete this file?')">Ask</button><button onclick="document.title='name '+prompt('Your name?')">Name</button><button onclick="document.title=''+confirm('one?')+confirm('two?')">Twice</button><script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`,
+  '/cover': () => '<title>Cover</title><button onclick="document.title=\'bought\'">Buy</button><div id=c style="position:fixed;inset:0;background:#0008"><p>We use cookies</p><button onclick="c.remove()">Accept</button></div>',
+  '/bar': () => '<title>Bar</title><style>body{margin:0}</style><div style="position:fixed;top:0;left:0;right:0;height:80px;background:#fff" onclick="document.title=\'hit bar\'">Bar</div><div style="height:900px"></div><button onclick="document.title=\'ok\'">Under</button><label style="position:relative"><input type=checkbox style="position:absolute;opacity:0" onchange="document.title=\'agreed\'"><span style="display:inline-block;width:30px;height:30px;background:#ccc"></span>Agree</label><div style="height:1500px"></div><script>scrollTo(0,890)</script>',
+  '/pick': () => '<title>Pick</title><label>Country <select onchange="document.title=this.value"><option value=tw>Taiwan</option><option value=jp>Japan</option><option value=jm>Jamaica</option></select></label><label>Day <input type=date onchange="document.title=this.value"></label><label>Clock <input type=time onchange="document.title=this.value"></label><label>Loud <input type=range min=0 max=100 value=5 onchange="document.title=this.value"></label><label>Paint <input type=color onchange="document.title=this.value"></label><div contenteditable role=textbox aria-label=Post><p>old <b>text</b></p><p>second</p></div>',
+  '/hover': () => '<title>Hover</title><style>#m{display:none}#h:hover #m{display:block}</style><div id=h style="width:200px"><button>Menu</button><div id=m><a href="/second">Hidden entry</a></div></div>',
+  '/lists': () => `<title>Lists</title><div style="height:200px;overflow:auto"><button>First</button>${'<p>row</p>'.repeat(60)}</div><div style="width:300px;overflow-x:auto;white-space:nowrap"><button>One</button><span style="display:inline-block;width:900px"></span></div><div style="height:3000px"></div>`,
   '/long': () => `<title>Long</title><h1>Top</h1>${Array.from({ length: 400 }, (_, i) => `<p>Paragraph number ${i} with a few words in it.</p><a href="/x${i}">Link ${i}</a>`).join('')}<p>THE END WORDS</p><button onclick="document.title='clicked-last'">Last button</button>`,
   '/menu': () => `<title>Menu</title><nav style="position:sticky;top:0">${Array.from({ length: 8 }, (_, i) => `<a href="/m${i}">Entry ${i}</a>`).join(' ')}</nav><p style="position:fixed;right:0;bottom:0"><a href="/small">Small</a></p>${PAGES['/long']()}`,
   '/links': () => '<title>Old tab</title><p>old page words</p><a target="_blank" href="/second">Open in new tab</a>',
@@ -172,6 +178,71 @@ test('web components, tables, lists, a choice with its options, something clicka
   await act({ type: 'type', ref: ref(page, 'Shadow field'), text: 'hey' });
   assert.match((await look()).content, /"Shadow field" value="hey"/);
   assert.equal((await act({ type: 'click', ref: ref(page, 'Pay now') })).title, 'div clicked');
+});
+
+test('a small window of the page: a message is closed, a question gets Cancel unless it is the one that was to be OK, and what was asked is told; leaving a page is not stopped', SKIP, async (t) => {
+  const { act, look, open, ref } = await world(t);
+  await open('/asks');
+  const page = await look();
+  const click = (name, dialog) => act({ type: 'click', ref: ref(page, name), ...(dialog ? { dialog } : {}) });
+  const said = async (result) => { const { title, dialogs } = await result; return [title, ...dialogs.map((entry) => `${entry.type} ${entry.message} ${entry.answer}`)]; };
+  assert.deepEqual(await said(click('Say')), ['after', 'alert hi there ok']);
+  assert.deepEqual(await said(click('Ask')), ['false', 'confirm Delete this file? cancel']);
+  assert.deepEqual(await said(click('Ask', { message: 'Keep this file?' })), ['false', 'confirm Delete this file? cancel'], 'other words than those that were agreed to');
+  assert.deepEqual(await said(click('Ask', { message: 'Delete this file?' })), ['true', 'confirm Delete this file? ok']);
+  assert.deepEqual(await said(click('Name', { message: 'Your name?', text: 'Al' })), ['name Al', 'prompt Your name? ok']);
+  assert.deepEqual(await said(click('Twice', { message: 'one?' })), ['truefalse', 'confirm one? ok', 'confirm two? cancel'], 'the second question was not read by anybody');
+  await open('/second');
+  assert.equal((await look()).title, 'Second');
+});
+
+test('a click that something would catch is not made, and says what lies there; a bar at the top is scrolled away from; the drawing of a checkbox is no cover; `force` clicks all the same', SKIP, async (t) => {
+  const { act, look, open, ref } = await world(t);
+  await open('/cover');
+  let page = await look();
+  await assert.rejects(act({ type: 'click', ref: ref(page, 'Buy') }), /covered by something else on the page \(it says: "We use cookies Accept"\)/);
+  assert.equal((await look()).title, 'Cover');
+  assert.equal((await act({ type: 'click', ref: ref(page, 'Buy'), force: true })).title, 'bought');
+  await open('/cover');
+  page = await look();
+  await act({ type: 'click', ref: ref(page, 'Accept') });
+  assert.equal((await act({ type: 'click', ref: ref(page, 'Buy') })).title, 'bought');
+  await open('/bar');
+  page = await look();
+  assert.equal((await act({ type: 'click', ref: ref(page, 'Under') })).title, 'ok');
+  assert.equal((await act({ type: 'click', ref: ref(page, 'Agree') })).title, 'agreed');
+});
+
+test('a list of choices, a date, a time, a slider and a colour are set; a value that does not fit is said and nothing changes; an editor of the page gets the new text instead of the old', SKIP, async (t) => {
+  const { act, look, open, ref } = await world(t);
+  await open('/pick');
+  const page = await look();
+  const type = (name, text) => act({ type: 'type', ref: ref(page, name), text });
+  for (const [name, text, title] of [['Country', 'japan', 'jp'], ['Country', 'jam', 'jm'], ['Day', '2027-01-05', '2027-01-05'], ['Clock', '14:30', '14:30'], ['Loud', '40', '40'], ['Paint', '#FF0000', '#ff0000']]) assert.equal((await type(name, text)).title, title, `${name} ${text}`);
+  await assert.rejects(type('Country', 'Ja'), /it has: "Taiwan", "Japan", "Jamaica"/);
+  await assert.rejects(type('Day', '5 January'), /a value like 2027-01-31/);
+  await assert.rejects(type('Paint', 'red'), /a value like #ff0000/);
+  await type('Post', 'new words');
+  const after = (await look()).content;
+  assert.match(after, /combobox "Country" value="Jamaica"[^]*"Day" value="2027-01-05"[^]*"Post" value="new words"/);
+  assert.ok(!/old|second/.test(after));
+});
+
+test('a menu that opens under the mouse stays open for the next look and click; a part of the page is scrolled by a thing in it, the page stays', SKIP, async (t) => {
+  const { act, look, open, ref } = await world(t);
+  await open('/hover');
+  let page = await look();
+  assert.ok(!page.content.includes('Hidden entry'));
+  await act({ type: 'hover', ref: ref(page, 'Menu') });
+  page = await look();
+  assert.equal((await act({ type: 'click', ref: ref(page, 'Hidden entry') })).title, 'Second');
+  await open('/lists');
+  page = await look();
+  const down = await act({ type: 'scroll', direction: 'bottom', ref: ref(page, 'First') });
+  assert.equal(down.moved, true);
+  assert.equal(down.scroll.y, 0);
+  assert.equal((await act({ type: 'scroll', direction: 'down', ref: ref(page, 'First') })).moved, false);
+  assert.equal((await act({ type: 'scroll', direction: 'right', ref: ref(page, 'One') })).moved, true);
 });
 
 test('the part of a long page: the window always, then as far down as there is room; a text that is longer than the room is cut, never left out', () => {
