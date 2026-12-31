@@ -545,12 +545,19 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       return;
     }
     const key = `${event.action === 'open' ? 'open' : 'act'}:${event.domain || ''}`;
+    // One line for each site in a row: the pages opened there are counted, and what is clicked and read between them belongs to it (thirteen pages of one site were thirteen times the same line).
     const last = steps.at(-1);
-    if (event.action !== 'open' && last?.key === key) {
+    const there = Boolean(last) && last.state !== 'fail' && last.domain === (event.domain || '') && event.action !== 'login' && last.action !== 'login';
+    if (there && (event.action === 'open' || last.key === key || last.pages > 0)) {
       last.state = 'run';
+      if (event.action === 'open') {
+        last.pages += 1;
+        last.key = key;
+        last.label = last.pages > 1 ? t('browserPages', { domain: event.domain, count: last.pages }) : event.label;
+      }
     } else {
       finishRunning('done');
-      steps.push({ key, label: event.label, state: 'run' });
+      steps.push({ key, action: event.action, domain: event.domain || '', pages: event.action === 'open' ? 1 : 0, label: event.label, state: 'run' });
     }
     render();
   };

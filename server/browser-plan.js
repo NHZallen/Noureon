@@ -14,7 +14,7 @@ function readTasks(input) {
   const out = [];
   for (const entry of Array.isArray(input) ? input : []) {
     const text = oneLine(typeof entry === 'string' ? entry : entry?.text, MAX_TASK_CHARS);
-    if (!text) continue;
+    if (!text || out.some((task) => same(task.text, text))) continue;
     const status = typeof entry === 'object' && PLAN_STATES.includes(entry?.status) ? entry.status : 'todo';
     out.push({ text, status });
   }
@@ -35,11 +35,16 @@ export function createBrowserPlan() {
       const used = new Set();
       const next = [];
       let kept = 0;
-      for (const item of wanted) {
-        const match = finished.find((done) => !used.has(done) && same(done.task.text, item.text));
-        if (match) { used.add(match); next.push({ ...match.task }); continue; }
-        next.push(item);
-      }
+      const matches = wanted.map((item) => finished.find((done) => same(done.task.text, item.text)) || null);
+      matches.forEach((match) => { if (match) used.add(match); });
+      // A done task in other words is the same task, not one more (it stood twice in the list then): one that comes as done, or before one that is, takes the place of the first done task the model did not name.
+      const lastDone = wanted.findLastIndex((item, at) => item.status === 'done' || matches[at]);
+      wanted.forEach((item, at) => {
+        if (matches[at] || at > lastDone) return;
+        const reworded = finished.find((done) => !used.has(done));
+        if (reworded) { matches[at] = reworded; used.add(reworded); }
+      });
+      wanted.forEach((item, at) => next.push(matches[at] ? { ...matches[at].task } : item));
       // A finished task the model forgot is put back at its place (or at the end when the list is shorter now).
       for (const done of finished) {
         if (used.has(done)) continue;

@@ -42,12 +42,18 @@ test('thirty clicks on a site are one step; another site is a step of its own; t
   try {
     card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
     for (let i = 0; i < 30; i += 1) card.handle(call(i % 2 ? 'type' : 'click', 'acme.com', 'Working the browser on acme.com'));
+    assert.equal(steps().length, 1);
+    assert.ok(steps()[0].classList.contains('is-run'));
+    for (let i = 0; i < 12; i += 1) card.handle(call('open', 'acme.com', 'Browsing: acme.com'));
+    assert.deepEqual(steps().map((step) => step.textContent), ['Browsing: acme.com (13 pages)'], 'thirteen pages of one site are one line that counts them');
+    card.handle(call('open', 'other.org', 'Browsing: other.org'));
+    card.handle(call('click', 'other.org', 'Working the browser on other.org'));
     assert.equal(steps().length, 2);
     assert.ok(steps()[0].classList.contains('is-done'));
     assert.ok(steps()[1].classList.contains('is-run'));
+    card.handle(call('login', 'other.org', 'Signing in on other.org'));
     card.handle(call('open', 'other.org', 'Browsing: other.org'));
-    card.handle(call('click', 'other.org', 'Working the browser on other.org'));
-    assert.equal(steps().length, 4);
+    assert.deepEqual(steps().slice(2).map((step) => step.textContent), ['Signing in on other.org', 'Browsing: other.org'], 'a login is a line of its own');
   } finally {
     window.happyDOM.abort();
   }
@@ -845,7 +851,7 @@ test('a saved message draws the tag of the browser work from its record: done, c
       host.querySelector('.bcard-pill').click();
       assert.equal(root.dataset.view, 'front');
       host.querySelector('.bcard-capsule').click();
-      assert.equal(host.querySelectorAll('.bcard-step').length, 2);
+      assert.equal(host.querySelectorAll('.bcard-step').length, 1);
     } finally {
       window.happyDOM.abort();
     }

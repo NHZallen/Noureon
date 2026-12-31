@@ -721,12 +721,14 @@ test('a done task is never changed: not reworded, not left out, not taken back; 
   const answer = asText(await plan(t.loader, [{ text: 'Go to the shop site' }, { text: 'Search for shoes', status: 'done' }, { text: 'Compare two pairs', status: 'doing' }, { text: 'Tell the user' }]));
   assert.deepEqual(t.loader.plan, [
     { text: 'Open the shop', status: 'done' },
-    { text: 'Go to the shop site', status: 'todo' },
     { text: 'Search for shoes', status: 'done' },
     { text: 'Compare two pairs', status: 'doing' },
     { text: 'Tell the user', status: 'todo' }
   ]);
   assert.match(answer, /1 done task is kept/);
+  // (In other words and still done, or named twice: one line each.)
+  await plan(t.loader, [{ text: 'Opened the shop', status: 'done' }, { text: 'Searched for shoes', status: 'done' }, { text: 'Compare two pairs', status: 'doing' }, { text: 'compare two pairs' }, { text: 'Tell the user' }]);
+  assert.deepEqual(t.loader.plan.map((task) => task.text), ['Open the shop', 'Search for shoes', 'Compare two pairs', 'Tell the user']);
   // A done task cannot be taken back, and an empty list clears only what is not done.
   await plan(t.loader, [{ text: 'Open the shop', status: 'todo' }]);
   assert.deepEqual(t.loader.plan.map((task) => `${task.status}:${task.text}`), ['done:Open the shop', 'done:Search for shoes']);
