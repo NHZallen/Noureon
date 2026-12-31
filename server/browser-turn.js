@@ -36,6 +36,8 @@ export function createBrowserTurn() {
       turn.through = false;
       return '';
     },
+    /** Which call of the turn this is, from 0. */
+    get place() { return turn ? turn.at - 1 : -1; },
     /** The call went through (nothing else counts as that), and after it: a call that did not stops the turn. */
     through() { if (turn) turn.through = true; },
     end() { if (turn && !turn.through) turn.stopped = true; },
