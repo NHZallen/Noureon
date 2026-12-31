@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/en.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/en.js');
 export default {
+  "20.8.3": [
+    "<strong>Noureon 20.8.3 Release Notes</strong>",
+    "In this release the browser agent reads pages better, does more on them and opens them faster, the times in a chat are clearer, and the chat no longer moves down by itself.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>The browser agent sees more: </strong>the model reads a page in the order it is laid out, including content embedded from other sites, and can scroll through very long articles to the end. Across 10 websites, it had 61% less text to read each time it looked at a page.</li><li><strong>The browser agent can do more: </strong>it can choose from drop-down menus, set dates and sliders, open menus that appear on hover, and tell what is covering a button. A pop-up no longer costs 20 seconds of waiting: it is handled in about 0.2 seconds. You are still asked first when one mentions a payment or a deletion.</li><li><strong>Several pages open faster: </strong>when the model wants to read several pages, they load at the same time. With test pages that load their content only when shown, opening four took 5.2 seconds instead of 11.4, 54% less. Ordinary websites took about 18% less.</li><li><strong>Times in a chat: </strong>a message sent an hour or more after the one before it shows the time above it. There is no longer a time under every reply.</li><li><strong>Your remaining usage appears sooner: </strong>it is looked up as soon as the page opens, without waiting for cloud sync or for you to switch windows. It appeared in about 0.9 seconds in our test and depends on your network.</li></ul>",
+    "<strong>Fixes</strong>",
+    "<ul><li>A chat scrolled to its end no longer moves down by itself, step by step.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>The browser agent still needs an invitation.</li><li>The times were measured on a computer before release and vary with the website, network and device.</li></ul>"
+  ],
   "20.8.2": [
     "<strong>Noureon 20.8.2 Release Notes</strong>",
     "This release protects your keys better: once the sync password is changed, the old password and a lost device can no longer read the keys you save afterwards, and the sync password is harder to guess.",

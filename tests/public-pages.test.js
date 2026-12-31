@@ -9,6 +9,9 @@ import { PRODUCT_VERSION } from '../src/data/version.js';
 import { LEGAL } from '../src/data/legal/index.js';
 import { LANGUAGES, PUBLIC_PAGES, buildPublicPages, groupByMonth, renderPublicPage, sentences } from '../scripts/build-public-pages.mjs';
 
+// The month of the newest version, as the page shows it first.
+const NEWEST = updateLogEntries[0].date.slice(0, 7);
+
 const readJson = async (path) => JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), 'utf8'));
 
 test('each public page holds every language, shows only the first, and writes no script in the page', () => {
@@ -65,7 +68,7 @@ test('the update page has every version once, with a link target for each', () =
 test('the update notes are grouped by month, newest first, and the index has a year, a month and a version level that all lead to the notes', () => {
   const months = groupByMonth(updateLogEntries);
   assert.equal(months.reduce((sum, month) => sum + month.logs.length, 0), updateLogEntries.length, 'every version is in a month');
-  assert.equal(months[0].key, '2026-12');
+  assert.equal(months[0].key, NEWEST);
   assert.deepEqual(groupByMonth([{ date: '2025-10-8' }, { date: '2025-10-2' }, { date: '2025-9-26' }]).map((month) => [month.key, month.logs.length]), [['2025-10', 2], ['2025-09', 1]], 'a day or month without a zero still groups');
   const html = renderPublicPage('updates');
   for (const month of months) {
@@ -74,7 +77,7 @@ test('the update notes are grouped by month, newest first, and the index has a y
     for (const log of month.logs) assert.ok(html.includes(`<a href="#v${log.version}" data-month="m${month.key}">${log.version}</a>`), `index: ${log.version}`);
   }
   assert.equal((html.match(/<section class="pg-iy/g) || []).length, new Set(months.map((month) => month.key.slice(0, 4))).size, 'a fold for each year');
-  assert.match(html, /<section class="pg-iy is-open"><button type="button" class="pg-iy-h" aria-expanded="true"><span>2026<\/span>/, 'the newest year is open');
+  assert.ok(html.includes(`<section class="pg-iy is-open"><button type="button" class="pg-iy-h" aria-expanded="true"><span>${NEWEST.slice(0, 4)}</span>`), 'the newest year is open');
   assert.equal((html.match(/<section class="pg-iy is-open"/g) || []).length, 1, 'and only that one');
   assert.equal((html.match(/<div class="pg-im is-open"/g) || []).length, 1, 'with one month open');
   assert.doesNotMatch(html, /style=/, 'no style written in an old note stays');
@@ -161,7 +164,7 @@ test('the script chooses the remembered language, then the browser one, and reme
 test('the index lights the version being read and its month, opens only that month and its year, and writes the month in the bar', () => {
   const world = openPage('updates', { languages: ['zh-TW'] });
   const open = (root = world.document) => [...root.querySelectorAll('.pg-toc .pg-im.is-open')].map((node) => node.querySelector('.pg-im-a').getAttribute('href'));
-  assert.deepEqual(open(), ['#m2026-12'], 'at first the month of the newest version is open');
+  assert.deepEqual(open(), [`#m${NEWEST}`], 'at first the month of the newest version is open');
   world.observe([{ target: { id: 'v17.13.0' }, isIntersecting: true }]);
   assert.deepEqual(lit(world), ['#m2026-10', '#v17.13.0']);
   world.observe([{ target: { id: 'v17.12.1' }, isIntersecting: true }]);
@@ -243,7 +246,7 @@ test('the bar gets a shadow once it sticks to the top, and shows the first month
   world.window.dispatchEvent(new world.window.Event('scroll'));
   assert.equal(stick.className.includes('is-stuck'), false);
   assert.equal(up.className.includes('is-on'), false);
-  assert.equal(world.document.getElementById('pg-cur').textContent, '2026-12', 'back in place it tells the first month again');
+  assert.equal(world.document.getElementById('pg-cur').textContent, NEWEST, 'back in place it tells the first month again');
 });
 
 test('the help, terms and privacy pages have the button to the top and no index of versions', () => {
@@ -257,7 +260,7 @@ test('the help, terms and privacy pages have the button to the top and no index 
 
 test('the page has the bar of the index, its sheet and the button to the top, in every language', () => {
   const html = renderPublicPage('updates');
-  assert.match(html, /<div class="pg-stick"><span class="pg-cur" id="pg-cur">2026-12<\/span><button type="button" class="pg-ix-btn" aria-expanded="false" aria-controls="pg-sheet">/);
+  assert.ok(html.includes(`<div class="pg-stick"><span class="pg-cur" id="pg-cur">${NEWEST}</span><button type="button" class="pg-ix-btn" aria-expanded="false" aria-controls="pg-sheet">`));
   assert.match(html, /<div class="pg-sheet" id="pg-sheet"><\/div>/);
   for (const name of Object.keys(PUBLIC_PAGES)) {
     const page = renderPublicPage(name);

@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/es.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/es.js');
 export default {
+  "20.8.3": [
+    "<strong>Noureon 20.8.3: notas de la versión</strong>",
+    "En esta versión, el agente de navegador lee mejor las páginas, hace más cosas en ellas y las abre más rápido; las horas del chat son más claras y el chat ya no baja solo.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>El agente de navegador ve mejor: </strong>el modelo lee la página en su orden, incluido el contenido insertado de otros sitios, y puede desplazarse hasta el final de artículos muy largos. En 10 sitios probados, tuvo que leer un 61 % menos de texto cada vez que miraba una página.</li><li><strong>El agente de navegador hace más: </strong>elige en listas desplegables, ajusta fechas y controles deslizantes, abre menús que aparecen al pasar el ratón y sabe qué tapa un botón. Una ventana emergente ya no hace perder 20 segundos: se resuelve en unos 0,2 segundos. Si menciona un pago o una eliminación, se te sigue preguntando antes.</li><li><strong>Varias páginas se abren más rápido: </strong>cuando el modelo quiere leer varias páginas, se cargan a la vez. Con páginas de prueba que solo cargan su contenido al mostrarse, abrir cuatro tardó 5,2 segundos en vez de 11,4, un 54 % menos. En sitios normales tardó alrededor de un 18 % menos.</li><li><strong>Las horas en el chat: </strong>un mensaje enviado una hora o más después del anterior muestra la hora encima. Ya no hay una hora debajo de cada respuesta.</li><li><strong>El uso restante aparece antes: </strong>se consulta en cuanto se abre la página, sin esperar a la sincronización en la nube ni a que cambies de ventana. En nuestra prueba apareció en unos 0,9 segundos; depende de tu red.</li></ul>",
+    "<strong>Correcciones</strong>",
+    "<ul><li>Un chat desplazado hasta el final ya no baja solo, paso a paso.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>El agente de navegador sigue necesitando una invitación.</li><li>Los tiempos se midieron en un ordenador antes del lanzamiento y varían según el sitio, la red y el dispositivo.</li></ul>"
+  ],
   "20.8.2": [
     "<strong>Noureon 20.8.2: notas de la versión</strong>",
     "Esta versión protege mejor tus claves: al cambiar la contraseña de sincronización, la contraseña anterior y un dispositivo perdido ya no pueden leer las claves que guardes después, y la contraseña es más difícil de adivinar.",

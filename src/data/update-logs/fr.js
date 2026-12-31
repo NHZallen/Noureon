@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/fr.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/fr.js');
 export default {
+  "20.8.3": [
+    "<strong>Noureon 20.8.3 : notes de version</strong>",
+    "Dans cette version, l’agent navigateur lit mieux les pages, y fait davantage de choses et les ouvre plus vite ; les heures sont plus claires dans les conversations, et la conversation ne descend plus toute seule.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>L’agent navigateur voit mieux : </strong>le modèle lit la page dans son ordre, y compris les contenus intégrés d’autres sites, et peut faire défiler un très long article jusqu’au bout. Sur 10 sites testés, il a 61 % de texte en moins à lire à chaque regard sur une page.</li><li><strong>L’agent navigateur en fait plus : </strong>il choisit dans les listes déroulantes, règle les dates et les curseurs, ouvre les menus qui apparaissent au survol et sait ce qui recouvre un bouton. Une fenêtre surgissante ne fait plus perdre 20 secondes : elle est traitée en 0,2 seconde environ. Si elle parle d’un paiement ou d’une suppression, on vous demande toujours d’abord.</li><li><strong>Plusieurs pages s’ouvrent plus vite : </strong>quand le modèle veut lire plusieurs pages, elles se chargent en même temps. Avec des pages de test qui ne chargent leur contenu qu’une fois affichées, en ouvrir quatre prend 5,2 secondes au lieu de 11,4, soit 54 % de moins. Pour des sites ordinaires, c’est environ 18 % de moins.</li><li><strong>L’heure dans les conversations : </strong>un message envoyé une heure ou plus après le précédent affiche l’heure au-dessus. Il n’y a plus d’heure sous chaque réponse.</li><li><strong>L’usage restant apparaît plus tôt : </strong>il est demandé dès l’ouverture de la page, sans attendre la synchronisation ni un changement de fenêtre. Il est apparu en 0,9 seconde environ lors de notre test ; cela dépend de votre réseau.</li></ul>",
+    "<strong>Corrections</strong>",
+    "<ul><li>Une conversation arrivée en bas ne descend plus toute seule, par petits pas.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>L’agent navigateur est toujours sur invitation.</li><li>Les durées ont été mesurées sur un ordinateur avant la sortie et varient selon le site, le réseau et l’appareil.</li></ul>"
+  ],
   "20.8.2": [
     "<strong>Noureon 20.8.2 : notes de version</strong>",
     "Cette version protège mieux vos clés : une fois le mot de passe de synchronisation changé, l’ancien mot de passe et un appareil perdu ne peuvent plus lire les clés enregistrées ensuite, et ce mot de passe est plus difficile à deviner.",

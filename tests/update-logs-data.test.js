@@ -4,10 +4,10 @@ import test from 'node:test';
 
 import { PRODUCT_VERSION } from '../src/data/version.js';
 
-const UPDATE_LOG_COUNT = 217;
+const UPDATE_LOG_COUNT = 218;
 // Derived, not copied: the newest update-log entry is by definition the product version.
 const LATEST_UPDATE_VERSION = PRODUCT_VERSION;
-const UPDATE_LOGS_CONTENT_HASH = 'c0522395b9b344aa5ffd7d28eeb683d9f634e0bf3f212ca27f9ebfe2dbaaf7df';
+const UPDATE_LOGS_CONTENT_HASH = '4e7e6ffc9076965b0ade44fa7801b9a3b7a58b079198a229d8e707ea5aac8f2d';
 
 const hashLogs = (logs) => createHash('sha256').update(JSON.stringify(logs)).digest('hex');
 
