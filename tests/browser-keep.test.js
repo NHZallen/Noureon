@@ -6,7 +6,7 @@ import { Window } from 'happy-dom';
 const page = new Window();
 globalThis.document = page.document;
 globalThis.MutationObserver = page.MutationObserver;
-const { registerServerRequest } = await import('../src/app/runtime/cli/cli-server-bridge.js');
+const { registerRunWatcher, registerServerRequest } = await import('../src/app/runtime/cli/cli-server-bridge.js');
 const { browserTagElement } = await import('../src/app/ui/sandbox/browser-tag.js');
 const { createSandboxLedger } = await import('../src/app/ui/sandbox/sandbox-ledger.js');
 const { letGoOfKept } = await import('../src/app/ui/sandbox/browser-keep.js');
@@ -146,4 +146,114 @@ test('a later reply takes the browser back: the card of the message is the tag, 
   next.ledger.remove();
   await wait(10);
   letGoOfKept();
+});
+
+// ---- The browser agent beside the talk (NOU-291): the card follows the run of the work, not the reply ----
+const RUN = '00000001-0000-4000-8000-000000000000';
+const run = () => {
+  const watchers = [];
+  let past = [];
+  registerRunWatcher((runId, { onEvent, signal }) => new Promise((resolve) => {
+    const watcher = { runId, onEvent, resolve };
+    watchers.push(watcher);
+    signal?.addEventListener('abort', () => resolve(false));
+    onEvent({ r: { answer: '', events: past.map((event) => ({ ...event })) } });
+  }));
+  return {
+    watchers,
+    event: (event) => { past.push(event); watchers.forEach(({ onEvent }) => onEvent({ ev: event })); },
+    end: (record, messageId) => { watchers.forEach(({ onEvent, resolve }) => { onEvent({ ev: { type: 'browser', event: 'over', record, messageId } }); if (onEvent({ done: 'complete' }) === 'done') resolve(true); }); },
+    forget: () => { past = []; }
+  };
+};
+const works = { end: 'running', run: RUN, steps: [], plan: [{ text: 'Open the news', status: 'todo' }] };
+const NEWS = { type: 'browser', event: 'call', action: 'open', domain: 'news.example', label: 'Browsing: news.example' };
+const talk = async () => {
+  const host = page.document.createElement('div');
+  page.document.body.append(host);
+  const ledger = createSandboxLedger({ document: page.document, host, language: 'en', summary: true, onBrowserLive: () => null });
+  ledger.event({ type: 'browser', event: 'apart', run: RUN, tasks: [{ text: 'Open the news' }] });
+  await wait();
+  return ledger;
+};
+const label = (root) => root.querySelector('.bcard-capsule .bcard-text').textContent;
+
+test('the work goes on beside the talk: the card outlives the reply, shows what the work does, asks and is answered there, and folds when the work is over', async () => {
+  const work = run();
+  const ledger = await talk();
+  ledger.event({ type: 'answering' });
+  ledger.remove();
+  const saved = message(works);
+  await wait();
+  const card = saved.element.querySelector('.bcard');
+  assert.ok(card, 'the card is in the message');
+  assert.equal(work.watchers.length, 1, 'followed once');
+  work.event(NEWS);
+  assert.equal(label(card), 'Browsing: news.example');
+  assert.deepEqual([...card.querySelectorAll('.bcard-step')].map((step) => step.textContent), ['Open the news']);
+  saved.draw();
+  await wait();
+  assert.equal(saved.element.querySelector('.bcard'), card, 'the same card when the message is drawn again');
+  // A question of the work is answered to the work.
+  work.event({ type: 'browser', event: 'ask', id: 'q1', kind: 'confirm', action: 'delete', domain: 'news.example', summary: 'x', waitMs: 600000 });
+  const yes = [...card.querySelectorAll('.bcard-panel button')].find((button) => /confirm/i.test(button.textContent));
+  yes.click();
+  await wait(10);
+  assert.ok(asked.some(([method, path, body]) => method === 'POST' && path === `/v1/runs/${RUN}/browser` && /"askId":"q1"/.test(body)));
+  work.event({ type: 'browser', event: 'answer', id: 'q1', kind: 'confirm' });
+  work.event({ type: 'browser', event: 'reporting' });
+  assert.equal(label(card), 'Writing up the result');
+  const record = { ...works, end: 'done', steps: [{ action: 'open', domain: 'news.example', label: 'Browsing: news.example' }], plan: [{ text: 'Open the news', status: 'done' }] };
+  work.end(record, 'm9');
+  await wait();
+  assert.equal(card.dataset.phase, 'done');
+  // Drawn again before the cloud has the end of it: the page knows.
+  saved.draw();
+  await wait();
+  assert.equal(saved.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
+  assert.equal(work.watchers.length, 1);
+});
+
+test('the page was loaded again while the browser works: the card follows it from where it is; the cross ends the work and nothing else', async () => {
+  const work = run();
+  const OTHER = RUN.replace('1-', '2-');
+  work.event(NEWS);
+  work.event({ type: 'browser', event: 'ask', id: 'old', kind: 'confirm', action: 'delete', domain: 'news.example', summary: 'x', waitMs: 600000 });
+  work.event({ type: 'browser', event: 'answer', id: 'old', kind: 'confirm' });
+  const saved = message({ ...works, run: OTHER });
+  await wait(100);
+  const card = saved.element.querySelector('.bcard');
+  assert.equal(card.dataset.view, 'front');
+  assert.equal(label(card), 'Browsing: news.example');
+  assert.equal(card.querySelector('.bcard-panel').hidden, true, 'a question that was answered is not asked again');
+  card.querySelectorAll('.bcard-buttons .bcard-round')[1].click();
+  assert.match(page.document.querySelector('.bcard-dialog-body').textContent, /You can go on chatting/);
+  page.document.querySelector('.bcard-dialog-button.is-danger').click();
+  await wait(10);
+  assert.deepEqual(asked.filter(([method]) => method === 'POST'), [['POST', `/v1/runs/${OTHER}/browser`, '{"end":true}']]);
+  assert.equal(card.dataset.phase, 'cancelled');
+});
+
+test('another conversation is opened: the card goes and the work is not followed any more, and it is again when one comes back', async () => {
+  const work = run();
+  const THIRD = RUN.replace('1-', '3-');
+  const saved = message({ ...works, run: THIRD });
+  await wait(100);
+  assert.equal(work.watchers.length, 1);
+  saved.element.replaceChildren();
+  await wait(4300);
+  saved.draw();
+  await wait(100);
+  assert.equal(work.watchers.length, 2);
+  assert.ok(saved.element.querySelector('.bcard'));
+  work.end({ ...works, run: THIRD, end: 'failed' });
+  await wait();
+  assert.equal(saved.element.querySelector('.bcard').dataset.phase, 'failed');
+});
+
+test('a message that says the work goes on, long after it was over: the plain tag', async () => {
+  registerRunWatcher(async () => true);
+  const saved = message({ ...works, run: RUN.replace('1-', '4-'), steps: [STEP] });
+  await wait(100);
+  assert.equal(saved.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
 });

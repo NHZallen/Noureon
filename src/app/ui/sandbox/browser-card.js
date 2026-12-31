@@ -76,6 +76,10 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   // The reply is over while the person holds the browser: it stays with them, and the card is done when they give it back (browser-keep.js).
   let replyOver = false;
   let ownCancel = null;
+  // The card shows the work of the browser agent beside the talk (runtime/browser-agent/browser-work.js): the end of the reply is not the end of it, and its buttons speak to that work.
+  let work = null;
+  let reporting = false;
+  let gone = false;
   let eyeOpen = false;
   // The last picture kept on the screen while the stream comes back (an object address), and the way it goes.
   let frozenUrl = '';
@@ -211,6 +215,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     if (holds() && timeNotice && noticeTurn) return timeNotice;
     if (holds()) return t('browserYouHold');
     if (asking && phase === 'run') return askWords(language, asking.kind).need;
+    if (reporting && phase === 'run') return t('browserReporting');
     if (phase === 'done') return t('browserDone');
     if (phase === 'cancelled') return t(endReason === 'time' ? 'browserTimeUp' : 'browserCancelled');
     if (phase === 'failed') return failedLabel || t('browserFailed');
@@ -317,7 +322,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     const ask = make('div', 'bcard-dialog-text');
     ask.textContent = t('browserCancelAsk');
     const body = make('div', 'bcard-dialog-body');
-    body.textContent = t(replyOver ? 'browserCancelBodyOwn' : 'browserCancelBody');
+    body.textContent = t(work ? 'browserCancelBodyWork' : replyOver ? 'browserCancelBodyOwn' : 'browserCancelBody');
     const keep = make('button', 'bcard-dialog-button', { type: 'button' });
     keep.textContent = t(replyOver ? 'browserCancelNoOwn' : 'browserCancelNo');
     const yes = make('button', 'bcard-dialog-button is-danger', { type: 'button' });
@@ -363,7 +368,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     });
     if (silent) return;
     try {
-      onCancel?.();
+      (work?.onCancel || onCancel)?.();
     } catch {
       // The reply stops by its own stop button as well.
     }
@@ -405,7 +410,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   };
   const answerAsk = (event, id, payload) => {
     let result;
-    try { result = onAnswer?.(id, payload); } catch { result = null; }
+    try { result = (work?.onAnswer || onAnswer)?.(id, payload); } catch { result = null; }
     if (!result || typeof result.then !== 'function') return;
     const failed = (note) => { if (asking && asking.id === event.id && phase === 'run') { showAsk(event, note); render(); } };
     result.then((res) => {
@@ -476,6 +481,15 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     // The browser was ended by the person (on this page or another one that watches the reply): the card is stopped, the reply goes on without telling the server again.
     if (event?.event === 'ended') {
       cancel({ silent: true });
+      return;
+    }
+    // The work is done and the result is being written (by the model that talks with the person).
+    if (event?.event === 'reporting') {
+      reporting = true;
+      finishRunning('done');
+      closePlan('done');
+      closeAsk();
+      render();
       return;
     }
     // The browser is the person's own now (they asked for it): as if they had taken it over on the screen.
@@ -565,6 +579,7 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   // The reply is over (the browser may not have been closed by the model): what ran is done.
   const complete = () => {
     if (phase !== 'run' && phase !== 'queued') return;
+    if (work) return;
     if (holds()) { replyOver = true; closePlan('done'); render(); return; }
     // A list was written but the browser never came into use (or was only joined out of sight): there is nothing to show, and the screen is let go.
     if (!steps.length && (!live || quiet)) { phase = 'done'; root.hidden = true; quiet = false; notify(); return; }
@@ -772,6 +787,9 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       stopNotice();
       closeFocus();
       moving?.stop();
+      gone = true;
+      work?.onGone?.();
+      work = null;
       watchers.forEach((fn) => fn({ phase: 'disposed', view: 'pill', focus: false }));
       watchers.length = 0;
     },
@@ -850,8 +868,22 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
     },
     /** What the cross does once the reply is over and the browser stayed with the person. */
     onOwnCancel(fn) { ownCancel = fn; },
-    /** The person has the browser in their hands: the card stays when the reply is over. */
-    get held() { return holds(); },
+    /** The person has the browser in their hands, or the browser agent works on beside the talk: the card stays when the reply is over. */
+    get held() { return holds() || Boolean(work); },
+    /** The buttons of the card are for this work from now on; `onGone` is told when the card is taken away. */
+    workFor(owner) { work = owner; if (quiet) { quiet = false; root.hidden = false; } render(); },
+    get gone() { return gone; },
+    /** What a late page is told comes from the beginning: the steps are counted afresh. */
+    startWork() { steps.length = 0; notes.length = 0; render(); },
+    /** The work is over, as `record` says (null: nothing is known of it). */
+    endWork(record = null) {
+      if (!work) return;
+      work = null;
+      reporting = false;
+      if (record?.end === 'failed') handle({ event: 'failed' });
+      else if (record?.end === 'cancelled' || record?.end === 'timeup') cancel({ silent: true, reason: record.end === 'timeup' ? 'time' : '' });
+      else complete();
+    },
     /** The circle goes to a point of the screen (0 to 1), the model's or the person's. */
     moveCursor(x, y, who) {
       if (who === 'user') hideModelCircle();

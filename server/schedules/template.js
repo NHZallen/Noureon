@@ -96,7 +96,7 @@ export function runMessage(task, now, { apart = false } = {}) {
 }
 
 /** The last messages of the chat, oldest first, as many as fit. */
-function shortHistory(messages) {
+export function shortHistory(messages) {
   const kept = [];
   let size = 0;
   for (const message of [...compactAppsForApi(messages)].reverse()) {

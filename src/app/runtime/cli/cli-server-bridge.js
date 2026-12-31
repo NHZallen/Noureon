@@ -11,3 +11,10 @@ export async function serverRequest(method, path, options = {}) {
   if (!request) return { ok: false, status: 0, code: 'unavailable' };
   return request(method, path, options);
 }
+
+let watchRun = null;
+
+export const registerRunWatcher = (fn) => { watchRun = typeof fn === 'function' ? fn : null; };
+
+/** Follows a run of the server by its id (the `watchRun` of server-reply.js): `onEvent(event)` gets what the server tells, the run as it is now first. Resolves when it is over, at once when nothing can be asked. */
+export const followRun = async (runId, options) => (watchRun ? watchRun(runId, options) : false);

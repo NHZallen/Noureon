@@ -132,7 +132,7 @@ const retryable = (error) => ['timeout', 'unreachable'].includes(error?.code) ||
  * `sessions` (server/browser-sessions.js): current(userId), open(userId, { conversationId }), waitReady(id, userId, { onPoll, signal }), action(id, userId, action), close(id, userId).
  * `emit(event)` sends a step event; `signal` is the stop of the reply. `maxActions` 0 is no limit.
  */
-export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, autoLook = true, first = false, keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, onOpenTime = noop, taskMaxMs = 7_200_000, warnBeforeMs = 0, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, autoLook = true, first = false, keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, onOpenTime = noop, taskMaxMs = 7_200_000, warnBeforeMs = 0, tasks = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let actions = 0;
   // The person pressed the cross of the card: the browser is closed for this reply, and every call says so (BROWSER_ENDED_BY_USER).
   let userEnded = false;
@@ -272,7 +272,10 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
   let usedAny = false;
   // The work list of this reply (browser-plan.js): it lives as long as this loader, which is made for one reply.
   const plan = createBrowserPlan();
+  // (The work list came with the work: the model that talks with the person wrote it, browser-work.js.)
+  if (tasks?.length) plan.update(tasks);
   function prewarm() {
+    if (tasks?.length) emit({ type: 'browser', event: 'plan', tasks: plan.tasks });
     // A browser this conversation already has open (the reply before left it): its screen is joined out of sight at once, too.
     const open = !warming && sessions.current(userId);
     if (open && (!open.conversationId || open.conversationId === conversationId) && !sessions.lentTo?.(userId) && !signal?.aborted) { announcedLive = open.sessionId; emit({ type: 'browser', event: 'warm', sessionId: open.sessionId }); }
@@ -927,6 +930,10 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       emit({ type: 'browser', event: 'ended' });
       return true;
     },
+    /** The browser this reply started goes to the model that works it (browser-work.js): it is not let go at the end of this reply. */
+    handOver() { usedAny = true; },
+    /** Whether the person has the browser to themselves at the moment. */
+    ownedNote: () => theirsAtStart(),
     /** The work list as it stands (the record keeps it with the reply). */
     get plan() { return plan.tasks; },
     /** Starts the browser before it is asked for (see above); and lets it go at the end of the reply when it was never used. */

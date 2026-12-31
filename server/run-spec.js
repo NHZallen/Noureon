@@ -312,6 +312,8 @@ function checkSkillsAndConnectors(tools, fail) {
   if (tools.narration !== undefined && typeof tools.narration !== 'boolean') fail('tools.narration', 'must be true or false');
   // The message is a task for the browser (the page's judgement): the reply begins with it, not with a web search or code (server/browser-tools.js).
   if (tools.browserFirst !== undefined && typeof tools.browserFirst !== 'boolean') fail('tools.browserFirst', 'must be true or false');
+  // The page can show the work of the browser apart from the reply that asked for it: another model does it while the person goes on talking (server/browser-work.js).
+  if (tools.browserApart !== undefined && typeof tools.browserApart !== 'boolean') fail('tools.browserApart', 'must be true or false');
   // Whether the login state of the browser is kept after the reply (the setting "keep me logged in"; kept when nothing is said).
   if (tools.browserKeepLogin !== undefined && typeof tools.browserKeepLogin !== 'boolean') fail('tools.browserKeepLogin', 'must be true or false');
 }
@@ -731,6 +733,7 @@ export function validateRunSpec(input) {
         ...(tools.spaces ? { spaces: { timeZone: tools.spaces.timeZone, ...(tools.spaces.open ? { open: tools.spaces.open, ...(tools.spaces.here === true ? { here: true } : {}) } : {}), ...(tools.spaces.make === true ? { make: true } : {}), ...(tools.spaces.inProject === true ? { inProject: true } : {}) } } : {}),
         ...(tools.schedules ? { schedules: { timeZone: tools.schedules.timeZone, webSearch: tools.schedules.webSearch, advanced: tools.schedules.advanced } } : {}),
         ...(tools.browser === true ? { browser: true } : {}),
+        ...(tools.browser === true && tools.browserApart === true ? { browserApart: true } : {}),
         ...(tools.browser === true && tools.browserFirst === true ? { browserFirst: true } : {}),
         ...(tools.browser === true && tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}),
         ...(projectFileEntries(tools.projectFiles)?.length || tools.projectFiles?.media?.length ? { projectFiles: normalizeProjectFiles(tools.projectFiles) } : {}),

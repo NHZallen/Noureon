@@ -3,6 +3,7 @@
 
 import { withoutNote } from '../src/shared/run-record/narration.js';
 import { cutToShown } from './stop-cut.js';
+import { createBrowserWorkRuns } from './browser-work-runs.js';
 import { executeCouncil } from './council-run.js';
 import { executeReply, ReplyError, scrubMessage } from './executor.js';
 import { errorText, errorWords } from './error-texts.js';
@@ -283,6 +284,16 @@ export function createRunManager({
     live.subscribers.clear();
   };
 
+  // The work of the browser agent beside the talk (browser-work-runs.js).
+  const browserWork = createBrowserWorkRuns({
+    active, browser, db, log, now, scrub: scrubMessage, restarting: RESTART,
+    begin: (args) => begin(args),
+    write: (args) => execute({ fetchImpl, now, ...args }),
+    keep: (runId, messageId, spec) => store.goOnIn(runId, messageId, spec),
+    close: (runId, ending) => close(runId, ending),
+    tell: (runId, event) => { const live = active.get(runId)?.live; if (live) { applyLive(live, event); fan(live, event); } }
+  });
+
   /** Records that a run is over. Never throws: the message is written by now, and a record that fails must not touch it. */
   const close = async (runId, ending) => {
     await active.get(runId)?.opened;
@@ -318,6 +329,8 @@ export function createRunManager({
     const isResearch = spec.kind === 'research';
     const isImage = spec.kind === 'image';
     const isCouncil = spec.kind === 'council';
+    // The work of the browser agent (browser-work.js): no message until it is over; the model that talks with the person writes that one.
+    const isWork = spec.kind === 'browser';
     // A run of a scheduled task: nobody is there, and the person may be writing in the same chat at that moment. Its message is written once, whole, when it is over (the database gives it the next place
     // then), and not at all when there is nothing to tell.
     const task = spec.schedule || null;
@@ -347,7 +360,7 @@ export function createRunManager({
     const councilControl = { exit: null };
     // The title of the conversation, when the page may be closed before it makes one (server/conversation-naming.js): the page asks once the reply is taken, it is done
     // a little later or when the reply ends, with the model and the key of this reply. Not for a visual check, a picture or a council (their model or key is not one that writes a title).
-    const naming = isVision || isImage || isCouncil || task ? null : createRunNaming({ db, userId, spec, secrets, fetchImpl, setTimer, clearTimer, log });
+    const naming = isVision || isImage || isCouncil || isWork || task ? null : createRunNaming({ db, userId, spec, secrets, fetchImpl, setTimer, clearTimer, log });
     const live = { holding: false, answer: '', thought: { kind: 'model', ended: false, ms: 0, first: null }, sources: [], elapsedFrom: 0, elapsedAt: now(), steps: { events: [], chars: 0 }, vision: { events: [], chars: 0 }, research: { state: null, activity: [] }, searching: '', documents: '', council: null, councilAt: 0, subscribers: new Set() };
     // (Taken up again after a restart: the steps kept with its note are there again for the pages that join, as they were.)
     for (const event of Array.isArray(resume?.steps) ? resume.steps : []) mirrorStepEvent(live, event);
@@ -360,12 +373,14 @@ export function createRunManager({
     }
     // The record says that the run is under way, and holds the request. Nothing waits for that but what is written into the record after it (it would be written over).
     const opened = Promise.all([saved, store.markRunning(runId).catch((error) => log('mark_running_failed', { runId, message: String(error?.message || '').slice(0, 160) }))]);
-    active.set(runId, { opened, steer, controller, userId, conversationId: spec.conversationId, startedAt: now(), live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, spaceControl, councilControl, naming });
+    active.set(runId, { opened, steer, controller, userId, conversationId: spec.conversationId, startedAt: now(), live, controls, netControl, credentialControl, connectorControl, imageControl, browserControl, spaceControl, councilControl, naming, ...(isWork ? { work: browserWork.stateOf(spec) } : {}) });
+    let over = noop;
+    active.get(runId).over = new Promise((resolve) => { over = /** @type {any} */ (resolve); });
     let finalStatus = 'error';
     // The message the reply is being written into now. A reply that takes messages of the person is cut at the boundary that took them: the message so far is finished,
     // the person's messages are written after it, and the rest of the reply goes into a new message (`cut`). Writes into the new message wait until the cut is whole.
     const cursor = { messageId: spec.assistantMessageId, sequence: spec.sequence };
-    const newWriter = (messageId, sequence) => createMessageWriter({
+    const newWriter = (messageId, sequence) => browserWork.watched(messageId, createMessageWriter({
       store: db,
       userId,
       conversationId: spec.conversationId,
@@ -374,12 +389,12 @@ export function createRunManager({
       metadata: spec.request.messageMetadata || null,
       onError: (error) => log('message_write_failed', { runId, code: error?.code || '', message: scrubMessage(error?.message, secrets).slice(0, 200) }),
       onWritten: (status, attempt) => log('message_written', { runId, status, attempt })
-    });
-    if (steer) live.messageId = cursor.messageId;
+    }));
+    if (steer && !isWork) live.messageId = cursor.messageId;
     let segment = { writer: newWriter(cursor.messageId, cursor.sequence), ready: Promise.resolve(), isReady: true, latest: null };
     const writer = {
       update(parts) {
-        if (task) return;
+        if (task || isWork) return;
         const current = segment;
         if (current.isReady) {
           current.writer.update(parts);
@@ -529,7 +544,7 @@ export function createRunManager({
             log('checkpoint_failed', { runId, message: String(error?.message || '').slice(0, 160) });
           }
         }
-      }) : await (isResearch ? executeDeepResearch : execute)({
+      }) : isWork && spec.done ? spec.done : await (isResearch ? executeDeepResearch : execute)({
         spec,
         secrets,
         signal: controller.signal,
@@ -537,13 +552,14 @@ export function createRunManager({
         ...(since ? { since } : {}),
         userId,
         ...(isResearch ? { controls } : {}),
-        ...(steer ? { steer, onSegment: cut } : {}),
+        ...(steer ? { steer, ...(isWork ? {} : { onSegment: cut }) } : {}),
         sandboxHost: sandbox?.host || null,
         files: sandbox?.files || null,
         credentials,
         skills,
         connectors,
         browser,
+        browserDesk: browser && !task && !isWork && spec.tools?.browserApart ? browserWork.deskFor({ userId, spec, secrets, runId, messageId: () => cursor.messageId }) : null,
         // How long each part before the first word took, said in the log (so a slow start can be told from a slow model).
         onMark: (label, ms) => { marks[label] = Math.round(ms); log('run_timing', { runId, label, ms: Math.round(ms) }); },
         // How long each turn of the model and the tools between took (only times).
@@ -572,6 +588,7 @@ export function createRunManager({
         onProblem: (what, error) => log(what, { runId, ...diagnosis(error, secrets) }),
         onLive: (event) => {
           applyLive(live, event);
+          if (isWork && event.ev) active.get(runId)?.work?.note(event.ev);
           if (!event.r) fan(live, event);
         },
         onCheckpoint: (checkpoint) => {
@@ -587,6 +604,10 @@ export function createRunManager({
       });
       if (controller.signal.reason === RESTART) return;
       ended = true;
+      if (isWork) {
+        finalStatus = await browserWork.finish({ runId, userId, spec, secrets, controller, result, usage: { ...(times.length ? { times } : {}), ...(opens.length ? { opens } : {}) } });
+        return;
+      }
       if (isVision) {
         // The corrected replies were written as they were made; the run only says how it ended.
         finalStatus = 'complete';
@@ -634,6 +655,10 @@ export function createRunManager({
       const failure = failureOf(error, secrets);
       Object.assign(taskEnd, { status: 'failed', code: failure.code });
       log('run_failed', { runId, code: failure.code, ...diagnosis(error, secrets) });
+      if (isWork) {
+        finalStatus = await browserWork.finish({ runId, userId, spec, secrets, controller, failure });
+        return;
+      }
       if (isVision) {
         // The check could not be made at all: a note says so in the conversation (it can be checked again from there), and the page is told.
         const reason = scrubMessage(failure.message, secrets);
@@ -666,6 +691,7 @@ export function createRunManager({
       if (beat) clearRepeating(beat);
       if (limit) clearTimer(limit);
       active.delete(runId);
+      over();
       if (task && controller.signal.reason !== RESTART) void schedules?.runEnded({ userId, taskId: task.id, due: task.due, ...taskEnd });
       if (naming && controller.signal.reason !== RESTART) void naming.flush();
       if (!ended && controller.signal.reason !== RESTART && !controller.signal.aborted) log('run_left_open', { runId });
@@ -673,6 +699,39 @@ export function createRunManager({
       // A model with no memory tools is followed by the curator: it reads the turn once the reply is written and the page is told it is over (the key is still held for this).
       if (memoryOut.afterReply && finalStatus === 'complete' && !controller.signal.aborted && controller.signal.reason !== RESTART) await curateAfterReply(memoryOut.afterReply, runId);
     }
+  }
+
+  /** Accepts a reply: seals its keys, records it (the limit and the conversation are checked in the database), and starts it. Resolves its id. */
+  async function begin({ userId, spec }) {
+    if (draining) throw new RunError(ERROR_CODES.runsUnavailable, 'The server is restarting; try again in a moment.');
+    const { secrets, ...rest } = spec;
+    const { envelope, keyVersion } = vault.seal(secrets, { userId, messageId: spec.assistantMessageId });
+    let runId;
+    const research = spec.kind === 'research';
+    const image = spec.kind === 'image';
+    try {
+      runId = await store.start({
+        userId,
+        conversationId: spec.conversationId,
+        messageId: spec.assistantMessageId,
+        model: spec.model,
+        envelope,
+        keyVersion,
+        // A deep research may wait a day (paused), so its keys are kept longer.
+        ...(research ? { keyTtlMs: limits.researchKeyTtlMs } : image ? { keyTtlMs: limits.imageKeyTtlMs } : {}),
+        // (A page looks for the reply of a conversation that is under way, and leaves out the runs of this kind: the work of the browser is none, the person goes on talking beside it.)
+        flags: spec.kind === 'browser' ? { kind: 'schedule', work: 'browser' } : spec.schedule ? { kind: 'schedule' } : research ? { kind: 'research' } : image ? { kind: 'image' } : spec.kind === 'council' ? { kind: 'council' } : spec.kind === 'vision' ? { kind: 'vision' } : spec.tools.visionCheck ? { vision: true } : null
+      });
+    } catch (error) {
+      const code = runStartErrorCode(error);
+      if (code === ERROR_CODES.internal) log('start_failed', { message: String(error?.message || '').slice(0, 160) });
+      throw new RunError(code, code === ERROR_CODES.internal ? 'The reply could not be started.' : String(error.message || code));
+    }
+    // What a run needs to be taken up again (everything but the keys). Written while the model is already asked.
+    const saved = db.update('server_runs', { id: `eq.${runId}` }, { spec: rest })
+      .catch((error) => log('spec_save_failed', { runId, message: String(error?.message || '').slice(0, 160) }));
+    void run({ runId, userId, spec: rest, secrets, resume: null, saved });
+    return runId;
   }
 
   // The learning of the memory after a reply (memory-curator.js): it may not hold the run longer than this, and a failure is only logged.
@@ -790,36 +849,7 @@ export function createRunManager({
     imageAvailable: () => Boolean(files),
 
     /** Accepts a reply: seals its keys, records it (the limit and the conversation are checked in the database), and starts it. */
-    async start({ userId, spec }) {
-      if (draining) throw new RunError(ERROR_CODES.runsUnavailable, 'The server is restarting; try again in a moment.');
-      const { secrets, ...rest } = spec;
-      const { envelope, keyVersion } = vault.seal(secrets, { userId, messageId: spec.assistantMessageId });
-      let runId;
-      const research = spec.kind === 'research';
-      const image = spec.kind === 'image';
-      try {
-        runId = await store.start({
-          userId,
-          conversationId: spec.conversationId,
-          messageId: spec.assistantMessageId,
-          model: spec.model,
-          envelope,
-          keyVersion,
-          // A deep research may wait a day (paused), so its keys are kept longer.
-          ...(research ? { keyTtlMs: limits.researchKeyTtlMs } : image ? { keyTtlMs: limits.imageKeyTtlMs } : {}),
-          flags: spec.schedule ? { kind: 'schedule' } : research ? { kind: 'research' } : image ? { kind: 'image' } : spec.kind === 'council' ? { kind: 'council' } : spec.kind === 'vision' ? { kind: 'vision' } : spec.tools.visionCheck ? { vision: true } : null
-        });
-      } catch (error) {
-        const code = runStartErrorCode(error);
-        if (code === ERROR_CODES.internal) log('start_failed', { message: String(error?.message || '').slice(0, 160) });
-        throw new RunError(code, code === ERROR_CODES.internal ? 'The reply could not be started.' : String(error.message || code));
-      }
-      // What a run needs to be taken up again (everything but the keys). Written while the model is already asked.
-      const saved = db.update('server_runs', { id: `eq.${runId}` }, { spec: rest })
-        .catch((error) => log('spec_save_failed', { runId, message: String(error?.message || '').slice(0, 160) }));
-      void run({ runId, userId, spec: rest, secrets, resume: null, saved });
-      return runId;
-    },
+    start: (args) => begin(args),
 
     /**
      * A person's request to stop their own reply. Returns whether there was one live. A deep research that is asked to write its report from
@@ -918,6 +948,8 @@ export function createRunManager({
     /** The person pressed the cross of the browser card: the browser of the reply ends, the reply does not. */
     async endBrowser({ userId, runId }) {
       const entry = active.get(runId);
+      // (The browser agent's work is nothing but the browser: with it the work is over, and nothing is told about it.)
+      if (entry?.work && entry.userId === userId) return { ok: true, ended: await browserWork.end(runId) };
       if (!entry || entry.userId !== userId || !entry.browserControl?.end) return { ok: false, reason: 'not_running' };
       return { ok: true, ended: Boolean(await entry.browserControl.end()) };
     },

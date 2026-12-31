@@ -41,6 +41,7 @@ import { categoriesOf } from '../src/app/runtime/memory-notes/categories.js';
 import { createServerTidy } from './memory-tidy.js';
 import { scopedMemory } from './memory-scope.js';
 import { sharedProjectMemory } from './shared-project-memory.js';
+import { createBrowserDeskLoader, wordsOf } from './browser-work.js';
 import { createScheduleLoader } from './schedules/tool.js';
 import { createSpaceLoader } from './spaces/tool.js';
 import { createServerMediaViewer } from './project-media-view.js';
@@ -113,7 +114,7 @@ export class ReplyError extends Error {
  * With CLI tools, `credentials` (server/cli-credentials.js) gives the person's secure credentials for them, and `netControl` is what the run manager
  * answers the person's questions about sites with (it is given the function that does so once the sandbox is there).
  */
-export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, since = 0, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, onMark = noop, onRoundTime = noop, onOpenTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], spaces = null, spaceOut = [], spaceControl = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive: tell = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
+export async function executeReply({ spec, secrets, signal, steer = null, onSegment = null, resume: resumeFrom = null, since = 0, userId = '', sandboxHost = null, files = null, credentials = null, skills = null, connectors = null, browser = null, browserDesk = null, onMark = noop, onRoundTime = noop, onOpenTime = noop, netControl = null, credentialControl = null, connectorControl = null, imageControl = null, browserControl = null, memory = null, memoryOut = null, schedules = null, scheduleOut = [], spaces = null, spaceOut = [], spaceControl = null, credentialWaitMs = 10 * 60 * 1000, knownSources = [], onPaused = noop, watching = () => false, onUpdate = noop, onLive: tell = noop, onCheckpoint = async () => {}, onProblem = noop, fetchImpl = fetch, now = Date.now }) {
   const resume = spec.tools.advanced ? null : resumeFrom;
   const mode = spec.tools.webSearch;
   const language = spec.request.language;
@@ -167,9 +168,12 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let browserEnded = '';
   // The browser stays with the person when the reply is over (browser-tools.js, `leaveToUser`): the mark of it.
   let browserLent = '';
+  // The browser is worked by another model in a run of its own (browser-work.js): the id of it, and what it had done when this reply ended before it.
+  let browserRun = '';
   const noteBrowser = (event) => {
     if (event?.type !== 'browser') return;
     if (event.event === 'call' && browserTrace.length < 80) browserTrace.push({ action: String(event.action || '').slice(0, 20), domain: String(event.domain || '').slice(0, 120), label: String(event.label || '').slice(0, 160) });
+    if (event.event === 'apart') browserRun = String(event.run || '');
     if (event.event === 'failed') browserEnded = 'failed';
     // The person ended the browser themselves (the reply goes on): the record says it was stopped, and a page that comes back draws the stopped tag at once.
     if (event.event === 'ended') browserEnded = 'cancelled';
@@ -182,7 +186,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const browserSteers = [];
   let browserFrame = '';
   // (While the reply still runs the record says so: a page that comes back to the message draws the live card again, not the tag "Done".)
-  const browserRecord = (status = '') => (browserTrace.length ? { end: browserLent ? 'lent' : browserEnded || (status === 'running' ? 'running' : signal?.aborted ? 'cancelled' : 'done'), ...(browserLent ? { lent: browserLent } : {}), steps: browserTrace.slice(), ...(browserPlan.length ? { plan: browserPlan.map((task) => ({ ...task })) } : {}), ...(browserSteers.length ? { steers: browserSteers.map((entry) => ({ ...entry })) } : {}), ...(browserFrame ? { frame: browserFrame } : {}) } : null);
+  const browserRecord = (status = '') => (browserRun ? { ...browserDesk.recordOf(browserRun) } : browserTrace.length ? { end: browserLent ? 'lent' : browserEnded || (status === 'running' ? 'running' : signal?.aborted ? 'cancelled' : 'done'), ...(browserLent ? { lent: browserLent } : {}), steps: browserTrace.slice(), ...(browserPlan.length ? { plan: browserPlan.map((task) => ({ ...task })) } : {}), ...(browserSteers.length ? { steers: browserSteers.map((entry) => ({ ...entry })) } : {}), ...(browserFrame ? { frame: browserFrame } : {}) } : null);
   const record = (status, { downloads = status !== 'running' } = {}) => ({
     status,
     steps: downloads ? downloadSteps() : [],
@@ -193,7 +197,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     ...(usedConnectors.size ? { connectors: [...usedConnectors.values()] } : {}),
     ...(usedTools.length ? { tools: usedTools.slice(0, 20) } : {}),
     ...(usedWeb.length ? { web: usedWeb } : {}),
-    ...(browserTrace.length ? { browser: browserRecord(status) } : {}),
+    ...(browserTrace.length || browserRun ? { browser: browserRecord(status) } : {}),
     ...(pictureSteps().length ? { pictures: pictureSteps() } : {}),
     ...(noteRows(), trail.record(thought.kind)),
     ...timeline.record()
@@ -213,7 +217,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   let imageLoader = null;
   let picturesBefore = listOf(before.pictures);
   const pictureSteps = () => [...picturesBefore, ...(imageLoader?.record || []).slice(pictureBase)];
-  const messageText = (status) => `${sources.length || timeline.hasNotes || trail.any || usedConnectors.size || usedTools.length || browserTrace.length || pictureSteps().length || (status !== 'running' && downloaded().length) ? formatSandboxRunBlock(record(status)) : ''}${answer}`;
+  const messageText = (status) => `${sources.length || timeline.hasNotes || trail.any || usedConnectors.size || usedTools.length || browserTrace.length || browserRun || pictureSteps().length || (status !== 'running' && downloaded().length) ? formatSandboxRunBlock(record(status)) : ''}${answer}`;
   // The pictures the text model drew by itself (server/image-tool.js), as parts of the message.
   const drawnParts = [];
   // Where in the answer each picture was kept, so that the message reads "words, picture, words" (data/picture-interleave.js).
@@ -294,6 +298,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       browserSteers.length = 0;
       browserPlan = [];
       browserEnded = '';
+      browserRun = '';
       drawnParts.length = 0;
       drawnAt.length = 0;
       pictureBase = imageLoader?.record?.length || 0;
@@ -607,11 +612,15 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         // The questions to the person (a confirmation, a login, a code): the reply waits, and the time it waits is not the reply's time.
         const browserAsker = createBrowserAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (browserControl) browserControl.answer = browserAsker.answer;
+        const { browserApart, browserFirst } = spec.tools;
         browserLoader = createBrowserLoader({
-          sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: spec.tools.browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: [...parts, ...addedParts], sent: spec.tools.inputs || [], userId, files }),
+          sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: [...parts, ...addedParts], sent: spec.tools.inputs || [], userId, files }),
           onOpenTime,
+          tasks: spec.work?.tasks || null,
           emit: (event) => { noteBrowser(event); emitEvent(event); }
         });
+        // The page can show the work apart: this model gives it to another one and goes on talking with the person.
+        if (browserApart && browserDesk && !unattended) browserLoader = createBrowserDeskLoader({ desk: browserDesk, lender: browserLoader, first: browserFirst === true, said: wordsOf(spec.request.currentMessage.parts), emit: (event) => { noteBrowser(event); emitEvent(event); } });
         // The person pressed the cross of the browser card: the browser ends, the reply goes on (the model is told by what its next browser call answers).
         if (browserControl) browserControl.end = () => { const ending = browserLoader.endByUser(); browserAsker.cancelAll(); return ending; };
         // The rows of the steps come from the loader (what the card shows): the record keeps the same ones.
@@ -1001,13 +1010,13 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     else await letGo;
   }
   // The last picture of the browser goes with the record (the tag of the message opens to it).
-  if (browserTrace.length) browserFrame = await browserLoader?.frame?.().catch(() => '') || '';
+  if (browserTrace.length && !browserRun) browserFrame = await browserLoader?.frame?.().catch(() => '') || '';
 
   if (advanced) {
     const stopped = Boolean(signal?.aborted) || advanced.run?.status === RUN_STATUS.stopped;
-    const run = advanced.run || (sources.length || timeline.hasNotes || usedConnectors.size || usedTools.length || pictureSteps().length || browserTrace.length || (stopped && trail.any) ? { status: RUN_STATUS.done, steps: [] } : null);
+    const run = advanced.run || (sources.length || timeline.hasNotes || usedConnectors.size || usedTools.length || pictureSteps().length || browserTrace.length || browserRun || (stopped && trail.any) ? { status: RUN_STATUS.done, steps: [] } : null);
     if (!run || (!advanced.text.trim() && !run.steps.length && !run.thought && !run.thoughts)) {
-      if (!advanced.text.trim() && !sources.length && !drawnParts.length && !(stopped && (browserTrace.length || trail.any))) {
+      if (!advanced.text.trim() && !sources.length && !drawnParts.length && !browserRun && !(stopped && (browserTrace.length || trail.any))) {
         if (stopped) return { parts: [{ text: '' }], status: 'stopped', run: record('stopped'), toolCalls, rounds: advanced.rounds };
         throw noAnswer();
       }
@@ -1019,7 +1028,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     if (usedTools.length || run.tools?.length) run.tools = [...(run.tools || []), ...usedTools].slice(0, 20);
     if (usedWeb.length && !run.web?.length) run.web = usedWeb;
     if (pictureSteps().length) run.pictures = pictureSteps();
-    if (browserTrace.length) run.browser = browserRecord();
+    if (browserTrace.length || browserRun) run.browser = browserRecord();
     // What it thought before it was stopped stays with the message.
     noteRows();
     if (!run.thought && !run.thoughts) Object.assign(run, trail.record(thought.kind));
@@ -1055,7 +1064,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     const numberOf = (url) => Number(sources.find((source) => source.url === url)?.n) || 0;
     answer = insertGroundingMarkers(answer, supports, numberOf);
   }
-  if (!answer.trim() && !sources.length && !trail.any && !usedConnectors.size && !usedTools.length && !browserTrace.length && !drawnParts.length && !pictureSteps().length && !downloaded().length) {
+  if (!answer.trim() && !sources.length && !trail.any && !usedConnectors.size && !usedTools.length && !browserTrace.length && !browserRun && !drawnParts.length && !pictureSteps().length && !downloaded().length) {
     if (signal?.aborted) return { parts: [{ text: '' }], status: 'stopped', run: record('stopped'), toolCalls };
     throw noAnswer();
   }

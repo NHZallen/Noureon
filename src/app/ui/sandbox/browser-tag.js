@@ -17,27 +17,37 @@ function fill(host) {
   host.dataset.browserReady = '1';
   const { record, language } = entry;
   // (Both are loaded already when the reply has just ended: the card of the live screen comes into the message in the same moment.)
-  const keeping = record.lent ? import('./browser-keep.js') : null;
+  const mark = record.lent || (record.run && record.end === 'running' ? record.run : '');
+  const keeping = mark || record.run ? import('./browser-keep.js') : null;
   Promise.all([import('./browser-card.js'), keeping]).then(([{ createBrowserCard }, keeper]) => {
-    if (keeper?.showKept(host, record.lent)) return;
+    if (mark && keeper.showKept(host, mark)) return;
+    // (How a work ended that this page followed is known before the message says so.)
+    const known = (record.run && record.end === 'running' && keeper.endOf(record.run)) || record;
     const document = host.ownerDocument;
     const make = () => {
       host.replaceChildren();
       const made = createBrowserCard({ document, host, language, restoring: true });
-      if (record.plan?.length) made.handle({ event: 'plan', tasks: record.plan });
-      (record.steers || []).forEach((entry) => made.handle({ event: 'steer', text: entry.text }));
-      record.steps.forEach((step) => made.handle({ event: 'call', action: step.action, domain: step.domain, label: step.label }));
+      if (known.plan?.length) made.handle({ event: 'plan', tasks: known.plan });
+      (known.steers || []).forEach((entry) => made.handle({ event: 'steer', text: entry.text }));
+      known.steps.forEach((step) => made.handle({ event: 'call', action: step.action, domain: step.domain, label: step.label }));
       return made;
     };
     // The page was loaded again: the browser may still be the person's, then its screen comes back in the place of the tag.
-    keeper?.joinKept(host, record.lent, () => { const again = make(); again.restored(); return again; }).catch(() => {});
+    if (record.lent) keeper.joinKept(host, record.lent, () => { const again = make(); again.restored(); return again; }).catch(() => {});
+    // The browser agent is still at work beside the talk: its card is followed again.
+    if (known.run && known.end === 'running') {
+      const again = make();
+      again.restored();
+      void keeper.followInCard({ card: again, runId: known.run, document, host });
+      return;
+    }
     const card = make();
-    if (record.end === 'failed') card.handle({ event: 'failed' });
-    else if (record.end === 'cancelled') card.cancel();
-    else if (record.end === 'timeup') card.handle({ event: 'timeup' });
+    if (known.end === 'failed') card.handle({ event: 'failed' });
+    else if (known.end === 'cancelled') card.cancel({ silent: true });
+    else if (known.end === 'timeup') card.handle({ event: 'timeup' });
     // A reply still running (the page came back to it): the card stays in its run phase, the live screen and the next steps of the server take it from here.
-    else if (record.end !== 'running') card.complete();
-    if (record.frame) card.setStill(record.frame);
+    else if (known.end !== 'running') card.complete();
+    if (known.frame) card.setStill(known.frame);
     card.fold();
     card.restored();
   }).catch(() => { host.dataset.browserReady = ''; });

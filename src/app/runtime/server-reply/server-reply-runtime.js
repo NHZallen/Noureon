@@ -3,7 +3,7 @@
 
 import { cliText } from '../cli/cli-texts.js';
 import { sandboxText } from '../sandbox/sandbox-texts.js';
-import { registerServerRequest } from '../cli/cli-server-bridge.js';
+import { registerRunWatcher, registerServerRequest } from '../cli/cli-server-bridge.js';
 import { PRODUCT_VERSION } from '../../../data/version.js';
 import { createServerReply, localizeServerError, planServerCouncil, planServerImage, planServerReply } from './server-reply.js';
 import { serverReplyText } from './server-reply-texts.js';
@@ -159,6 +159,7 @@ export function createBrowserServerReply({
 
   // The permissions tab (secure credentials) and the card that asks about a site talk to the server through the same connection.
   registerServerRequest((...args) => serverReply.request(...args));
+  registerRunWatcher((...args) => serverReply.watchRun(...args));
 
   // The visual check the server makes is followed by a module loaded when the first one is (not part of every page).
   let visionFollow = null;

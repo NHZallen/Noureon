@@ -1,0 +1,80 @@
+// The work of the browser agent beside the talk, as the page follows it (NOU-291, docs/superpowers/specs/2026-12-31-browser-two-models-design.md): the card stands in the message of the reply that gave the work, and what it
+// shows comes from the run of the work, not from the reply. The card's buttons speak to that run. When the work is over, the model that talks writes the result as a new message: the cloud sync brings it in.
+
+import { followRun, serverRequest } from '../cli/cli-server-bridge.js';
+import { expectArrival } from '../messages/arriving-messages.js';
+import { SERVICES, getService } from '../services.js';
+import { signedApi } from './browser-status-client.js';
+
+const pathOf = (runId) => `/v1/runs/${encodeURIComponent(runId)}/browser`;
+const post = (runId, body) => serverRequest('POST', pathOf(runId), { body: JSON.stringify(body) });
+
+const bringIn = async (messageId) => {
+  expectArrival(messageId);
+  try {
+    const sync = getService(SERVICES.cloudSync);
+    await (sync?.retry ? sync.retry() : sync?.flush?.());
+  } catch {
+    // The message comes with the next sync.
+  }
+};
+
+/**
+ * Follows the work `runId` in `card` (ui/sandbox/browser-card.js) until it is over. `screen` is the connection the card has already ({ sessionId, connection }), or null; `onOver(record)` is told how it ended.
+ * Resolves false when there is no such work any more (it was over before, or cannot be asked for).
+ */
+export async function followBrowserWork({ card, runId, document, screen = null, onScreen = () => {}, onOver = () => {} }) {
+  let session = screen?.sessionId || '';
+  let connection = screen?.connection || null;
+  let record = null;
+  let seen = false;
+  let gone = false;
+  const stop = new AbortController();
+  card.workFor({
+    onCancel: () => { void post(runId, { end: true }).catch(() => {}); },
+    onAnswer: (askId, answer) => post(runId, { askId, answer }),
+    onGone: () => { gone = true; stop.abort(); }
+  });
+  const show = (sessionId) => {
+    if (!sessionId || (sessionId === session && connection)) return;
+    const before = connection;
+    session = sessionId;
+    connection = Promise.resolve(before).catch(() => null).then(async (old) => {
+      await old?.stop?.();
+      if (gone) return null;
+      const { connectBrowserLive } = await import('../../ui/browser-live/live-connect.js');
+      return connectBrowserLive({ card, sessionId, api: signedApi, document, readClipboard: () => (globalThis.navigator?.clipboard?.readText ? globalThis.navigator.clipboard.readText() : Promise.resolve('')) });
+    }).catch(() => null);
+    onScreen({ sessionId, connection });
+  };
+  // What a page that joins late is told again: only the questions that are still open, and where the browser is.
+  const replay = (events) => {
+    const own = (events || []).filter((event) => event?.type === 'browser' && event.event !== 'point');
+    const answered = new Set(own.filter((event) => event.event === 'answer').map((event) => event.id));
+    const place = own.findLast((event) => event.event === 'live' || event.event === 'warm');
+    card.startWork();
+    own.forEach((event) => { if (event.event !== 'live' && event.event !== 'warm' && !(event.event === 'ask' && answered.has(event.id))) take(event); });
+    if (place) show(place.sessionId);
+  };
+  const take = (event) => {
+    if (event.event === 'live' || event.event === 'warm') { show(event.sessionId); return; }
+    if (event.event === 'over') {
+      record = event.record || null;
+      if (event.messageId) void bringIn(event.messageId);
+      return;
+    }
+    card.handle(event);
+  };
+  await followRun(runId, {
+    signal: stop.signal,
+    onEvent: (event) => {
+      if (event.r) { seen = true; replay(event.r.events); }
+      if (event.ev?.type === 'browser') take(event.ev);
+      return event.done ? 'done' : null;
+    }
+  });
+  if (gone) return true;
+  onOver(record);
+  card.endWork(record);
+  return seen;
+}

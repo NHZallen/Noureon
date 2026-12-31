@@ -207,7 +207,9 @@ export function normalizeBrowserRecord(browser) {
   const steers = (Array.isArray(browser.steers) ? browser.steers : []).map((entry) => ({ text: oneLine(entry?.text, 300), at: Math.max(0, Math.min(1000, Math.round(Number(entry?.at) || 0))) })).filter((entry) => entry.text).slice(0, 20);
   const lent = browser.end === 'lent' && /^[a-z0-9]{6,12}-[a-f0-9]{12}$/.test(browser.lent) ? browser.lent : '';
   const end = BROWSER_ENDS.includes(browser.end) && (browser.end !== 'lent' || lent) ? browser.end : 'done';
-  return steps.length ? { end, ...(lent ? { lent } : {}), steps, ...(plan.length ? { plan } : {}), ...(steers.length ? { steers } : {}), ...(frame ? { frame } : {}) } : null;
+  // The work goes on, or went on, as a run of its own while the person talked (server/browser-work.js): the page follows it by this id.
+  const run = /^[0-9a-f-]{36}$/i.test(browser.run) ? String(browser.run) : '';
+  return steps.length || run ? { end, ...(run ? { run } : {}), ...(lent ? { lent } : {}), steps, ...(plan.length ? { plan } : {}), ...(steers.length ? { steers } : {}), ...(frame ? { frame } : {}) } : null;
 }
 
 const COUNCIL_STAGES = ['translation', 'firstRound', 'deliberation', 'synthesis'];

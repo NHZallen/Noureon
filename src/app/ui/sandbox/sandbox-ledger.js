@@ -103,6 +103,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
   // The browser the model works: one card in the conversation under the line of the steps (browser-card.js), loaded when the first event comes.
   let browserCard = null;
   let liveConnection = null;
+  let liveSession = '';
   // The browser was ended (the cross of the card): the card lets go of its screen at once, the host counts the viewers.
   const stopLive = () => {
     const before = liveConnection;
@@ -112,6 +113,12 @@ export function createSandboxLedger({ document, host, before = null, language = 
   const browserEvent = (event) => {
     if (event.event === 'ended') stopLive();
     browserCard = (browserCard || import('./browser-card.js').then(({ createBrowserCard }) => createBrowserCard({ document, host: askCardHost(), language, onCancel: () => { stopLive(); onBrowserCancel?.(); }, onAnswer: onBrowserAnswer, enter: true })));
+    // The browser is worked by another model beside the talk: the card follows that work from here (its screen, when it is joined already, goes with it).
+    if (event.event === 'apart') {
+      const screen = liveConnection && { sessionId: liveSession, connection: liveConnection };
+      void Promise.all([browserCard, import('./browser-keep.js')]).then(([card, { followInCard }]) => followInCard({ card, runId: event.run, document, tasks: event.tasks, screen })).catch(() => {});
+      return;
+    }
     // The live screen is not a step: the page connects to it (what the connector does is up to the owner of the reply).
     // The same screen may be told again (the page joined the reply again, or a step failed and the next one says where the screen is): the card has one connection to it, and the one before is let go
     // first. (Each one the host counts: three at once, and the next are refused.)
@@ -119,6 +126,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
       // (What an earlier message still showed as the person's own browser is over: the model works it again.)
       void import('./browser-keep.js').then(({ letGoOfKept }) => letGoOfKept()).catch(() => {});
       const before = liveConnection;
+      liveSession = event.sessionId;
       liveConnection = browserCard.then(async (card) => {
         // `warm`: the browser is ready before the model uses it: the screen is joined out of sight, and the card shows with the first step.
         if (event.event === 'warm') card.prepare?.();
