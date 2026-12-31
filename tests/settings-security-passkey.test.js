@@ -12,6 +12,8 @@ import { bytesToBase64, openRecoverySlot } from '../src/app/sync/vault-recovery-
 const user = { username: 'supabase:user-123', email: 'person@example.com', authProvider: 'supabase' };
 // The sync password is stretched with Argon2id each time it is checked or changed: a few hundred ms in a test.
 const flush = () => new Promise((resolve) => setTimeout(resolve, 900));
+// Work that renews the key of the vault takes longer than that on a busy machine: waited for until it shows.
+const until = async (check) => { for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 50)); };
 const secretFor = (credentialId) => Uint8Array.from({ length: 32 }, (_, index) => (credentialId.charCodeAt(credentialId.length - 1) + index) % 256);
 
 // A fake passkey: each one answers with a secret of its own (the way the PRF does), and the person may cancel.
@@ -573,6 +575,6 @@ test('with the protection of the keys on, the last passkey cannot be removed (it
 
   fixture.window.localStorage.removeItem(`noureonLocalKeyProtection_v1_${user.username}`);
   chooseRowAction(fixture, 'remove');
-  await flush();
+  await until(() => fixture.table.row.slots.length === 0);
   assert.equal(fixture.table.row.slots.length, 0, 'with the protection off it goes');
 });
