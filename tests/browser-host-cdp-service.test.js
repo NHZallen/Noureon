@@ -71,6 +71,23 @@ test('the service: an answer for each line, a look and its picture together, a b
   assert.deepEqual([...(seen.dialogs || []), ...(shot.dialogs || [])], [{ type: 'confirm', message: 'Late question?', answer: 'cancel' }]);
   assert.equal((await ask(11, { type: 'text' })).dialogs, undefined);
 
+  // A page that loads behind: the one in front stays in front (though the one behind is told that it is seen), and it comes to the front when it is asked for.
+  const base = `http://127.0.0.1:${site.address().port}`;
+  const inFront = async (id) => (await ask(id, { type: 'tabs', op: 'list' })).tabs.filter((tab) => tab.active).map((tab) => tab.tabId);
+  const main = (await ask(12, { type: 'navigate', url: `${base}/main` })).tabId;
+  const hidden = await ask(13, { type: 'tabs', op: 'new', url: `${base}/behind`, behind: true });
+  assert.ok(hidden.ok && hidden.tabId !== main);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.deepEqual(await inFront(14), [main]);
+  assert.equal((await ask(15, { type: 'snapshot' })).url, `${base}/main`, 'a look without the number of a tab is at the one in front');
+  assert.equal((await ask(16, { type: 'text', tabId: hidden.tabId })).url, `${base}/behind`);
+  assert.equal((await ask(17, { type: 'tabs', op: 'activate', tabId: hidden.tabId })).ok, true);
+  assert.deepEqual(await inFront(18), [hidden.tabId]);
+  assert.equal((await ask(19, { type: 'tabs', op: 'new', url: 'file:///etc/passwd', behind: true })).ok, false, 'only web pages, as everywhere');
+  const other = await ask(20, { type: 'tabs', op: 'new', url: `${base}/other`, behind: true });
+  assert.equal((await ask(21, { type: 'tabs', op: 'close', tabId: other.tabId })).ok, true);
+  assert.deepEqual(await inFront(22), [hidden.tabId]);
+
   const ended = new Promise((resolve) => service.once('exit', resolve));
   service.stdin.end();
   assert.equal(await ended, 0, 'it ends when its input does');

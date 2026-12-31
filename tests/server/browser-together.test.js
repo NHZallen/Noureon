@@ -7,7 +7,7 @@ import { createBrowserLoader } from '../../server/browser-tools.js';
 
 // The pages one turn opens are loaded at the same time (NOU-287, third round). A host with tabs stands in: a page has its words `loads` ms after it was asked for.
 
-function world({ pages, sessionId, session = { tabs: [{ tabId: 'M', url: 'https://start.example/' }], front: 'M', next: 1 } }) {
+function world({ pages, sessionId, onOpenTime, session = { tabs: [{ tabId: 'M', url: 'https://start.example/' }], front: 'M', next: 1 } }) {
   let clock = 0;
   const log = [];
   const events = [];
@@ -22,7 +22,7 @@ function world({ pages, sessionId, session = { tabs: [{ tabId: 'M', url: 'https:
     const tab = session.tabs.find((entry) => entry.tabId === (action.tabId || session.front));
     log.push([action.type, action.op || '', action.url || action.tabId || ''].filter(Boolean).join(' '));
     if (action.type === 'tabs' && action.op === 'list') return { ok: true, tabs: session.tabs.map((entry) => ({ ...entry, active: entry.tabId === session.front })) };
-    if (action.type === 'tabs' && action.op === 'new') { const tabId = `T${session.next++}`; session.tabs.push({ tabId, url: action.url, from: clock }); session.front = tabId; return { ok: true, tabId }; }
+    if (action.type === 'tabs' && action.op === 'new') { const tabId = `T${session.next++}`; session.tabs.push({ tabId, url: action.url || 'about:blank', from: clock, behind: action.behind }); if (!action.behind) session.front = tabId; return { ok: true, tabId }; }
     if (action.type === 'tabs' && action.op === 'activate') { session.front = action.tabId; return { ok: true }; }
     if (action.type === 'tabs' && action.op === 'close') { session.tabs = session.tabs.filter((entry) => entry.tabId !== action.tabId); return { ok: true }; }
     if (action.type === 'navigate') {
@@ -38,7 +38,7 @@ function world({ pages, sessionId, session = { tabs: [{ tabId: 'M', url: 'https:
   };
   const loader = createBrowserLoader({
     sessions: { current: () => ({ sessionId, conversationId: 'c1' }), action: (id, user, action) => host(action), close: async () => true },
-    userId: 'u1', conversationId: 'c1', language: 'en', emit: (event) => events.push(event), sleep: async (ms) => { clock += ms; }
+    userId: 'u1', conversationId: 'c1', language: 'en', onOpenTime, emit: (event) => events.push(event), sleep: async (ms) => { clock += ms; }
   });
   const open = async (...urls) => {
     const calls = urls.map((url, i) => ({ id: `k${i}`, name: 'browser_open', args: { url } }));
@@ -133,4 +133,13 @@ test('after choosing in a menu or setting a field the answer shows the page at o
   log.length = 0;
   await loader.run({ id: 'b', name: 'browser_type', args: { ref: 3, text: 'hello' } });
   assert.deepEqual(log, ['type']);
+});
+
+test('a browser that has just started and has no tab yet gets one for the first page; how long each page took is told, only in times', async () => {
+  const times = [];
+  const w = world({ sessionId: 'together-7', pages: {}, onOpenTime: (time) => times.push(time), session: { tabs: [], front: '', next: 1 } });
+  const answers = await w.open('https://a.example/', 'https://b.example/');
+  assert.ok(answers.every((answer) => /words words/.test(answer)));
+  assert.equal(times.length, 2);
+  for (const time of times) assert.deepEqual(Object.keys(time), ['open', 'look', 'together']);
 });

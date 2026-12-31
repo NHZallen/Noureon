@@ -132,7 +132,10 @@ async function stateOfTabs(cdp, pages) {
     } catch { return 0; } finally { if (session) await cdp.send('Target.detachFromTarget', { sessionId: session }).catch(() => {}); }
   }));
 }
-async function frontTab(cdp, pages) {
+async function frontTab(cdp, all) {
+  // (A page that loads behind says that it is seen, though it is not: loadBehind.)
+  const seen = all.filter((page) => !behind.has(page.targetId));
+  const pages = seen.length ? seen : all;
   if (pages.length < 2) return pages[0];
   const states = await stateOfTabs(cdp, pages);
   const best = Math.max(...states);
@@ -147,6 +150,39 @@ async function pickTab(cdp, tabId) {
   if (tabId) { const found = pages.find((p) => p.targetId === tabId); if (!found) throw new Error('no such tab'); return found.targetId; }
   if (pages.length) return (await frontTab(cdp, pages)).targetId;
   return (await cdp.send('Target.createTarget', { url: 'about:blank' })).targetId;
+}
+// ---- A page that loads behind the one in front ----
+// A tab that is not in front draws nothing, and many sites (X) ask for their content only when they draw: opened behind, such a page was as empty when its turn came as at the start (seen with a browser that has
+// a screen; one without draws every tab, so the first measurements did not show it). Told that it is seen and at work, the page draws and loads there too. That holds as long as the connection that said it, so
+// one is kept for each such tab, until the tab comes to the front or is closed, a minute at most. Only the long-lived sidecar (cdp-service.mjs) can keep one.
+const BEHIND_MS = 60_000;
+const behind = new Map();
+async function loadBehind(devtools, url) {
+  const cdp = await connect(devtools, { onEvent: () => false });
+  try {
+    const { targetId } = await cdp.send('Target.createTarget', { url, background: true });
+    const kept = { cdp, timer: setTimeout(() => inFront(targetId), BEHIND_MS) };
+    kept.timer.unref?.();
+    behind.set(targetId, kept);
+    cdp.socket.addEventListener('close', () => inFront(targetId), { once: true });
+    // (A browser that does not know one of these still loads the page, as a tab behind does.)
+    const sessionId = await attach(cdp, targetId);
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId).catch(() => {});
+    await cdp.send('Page.setWebLifecycleState', { state: 'active' }, sessionId).catch(() => {});
+    return targetId;
+  } catch (error) { cdp.close(); throw error; }
+}
+/** That tab is in front now, or gone: it needs no help any more. */
+function inFront(targetId) {
+  const kept = behind.get(targetId);
+  if (!kept) return;
+  behind.delete(targetId);
+  clearTimeout(kept.timer);
+  kept.cdp.close();
+}
+async function toFront(cdp, targetId) {
+  await cdp.send('Target.activateTarget', { targetId });
+  inFront(targetId);
 }
 async function attach(cdp, targetId) { return (await cdp.send('Target.attachToTarget', { targetId, flatten: true })).sessionId; }
 
@@ -997,7 +1033,7 @@ async function pageAction(cdp, action, targetId, sessionId) {
       const from = pages.find((page) => page.targetId === pages.find((own) => own.targetId === targetId)?.openerId);
       if (!from) throw new Error('there is no page to go back to');
       await cdp.send('Target.closeTarget', { targetId });
-      await cdp.send('Target.activateTarget', { targetId: from.targetId });
+      await toFront(cdp, from.targetId);
       return { ok: true, tabId: from.targetId, url: from.url, title: from.title, closedTab: true };
     }
     await cdp.send('Page.navigateToHistoryEntry', { entryId: history.entries[history.currentIndex - 1].id }, sessionId);
@@ -1033,11 +1069,11 @@ export async function runAction(action, devtools = 'http://127.0.0.1:9222', { wa
   const asked = [];
   const answering = [];
   const onDialog = watched ? null : (event, send) => { answering.push(answerDialog(event, send, action.dialog).then((told) => { asked.push(told); })); };
-  const result = await perform(action, devtools, onDialog);
+  const result = await perform(action, devtools, onDialog, watched);
   await Promise.all(answering);
   return asked.length ? { ...result, dialogs: asked } : result;
 }
-async function perform(action, devtools, onDialog) {
+async function perform(action, devtools, onDialog, watched) {
   const cdp = await connect(devtools, { onDialog });
   try {
     if (action.type === 'clear-site') return await clearSites(cdp, action);
@@ -1049,7 +1085,7 @@ async function perform(action, devtools, onDialog) {
       }
       if (action.op === 'activate') {
         if (!action.tabId) throw new Error('tabId is needed');
-        await cdp.send('Target.activateTarget', { targetId: await pickTab(cdp, action.tabId) });
+        await toFront(cdp, await pickTab(cdp, action.tabId));
         return { ok: true };
       }
       if (action.op === 'reload') {
@@ -1060,6 +1096,8 @@ async function perform(action, devtools, onDialog) {
         return { ok: true, tabId: targetId };
       }
       if (action.op === 'new') {
+        // `behind`: the page loads while another one stays in front.
+        if (action.behind === true && action.url && watched) return { ok: true, tabId: await loadBehind(devtools, checkNavigableUrl(action.url)), behind: true };
         const { targetId } = await cdp.send('Target.createTarget', { url: action.url ? checkNavigableUrl(action.url, { allowBlank: true }) : 'about:blank' });
         return { ok: true, tabId: targetId };
       }
@@ -1067,6 +1105,7 @@ async function perform(action, devtools, onDialog) {
         if (!action.tabId) throw new Error('tabId is needed');
         await pickTab(cdp, action.tabId); // checks that it is a tab of this browser
         await cdp.send('Target.closeTarget', { targetId: action.tabId });
+        inFront(action.tabId);
         // The browser closes a tab a moment after it says so: the answer waits until the tab is gone from the list (at most 3 s), or the next list the model asks for still holds it and it closes a tab that is already closed.
         for (let waited = 0; waited < 3000; waited += 50) {
           if (!(await pagesOf(cdp)).some((page) => page.targetId === action.tabId)) break;
@@ -1081,7 +1120,7 @@ async function perform(action, devtools, onDialog) {
       const targetId = await pickTab(cdp, action.tabId);
       const sessionId = await attach(cdp, targetId);
       await cdp.send('Page.enable', {}, sessionId);
-      await cdp.send('Target.activateTarget', { targetId });
+      await toFront(cdp, targetId);
       const nav = await cdp.send('Page.navigate', { url }, sessionId);
       if (nav.errorText) throw new Error(`could not open the page: ${nav.errorText}`);
       for (let i = 0; i < 60; i += 1) { // up to 15 s for the load event
@@ -1095,7 +1134,7 @@ async function perform(action, devtools, onDialog) {
       const targetId = await pickTab(cdp, action.tabId);
       const sessionId = await attach(cdp, targetId);
       // A tab that is not in front draws no frames, and a picture is a frame.
-      await cdp.send('Target.activateTarget', { targetId }).catch(() => {});
+      await toFront(cdp, targetId).catch(() => {});
       await maskForModel(cdp, sessionId);
       const format = action.format === 'jpeg' ? 'jpeg' : 'png';
       const shot = await cdp.send('Page.captureScreenshot', { format, ...(format === 'jpeg' ? { quality: Math.min(95, Math.max(30, Number(action.quality) || 70)) } : {}) }, sessionId, 30_000);

@@ -2,8 +2,8 @@
 // opened as a single one is, in the tab the model works in. The others begin to load at that same moment, each in a tab of its own behind it, and are ready, or nearly, when it is their turn: then the tab comes
 // to the front and is looked at as any page is. So the first page takes what it always took, and the ones after it only what is left of their loading.
 //
-// A tab behind draws little or nothing (one of four did not in a test), so a page is always looked at in front, and given a moment there. The tabs of the pages that were read are closed after the last one was looked at; that
-// one stays, with the tab the model came from behind it (browser_back goes there). Only what a host of any version can do is used: tabs (list, new, activate, close) and text, with the number of the tab.
+// A tab behind draws nothing by itself, so the host is asked to let it draw (`behind`, cdp-actions.mjs); one of before does not know that, and a page is always looked at in front, and given a moment there. The tabs of the pages that were read are closed after the last one was looked at; that
+// one stays, with the tab the model came from behind it (browser_back goes there). It works with a host of any version: tabs (list, new, activate, close) and text, with the number of the tab.
 
 import { BrowserHostError } from './browser-host-client.js';
 
@@ -84,10 +84,11 @@ export function createTogether({ act, openMain, stopped = () => false, sleep, no
     async start(sessionId, places, urls) {
       try {
         const { tabs = [] } = await act(sessionId, { type: 'tabs', op: 'list' });
-        const main = (tabs.find((tab) => tab.active) || (tabs.length === 1 ? tabs[0] : null))?.tabId;
+        // (A browser that has just started may have no tab yet.)
+        const main = (tabs.find((tab) => tab.active) || (tabs.length ? (tabs.length === 1 ? tabs[0] : null) : await act(sessionId, { type: 'tabs', op: 'new' })))?.tabId;
         if (!main) return false;
-        // Every new tab comes to the front, so they are all there before the first page, which is looked at first, is opened.
-        const opened = await Promise.all(urls.slice(1).map((url) => act(sessionId, { type: 'tabs', op: 'new', url }).then((tab) => { if (tab?.tabId) extra.add(tab.tabId); return tab?.tabId || ''; }, () => '')));
+        // (A host of before brings every new tab to the front, so they are all there before the first page, which is looked at first, is opened.)
+        const opened = await Promise.all(urls.slice(1).map((url) => act(sessionId, { type: 'tabs', op: 'new', url, behind: true }).then((tab) => { if (tab?.tabId) extra.add(tab.tabId); return tab?.tabId || ''; }, () => '')));
         group = { sessionId, main, pages: new Map(places.map((place, i) => [place, { url: urls[i], tabId: i ? opened[i - 1] : main }])), first: places[0], last: places.at(-1), shown: '' };
         return true;
       } catch { return false; }

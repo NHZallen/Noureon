@@ -127,7 +127,7 @@ const retryable = (error) => ['timeout', 'unreachable'].includes(error?.code) ||
  * `sessions` (server/browser-sessions.js): current(userId), open(userId, { conversationId }), waitReady(id, userId, { onPoll, signal }), action(id, userId, action), close(id, userId).
  * `emit(event)` sends a step event; `signal` is the stop of the reply. `maxActions` 0 is no limit.
  */
-export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, autoLook = true, first = false, keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, taskMaxMs = 7_200_000, warnBeforeMs = 0, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, autoLook = true, first = false, keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, onOpenTime = noop, taskMaxMs = 7_200_000, warnBeforeMs = 0, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let actions = 0;
   // The person pressed the cross of the card: the browser is closed for this reply, and every call says so (BROWSER_ENDED_BY_USER).
   let userEnded = false;
@@ -767,6 +767,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       // The picture of a look is taken while the page is read (they do not wait for each other).
       const earlyPicture = call.name === 'browser_snapshot' ? picture(sessionId).catch(() => null) : null;
       const place = turn.on ? turn.place : -1;
+      const openedFrom = Date.now();
       const inGroup = call.name === 'browser_open' && autoLook && await openTogether(sessionId, place);
       const result = await (inGroup ? together.show(place) : autoLook && call.name === 'browser_open' ? openAt(sessionId, request) : act(sessionId, request)).catch((error) => {
         earlyPicture?.catch(() => {});
@@ -799,7 +800,10 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
           : call.name === 'browser_scroll' ? (result?.moved === false ? 'The page did not move: it is at its end in that direction.' : 'Scrolled.')
             : result?.newTab ? 'Done. It opened a new tab, which is in front now; here it is. (browser_back goes back to the tab before.)'
               : result?.closedTab ? 'Done. This tab had no page before it, so it was closed; here is the tab it came from.' : 'Done. Here is the page now.';
+        const thereAt = Date.now();
         const looked = await lookAfter(sessionId, did, { opened: call.name === 'browser_open', scrolled: call.name === 'browser_scroll' && result?.moved === true && !Number.isInteger(args.ref) });
+        // Only times: a slow page can be told from a slow look (kept with the run, server/runs.js).
+        if (call.name === 'browser_open') onOpenTime({ open: thereAt - openedFrom, look: Date.now() - thereAt, ...(inGroup ? { together: true } : {}) });
         if (looked) return looked;
       }
       if (call.name === 'browser_tabs') {
