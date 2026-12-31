@@ -147,7 +147,7 @@ test('the footer (copy, time) is on the last bubble that shows', () => {
   const dom = createDom('<div class="message-item model-message"><div class="message-stack"><div class="message-bubble"><div class="message-content">a</div></div><div class="reply-picture-slot"></div><div class="message-bubble"><div class="message-content">b</div></div><div class="message-bubble" hidden><div class="message-content"></div></div></div></div>');
   try {
     const element = dom.document.querySelector('.model-message');
-    const done = applyModelMessagePostResponseActions({ lastMessageElement: element, conversation: { messages: [{ createdAt: '2026-10-22T10:00:00Z' }] }, i18n: {}, uiLanguage: 'en', formatTimestamp: () => '10:00' });
+    const done = applyModelMessagePostResponseActions({ lastMessageElement: element, conversation: { messages: [{ createdAt: '2026-10-22T10:00:00Z' }] }, i18n: {}, uiLanguage: 'en' });
     assert.equal(done, true);
     const bubbles = [...dom.document.querySelectorAll('.message-bubble')];
     assert.deepEqual(bubbles.map((bubble) => Boolean(bubble.querySelector('.copy-content-btn'))), [false, true, false]);

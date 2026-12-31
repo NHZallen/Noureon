@@ -4,8 +4,7 @@ export function applyModelMessagePostResponseActions({
     lastMessageElement,
     conversation,
     i18n,
-    uiLanguage,
-    formatTimestamp
+    uiLanguage
 }) {
     if (!lastMessageElement || !lastMessageElement.classList.contains('model-message')) {
         return false;
@@ -20,7 +19,6 @@ export function applyModelMessagePostResponseActions({
     }
 
     content.classList.add('pb-8');
-    const timeString = formatTimestamp(aiMessageObject.createdAt);
     const copyTitle = i18n?.[uiLanguage]?.copyContent || '複製內容';
     const actionButtonsHTML = `
                             <div class="absolute bottom-2 left-2 right-2 flex justify-between items-center">
@@ -30,7 +28,6 @@ export function applyModelMessagePostResponseActions({
                                 </button>
                                 ${replySourcesButtonHTML(aiMessageObject, uiLanguage)}
                                 </div>
-                                <span class="text-xs text-gray-400">${timeString}</span>
                             </div>
                         `;
     bubble.insertAdjacentHTML('beforeend', actionButtonsHTML);

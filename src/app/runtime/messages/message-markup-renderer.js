@@ -60,7 +60,8 @@ export function buildMessageRenderView({
     renderUserText,
     renderMarkdownWithFormulas,
     buildMediaAttachmentView,
-    formatTimestamp,
+    // The time above a message that comes an hour or more after the one before (ui/time-mark/time-mark.js), as markup.
+    timeMark = '',
     copyTitle,
     uiLanguage = 'zh-TW',
     // The words of the buttons and notes the message carries (from the interface texts of the language in use).
@@ -71,7 +72,7 @@ export function buildMessageRenderView({
     visionRetry = false
 }) {
     const isUser = message.role === 'user';
-    const messageClassName = `message-item flex items-start gap-2 md:gap-4 ${isUser ? 'justify-end user-message' : 'model-message'}`;
+    const messageClassName = `message-item flex items-start gap-2 md:gap-4 ${isUser ? 'justify-end user-message' : 'model-message'}${timeMark ? ' has-time-mark' : ''}`;
     let contentHTML = '';
     let mediaGridHTML = '';
     let actionButtons = '';
@@ -177,7 +178,6 @@ export function buildMessageRenderView({
         // A message of a reply that was cut where the person added a message (reply/reply-cut.js), with nothing but its process line, has no footer: there is nothing to copy.
         const processOnly = !isUser && message.parts.length > 0 && message.parts.every((part) => !part || (typeof part.text === 'string' ? liftSandboxRunBlock(part.text).text.trim() === '' && liftSandboxRunBlock(part.text).run?.segment === true : false));
         if (!isUser && !processOnly && (generatedImageAssets.length === 0 || textParts.length > 0)) {
-            const timeString = formatTimestamp(message.createdAt);
             actionButtons = `
                         <div class="absolute bottom-2 left-2 right-2 flex justify-between items-center">
                             <div class="message-footer-left">
@@ -185,8 +185,7 @@ export function buildMessageRenderView({
                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                             </button>
                             ${replySourcesButtonHTML(message, uiLanguage)}
-                            </div>
-                            <span class="text-xs text-gray-400">${timeString}</span></div>
+                            </div></div>
                     `;
             contentPaddingClass = 'pb-8';
         }
@@ -245,7 +244,7 @@ export function buildMessageRenderView({
     }
 
     // A reply a text model drew pictures into reads in the order it was written: words, pictures, words. Each run of words is a bubble of its own and each run
-    // of pictures stands between them; the footer (copy, time) is on the last bubble.
+    // of pictures stands between them; the footer (copy, sources) is on the last bubble.
     let sequenceHTML = '';
     if (!isUser && !isImageGenerationLoading && !isLoadingMessage && generatedImageAssets.length > 0 && !researchCard && message.parts.some((part) => part.text && !part.quoteContext)) {
         registerSandboxFileParts(message.parts);
@@ -275,7 +274,7 @@ export function buildMessageRenderView({
     const imageStackClass = generatedImageHTML ? ' image-message-stack' : '';
     const sequenceClass = sequenceHTML ? ' reply-with-pictures' : '';
     const quoteStackClass = quoteReferenceHTML ? ' message-stack-has-quote' : '';
-    const messageHTML = `
+    const messageHTML = `${timeMark}
                 <div class="message-stack ${isUser ? 'message-stack-user' : 'message-stack-model'}${imageStackClass}${sequenceClass}${quoteStackClass}">
                     ${autoNoteHTML}
                     ${mediaGridHTML}

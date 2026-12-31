@@ -4,8 +4,8 @@
    the screen on a phone, and the replies and what the person sent are cut off. */
 #chat-workspace { min-width: 0; }
 
-/* Every reply takes the full width of the chat column, so its copy button and time sit in the same place under
-   a one-word reply (or only the "thinking interrupted" line) as under a long one: the time always at the far right. */
+/* Every reply takes the full width of the chat column, so its copy button sits in the same place under
+   a one-word reply (or only the "thinking interrupted" line) as under a long one. */
 .model-message > .message-stack-model {
     flex: 1 1 auto;
     min-width: 0;
@@ -15,11 +15,13 @@
     width: 100%;
 }
 
-.model-message .message-bubble > .absolute.bottom-2 > .text-xs {
-    white-space: nowrap;
-}
+/* The time above a message that comes an hour or more after the one before (ui/time-mark/time-mark.js), a line of its own, and above the result of a scheduled task: in the middle of the chat. */
+.message-item.has-time-mark { flex-wrap: wrap; }
+/* (As far from what is above it as from what is below: 1.5rem.) */
+.time-mark { flex: 0 0 100%; margin-top: -0.55rem; padding-bottom: 1.4rem; color: var(--text-secondary); font-size: 0.8125rem; text-align: center; }
+.time-mark-day { font-weight: 500; }
 
-/* A deep research's card (ui/research/): no bubble around it, and no copy button or time under it. */
+/* A deep research's card (ui/research/): no bubble around it, and no copy button under it. */
 .model-message .message-bubble.research-bubble { padding: 0; max-width: 100%; background: transparent; box-shadow: none; }
 .model-message .message-bubble.research-bubble::before { display: none; }
 .model-message .message-bubble.research-bubble .message-content { padding-bottom: 0; }

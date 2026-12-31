@@ -253,12 +253,11 @@ test('the thinking box has no mask on a touch screen', () => {
   assert.match(css, /@media\s*\(pointer:\s*coarse\)\s*\{\s*\.ledger-thought\s*\{[^}]*mask-image:\s*none;/s);
 });
 
-test('a short model reply keeps its copy button left and its time right on one line', () => {
+test('a short model reply keeps its copy button at the left of the whole width', () => {
   const css = readUiSource('src/styles/chat.css');
 
   assert.match(css, /\.model-message\s*>\s*\.message-stack-model\s*\{[^}]*flex:\s*1 1 auto;/s);
   assert.match(css, /\.model-message\s+\.message-bubble\s*\{\s*width:\s*100%;/s);
-  assert.match(css, /\.model-message\s+\.message-bubble\s*>\s*\.absolute\.bottom-2\s*>\s*\.text-xs\s*\{[^}]*white-space:\s*nowrap;/s);
 });
 
 test('stopping while thinking leaves the thinking folded under its label', () => {

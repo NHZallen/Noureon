@@ -37,7 +37,7 @@ test('a notice is one line in its colour; only a failure has what the service sa
 
 const draw = (message, uiLanguage = 'en') => buildMessageRenderView({
   message: { role: 'model', createdAt: 't', ...message }, renderUserText: (text) => text, renderMarkdownWithFormulas: (text) => `<p>${text}</p>`,
-  buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }), formatTimestamp: () => 'now', copyTitle: 'Copy', uiLanguage
+  buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }), copyTitle: 'Copy', uiLanguage
 }).messageHTML;
 
 test('a message drawn again has its notice: under the words of a reply that was cut short, in place of the words of one that failed', () => {

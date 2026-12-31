@@ -12,7 +12,6 @@ test('table-like user input stays escaped text in the normal user bubble', () =>
     renderUserText,
     renderMarkdownWithFormulas: () => '<div class="ac-chart">unexpected</div>',
     buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }),
-    formatTimestamp: () => '',
     copyTitle: 'Copy'
   });
 

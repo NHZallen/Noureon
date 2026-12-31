@@ -82,7 +82,6 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
     councilMaxModels = 4,
     closeAllPopovers = () => {},
     escapeHTML = (value = '') => String(value ?? ''),
-    formatFullTimestamp = () => '',
     getActiveConversation,
     getConfig = () => ({}),
     runtimeConfigAccess = { getUiLanguage: () => getLiveConfig().uiLanguage },
@@ -602,8 +601,7 @@ export function createSubmitInputCouncilLifecycle(dependencies = {}) {
           lastMessageElement,
           conversation: conv,
           i18n,
-          uiLanguage: getLiveConfig().uiLanguage,
-          formatTimestamp: formatFullTimestamp
+          uiLanguage: getLiveConfig().uiLanguage
         });
       }
     }

@@ -6,6 +6,7 @@ import { streamInMessage } from '../../ui/motion/stream-in.js';
 import { morphChildren } from '../../ui/motion/morph-children.js';
 import { createFileSkeleton } from '../../ui/files/file-skeleton.js';
 import { takeArrival } from './arriving-messages.js';
+import { keepTimeMarksCurrent, timeMarkHTML } from '../../ui/time-mark/time-mark.js';
 import { createWaitingMessages } from './waiting-messages.js';
 import { loadImageWait } from '../../ui/image-wait/image-wait-markup.js';
 import { greetingHtml } from '../../ui/greeting/greeting.js';
@@ -28,7 +29,6 @@ export function createMessageListLifecycle({
     buildMediaAttachmentView,
     renderUserText,
     renderMarkdownWithFormulas,
-    formatTimestamp,
     bindMediaPreviewButtons,
     getHistorySourceViews = () => [],
     getHistorySourceTexts = () => ({}),
@@ -176,6 +176,7 @@ export function createMessageListLifecycle({
         }, { passive: true });
     };
     watchEnd();
+    keepTimeMarksCurrent({ document, getLanguage: () => getText('uiLanguage') });
     // Follows words that grow down the chat by their own bottom edge (not the end of the chat: room that is kept below them would be scrolled into),
     // for a reader who is at the end. A reader who scrolls up to read what is above is let go, and followed again when they come back to the end:
     // the chat is never pulled out of their hands.
@@ -304,7 +305,7 @@ export function createMessageListLifecycle({
             renderUserText,
             renderMarkdownWithFormulas,
             buildMediaAttachmentView,
-            formatTimestamp,
+            timeMark: timeMarkHTML({ messages: conversation?.messages, message, language: getText('uiLanguage') }),
             copyTitle: getText('copyContent'),
             uiLanguage: getText('uiLanguage'),
             labels: getText('labels'),
@@ -373,7 +374,6 @@ export function createMessageListLifecycle({
             renderUserText,
             renderMarkdownWithFormulas,
             buildMediaAttachmentView,
-            formatTimestamp,
             copyTitle: getText('copyContent'),
             uiLanguage: getText('uiLanguage'),
             labels: getText('labels'),

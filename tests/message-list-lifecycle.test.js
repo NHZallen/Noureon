@@ -49,7 +49,6 @@ const createFixture = (overrides = {}) => {
     buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }),
     renderUserText: (text) => text,
     renderMarkdownWithFormulas: (text) => text,
-    formatTimestamp: () => 'stamp',
     bindMediaPreviewButtons: () => calls.push('bindMedia'),
     saveAppData: async () => calls.push('save'),
     renderModelSwitcher: () => calls.push('modelSwitcher'),
@@ -882,5 +881,24 @@ test('a draft that grows follows a reader who is at the end (also when the conte
     assert.ok(top > content - 500 - 400 && top > followed, 'followed again');
   } finally {
     fixture.cleanup?.();
+  }
+});
+
+test('a message sent an hour or more after the last one is drawn with its time, and drawn again it keeps it', () => {
+  const marks = [];
+  const fixture = createFixture({
+    getText: (key) => ({ uiLanguage: 'en' }[key]),
+    buildMessageRenderView: ({ message, timeMark }) => { marks.push([message.parts[0].text, timeMark.replace(/<[^>]+>/g, '').replace(/\s/g, ' ')]); return { messageClassName: 'message-item', messageHTML: timeMark, previewMediaParts: [] }; }
+  });
+  try {
+    const say = (role, text, time) => ({ role, parts: [{ text }], createdAt: new Date(`${new Date().getFullYear()}-06-03T${time}:00`).toISOString() });
+    for (const message of [say('user', 'first', '09:00'), say('model', 'answer', '09:01'), say('user', 'soon', '09:30'), say('user', 'late', '15:44')]) fixture.lifecycle.addMessageToUI(message, fixture.conversation.messages.length, true, false);
+    assert.deepEqual(marks.slice(0, 3).map(([, mark]) => mark), ['', '', '']);
+    assert.match(marks[3][1], /3:44 PM$/);
+    const sent = marks.splice(0);
+    fixture.lifecycle.renderChat({ animate: false });
+    assert.deepEqual(marks, sent);
+  } finally {
+    fixture.cleanup();
   }
 });

@@ -59,7 +59,6 @@ test('the pictures a reply drew show 1, 2, 3 in the reply, whatever the earlier 
     renderUserText: (text) => text,
     renderMarkdownWithFormulas: (text) => text,
     buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }),
-    formatTimestamp: () => '',
     copyTitle: 'Copy'
   });
   assert.deepEqual([...view.messageHTML.matchAll(/class="picture-number" aria-hidden="true">(\d+)</g)].map((match) => match[1]), ['1', '2', '3', '4']);

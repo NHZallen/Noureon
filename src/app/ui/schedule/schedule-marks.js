@@ -3,18 +3,10 @@
 
 import { make } from '../projects/project-parts.js';
 import { MARKS, taskMark } from './schedule-parts.js';
-import { localTimeZone } from './schedule-editor.js';
+import { timeHTML } from '../time-mark/time-mark.js';
 import { scheduleText } from './schedule-texts.js';
 
 const WORDS = { create: 'cardCreate', update: 'cardUpdate', pause: 'cardPause', resume: 'cardResume', delete: 'cardDelete' };
-
-/** "Saturday, December 12, at 7:32 AM" */
-export function runTime(iso, language, timeZone = localTimeZone()) {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return '';
-  const day = new Intl.DateTimeFormat(language, { month: 'long', day: 'numeric', weekday: 'long', timeZone }).format(at);
-  return scheduleText(language, 'runAt', { day, time: new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit', timeZone }).format(at) });
-}
 
 /** Draws (again) the marks of one message. `openTask(id, { title, emoji })` shows the task. */
 export function markMessage({ document, element, message, language, openTask }) {
@@ -29,7 +21,8 @@ export function markMessage({ document, element, message, language, openTask }) 
     link.append(make(document, 'span', 'sch-run-name', run.title || scheduleText(language, 'title')));
     link.insertAdjacentHTML('beforeend', MARKS.right);
     link.addEventListener('click', () => openTask(run.id, { title: run.title }));
-    head.append(make(document, 'div', 'sch-run-time', runTime(run.at, language)), link);
+    head.append(link);
+    head.insertAdjacentHTML('afterbegin', timeHTML(run.at, language, 'sch-run-time'));
     stack.prepend(head);
   }
   const updates = (Array.isArray(message?.metadata?.scheduleUpdates) ? message.metadata.scheduleUpdates : []).filter((entry) => entry?.id && WORDS[entry.action]);

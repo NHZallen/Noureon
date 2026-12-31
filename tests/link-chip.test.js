@@ -34,7 +34,6 @@ const dependencies = {
   renderUserText: (text) => `USER:${text}`,
   renderMarkdownWithFormulas: (text) => text,
   buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }),
-  formatTimestamp: () => '',
   copyTitle: 'Copy'
 };
 

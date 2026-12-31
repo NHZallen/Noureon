@@ -35,7 +35,7 @@ test('the note of a check that failed or was stopped offers to check its files a
 });
 
 test('the note carries the 重試 button when asked to, and no mark that a reply was redone', () => {
-  const dependencies = { renderUserText: (text) => text, renderMarkdownWithFormulas: (text) => text, buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }), formatTimestamp: () => '', copyTitle: 'Copy' };
+  const dependencies = { renderUserText: (text) => text, renderMarkdownWithFormulas: (text) => text, buildMediaAttachmentView: () => ({ html: '', previewMediaParts: [] }), copyTitle: 'Copy' };
   const texts = { autoCheckLabel: 'Redone after an automatic visual check', retryLabel: 'Retry' };
   const offered = buildMessageRenderView({ message: note('failed'), historySourceTexts: texts, visionRetry: true, ...dependencies });
   assert.match(offered.messageHTML, /<button type="button" class="vision-retry" data-vision-retry="note-failed">[\s\S]*Retry<\/button>/);

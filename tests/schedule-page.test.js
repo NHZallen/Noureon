@@ -10,7 +10,7 @@ import { SERVICES, provideService } from '../src/app/runtime/services.js';
 import { generalIdeas, SCHEDULE_IDEAS } from '../src/app/ui/schedule/schedule-ideas.js';
 import { TASK_EMOJI } from '../src/app/ui/schedule/schedule-emoji.js';
 import { firstSchedule, isCustom, localTimeZone, openScheduleEditor } from '../src/app/ui/schedule/schedule-editor.js';
-import { markMessage, runTime } from '../src/app/ui/schedule/schedule-marks.js';
+import { markMessage } from '../src/app/ui/schedule/schedule-marks.js';
 import * as pageParts from '../src/app/ui/schedule/schedule-page.js';
 import { scheduleRouteFromPath, sharedTaskUrl } from '../src/app/ui/schedule/schedule-path.js';
 import { openScheduleShare } from '../src/app/ui/schedule/schedule-share.js';
@@ -457,7 +457,7 @@ test('a run has its time and the name of its task above it, and a reply that cha
   cards[0].click();
   cards[1].click();
   assert.deepEqual(asked, ['a', 'a'], 'a deleted task opens nothing');
-  assert.equal(runTime('2026-12-11T23:32:00Z', 'zh-TW', 'Asia/Taipei').replace(/\s/g, ''), '12月12日星期六於上午7:32');
+  assert.ok(element.querySelector('.sch-run > time.sch-run-time:first-child .time-mark-day').textContent, 'when it ran, in the words of every time in a chat (time-mark.test.js)');
 });
 
 test('the suggestions come from the last chats, once a day, and are the general ones when the model gives nothing usable', async () => {

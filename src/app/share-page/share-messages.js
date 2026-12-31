@@ -2,7 +2,7 @@
 // research, the process of a reply, the cards of files, pictures between words, links as chips) shows here too. The snapshot keeps no ids, so each message gets one from its place.
 
 import { buildMessageRenderView } from '../runtime/messages/message-markup-renderer.js';
-import { formatFullTimestamp } from '../runtime/messages/date-formatting.js';
+import { timeMarkHTML } from '../ui/time-mark/time-mark.js';
 import { copyableAnswerText } from '../ui/citations/citation-pills.js';
 
 const plainTextOf = (message) => (message.parts || []).filter((part) => part?.text && !part.quoteContext).map((part) => part.displayText ?? part.text).join('\n');
@@ -13,7 +13,7 @@ export function renderSharedMessages({ document, list, messages, code, texts, la
   const drawn = messages.map((message, index) => ({ ...message, id: `shared-${code}-${index}`, parts: Array.isArray(message.parts) ? message.parts : [] }));
   drawn.forEach((message, index) => {
     const view = buildMessageRenderView({
-      message, renderUserText, renderMarkdownWithFormulas: renderModelText, buildMediaAttachmentView, formatTimestamp: formatFullTimestamp,
+      message, renderUserText, renderMarkdownWithFormulas: renderModelText, buildMediaAttachmentView, timeMark: timeMarkHTML({ messages: drawn, message, language }),
       copyTitle: texts.copyContent || '', uiLanguage: language,
       labels: { imagePreview: texts.imagePreview, imageAlt: texts.imageAlt, imageDownloadOriginal: texts.imageDownloadOriginal, imageSetItem: texts.imageSetItem, messageActions: texts.messageActions, copyMessage: texts.copyMessage, editMessage: texts.editMessage },
       historySourceTexts: { autoCheckLabel: texts.visionAutoNote }

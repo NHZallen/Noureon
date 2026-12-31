@@ -16,7 +16,6 @@ const dependencies = {
       : '',
     previewMediaParts: [...mediaParts]
   }),
-  formatTimestamp: () => '2026-06-24 10:30',
   copyTitle: 'Copy content'
 };
 
@@ -72,7 +71,7 @@ test('builds model markdown, timestamp, and exact action markup', () => {
   assert.match(view.messageHTML, /class="copy-content-btn p-1 rounded-md/);
   assert.match(view.messageHTML, /title="Copy content"/);
   assert.match(view.messageHTML, /class="pointer-events-none"/);
-  assert.match(view.messageHTML, />2026-06-24 10:30<\/span>/);
+  assert.doesNotMatch(view.messageHTML, /10:30/, 'no time under a reply');
 });
 
 test('renders sent composer functions inline while excluding council metadata', () => {

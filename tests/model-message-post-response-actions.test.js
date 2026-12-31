@@ -26,7 +26,6 @@ const applyActions = (lastMessageElement, overrides = {}) => applyModelMessagePo
   },
   i18n: { en: { copyContent: 'Copy content' } },
   uiLanguage: 'en',
-  formatTimestamp: () => '2026-06-24 10:30',
   ...overrides
 });
 
@@ -47,7 +46,7 @@ test('inserts post-response action buttons for the last model message', () => {
     assert.equal(button.getAttribute('title'), 'Copy content');
     assert.match(button.outerHTML, /width="16"/);
     assert.match(button.outerHTML, /class="pointer-events-none"/);
-    assert.equal(actionBar.querySelector('span').textContent, '2026-06-24 10:30');
+    assert.equal(actionBar.textContent.trim(), '', 'no time under a reply');
   } finally {
     cleanup();
   }
