@@ -2,6 +2,14 @@
 // Every version that has notes is here (those before 18.0.0 in older/en.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/en.js');
 export default {
+  "20.8.2": [
+    "<strong>Noureon 20.8.2 Release Notes</strong>",
+    "This release protects your keys better: once the sync password is changed, the old password and a lost device can no longer read the keys you save afterwards, and the sync password is harder to guess.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>A changed password changes the lock: </strong>changing or resetting the sync password, or removing a passkey, makes a new encryption key and locks your API keys again with it. The old password, a removed passkey and a device that has not been unlocked again cannot open the keys saved afterwards. It takes about half a second.</li><li><strong>A sync password that is harder to guess: </strong>with a stronger method, each guess takes about 2.7 times as long as before and needs 32 MB of memory. Unlocking takes about 0.2 seconds and is worked out in the background, so the page does not freeze. Opening the page is as fast as before.</li><li><strong>Passwords that are too easy are refused: </strong>when you create or change the sync password, common passwords, rows of the keyboard and your own name are not accepted. The check is made on your device only.</li><li><strong>Key sync fixes: </strong>a device that was closed for a long time no longer puts the old sync password back, and no key is lost when two devices save keys at the same moment or the network comes and goes.</li><li><strong>Protection on the server: </strong>the master key with which the server guards things such as connector logins can now be changed regularly, without you noticing.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>Your present sync password still works. The next time you type it, it moves to the new protection by itself, and your other devices do not have to be unlocked again.</li><li>Please reload Noureon where it is still open on your other devices: an old page cannot read the new format.</li><li>From now on, after the sync password is changed or a passkey is removed, the other devices have to be unlocked again with the new password or a passkey, and both need a connection.</li><li>If a device is lost, also sign out of all devices and revoke the API keys that were on it at each provider.</li><li>The times were measured before the release on a computer; a phone takes a little longer, and yours will differ with the device.</li></ul>"
+  ],
   "20.8.1": [
     "<strong>Noureon 20.8.1 Release Notes</strong>",
     "This release makes the whole app smoother: opening the page, sending a message and reading a very long chat freeze far less, and syncing between devices is more accurate and uses less data.",
