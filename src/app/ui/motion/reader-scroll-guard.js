@@ -145,16 +145,24 @@ export function setScrollTopQuietly(box, top) {
   return true;
 }
 
-/** Where a box that follows its end rests: a little short of the end, never on it. */
+/**
+ * Where a box that follows its end rests: a little short of the end, never on it. The room it was given there (giveEndRoom) is not walked into: that brought the box onto its end again, where it was given
+ * more, so a chat whose reply was being written went down two pixels at every few words though nothing new was below (NOU-288). A box that stands in that room already stays where it is.
+ */
 export function followTop(box) {
   const max = box.scrollHeight - box.clientHeight;
-  return Math.max(0, max - (max > EDGE_ROOM * 2 ? EDGE_ROOM : 0));
+  const short = Math.max(0, max - (max > EDGE_ROOM * 2 ? EDGE_ROOM : 0));
+  const room = endRoomOf(box);
+  return room > EDGE_ROOM ? Math.min(short, Math.max(0, max - room, box.scrollTop)) : short;
 }
+
+/** How far the box stands from the end of what is in it (px): the room given below that is not counted. */
+export const distanceToEnd = (box) => Math.max(0, box.scrollHeight - box.scrollTop - box.clientHeight - endRoomOf(box));
 
 /** Whether the box is following its end: it was sent there, or is resting there, and the reader has not scrolled since. */
 export function isFollowingEnd(box, threshold = 24) {
   const guard = watchReader(box);
-  return Boolean(guard?.pinned) || box.scrollHeight - box.scrollTop - box.clientHeight < threshold;
+  return Boolean(guard?.pinned) || distanceToEnd(box) < threshold;
 }
 
 /** The button that takes the chat down to its end: the box follows its end from now on (a reply still growing is not left behind when the smooth scroll arrives short), until the reader touches or wheels it. */
@@ -187,6 +195,9 @@ const STILL_MS = 160;
  * a moment after it stopped shows as a tick. Boxes reach an end by the reader's own fling, by opening a chat or by
  * following new text, so this is done when they stop. Scroll events do not bubble, so one listener on the page
  * catches them on the way down. Far from the end again, the extra range is given back.
+ *
+ * Only for a hand that scrolls with its fingers. A wheel (or a touchpad) has no swipe to lose, and what is left of its push goes into whatever room appears: pushed to the end, the chat was given
+ * room, went into it, was given more, and walked down two pixels every sixth of a second (Allen's recording of 2026-12-31, NOU-288).
  */
 export function settleScrollBoxesOffTheirEdges(doc = document, { selector = `${NUDGED_BOXES}, #chat-container`, view = doc.defaultView } = {}) {
   if (!view || typeof doc.addEventListener !== 'function') return () => {};
@@ -195,6 +206,8 @@ export function settleScrollBoxesOffTheirEdges(doc = document, { selector = `${N
   // delivered (the element was removed under the finger) would leave it above zero for the rest of the session.
   let touching = 0;
   let touchStamp = 0;
+  // Whether the box is scrolled by fingers: what the device has at first, then what was used last.
+  let byFinger = view.matchMedia?.('(any-pointer: coarse)')?.matches !== false;
   const fingersDown = () => touching > 0 && Date.now() - touchStamp < HOLD_MAX_MS;
   const settle = (box) => {
     timers.delete(box);
@@ -204,7 +217,7 @@ export function settleScrollBoxesOffTheirEdges(doc = document, { selector = `${N
       return;
     }
     // On the end: more range, so it rests off it. Far from it: the extra range goes again.
-    if (!giveEndRoom(box, ROOM_STEP, ROOM_SETTLED_MAX)) takeBackEndRoom(box);
+    if (!(byFinger && giveEndRoom(box, ROOM_STEP, ROOM_SETTLED_MAX))) takeBackEndRoom(box);
   };
   const onScroll = (event) => {
     const target = event.target;
@@ -212,21 +225,25 @@ export function settleScrollBoxesOffTheirEdges(doc = document, { selector = `${N
     if (!box) return;
     // Arriving at the end: more range at once, not after the scrolling has stopped. Measured on an iPhone, a swipe
     // that began 50 ms after a fling came to rest on the end did not scroll the chat.
-    giveEndRoom(box, ROOM_ON_ARRIVAL);
+    if (byFinger) giveEndRoom(box, ROOM_ON_ARRIVAL);
     const pending = timers.get(box);
     if (pending !== undefined) view.clearTimeout(pending);
     timers.set(box, view.setTimeout(() => settle(box), STILL_MS));
   };
+  const wheeled = () => { byFinger = false; };
   const touched = (event) => {
+    byFinger = true;
     touching = event?.touches ? event.touches.length : (event?.type === 'touchend' || event?.type === 'touchcancel' ? 0 : 1);
     touchStamp = Date.now();
   };
   doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  doc.addEventListener('wheel', wheeled, { capture: true, passive: true });
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((name) => {
     doc.addEventListener(name, touched, { capture: true, passive: true });
   });
   return () => {
     doc.removeEventListener('scroll', onScroll, { capture: true });
+    doc.removeEventListener('wheel', wheeled, { capture: true });
     ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((name) => {
       doc.removeEventListener(name, touched, { capture: true });
     });

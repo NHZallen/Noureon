@@ -1,7 +1,7 @@
 // How a reply's words appear (part of submit-input-council-lifecycle.js): streamed as they come, typed out from a whole text, or as
 // Markdown drawn while it grows, the conversation following them down unless the reader has scrolled up.
 
-import { followTop, setScrollTopQuietly } from '../../ui/motion/reader-scroll-guard.js';
+import { distanceToEnd, followTop, setScrollTopQuietly } from '../../ui/motion/reader-scroll-guard.js';
 import { createStreamingMarkdownFeature } from '../reply/streaming-markdown-renderer.js';
 import { createStreamingTextFrameQueue } from '../reply/streaming-text-frame-queue.js';
 import { createTypewriterPlaybackController } from '../features/typewriter-playback-controller.js';
@@ -34,7 +34,7 @@ export function createSubmitInputPlayback({
         }
         targetElement.appendChild(fragment);
         const chatContainer = ALL_ELEMENTS.chatContainer;
-        const isNearBottom = chatContainer.scrollHeight - chatContainer.scrollTop <= chatContainer.clientHeight + 50;
+        const isNearBottom = distanceToEnd(chatContainer) <= 50;
         if (isNearBottom) setScrollTopQuietly(chatContainer, followTop(chatContainer));
       },
       scheduleFrame: (callback) => requestAnimationFrame(callback),
@@ -69,7 +69,7 @@ export function createSubmitInputPlayback({
       onStep: ({ currentText }) => {
         renderIncrementalResponse(targetElement, currentText, { cursor: true, preserveCouncilDetails });
         const chatContainer = ALL_ELEMENTS.chatContainer;
-        const isNearBottom = chatContainer.scrollHeight - chatContainer.scrollTop <= chatContainer.clientHeight + 50;
+        const isNearBottom = distanceToEnd(chatContainer) <= 50;
         const pauseCouncilAutoScroll = preserveCouncilDetails && isCouncilDeferredSectionVisible(currentText);
         if (!pauseCouncilAutoScroll && isNearBottom) {
           setScrollTopQuietly(chatContainer, followTop(chatContainer));

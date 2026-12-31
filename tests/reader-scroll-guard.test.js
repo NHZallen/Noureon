@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { followEndFromNow, giveEndRoom, isPinnedToEnd, isReaderScrolling, setScrollTopQuietly, takeBackEndRoom, watchReader } from '../src/app/ui/motion/reader-scroll-guard.js';
+import { distanceToEnd, followEndFromNow, followTop, giveEndRoom, isPinnedToEnd, isReaderScrolling, setScrollTopQuietly, takeBackEndRoom, watchReader } from '../src/app/ui/motion/reader-scroll-guard.js';
 
 const makeBox = (top = 0, height = 1000, client = 200) => {
   const listeners = {};
@@ -343,4 +343,17 @@ test('the button that goes to the end keeps the chat following until the reader 
   followEndFromNow(box);
   box.listeners.touchstart({ touches: [{}] });
   assert.equal(isPinnedToEnd(box), false, 'a finger on the chat ends it');
+});
+
+test('following goes to the end of what is there, not into the room given below it', () => {
+  const box = makeBox(800);
+  assert.equal(followTop(box), 798, 'a little short of the end');
+  giveEndRoom(box, 6);
+  box.scrollHeight += 6;
+  assert.equal(distanceToEnd(box), 0, 'the room is not content');
+  assert.equal(followTop(box), 800, 'it stays');
+  box.scrollHeight += 24;
+  assert.equal(followTop(box), 824, 'new words are followed, by their own height');
+  box.scrollTop = 828;
+  assert.equal(followTop(box), 828, 'one that stands in the room is not pulled back');
 });

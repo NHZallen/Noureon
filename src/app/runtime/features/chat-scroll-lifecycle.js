@@ -1,5 +1,5 @@
 import { sendAnchor } from './send-anchor.js';
-import { followEndFromNow } from '../../ui/motion/reader-scroll-guard.js';
+import { distanceToEnd, followEndFromNow } from '../../ui/motion/reader-scroll-guard.js';
 
 // The scrolling of a conversation: the button that goes down to the latest message, and the outline beside the messages that marks the
 // one being read.
@@ -16,8 +16,8 @@ export function createChatScrollLifecycle({ elements: ALL_ELEMENTS, requestAnima
     const setupScrollToBottomButton = () => {
         const { scrollToBottomBtn, chatContainer } = ALL_ELEMENTS;
         const updateScrollButtonVisibility = () => {
-            // (The room kept below a message just sent is not content: the button is for what is below the messages.)
-            const bottomDistance = Math.max(0, chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight - sendAnchor.room());
+            // (The room kept below a message just sent is not content, nor is the room at the chat's end: the button is for what is below the messages.)
+            const bottomDistance = Math.max(0, distanceToEnd(chatContainer) - sendAnchor.room());
             scrollToBottomBtn.classList.toggle('visible', bottomDistance > 8);
         };
         let scrollButtonFrame = null;

@@ -1,6 +1,6 @@
 import { fadeOutPreviousChat } from '../../ui/motion/chat-switch-ghost.js';
 import { announceMessageDrawn } from '../../ui/memory-notes/memory-events.js';
-import { followTop, isReaderScrolling, setScrollTopQuietly } from '../../ui/motion/reader-scroll-guard.js';
+import { distanceToEnd, followTop, isReaderScrolling, setScrollTopQuietly } from '../../ui/motion/reader-scroll-guard.js';
 import { revealArrival } from '../../ui/motion/arrival-reveal.js';
 import { streamInMessage } from '../../ui/motion/stream-in.js';
 import { morphChildren } from '../../ui/motion/morph-children.js';
@@ -170,7 +170,7 @@ export function createMessageListLifecycle({
         lastTop = chat.scrollTop;
         chat.addEventListener('scroll', () => {
             const top = chat.scrollTop;
-            if (chat.scrollHeight - top - chat.clientHeight <= FOLLOW_NEAR_PX) atEnd = true;
+            if (distanceToEnd(chat) <= FOLLOW_NEAR_PX) atEnd = true;
             else if (top < lastTop - FOLLOW_MOVED_PX) atEnd = false;
             lastTop = top;
         }, { passive: true });
@@ -281,7 +281,7 @@ export function createMessageListLifecycle({
             controller.abort();
         };
         const handleReaderScroll = () => {
-            if (chatContainer.scrollHeight - chatContainer.clientHeight - chatContainer.scrollTop > 48) cancel();
+            if (distanceToEnd(chatContainer) > 48) cancel();
         };
         const settleMedia = ({ target }) => {
             if (!pendingMedia.delete(target)) return;
@@ -422,9 +422,7 @@ export function createMessageListLifecycle({
         const chatContainer = elements.chatContainer;
         const shouldPreserveScroll = scrollMode === 'preserve';
         const previousScrollTop = shouldPreserveScroll ? chatContainer.scrollTop : 0;
-        const wasNearBottom = shouldPreserveScroll && (
-            chatContainer.scrollHeight - chatContainer.clientHeight - previousScrollTop <= 16
-        );
+        const wasNearBottom = shouldPreserveScroll && distanceToEnd(chatContainer) <= 16;
         const applyChatPosition = () => {
             if (scrollMode === 'bottom' || wasNearBottom) {
                 scrollChatToBottom();
