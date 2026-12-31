@@ -32,11 +32,12 @@ async function playRound(seed, { onDemand }) {
   const now = () => (clock += 1000);
   const iso = () => new Date(now()).toISOString();
   const luck = { network: 0, close: 0 };
-  const devices = ['phone', 'computer'].map((name) => createDevice({ name, database, userId, random, luck, now, onDemand }));
+  const devices = ['phone', 'computer'].map((name) => createDevice({ name, database, userId, random, luck, now, onDemand, models: name === 'phone' ? ['m', 'new'] : ['old', 'm'] }));
   const log = [];
   const sent = new Map(); // words -> the chat
   const mayBeGone = new Set();
   const trashed = new Set();
+  const models = new Map();
   let changes = new Map(); // chat|field -> Map(device -> value)
   let words = 0;
 
@@ -74,6 +75,19 @@ async function playRound(seed, { onDemand }) {
       }
       assert.deepEqual(here, cloud, `${device.name} and the cloud ${context}`);
     }
+    // It is quiet now: to save and to sync again writes nothing and sends nothing, though every page has the chats in its own way.
+    for (const device of devices) {
+      await device.page.save();
+      device.count.writes = 0;
+      device.count.requests = [];
+      for (const id of cloud.map((entry) => entry.id)) await device.page.whole(id);
+      await device.page.save();
+      await device.page.flush();
+      await device.page.retry();
+      assert.deepEqual([device.count.writes, device.count.requests.filter((name) => name.startsWith('upsert'))], [0, []], `${device.name} writes when nothing changed ${context}`);
+    }
+    // And a device that does not know a model leaves it as it is.
+    for (const { id, model } of await database.asUser(userId).query('select id, model from public.workspace_conversations')) assert.ok(models.get(id).has(model), `the model of ${id} is ${model} ${context}`);
     const byId = new Map(cloud.map((entry) => [entry.id, entry]));
     for (const [text, id] of sent) if (!mayBeGone.has(text)) assert.ok(byId.get(id)?.texts.includes(text), `the message "${text}" is gone ${context}`);
     for (const [key, by] of changes) {
@@ -91,12 +105,16 @@ async function playRound(seed, { onDemand }) {
       const id = randomUUID();
       const text = `m${words += 1}`;
       const at = iso();
-      device.page.data.replaceConversations([{ id, title: `chat ${words}`, model: 'm', provider: 'p', createdAt: at, lastUpdatedAt: at, pinned: false, archived: false, messages: [{ id: randomUUID(), role: 'user', parts: [{ text }], createdAt: at }] }, ...device.page.data.getConversations()]);
+      const model = device.name === 'phone' && random() < 0.6 ? 'new' : 'm';
+      models.set(id, new Set([model]));
+      device.page.data.replaceConversations([{ id, title: `chat ${words}`, model, provider: 'p', createdAt: at, lastUpdatedAt: at, pinned: false, archived: false, messages: [{ id: randomUUID(), role: 'user', parts: [{ text }], createdAt: at }] }, ...device.page.data.getConversations()]);
       log.push(`${device.name} makes ${id.slice(0, 4)} with ${text}`);
       return () => sent.set(text, id);
     },
     async say(device, id) {
       const entry = await device.page.whole(id);
+      // (Who writes in a chat uses the model the page shows: that one is the chat's from then on.)
+      models.get(id).add(entry.model);
       const text = `m${words += 1}`;
       const at = iso();
       entry.messages.push({ id: randomUUID(), role: 'user', parts: [{ text }], createdAt: at });

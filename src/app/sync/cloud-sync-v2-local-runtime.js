@@ -245,6 +245,12 @@ export function initializeConversationShadowSync({
       );
       const committedWorkspace = cloudIds ? { ...merged, conversations: inOrderOf(sanitizedLatest.conversations, merged.conversations) } : merged;
       const changed = !cloudValuesEqual(storedWorkspace, committedWorkspace);
+      // A device that had nothing of the account: all it has now came from the cloud, so there is nothing to look for that the cloud lacks (every conversation was read again and compared to find that out).
+      const hadNothing = ['conversations', 'folders', 'astras'].every(kind => !storedWorkspace[kind]?.length);
+      if (hadNothing && changed && cloudIds && (journal.fullResyncRequired || journal.dirtyEntities.unknown)) {
+        const revision = createCloudSyncRevision({ cryptoProvider });
+        journal = acknowledgeCloudSyncJournal(markCloudSyncJournalDirty(journal, { username, revision, now: journalNow }), revision, { username, acknowledgedAt: journalNow, fullResyncCompleted: true }).journal;
+      }
       assertCurrent();
       if (changed) {
         await writeWorkspaceAndJournal(committedWorkspace, journal);
@@ -253,16 +259,20 @@ export function initializeConversationShadowSync({
       logRepair(repaired);
       return { workspace: committedWorkspace, changed };
     }),
-    onWorkspaceCommitted: onWorkspaceCommitted || (detail => {
-      if (!window?.dispatchEvent || typeof window.CustomEvent !== 'function') return;
-      const taking = () => {
-        const store = getWorkspaceStore();
-        const versions = store?.versionsIn?.(detail.workspace);
-        return held => store?.pageTook?.(versions, held);
+    onWorkspaceCommitted: detail => {
+      const store = getWorkspaceStore();
+      const told = {
+        ...detail,
+        workspace: store?.forPage && getConversationLoader() ? store.forPage(detail.workspace) : detail.workspace,
+        taking: () => {
+          const versions = store?.versionsIn?.(detail.workspace);
+          return (held, given) => store?.pageTook?.(versions, held, given);
+        },
+        baseOf: conversation => store?.pageBaseOf?.(conversation?.id) || null
       };
-      const baseOf = conversation => getWorkspaceStore()?.pageBaseOf?.(conversation?.id) || null;
-      window.dispatchEvent(new window.CustomEvent('astra:cloud-workspace-committed', { detail: { ...detail, taking, baseOf } }));
-    }),
+      if (onWorkspaceCommitted) onWorkspaceCommitted(told);
+      else if (window?.dispatchEvent && typeof window.CustomEvent === 'function') window.dispatchEvent(new window.CustomEvent('astra:cloud-workspace-committed', { detail: told }));
+    },
     userId: user.id,
     cryptoProvider,
     normalizeWorkspace,

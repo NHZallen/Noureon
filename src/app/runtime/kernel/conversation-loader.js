@@ -44,7 +44,7 @@ export function createConversationLoader({
   async function readAndFill(ids) {
     const store = getStore();
     if (!store) throw new ConversationLoadError(ids, [{ reason: 'no-store' }]);
-    const { found, problems } = await store.readConversations(ids);
+    const { found, problems, versions } = await store.readConversations(ids);
     const failed = [];
     for (const id of ids) {
       const record = found.get(id);
@@ -54,7 +54,9 @@ export function createConversationLoader({
       }
       const current = find(id);
       if (!current || !isStub(current)) continue; // taken out meanwhile, or filled by someone else
-      hydrateInPlace(current, normalizeRecord(record));
+      const full = normalizeRecord(record);
+      store.pageFilled?.(full, versions?.get(id), current);
+      hydrateInPlace(current, full);
       lastUsed.set(id, now());
     }
     if (failed.length) throw new ConversationLoadError(failed, problems);

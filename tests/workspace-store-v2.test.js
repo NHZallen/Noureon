@@ -891,7 +891,7 @@ test('the module is storage-only: no page, no runtime, no old-item writes', () =
   const source = readFileSync(new URL('../src/app/runtime/kernel/workspace-store-v2.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\b(document|window|localStorage|indexedDB)\b/);
   // (Its helpers are as pure.)
-  assert.deepEqual(source.match(/^import .*$/gm), ["import { sameJson } from './same-json.js';", "import { createPageBase, nextRemoved, weaveOrder } from './workspace-page-base.js';"]);
+  assert.deepEqual(source.match(/^import .*$/gm), ["import { conversationsAlike } from './conversation-alike.js';", "import { sameJson } from './same-json.js';", "import { createPageBase, nextRemoved, weaveOrder } from './workspace-page-base.js';"]);
   assert.doesNotMatch(source, /setItem\(|removeItem\(\s*legacyKey/);
 });
 

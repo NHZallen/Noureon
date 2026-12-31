@@ -1,3 +1,4 @@
+import { conversationsAlike } from '../runtime/kernel/conversation-alike.js';
 import { sameJson } from '../runtime/kernel/same-json.js';
 import { panelsChangedAt } from '../../shared/apps/app-state.js';
 
@@ -163,8 +164,14 @@ function fieldsOfBoth(base, local, remote) {
 /**
  * Two versions of a chat made into one. The messages: those of both (`messagesOfBoth`), or the fuller side's. The rest of it: field by field when `base` is given (the chat as it was when `local` got it, its
  * messages are not needed; `local` itself says that nothing was changed here), else that of the side whose messages are taken. The trash has its own clock.
+ * What comes out saying the same as `local` is `local` itself, so that nobody takes it for a change.
  */
 export function mergeConversationVersions(local = {}, remote = {}, base = null) {
+  const merged = versionsMerged(local, remote, base);
+  return conversationsAlike(merged, local) ? local : merged;
+}
+
+function versionsMerged(local, remote, base) {
   const preferred = shouldPreferLocalConversationContent(local, remote) ? local : remote;
   const messages = messagesOfBoth(local, remote, preferred);
   if (base) {

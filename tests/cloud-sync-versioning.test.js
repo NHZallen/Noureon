@@ -459,8 +459,13 @@ test('a chat nothing was changed in here takes every field of the cloud, and kee
   const mine = chatOf({ messages: [...chatOf().messages, { id: '2', role: 'user', parts: [{ text: 'mine' }], createdAt: '2026-12-30T00:01:00.000Z' }] });
   const merged = mergeConversationVersions(mine, chatOf({ title: 'Theirs', archived: true }), mine);
   assert.deepEqual([merged.title, merged.archived, merged.messages.map(message => message.id)], ['Theirs', true, ['1', '2']]);
-  const same = chatOf();
-  assert.equal(mergeConversationVersions(chatOf(), same, chatOf()), same, 'the very object when there is nothing of this side in it');
+  // Both say the same, each in its own way: this side's stays, the very object, so that nobody takes it for a change and writes it again.
+  const here = chatOf();
+  const [message] = here.messages;
+  const cloud = chatOf({ pinned: undefined, council: null, isNaming: false, stateUpdatedAt: here.lastUpdatedAt, messages: [{ ...message, status: 'complete', deletedAt: null }] });
+  assert.equal(mergeConversationVersions(here, cloud, here), here);
+  assert.equal(mergeConversationVersions(here, cloud), here);
+  for (const said of [{ status: 'error' }, { parts: [{ text: 'else' }] }, { metadata: { serverError: { code: 1 } } }, { id: '9' }]) assert.notEqual(mergeConversationVersions(here, { ...cloud, messages: [{ ...cloud.messages[0], ...said }] }, here), here, JSON.stringify(said));
 });
 
 test('a field both changed stays as it is here, and an empty field is empty however it is written', () => {

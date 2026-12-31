@@ -1,6 +1,8 @@
 // What the sync does for the things of every day, on an account of a real size (scroll/account.mjs), with the processor of a phone (CPU=4 times slower): a start at which nothing changed, one chat changed by
 // another device, a message sent and answered here in the first session of a device, and after a start. Told for each: how long the page stood still, what was read from and written to the storage of this device, and what went over the network.
 //
+// With NEW_DEVICE=1 only the first session of a device: its first start (everything comes from the cloud), a rename on another device, and two messages.
+//
 //   VITE_SUPABASE_URL=http://127.0.0.1:5311 VITE_SUPABASE_PUBLISHABLE_KEY=anon npx vite build --outDir /tmp/start && node scripts/perf/sync/actions.mjs /tmp/start
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -69,23 +71,28 @@ const tell = async (name) => {
   console.log(`\n== ${name}\n  stood still ${Math.round(long.reduce((sum, one) => sum + one, 0))} ms, longest ${Math.round(Math.max(0, ...long))} ms; memory ${(usedSize / 1048576).toFixed(1)} MB\n  read ${total(read)}: ${listed(read)}\n  wrote ${total(wrote)}: ${listed(wrote)}\n  sent ${total(net, 1)}, received ${total(net, 2)}: ${Object.entries(net).map(([key, [times, up, down]]) => `${key} ×${times} ↑${kb(up)} ↓${kb(down)}`).join(', ')}`);
 };
 const open = async () => { await page.goto(`${APP}/`, { waitUntil: 'commit' }); await page.waitForSelector('#app-container.visible'); };
+const slow = (rate) => cdp.send('Emulation.setCPUThrottlingRate', { rate });
+const CPU = Number(process.env.CPU || 4);
+const isNew = process.env.NEW_DEVICE === '1';
+if (isNew) await slow(CPU);
 await open();
-await pause(3000);
+await pause(isNew ? 9000 : 3000);
+if (isNew) await tell('the first start of a new device');
 await page.locator('#close-latest-update-modal-btn').click({ timeout: 1500 }).catch(() => {});
 await saveKey(page);
 await page.click('#model-picker-btn');
 await page.getByText('OpenRouter · Vision', { exact: false }).first().click();
 await pause(3000);
-const slow = (rate) => cdp.send('Emulation.setCPUThrottlingRate', { rate });
-await slow(Number(process.env.CPU || 4));
-
-await reset(); await open(); await pause(4500);
-await tell('a start, nothing changed');
+if (!isNew) {
+  await slow(CPU);
+  await reset(); await open(); await pause(4500);
+  await tell('a start, nothing changed');
+}
 
 const as = stack.database.asUser(person.id);
 await reset();
 const other = account.chats[90];
-await as.query('select public.upsert_workspace_conversations($1::jsonb)', [JSON.stringify([{ ...other, title: '別台裝置改的名字', metadata: { clientUpdatedAt: new Date().toISOString() } }])]);
+await as.query('select public.upsert_workspace_conversations($1::jsonb)', [JSON.stringify([{ ...other, title: '別台裝置改的名字', metadata: { ...other.metadata, clientUpdatedAt: new Date().toISOString() } }])]);
 await pause(3000);
 await tell('another device renamed one chat');
 
@@ -99,14 +106,16 @@ for (const words of ['one message sent and answered here (a new chat)', 'a secon
   await tell(words);
 }
 
-await reset(); await open(); await pause(4500);
-await tell('a start after that');
-await reset();
-await page.fill('#message-input', '哈囉');
-await page.click('#submit-btn');
-await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('假的模型回答'), null, { timeout: 15000 });
-await pause(4500);
-await tell('the first message after that start (a new chat)');
+if (!isNew) {
+  await reset(); await open(); await pause(4500);
+  await tell('a start after that');
+  await reset();
+  await page.fill('#message-input', '哈囉');
+  await page.click('#submit-btn');
+  await page.waitForFunction(() => document.querySelector('#chat-container')?.innerText.includes('假的模型回答'), null, { timeout: 15000 });
+  await pause(4500);
+  await tell('the first message after that start (a new chat)');
+}
 
 await browser.close();
 await stack.close();

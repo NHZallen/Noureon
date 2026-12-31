@@ -918,6 +918,27 @@ test('on-demand: a conversation that is lost here, though the cloud did not chan
   });
 });
 
+test('a device that is new to the account takes it as it is: nothing is sent, nothing is read again, and the page gets the conversations as stubs', async () => {
+  await withOnDemand(async ({ remote }) => {
+    const storage = createStorage(manyConversations(), undefined, 'split store');
+    storage.values.clear();
+    const store = createWorkspaceStoreV2({ storage, username, stubs: true, logger: { warn() {}, info() {} } });
+    storage.getWorkspaceStore = () => store;
+    store.pageLoaded();
+    const uploads = remote.calls.uploads.length;
+    const readBack = [];
+    const { readConversations, load } = store;
+    store.readConversations = async ids => { readBack.push(...ids); return readConversations(ids); };
+    store.load = async () => { const given = await load(); if (given.state !== 'absent') readBack.push('all'); return given; };
+    const { told } = await session({ storage, remote });
+    assert.equal(remote.calls.uploads.length, uploads);
+    assert.deepEqual(readBack, []);
+    assert.deepEqual(await stubsOf(told[0]), [true, true, true]);
+    assert.deepEqual(storage.workspace().conversations.map(conversation => conversation.messages.length), [1, 2, 2]);
+    assert.deepEqual([storage.journal().dirty, storage.journal().fullResyncRequired], [false, false]);
+  });
+});
+
 test('on-demand: a refresh that finds nothing new reads and writes nothing of the workspace, and tells the page nothing', async () => {
   await withOnDemand(async ({ storage, store, remote }) => {
     const { sync, told } = await session({ storage, remote });

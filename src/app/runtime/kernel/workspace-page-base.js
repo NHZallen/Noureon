@@ -2,6 +2,8 @@
 // removed from this device (Allen, 2026-12-26). Now the store remembers, for this page, which stored version each thing it holds came from. With that a save can tell what the page changed from what another tab did:
 // only the first is written, what the page has never seen is left alone, and what both changed is put together.
 
+import { messagesAlike } from './conversation-alike.js';
+
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const hasIds = (value) => Array.isArray(value) && value.every((item) => isObject(item) && item.id != null);
 
@@ -66,6 +68,31 @@ export function createPageBase({ canonical }) {
         if (value !== undefined) merged[key] = value;
       }
       return merged;
+    },
+
+    /**
+     * The page's conversation as it is to be stored over `stored` (the version the page got): a field the page did not change, and a message, stay as they are stored. The page gives a chat what is missing in it (the
+     * settings of a new chat, a model it knows for one it does not) when it takes it, and all of that was written and sent to the cloud as if the person had chosen it: a device that did not know a model yet
+     * changed the model of every chat that was on it, everywhere (NOU-284). Null when it is not known what the page got.
+     */
+    asStored(id, stored, conversation) {
+      let before;
+      try { before = JSON.parse(stubFields.get(id)); } catch { return null; }
+      const kept = { ...stored };
+      const messages = conversation.messages || [];
+      const there = stored.messages || [];
+      // (Written in here: the model the page has it on is the one that is used.)
+      const isWrittenIn = messages.length > there.length;
+      for (const key of new Set([...Object.keys(before), ...Object.keys(conversation)])) {
+        if (key === 'messages' || (same(before[key], conversation[key]) && !(isWrittenIn && (key === 'model' || key === 'provider')))) continue;
+        if (conversation[key] === undefined) delete kept[key]; else kept[key] = conversation[key];
+      }
+      const byId = new Map(there.filter((message) => message?.id).map((message) => [message.id, message]));
+      kept.messages = messages.map((message, index) => {
+        const was = message?.id ? byId.get(message.id) : there[index];
+        return was && messagesAlike(message, was) ? was : message;
+      });
+      return kept;
     },
 
     /** Puts on `record` only the fields the page changed on a stub since it got it. Returns false when it is not known what the stub was like. */

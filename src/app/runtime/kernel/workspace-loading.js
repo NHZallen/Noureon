@@ -37,7 +37,6 @@ export async function loadSplitWorkspace({ storage, user, context, logger = cons
     rollbackFailed: Boolean(selection.rollback && selection.rollback.state !== 'exported')
   };
   if (selection.mode !== 'v2') return null;
-  selection.store.pageLoaded(selection.loaded);
   if (selection.loaded?.state === 'degraded') {
     logger.warn?.('Some conversations could not be read from the split workspace; they are kept in storage.', selection.loaded.problems);
   }
@@ -46,7 +45,6 @@ export async function loadSplitWorkspace({ storage, user, context, logger = cons
   if (selection.loaded?.state === 'ready') {
     selection.store.recordSuccessfulLoad({ legacyKey }).catch(error => logger.warn?.('The old storage item could not be checked for removal.', error));
   }
-  if (!selection.loaded?.workspace) return { data: emptyWorkspace() };
   // The same normalization the old single item goes through (shell.js), with what it needs from there.
   const normalizeOptions = {
     defaultGenConfig: context.getDefaultGenConfig(),
@@ -54,6 +52,13 @@ export async function loadSplitWorkspace({ storage, user, context, logger = cons
     normalizeCouncilConfig: context.normalizeCouncilConfig,
     normalizeConversationModel: context.normalizeConversationModel
   };
+  // Set when conversations are stubs: the store they are read from, and how a stored conversation is made what the app uses.
+  const loading = onDemand ? { onDemand: { store: selection.store, normalizeRecord: record => normalizeConversationRecord(record, normalizeOptions) } } : {};
+  if (!selection.loaded?.workspace) {
+    // (A device that is new to the account: what the cloud brings comes as stubs too.)
+    selection.store.pageLoaded(selection.loaded);
+    return { data: emptyWorkspace(), ...loading };
+  }
   const data = normalizeLoadedLegacyAppData({
     rawData: selection.loaded.workspace,
     defaultFolder: context.getDefaultFolder(),
@@ -61,9 +66,6 @@ export async function loadSplitWorkspace({ storage, user, context, logger = cons
   });
   // Normalizing gives a stub a new empty list of messages; it goes back to the frozen one, so that reading it is an error that shows.
   if (onDemand) refreezeStubs(data.conversations);
-  return {
-    data,
-    // Set when the conversations came as stubs: the store they are read from, and how a stored conversation is made what the app uses.
-    ...(onDemand ? { onDemand: { store: selection.store, normalizeRecord: record => normalizeConversationRecord(record, normalizeOptions) } } : {})
-  };
+  selection.store.pageLoaded(selection.loaded, data.conversations);
+  return { data, ...loading };
 }

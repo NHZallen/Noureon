@@ -16,6 +16,7 @@
 //   failed        a marker left by a migration that did not pass its check
 //   disabled      a marker that makes the app ignore this format and use the old item (the way back)
 
+import { conversationsAlike } from './conversation-alike.js';
 import { sameJson } from './same-json.js';
 import { createPageBase, nextRemoved, weaveOrder } from './workspace-page-base.js';
 
@@ -287,6 +288,9 @@ export function createWorkspaceStoreV2({
   // Records that could not be read at the last load: a save keeps them (and their index entries) instead of treating them as deleted.
   // What each stub looked like when it was stored or read (canonical text): a stub that looks otherwise when it is saved had its fields changed (renamed, pinned, archived, moved, put in the trash).
   const storedStubShapes = new Map();
+  // The stubs as they were read or written last (id -> { fp, text }), of the version of the conversation `fp`: every step of the sync wants the list, and read all of them again each time (NOU-284). As text, so that
+  // whoever is given one has it alone.
+  const stubTexts = new Map();
   let unreadable = new Set();
   const page = createPageBase({ canonical });
 
@@ -400,6 +404,9 @@ export function createWorkspaceStoreV2({
       const puts = [];
       const removes = [];
       const entries = {};
+      const stubsWritten = new Map();
+      // (The conversations read to see what the page changed in them: whoever asks what was stored before gets them from here.)
+      const storedNow = new Map();
       const changedIds = [];
       const changed = new Map();
       const added = new Map();
@@ -453,6 +460,8 @@ export function createWorkspaceStoreV2({
         }
         let { json, attachments } = encodeConversation(toWrite, `Conversation ${id}`);
         let fp = fingerprintText(json);
+        const pageFp = fp;
+        let overStored = false;
         // (The page changed a field of a stub whose conversation another tab changed as well: it does not hold what is stored now.)
         const wholeHere = !isStub(conversation) || !mine || page.versions.get(id) === known?.fp;
         if (known && known.fp === fp) {
@@ -473,6 +482,26 @@ export function createWorkspaceStoreV2({
             entries[id] = known;
             behind ||= known.fp !== base;
             continue;
+          }
+          if (known && known.fp === base && !isStub(conversation)) {
+            // Only what the page changed since it got it goes over what is stored; all the rest stays as it is stored.
+            const stored = (await readAllRecords(previous, [id])).conversations.get(id);
+            const kept = stored ? page.asStored(id, stored, conversation) : null;
+            if (stored) storedNow.set(id, stored);
+            if (kept) {
+              toWrite = kept;
+              ({ json, attachments } = encodeConversation(toWrite, `Conversation ${id}`));
+              fp = fingerprintText(json);
+              overStored = true;
+              if (fp === known.fp) {
+                entries[id] = known;
+                based.set(id, fp);
+                alike.set(id, pageFp);
+                fieldsWritten.set(id, canonical(stubShape(conversation)));
+                continue;
+              }
+              alike.set(id, pageFp);
+            }
           }
           if (known && known.fp !== base && !isStub(conversation)) {
             // Changed here, and another tab stored a newer version: one is made of both.
@@ -499,14 +528,16 @@ export function createWorkspaceStoreV2({
             }
           }
         }
-        if (isStub(conversation) ? wholeHere : toWrite === conversation) based.set(id, fp); else behind = true;
+        if (isStub(conversation) ? wholeHere : overStored || toWrite === conversation) based.set(id, fp); else behind = true;
         if (mine) fieldsWritten.set(id, canonical(stubShape(conversation)));
         puts.push({ key: keys.conversation(id), value: json });
         // Its stub goes in the same transaction; `stubFp` says which version of the conversation the stub is of (a stub that is not of the
         // stored version is not used, so every other way of writing a conversation stays correct without knowing about stubs).
         if (stubs) {
           const stubRecord = defaultStubOf(toWrite, stubFlags);
-          puts.push({ key: keys.stub(id), value: serialize(stubRecord, `The stub of conversation ${id}`) });
+          const stubText = serialize(stubRecord, `The stub of conversation ${id}`);
+          puts.push({ key: keys.stub(id), value: stubText });
+          stubsWritten.set(id, { fp, text: stubText });
           storedStubShapes.set(id, canonical(stubShape(stubRecord)));
         }
         const atts = [...attachments.keys()];
@@ -626,9 +657,9 @@ export function createWorkspaceStoreV2({
           sharedChanged,
           memoryChanged,
           readPreviousConversations: async wanted => {
-            const found = new Map();
+            const found = new Map((wanted || []).filter(id => storedNow.has(id)).map(id => [id, storedNow.get(id)]));
             const cache = new Map();
-            const known = (wanted || []).filter(id => previous?.conversations[id]);
+            const known = (wanted || []).filter(id => previous?.conversations[id] && !found.has(id));
             for (let start = 0; start < known.length; start += LOAD_BATCH_SIZE) {
               const batch = known.slice(start, start + LOAD_BATCH_SIZE);
               const values = await readMany(batch.map(id => keys.conversation(id)));
@@ -667,19 +698,25 @@ export function createWorkspaceStoreV2({
       const removed = nextRemoved(previous?.removed, removedIds, entries, now());
       if (Object.keys(removed).length) meta.removed = removed; else delete meta.removed;
       await storage.applyAtomic({ puts: [...puts, { key: keys.meta, value: JSON.stringify(meta) }, ...extraPuts], removes });
+      for (const [id, stub] of stubsWritten) stubTexts.set(id, stub);
+      for (const id of removedIds) stubTexts.delete(id);
       return settle(true);
     });
   }
 
   // ---- this page beside the other tabs (workspace-page-base.js, workspace-tabs.js) ----
 
-  /** The page has taken up what load() or loadStubs() gave (before anything changes it): from now on a save with `ofPage` keeps what other tabs store. */
-  function pageLoaded({ workspace = null, meta = null } = {}) {
+  /**
+   * The page has taken up what load() or loadStubs() gave (before anything changes it): from now on a save with `ofPage` keeps what other tabs store. `held`: these conversations as the page has them, with what it
+   * gives a chat that lacks it; what is changed is told from that.
+   */
+  function pageLoaded({ workspace = null, meta = null } = {}, held = []) {
     page.follow();
     if (!workspace || !meta) return;
+    const heldById = new Map(held.map(conversation => [conversation?.id, conversation]));
     for (const conversation of workspace.conversations) {
       page.versions.set(conversation.id, meta.conversations[conversation.id].fp);
-      page.stubFields.set(conversation.id, canonical(stubShape(conversation)));
+      page.stubFields.set(conversation.id, canonical(stubShape(heldById.get(conversation.id) || conversation)));
     }
     page.shared = { fp: meta.shared.fp, json: serialize(splitWorkspace(workspace).shared, 'The shared workspace data') };
     page.memory = meta.memory?.fp ?? null;
@@ -701,16 +738,33 @@ export function createWorkspaceStoreV2({
     };
   }
 
-  /** The page holds these now (the versions of `versionsIn` or `changedElsewhere`). `held`: the conversations of the page after it took them. */
-  function pageTook(versions, held = []) {
+  /** `workspace`, just stored, as the page is given it: a conversation the page has never had comes as its stub (its messages are read when it is opened). */
+  function forPage(workspace) {
+    if (!stubs || !page.following) return workspace;
+    return { ...workspace, conversations: (workspace.conversations || []).map(conversation => (isStub(conversation) || page.versions.has(conversation?.id) ? conversation : stubObjectFrom(defaultStubOf(conversation, stubFlags)))) };
+  }
+
+  /**
+   * The page holds these now (the versions of `versionsIn` or `changedElsewhere`). `held`: the conversations of the page after it took them. `given`: the ones it was given, as the page makes them for its own use,
+   * before it put them together with what it had.
+   */
+  function pageTook(versions, held = [], given = []) {
     if (!page.following || !versions) return;
     const heldById = new Map(held.map(conversation => [conversation?.id, conversation]));
+    const givenById = new Map(given.map(conversation => [conversation?.id, conversation]));
     for (const [id, fp, text, fields] of versions.conversations || []) {
       page.forget(id);
       page.versions.set(id, fp);
-      if (fields) page.stubFields.set(id, fields);
+      const own = givenById.get(id);
+      if (own || fields) page.stubFields.set(id, own ? canonical(stubShape(own)) : fields);
       const conversation = heldById.get(id);
-      if (!text || !conversation || isStub(conversation)) continue;
+      if (!conversation || isStub(conversation)) continue;
+      if (own) {
+        // (Nothing of the page's own is in it: it is what is stored, whatever the page added.)
+        if (!isStub(own) && conversationsAlike(conversation, own)) page.sameAs.set(id, fingerprintText(encodeConversation(conversation, `Conversation ${id}`).json));
+        continue;
+      }
+      if (!text) continue;
       const { json } = encodeConversation(conversation, `Conversation ${id}`);
       // (It says the same, whatever the order its fields come in. Every whole conversation comes by here at a start.)
       if (json === text) page.sameAs.set(id, fp);
@@ -831,16 +885,23 @@ export function createWorkspaceStoreV2({
       }
       const stubs = new Map();
       const needFull = [];
-      const withStub = meta.order.filter(id => hasValidStub(meta, id));
+      const take = (id, text) => {
+        const parsed = parseJson(text);
+        if (!parsed.ok || !isPlainObject(parsed.value) || parsed.value.id !== id) return false;
+        stubs.set(id, stubObjectFrom(parsed.value));
+        return true;
+      };
+      const isKnown = id => stubTexts.get(id)?.fp === meta.conversations[id].fp && storedStubShapes.has(id) && take(id, stubTexts.get(id).text);
+      const withStub = meta.order.filter(id => hasValidStub(meta, id) && !isKnown(id));
       for (const id of meta.order) if (!hasValidStub(meta, id)) needFull.push(id);
+      for (const id of [...stubTexts.keys()]) if (!meta.conversations[id]) stubTexts.delete(id);
       for (let start = 0; start < withStub.length; start += LOAD_BATCH_SIZE) {
         const batch = withStub.slice(start, start + LOAD_BATCH_SIZE);
         const values = await readMany(batch.map(id => keys.stub(id)));
         for (const [offset, id] of batch.entries()) {
-          const parsed = parseJson(values[offset]);
-          if (parsed.ok && isPlainObject(parsed.value) && parsed.value.id === id) {
-            stubs.set(id, stubObjectFrom(parsed.value));
-            storedStubShapes.set(id, canonical(stubShape(parsed.value)));
+          if (take(id, values[offset])) {
+            storedStubShapes.set(id, canonical(stubShape(stubs.get(id))));
+            stubTexts.set(id, { fp: meta.conversations[id].fp, text: values[offset] });
           }
           else needFull.push(id);
         }
@@ -865,8 +926,24 @@ export function createWorkspaceStoreV2({
       const known = [...new Set(ids)].filter(id => result.meta.conversations[id]);
       const { conversations, problems } = await readAllRecords(result.meta, known, withFiles);
       for (const id of ids) if (!result.meta.conversations[id]) problems.push({ id, reason: 'not-indexed' });
-      return { found: conversations, problems };
+      return { found: conversations, problems, versions: new Map([...conversations.keys()].map(id => [id, result.meta.conversations[id].fp])) };
     });
+  }
+
+  /**
+   * The page is about to fill the stub `held` with `conversation` (what readConversations gave, of `version`, as the page makes it for its own use). A field of the stub that was changed and is not saved yet is put on
+   * it: a chat that was renamed and opened at once had its old name again.
+   */
+  function pageFilled(conversation, version, held = null) {
+    if (!page.following || !version || isStub(conversation)) return;
+    const { id } = conversation;
+    const before = held && isStub(held) ? page.fieldsOf(id) : null;
+    page.versions.set(id, version);
+    page.stubFields.set(id, canonical(stubShape(conversation)));
+    page.sameAs.set(id, fingerprintText(encodeConversation(conversation, `Conversation ${id}`).json));
+    if (!before) return;
+    const now = stubShape(held);
+    for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) if (canonical(before[key]) !== canonical(now[key])) conversation[key] = now[key];
   }
 
   // Whether the conversation as the app holds it is what is stored (nothing unsaved), so it may be emptied back to a stub.
@@ -875,7 +952,8 @@ export function createWorkspaceStoreV2({
       const result = await readMeta();
       const known = result.state === 'ok' ? result.meta.conversations[conversation?.id] : null;
       if (!known) return false;
-      const unchanged = fingerprintText(encodeConversation(conversation, `Conversation ${conversation.id}`).json) === known.fp;
+      const fp = fingerprintText(encodeConversation(conversation, `Conversation ${conversation.id}`).json);
+      const unchanged = fp === known.fp || (page.following && page.versions.get(conversation.id) === known.fp && page.sameAs.get(conversation.id) === fp);
       // (It is let go now: this is what its stub is like as the page has it.)
       if (unchanged && page.following) pageTook({ conversations: [[conversation.id, known.fp]], stubs: [[conversation.id, canonical(stubShape(conversation))]] });
       return unchanged;
@@ -1250,6 +1328,8 @@ export function createWorkspaceStoreV2({
     pageLoaded,
     versionsIn,
     pageTook,
+    forPage,
+    pageFilled,
     // What a conversation was like when this page got it (without its messages), or null.
     pageBaseOf: id => (page.following ? page.fieldsOf(id) : null),
     changedElsewhere,

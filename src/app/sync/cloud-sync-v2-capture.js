@@ -182,7 +182,9 @@ export function createCapture(ctx, remote) {
     const deferredFolderSyncCount = state.deferredConversationFolderIds.size;
     const fullResyncRequired = capture.journal?.fullResyncRequired === true;
     // (A baseline that was missing has just been read from the cloud, all of it: what differs from it is all there is to send. Sending everything again cost a new device its whole history twice.)
-    const forceFullUpload = fullResyncRequired || !hadTrustedBaseline;
+    // Nor when the journal does not know what changed here: every conversation is looked at then, and compared with what the cloud holds. (A device that signed in for the first time sent the whole account back as it
+    // had come, and every other device fetched it again.)
+    const forceFullUpload = !hadTrustedBaseline;
     const uploadRows = createShadowUploadDelta(encoded, baselineBeforeUpload, { forceFull: forceFullUpload });
     const writeMigrationState = state.migrationPending || forceFullUpload;
     ctx.setStatus({
@@ -191,9 +193,7 @@ export function createCapture(ctx, remote) {
       pending: false,
       ...uploadCounts(encoded, uploadRows),
       fullUpload: forceFullUpload,
-      fullUploadReason: fullResyncRequired
-        ? 'journal-full-resync'
-        : !hadTrustedBaseline ? 'missing-trusted-baseline' : null,
+      fullUploadReason: forceFullUpload ? 'missing-trusted-baseline' : fullResyncRequired ? 'journal-full-resync' : null,
       baselineTrusted: Boolean(hadTrustedBaseline),
       deferredFolderSyncCount,
       skipped: encoded.skippedConversationIds.length,

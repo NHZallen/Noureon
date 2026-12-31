@@ -210,12 +210,14 @@ test('a record that cannot be read in full still leaves the others usable, and i
   await store.save(workspace(conversation('c1'), conversation('c2')));
   storage.values.delete(`${P}stub:c1`);
   storage.values.delete(`${P}conv:c1`);
-  const loaded = await store.loadStubs();
+  // (A page that starts: the one that wrote them has the list in memory.)
+  const next = make(storage);
+  const loaded = await next.loadStubs();
   assert.equal(loaded.state, 'degraded');
   assert.deepEqual(loaded.problems.map(problem => problem.id), ['c1']);
   assert.deepEqual(loaded.workspace.conversations.map(item => item.id), ['c2']);
   // saving what loaded keeps the unreadable one in the index (nothing is deleted)
-  await store.save(loaded.workspace);
+  await next.save(loaded.workspace);
   const meta = JSON.parse(storage.values.get(`${P}meta`));
   assert.deepEqual(meta.order, ['c2', 'c1']);
 });

@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto';
 export async function fillAccount(stack, person, { chats: count = 172 } = {}) {
   const as = stack.database.asUser(person.id);
   const at = (index) => new Date(Date.UTC(2026, 11, 1, 0, index)).toISOString();
-  const chats = Array.from({ length: count }, (_, index) => ({ id: randomUUID(), title: `對話 ${index} 的標題`, model: 'test/model', provider: 'openrouter', metadata: {}, created_at: at(index), updated_at: at(index) }));
+  // (Every chat of a real account has all of these: counted on the test site, 2026-12-30.)
+  const metadata = (time) => ({
+    genConfig: { temperature: 0.7, topP: 0.95, maxTokens: null }, imageConfig: { size: 'auto' }, isRenamed: false, astrasId: null, isWebSearchEnabled: false, isTemporary: false, isNaming: false, clientUpdatedAt: time, stateUpdatedAt: time,
+    council: { enabled: false, mode: 'consensus', participantModelIds: [], synthesizerModelId: null, showRawResponses: true, showComparisonTable: true }
+  });
+  const chats = Array.from({ length: count }, (_, index) => ({ id: randomUUID(), title: `對話 ${index} 的標題`, model: 'test/model', provider: 'openrouter', metadata: metadata(at(index)), created_at: at(index), updated_at: at(index) }));
   await as.query('select public.upsert_workspace_conversations($1::jsonb)', [JSON.stringify(chats)]);
   // An answer with the record of its steps in front, as a reply with tools has it: most of what is stored of an account is that (14 KB on average, 156 KB at most).
   const answer = (index) => {

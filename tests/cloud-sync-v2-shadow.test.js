@@ -455,8 +455,10 @@ test('folder moves remain local until a new sync session uploads them after relo
   assert.equal(conversationUpload[1][0].folder_id, null);
 });
 
-test('journal fullResyncRequired forces a full upload and migration state transition', async () => {
+test('a journal that does not know what changed (a device that is new to the account) has everything compared with the cloud, and only what differs sent', async () => {
   const remoteRows = await remoteRowsFor();
+  const own = structuredClone(workspace);
+  let said = own;
   const uploads = [];
   const states = [];
   const repository = {
@@ -473,10 +475,10 @@ test('journal fullResyncRequired forces a full upload and migration state transi
   };
   const sync = createConversationShadowSync({
     repository,
-    readWorkspace: async () => structuredClone(workspace),
+    readWorkspace: async () => structuredClone(said),
     writeWorkspace: async () => {},
-    readCaptureState: async ({ workspace: captured }) => ({
-      workspace: captured,
+    readCaptureState: async () => ({
+      workspace: structuredClone(said),
       revision: 'full-resync-revision',
       journal: { fullResyncRequired: true }
     }),
@@ -488,15 +490,14 @@ test('journal fullResyncRequired forces a full upload and migration state transi
   const status = await sync.initialize();
 
   assert.equal(status.state, 'ready');
-  assert.equal(status.fullUpload, true);
+  assert.equal(status.fullUpload, false);
   assert.equal(status.fullUploadReason, 'journal-full-resync');
-  assert.equal(status.uploadedRows, 3);
-  assert.deepEqual(uploads.map(([collection, rows]) => [collection, rows.length]), [
-    ['folders', 1],
-    ['conversations', 1],
-    ['messages', 1]
-  ]);
-  assert.deepEqual(states, ['shadow', 'ready']);
+  assert.equal(status.uploadedRows, 0);
+  assert.deepEqual([uploads, states], [[], []]);
+  said = structuredClone(own);
+  said.conversations[0].title = 'Only this differs';
+  assert.equal((await sync.initialize()).uploadedRows, 1);
+  assert.deepEqual(uploads.map(([collection, rows]) => [collection, rows.map(row => row.title)]), [['conversations', ['Only this differs']]]);
 });
 
 test('trusted baseline reconciles message IDs before delta and skips unchanged verification rows', async () => {

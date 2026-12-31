@@ -33,7 +33,7 @@ export function createWorkspaceTabs({ window = globalThis.window, username, stor
       const found = await exclusive(async () => store()?.changedElsewhere?.() ?? null);
       if (!found) { again = AGAIN_MS; return; }
       window.dispatchEvent(new window.CustomEvent('astra:cloud-workspace-committed', {
-        detail: { workspace: found.workspace, tombstones: found.gone, taking: () => (held) => store()?.pageTook?.(found.versions, held), baseOf: (conversation) => store()?.pageBaseOf?.(conversation?.id) || null }
+        detail: { workspace: found.workspace, tombstones: found.gone, taking: () => (held, given) => store()?.pageTook?.(found.versions, held, given), baseOf: (conversation) => store()?.pageBaseOf?.(conversation?.id) || null }
       }));
       // Not taken up when an answer is being written: looked at again until nothing is left.
       later(again);

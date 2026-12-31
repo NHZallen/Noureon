@@ -333,7 +333,8 @@ export function createCloudWorkspaceLiveLifecycle({
       astras: protectedRemote.astras,
       personalMemories: protectedRemote.personalMemories
     });
-    taken?.(appDataStore.getConversations());
+    // (What it was given is told too, as it is made for the page: what the page adds to a chat is no change of the person's.)
+    taken?.(appDataStore.getConversations(), normalizedRemote.conversations);
     const activeConversationViewCurrent = activeConversationChanged
       && Boolean(isActiveConversationViewCurrent());
     const trashedMemoryPurge = newlyTrashedConversationIds.length > 0

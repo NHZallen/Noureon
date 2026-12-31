@@ -5,7 +5,7 @@ import { webcrypto } from 'node:crypto';
 
 import { createCloudWorkspaceLiveLifecycle } from '../../src/app/runtime/features/cloud-workspace-live-lifecycle.js';
 import { createRuntimeAppDataPersistence } from '../../src/app/runtime/kernel/app-data-persistence.js';
-import { normalizeLoadedLegacyAppData } from '../../src/app/runtime/kernel/app-data-normalization.js';
+import { normalizeConversationRecord, normalizeLoadedLegacyAppData } from '../../src/app/runtime/kernel/app-data-normalization.js';
 import { createRuntimeAppDataStore } from '../../src/app/runtime/kernel/app-data-store.js';
 import { hydrateInPlace, isStub, refreezeStubs } from '../../src/app/runtime/kernel/conversation-stub.js';
 import { createWorkspaceStoreV2 } from '../../src/app/runtime/kernel/workspace-store-v2.js';
@@ -17,7 +17,7 @@ const quiet = { warn() {}, error() {}, info() {} };
 const literal = (value) => (value === null ? 'null' : `'${String(value).replaceAll("'", "''")}'`);
 
 /** The page's client of the database: what the sync uses of supabase-js. `fails(when)` ('before' or 'after' the database has done it) says whether this request goes wrong there. */
-function clientOf(database, userId, fails) {
+function clientOf(database, userId, fails, told = () => {}) {
   const as = database.asUser(userId);
   const refused = (error) => ({ data: null, error: { message: error.message, code: error.code || '' } });
   const ask = async (work) => {
@@ -51,6 +51,7 @@ function clientOf(database, userId, fails) {
     return query;
   };
   const rpc = (name, args = {}) => ask(async () => {
+    told(name);
     const names = Object.keys(args);
     const values = names.map((key) => (typeof args[key] === 'object' && !Array.isArray(args[key]) || key === 'p_rows' ? JSON.stringify(args[key]) : args[key]));
     const call = `public.${name}(${names.map((key, index) => `${key} => $${index + 1}${key === 'p_rows' ? '::jsonb' : ''}`).join(', ')})`;
@@ -61,9 +62,21 @@ function clientOf(database, userId, fails) {
   return { from, rpc };
 }
 
+/** What the page gives a chat that lacks it, as the app does: the settings of a new chat, the council's; and a model it knows for one it does not (`models`). */
+export const pageHabits = (models = null) => {
+  let council = 0;
+  return {
+    defaultGenConfig: { temperature: 0.7, maxTokens: null },
+    normalizeCouncilConfig: (value) => ({ enabled: false, mode: 'consensus', participantModelIds: [], ...(value || { note: `council ${council += 1}` }) }),
+    normalizeConversationModel: (conversation) => { if (models && !models.includes(conversation.model)) Object.assign(conversation, { model: models[0], provider: 'fallback' }); }
+  };
+};
+
 /** One device. Its storage outlives the page: `open()` is a page load, `close()` the end of the page at once. `luck` = { network, close }: how often a request fails, and a storage step is the last one. */
-export function createDevice({ name, database, userId, random, luck, now, onDemand = false }) {
+export function createDevice({ name, database, userId, random, luck, now, onDemand = false, models = null }) {
   const values = new Map();
+  const count = { writes: 0, requests: [] };
+  const habits = pageHabits(models);
   const username = `supabase:${userId}`;
   let page = null;
 
@@ -73,7 +86,7 @@ export function createDevice({ name, database, userId, random, luck, now, onDema
       if (life.over) throw new Error('the page is closed');
       if (random() < luck.close) { life.over = true; throw new Error('the page is closed'); }
     };
-    const write = (puts, removes = []) => { for (const { key, value } of puts) values.set(key, value); for (const key of removes) values.delete(key); };
+    const write = (puts, removes = []) => { count.writes += puts.length + removes.length; for (const { key, value } of puts) values.set(key, value); for (const key of removes) values.delete(key); };
     const storage = {
       getItem: async (key) => { step(); return values.get(key) ?? null; },
       readItems: async (keys) => { step(); return keys.map((key) => values.get(key) ?? null); },
@@ -87,14 +100,14 @@ export function createDevice({ name, database, userId, random, luck, now, onDema
     const data = createRuntimeAppDataStore();
     const listeners = new Map();
     const window = { addEventListener: (event, listener) => listeners.set(event, listener) };
-    const options = { defaultFolder: { id: 'root', name: 'root' }, defaultGenConfig: {}, normalizeCouncilConfig: (value) => value, normalizeConversationModel: (value) => value };
+    const options = { defaultFolder: { id: 'root', name: 'root' }, ...habits };
     createCloudWorkspaceLiveLifecycle({
-      window, appDataStore: data, configAccess: { getConfig: () => ({}) }, getDefaultFolder: () => options.defaultFolder, getDefaultGenConfig: () => ({}), normalizeCouncilConfig: (value) => value, normalizeConversationModel: (value) => value,
+      window, appDataStore: data, configAccess: { getConfig: () => ({}) }, getDefaultFolder: () => options.defaultFolder, getDefaultGenConfig: () => habits.defaultGenConfig, normalizeCouncilConfig: habits.normalizeCouncilConfig, normalizeConversationModel: habits.normalizeConversationModel,
       models: [], maxCouncilModels: 4, getCouncilTranslatorCandidates: () => [], getSingleTranslatorCandidates: () => [], applyUiTheme: () => {}, renderAll: () => {}, renderSidebar: () => {}, renderChat: () => {}, logger: quiet, hydrateConversation: null
     });
     getService(SERVICES.cloudRuntimeReady)();
     const online = { value: true };
-    const supabase = clientOf(database, userId, () => life.over || !online.value || random() < luck.network);
+    const supabase = clientOf(database, userId, () => life.over || !online.value || random() < luck.network, (name) => count.requests.push(name));
     let sync = null;
     const { saveAppData } = createRuntimeAppDataPersistence({
       getCurrentUser: () => ({ username, authProvider: 'supabase' }), getAppData: () => data.getSnapshot(), getAppDataKey: () => `chatAppData_v8.6_${username}`, getWorkspaceStore: () => store,
@@ -103,17 +116,15 @@ export function createDevice({ name, database, userId, random, luck, now, onDema
     });
     const start = async () => {
       const loaded = onDemand ? await store.loadStubs() : await store.load();
-      if (loaded.state === 'absent') store.pageLoaded(); else store.pageLoaded(loaded);
-      data.replaceAll(normalizeLoadedLegacyAppData({ rawData: loaded.workspace || { conversations: [], folders: [], astras: [], personalMemories: [] }, ...options }));
+            data.replaceAll(normalizeLoadedLegacyAppData({ rawData: loaded.workspace || { conversations: [], folders: [], astras: [], personalMemories: [] }, ...options }));
       refreezeStubs(data.getConversations());
+      if (loaded.state === 'absent') store.pageLoaded(); else store.pageLoaded(loaded, data.getConversations());
       if (loaded.state === 'absent') await store.save(data.getSnapshot(), { ofPage: true });
       sync = initializeConversationShadowSync({
         window: {}, supabase, storage, user: { id: userId }, username, getWorkspaceStore: () => store, cryptoProvider: webcrypto, schedule: () => 1, cancel: () => {}, logger: quiet,
         onWorkspaceCommitted: (detail) => {
           if (life.over) return;
-          // (As cloud-sync-v2-local-runtime.js tells it.)
-          const versions = store.versionsIn(detail.workspace);
-          listeners.get('astra:cloud-workspace-committed')({ detail: { ...detail, taking: () => (held) => store.pageTook(versions, held), baseOf: (conversation) => store.pageBaseOf(conversation?.id) } });
+          listeners.get('astra:cloud-workspace-committed')({ detail });
         }
       });
       await sync.ready;
@@ -122,7 +133,7 @@ export function createDevice({ name, database, userId, random, luck, now, onDema
     page = {
       life, online, store, data, find,
       started: start(),
-      whole: async (id) => { const entry = find(id); if (entry && isStub(entry)) { const { found } = await store.readConversations([id]); if (found.get(id)) hydrateInPlace(entry, found.get(id)); } return entry; },
+      whole: async (id) => { const entry = find(id); if (entry && isStub(entry)) { const { found, versions } = await store.readConversations([id]); if (found.get(id)) { const full = normalizeConversationRecord(found.get(id), options); store.pageFilled(full, versions.get(id), entry); hydrateInPlace(entry, full); } } return entry; },
       save: () => saveAppData(),
       flush: () => sync.flush(),
       refresh: (how) => sync.refresh(how),
@@ -133,7 +144,7 @@ export function createDevice({ name, database, userId, random, luck, now, onDema
   }
 
   return {
-    name, values, username,
+    name, values, username, count,
     get page() { return page; },
     async open() { const opened = open(); await opened.started; return opened; },
     close() { if (page) page.life.over = true; }
