@@ -37,7 +37,7 @@ function world({ pages, sessionId, onOpenTime, session = { tabs: [{ tabId: 'M', 
     return { ok: true, tabId: tab.tabId, ...page, elements: [{ ref: 1, role: 'link', name: 'a' }, { ref: 2, role: 'link', name: 'b' }] };
   };
   const loader = createBrowserLoader({
-    sessions: { current: () => ({ sessionId, conversationId: 'c1' }), action: (id, user, action) => host(action), close: async () => true },
+    sessions: { current: () => ({ sessionId, conversationId: 'c1' }), waitReady: async () => ({ state: 'ready' }), action: (id, user, action) => host(action), close: async () => true },
     userId: 'u1', conversationId: 'c1', language: 'en', onOpenTime, emit: (event) => events.push(event), sleep: async (ms) => { clock += ms; }
   });
   const open = async (...urls) => {

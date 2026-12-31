@@ -104,6 +104,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
   let browserCard = null;
   let liveConnection = null;
   let liveSession = '';
+  let apart = false;
   // The browser was ended (the cross of the card): the card lets go of its screen at once, the host counts the viewers.
   const stopLive = () => {
     const before = liveConnection;
@@ -115,6 +116,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
     browserCard = (browserCard || import('./browser-card.js').then(({ createBrowserCard }) => createBrowserCard({ document, host: askCardHost(), language, onCancel: () => { stopLive(); onBrowserCancel?.(); }, onAnswer: onBrowserAnswer, enter: true })));
     // The browser is worked by another model beside the talk: the card follows that work from here (its screen, when it is joined already, goes with it).
     if (event.event === 'apart') {
+      apart = true;
       const screen = liveConnection && { sessionId: liveSession, connection: liveConnection };
       void Promise.all([browserCard, import('./browser-keep.js')]).then(([card, { followInCard }]) => followInCard({ card, runId: event.run, document, tasks: event.tasks, screen })).catch(() => {});
       return;
@@ -123,6 +125,8 @@ export function createSandboxLedger({ document, host, before = null, language = 
     // The same screen may be told again (the page joined the reply again, or a step failed and the next one says where the screen is): the card has one connection to it, and the one before is let go
     // first. (Each one the host counts: three at once, and the next are refused.)
     if (event.event === 'live' || event.event === 'warm') {
+      // (The work tells where its screen is: a browser that got ready after the work was given away was joined twice, and the end of this reply took the picture off the card.)
+      if (apart) return;
       // (What an earlier message still showed as the person's own browser is over: the model works it again.)
       void import('./browser-keep.js').then(({ letGoOfKept }) => letGoOfKept()).catch(() => {});
       const before = liveConnection;

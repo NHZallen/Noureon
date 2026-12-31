@@ -30,7 +30,10 @@ const withStep = (entry) => (entry.name === 'browser_plan' ? entry : { ...entry,
 
 // A work that goes from page to page without an end (61 pages in seven minutes, round a sign-in page, 2026-12-31) is asked now and then whether it has enough.
 const MANY_PAGES = 12;
-const manyPages = (count) => `[You have opened ${count} pages for this work. If you have what was asked for, write it now. If a sign-in page is in the way, ask the user with browser_request_login. Open more only for what is still missing.]`;
+const WALLS = 3;
+/** Whether an address is a site's sign-in page (where it sends one who is not signed in). */
+export const isSignIn = (url) => { try { const { pathname, search } = new URL(url); return /(^|[/_-])(log-?in|sign-?in|sign-?up|onboarding|authenticate|sso)([/_.-]|$)/i.test(pathname) || /redirect_after_login|[?&]next=.*login/i.test(search); } catch { return false; } };
+const manyPages = (count) => `[You have opened ${count} pages for this work. If you have what was asked for, write it now. Open more only for what is still missing.]`;
 const withWords = (result, words) => (typeof result === 'string' ? `${result}\n${words}` : { ...result, content: `${result.content}\n${words}` });
 
 export const BROWSER_TOOLS = Object.freeze([
@@ -210,12 +213,12 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     if (result.decision === 'confirm') { confirmed = { domain: lastDomain, at: Date.now() }; return 'confirm'; }
     return 'no';
   };
-  // The user does not sign in to a site: it is not gone round (61 pages of one site were opened after that, each with its sign-in page, 2026-12-31). A few of its open pages may still be read, then no more.
+  // The user does not sign in to a site. Much of it can often be read all the same (X shows posts and profiles), so its pages stay open to the work; what ends is running into its sign-in page again and again (61
+  // pages in seven minutes, 2026-12-31): how many of them came in a row, since the last page that showed something.
   const unsigned = new Map();
-  const PAGES_UNSIGNED = 3;
   const notSignedIn = () => {
     unsigned.set(lastDomain, 0);
-    return `The user does not sign in here. Do not ask again, and do not look for another way into ${lastDomain || 'this site'}: read at most ${PAGES_UNSIGNED} of its pages that open without a login, then write what you could see and say plainly what needs the login.`;
+    return `The user does not sign in here. Do not ask again. Go on with the pages of ${lastDomain || 'this site'} that show something without a login (many sites have some), and leave the ones that do not. Say at the end what could not be seen without it.`;
   };
   const declined = (answer) => (answer === 'other' ? otherAnswer(otherWords) : answer === 'cancel' ? 'The reply was stopped.'
     : answer === 'timeout' ? 'The user did not answer the question in time, so it was not done. Do not do it; say what you were about to do and ask in the conversation.'
@@ -301,7 +304,14 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     if (tasks?.length) emit({ type: 'browser', event: 'plan', tasks: plan.tasks });
     // A browser this conversation already has open (the reply before left it): its screen is joined out of sight at once, too.
     const open = !warming && sessions.current(userId);
-    if (open && (!open.conversationId || open.conversationId === conversationId) && !sessions.lentTo?.(userId) && !signal?.aborted) { announcedLive = open.sessionId; emit({ type: 'browser', event: 'warm', sessionId: open.sessionId }); }
+    if (open && (!open.conversationId || open.conversationId === conversationId) && !sessions.lentTo?.(userId) && !signal?.aborted) {
+      // (Its screen can be joined only when it is ready.)
+      void Promise.resolve(sessions.waitReady(open.sessionId, userId, { timeoutMs: waitForSpaceMs, signal: waitSignal, onPoll: (state) => { lastPoll = state; } })).then(() => {
+        if (announcedLive || signal?.aborted || userEnded) return;
+        announcedLive = open.sessionId;
+        emit({ type: 'browser', event: 'warm', sessionId: open.sessionId });
+      }).catch(() => {});
+    }
     if (warming || open) return;
     quiet = true;
     const own = new AbortController();
@@ -417,6 +427,8 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       }
       // (A browser that was started while the model thought: the host said how much time it had left when it was ready.)
       atWork(here.sessionId);
+      // (One that somebody else started — the reply that gave this work away — may still be starting: a page asked of it then was refused, and the card said that the browser cannot be used, 2027-01-01.)
+      if (lastPoll?.state !== 'ready') lastPoll = await sessions.waitReady(here.sessionId, userId, { timeoutMs: waitForSpaceMs, signal: waitSignal, onPoll: announceQueue });
       return { sessionId: here.sessionId, taskMsLeft: lastPoll?.state === 'ready' ? lastPoll.taskMsLeft : undefined };
     }
     return openNew();
@@ -558,7 +570,11 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     const result = await Promise.race([work, stopped]);
     if (onAbort) signal.removeEventListener('abort', onAbort);
     if (!userEnded) {
-      if (stepped && call.name === 'browser_open') pages += 1;
+      if (stepped && call.name === 'browser_open') {
+        pages += 1;
+        const site = domainOf(call.args?.url);
+        if (unsigned.has(site) && seen) unsigned.set(site, isSignIn(seen.url) ? unsigned.get(site) + 1 : 0);
+      }
       return withDialogs(stepped && call.name === 'browser_open' && pages >= MANY_PAGES && pages % 6 === 0 ? withWords(result, manyPages(pages)) : result);
     }
     // A question that was open, or a step that was on its way, ended with the browser: the model is told why, not that the reply was stopped. A browser that opened meanwhile is closed.
@@ -720,8 +736,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
         const site = domainOf(args.url);
         // (Only for a work of its own: in the conversation the user can say at once what they want instead.)
         if (stepped && unsigned.has(site)) {
-          if (unsigned.get(site) >= PAGES_UNSIGNED) return `Not opened: the user does not sign in to ${site}, and ${PAGES_UNSIGNED} of its pages were tried without. Write what you have now, and say what needs the login.`;
-          unsigned.set(site, unsigned.get(site) + 1);
+          if (unsigned.get(site) >= WALLS) return `Not opened: the last ${WALLS} pages of ${site} only showed its sign-in page, and the user does not sign in. Use what you saw, or another site, and say what needs the login.`;
         }
         const ready = await ensure();
         if (ready.problem) return ready.problem;

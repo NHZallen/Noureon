@@ -63,6 +63,13 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
       if (event.messageId) void bringIn(event.messageId);
       return;
     }
+    // The card lets go of its picture when the browser fails: when it goes on, its screen is joined afresh.
+    if (event.event === 'failed') {
+      const before = connection;
+      session = '';
+      connection = null;
+      void Promise.resolve(before).then((old) => old?.stop?.()).catch(() => {});
+    }
     card.handle(event);
   };
   await followRun(runId, {

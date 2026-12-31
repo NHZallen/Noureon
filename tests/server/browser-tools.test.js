@@ -4,7 +4,7 @@ import test from 'node:test';
 import { BrowserHostError } from '../../server/browser-host-client.js';
 import { BrowserSessionError } from '../../server/browser-sessions.js';
 import { LoginError } from '../../server/browser-logins.js';
-import { BROWSER_ENDED_BY_USER, BROWSER_INSTRUCTION, BROWSER_TOOLS, createBrowserLoader, snapshotText } from '../../server/browser-tools.js';
+import { BROWSER_ENDED_BY_USER, BROWSER_INSTRUCTION, BROWSER_TOOLS, isSignIn, createBrowserLoader, snapshotText } from '../../server/browser-tools.js';
 
 const PAGE = { ok: true, tabId: 'T1', url: 'https://shop.example/items?q=secret-search', title: 'Shop', scroll: { y: 0, height: 2000, view: 700 }, elements: [{ ref: 3, role: 'searchbox', name: 'Search' }, { ref: 4, role: 'password field', name: 'Password' }, { ref: 5, role: 'button', name: 'Go', disabled: true }], text: 'Welcome to the shop', truncated: false };
 
@@ -338,7 +338,8 @@ test('the tripwire: a button named only Submit on a page about deleting is asked
   assert.equal(asked.length, 1, 'an ordinary page is not asked');
 });
 
-function loginWorld({ answers, fill = null, tasks = null }) {
+function loginWorld({ answers, fill = null, tasks = null, wall = null }) {
+  let at = 'https://github.com/login';
   const added = [];
   const sent = [];
   const queue = [...answers];
@@ -348,7 +349,7 @@ function loginWorld({ answers, fill = null, tasks = null }) {
     logins,
     tasks,
     ask: async (kind, info) => { asked.push([kind, info]); return queue.shift(); },
-    actions: { text: () => ({ ok: true, url: 'https://github.com/login', title: 'Sign in', text: '' }), 'fill-login': (a) => { sent.push(['login', a]); return fill ? fill(a) : { ok: true, filled: ['username', 'password'] }; }, 'fill-code': (a) => { sent.push(['code', a]); return { ok: true, boxes: 6 }; } }
+    actions: { text: () => ({ ok: true, url: at, title: 'Sign in', text: wall ? 'Words of a page. '.repeat(120) : '' }), ...(wall ? { navigate: ({ url }) => { at = wall(url); return { ok: true, url: at, title: 'x' }; }, snapshot: () => ({ ...PAGE, url: at }) } : {}), 'fill-login': (a) => { sent.push(['login', a]); return fill ? fill(a) : { ok: true, filled: ['username', 'password'] }; }, 'fill-code': (a) => { sent.push(['code', a]); return { ok: true, boxes: 6 }; } }
   });
   t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
   return { t, added, sent, asked };
@@ -562,7 +563,8 @@ test('the browser this conversation left open is joined out of sight at once, an
   const t = setup({});
   t.setOpen({ sessionId: 'b1', conversationId: 'c1' });
   t.loader.prewarm();
-  assert.deepEqual(t.events.map((event) => [event.event, event.sessionId]), [['warm', 'b1']]);
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
+  assert.deepEqual(t.events.filter((event) => event.event !== 'queued').map((event) => [event.event, event.sessionId]), [['warm', 'b1']]);
   await t.loader.run(call('browser_open', { url: 'https://shop.example/' }));
   assert.equal(t.events.filter((event) => event.event === 'live').length, 0);
 });
@@ -1417,12 +1419,29 @@ test('a work that opens page after page is asked now and then whether it has eno
   for (let i = 1; i <= 12; i += 1) assert.doesNotMatch(asText(await own.loader.run(call('browser_open', { url: `https://shop.example/${i}` }))), /You have opened/);
 });
 
-test('the user does not sign in: the site is not gone round; three of its pages at most, other sites as before', async () => {
-  const w = loginWorld({ answers: [{ method: 'skip' }], tasks: [{ text: 'Read' }] });
-  const answer = asText(await w.t.loader.run(call('browser_request_login', { methods: ['password'] })));
-  assert.match(answer, /does not sign in here.*at most 3/s);
+test('the user does not sign in: the pages that show something stay open to the work; three sign-in pages in a row are the end of that site, one page with something begins again', async () => {
+  const w = loginWorld({ answers: [{ method: 'skip' }], tasks: [{ text: 'Read' }], wall: (url) => (/\/private/.test(url) ? 'https://github.com/i/jf/onboarding/web?redirect_after_login=%2Fx' : url) });
+  assert.match(asText(await w.t.loader.run(call('browser_request_login', { methods: ['password'] }))), /does not sign in here.*without a login/s);
   const open = async (url) => asText(await w.t.loader.run(call('browser_open', { url, step: 1 })));
-  for (let i = 1; i <= 3; i += 1) assert.doesNotMatch(await open(`https://github.com/${i}`), /Not opened/);
-  assert.match(await open('https://www.github.com/4'), /Not opened: the user does not sign in to github\.com/);
+  for (let i = 1; i <= 8; i += 1) assert.doesNotMatch(await open(`https://github.com/post/${i}`), /Not opened/, 'what can be read is read');
+  await open('https://github.com/private/1'); await open('https://github.com/private/2');
+  assert.doesNotMatch(await open('https://github.com/post/9'), /Not opened/);
+  for (let i = 3; i <= 5; i += 1) assert.doesNotMatch(await open(`https://github.com/private/${i}`), /Not opened/);
+  assert.match(await open('https://github.com/post/10'), /Not opened: the last 3 pages of github\.com/);
   assert.doesNotMatch(await open('https://other.example/'), /Not opened/);
+  assert.equal(isSignIn('https://x.com/i/flow/login'), true);
+  assert.equal(isSignIn('https://accounts.google.com/v3/signin/identifier'), true);
+  assert.equal(isSignIn('https://blog.example/logins-explained'), false);
+  assert.equal(isSignIn('https://x.com/explore'), false);
+});
+
+test('a browser that another reply started a moment ago is waited for: its first page is opened when it is ready, and the card never says that it cannot be used', async () => {
+  let ready = false;
+  const t = setup({ current: { sessionId: 'b1', conversationId: 'c1' }, tasks: [{ text: 'Read' }], actions: { navigate: ({ url }) => { if (!ready) throw new BrowserHostError('x', { status: 409, code: 'not_ready' }); return { ok: true, url, title: 'Shop' }; } } });
+  t.sessions.waitReady = async (id, userId, options) => { await new Promise((resolve) => { setTimeout(resolve, 20); }); ready = true; options.onPoll?.({ state: 'ready', taskMsLeft: 7_000_000 }); return { state: 'ready' }; };
+  t.loader.prewarm();
+  assert.equal(t.events.some((event) => event.event === 'warm'), false, 'its screen is not told before it can be joined');
+  assert.doesNotMatch(asText(await t.loader.run(call('browser_open', { url: 'https://shop.example/', step: 1 }))), /could not/);
+  assert.equal(t.events.some((event) => event.event === 'failed'), false);
+  assert.equal(t.events.filter((event) => ['warm', 'live'].includes(event.event)).length, 1);
 });

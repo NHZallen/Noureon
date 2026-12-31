@@ -175,6 +175,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     if (event.event === 'call' && browserTrace.length < 80) browserTrace.push({ action: String(event.action || '').slice(0, 20), domain: String(event.domain || '').slice(0, 120), label: String(event.label || '').slice(0, 160) });
     if (event.event === 'apart') browserRun = String(event.run || '');
     if (event.event === 'failed') browserEnded = 'failed';
+    // (A step after it: the browser is there again.)
+    if (event.event === 'call' && browserEnded === 'failed') browserEnded = '';
     // The person ended the browser themselves (the reply goes on): the record says it was stopped, and a page that comes back draws the stopped tag at once.
     if (event.event === 'ended') browserEnded = 'cancelled';
     // The time limit of the task ran out (the host closes the browser): the tag says so.

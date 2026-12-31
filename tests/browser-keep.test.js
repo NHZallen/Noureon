@@ -168,10 +168,10 @@ const run = () => {
 };
 const works = { end: 'running', run: RUN, steps: [], plan: [{ text: 'Open the news', status: 'todo' }] };
 const NEWS = { type: 'browser', event: 'call', action: 'open', domain: 'news.example', label: 'Browsing: news.example' };
-const talk = async () => {
+const talk = async (onBrowserLive = () => null) => {
   const host = page.document.createElement('div');
   page.document.body.append(host);
-  const ledger = createSandboxLedger({ document: page.document, host, language: 'en', summary: true, onBrowserLive: () => null });
+  const ledger = createSandboxLedger({ document: page.document, host, language: 'en', summary: true, onBrowserLive });
   ledger.event({ type: 'browser', event: 'apart', run: RUN, tasks: [{ text: 'Open the news' }] });
   await wait();
   return ledger;
@@ -256,4 +256,27 @@ test('a message that says the work goes on, long after it was over: the plain ta
   const saved = message({ ...works, run: RUN.replace('1-', '4-'), steps: [STEP] });
   await wait(100);
   assert.equal(saved.element.querySelector('.bcard-pill .bcard-text').textContent, 'Done');
+});
+
+test('a browser that got ready after the work was given away is joined by the work alone; when it failed and goes on, its screen is joined again', async () => {
+  const work = run();
+  let joined = 0;
+  const ledger = await talk(() => { joined += 1; return { stop: async () => {} }; });
+  const screens = () => asked.filter(([method, path]) => method === 'POST' && path === '/v1/browser/b12345678/viewer').length;
+  ledger.event({ type: 'browser', event: 'warm', sessionId: 'b12345678' });
+  work.event({ type: 'browser', event: 'warm', sessionId: 'b12345678' });
+  await wait();
+  assert.deepEqual([joined, screens()], [0, 1], 'one connection for the card: the end of the reply took the picture away with the second');
+  work.event({ type: 'browser', event: 'live', sessionId: 'b12345678' });
+  await wait();
+  assert.equal(screens(), 1, 'the same screen told again');
+  work.event({ type: 'browser', event: 'failed', label: 'x' });
+  work.event({ type: 'browser', event: 'live', sessionId: 'b12345678' });
+  work.event(NEWS);
+  await wait(100);
+  assert.equal(screens(), 2);
+  assert.equal(label(page.document), 'Browsing: news.example');
+  ledger.remove();
+  work.end({ ...works, end: 'done' }, '');
+  await wait();
 });

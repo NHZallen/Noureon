@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MIN_ROOM, roomFor, sendAnchor } from '../src/app/runtime/features/send-anchor.js';
+import { MIN_ROOM, restRoom, roomFor, sendAnchor } from '../src/app/runtime/features/send-anchor.js';
 
 const fakeStyle = () => {
   const values = new Map();
@@ -122,4 +122,37 @@ test('a chat left past its end, with nobody moving it, is put back on it', async
   observers.at(-1).callback();
   assert.equal(chatContainer.scrollTop, 300, 'one that stands within it is left where it is');
   sendAnchor.release();
+});
+
+test('the reply is written: the bubble stays at the top and cannot be pulled off it; what the person scrolls up is given back and does not come again', () => {
+  assert.equal(restRoom({ ideal: 300, kept: 348, seen: 300, moved: false }), 300, 'nobody touched the chat: just enough for the bubble at the top');
+  assert.equal(restRoom({ ideal: 300, kept: 300, seen: 100, moved: true }), 100, 'scrolled up by 200');
+  assert.equal(restRoom({ ideal: 300, kept: 100, seen: 260, moved: true }), 100, 'and down again: not more than was left');
+  assert.equal(restRoom({ ideal: 300, kept: 40, seen: -20, moved: true }), 0);
+  const listeners = {};
+  const { state, anchor, messageList, chatContainer, observers } = setup();
+  Object.assign(chatContainer, { addEventListener: (name, fn) => { (listeners[name] ||= new Set()).add(fn); }, removeEventListener: (name, fn) => { listeners[name]?.delete(fn); }, scrollHeight: 0 });
+  sendAnchor.anchorTo(anchor);
+  assert.equal(sendAnchor.room(), 700 + MIN_ROOM);
+  const measure = () => { chatContainer.scrollHeight = 600 + sendAnchor.room(); };
+  measure();
+  sendAnchor.rest();
+  assert.equal(sendAnchor.room(), 700);
+  // The words under the bubble get lower (a card that folded) while nobody touches the chat: the bubble stays.
+  state.listBottom = 660;
+  measure();
+  observers.at(-1).callback();
+  assert.equal(sendAnchor.room(), 740);
+  // A finger scrolls up: the room is given back.
+  const told = (name) => listeners[name].forEach((fn) => fn({ type: name }));
+  told('touchmove');
+  measure();
+  chatContainer.scrollTop = 300;
+  told('scroll');
+  observers.at(-1).callback();
+  assert.equal(sendAnchor.room(), 500);
+  sendAnchor.release();
+  assert.equal(messageList.style.values.has('--send-room'), false);
+  told('touchmove'); // (nobody listens for the room any more)
+  assert.equal(sendAnchor.room(), 0);
 });

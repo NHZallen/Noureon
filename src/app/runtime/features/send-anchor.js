@@ -16,7 +16,12 @@ export const MIN_ROOM = 48;
 /** The room to keep: what the chat shows, less the space above the bubble that the chat keeps clear, less what the bubble and everything after it already take (and MIN_ROOM more). */
 export const roomFor = ({ viewport, topPad = 0, span = 0 }) => Math.max(0, Math.round(viewport - topPad - span)) + MIN_ROOM;
 
-const state = { elements: null, ResizeObserver: null, requestFrame: (callback) => callback(), anchor: null, observer: null, shown: 0, last: null, box: null, queued: false, still: 0 };
+// The reply is written: there is nothing more to come for the room, so it holds only what stands on the screen now. The bubble stays where it is; nobody can pull it off the top any more, and what the person
+// scrolls up is given back: scrolled down again, the chat ends with its words, not with an empty screen (Allen, 2027-01-01).
+/** `ideal`: the room with which the bubble stands at the top; `kept`: what there is now; `seen`: how much of it is on the screen. */
+export const restRoom = ({ ideal, kept, seen, moved }) => Math.max(0, Math.round(moved ? Math.min(ideal, kept, seen) : ideal));
+
+const state = { over: false, moved: false, top: 0, elements: null, ResizeObserver: null, requestFrame: (callback) => callback(), anchor: null, observer: null, shown: 0, last: null, box: null, queued: false, still: 0 };
 
 const list = () => state.elements?.messageList || null;
 const chat = () => state.elements?.chatContainer || null;
@@ -51,7 +56,19 @@ const update = () => {
     state.last = last.element;
     state.observer.observe(last.element);
   }
-  setRoom(roomFor({ viewport: chat().clientHeight, topPad: pad(), span: last.box.bottom - anchor.getBoundingClientRect().top }));
+  const box = chat();
+  const span = last.box.bottom - anchor.getBoundingClientRect().top;
+  if (!state.over) {
+    setRoom(roomFor({ viewport: box.clientHeight, topPad: pad(), span }));
+    return;
+  }
+  const tail = Number.parseFloat(globalThis.getComputedStyle?.(box)?.paddingBottom) || 0;
+  const ideal = Math.max(0, box.clientHeight - pad() - span - tail);
+  const next = restRoom({ ideal, kept: state.shown, seen: box.scrollTop + box.clientHeight - (box.scrollHeight - state.shown), moved: state.moved });
+  setRoom(next);
+  // (What is under the bubble got lower, a card that folded: the browser has moved the chat already, and it is put back.)
+  if (!state.moved && box.scrollTop < state.top) box.scrollTop = state.top;
+  if (next === 0 && state.moved) release();
 };
 
 // A chat that stands past its end, with nobody moving it, is put back on it: an iPhone leaves it there when what it showed got lower under a finger or a flick, and a screen of nothing is left to be seen.
@@ -65,6 +82,8 @@ const backToEnd = () => {
 // The room is counted again as the person scrolls, so that what has gone stale is put right before they are far into it, and once more when the chat stands still.
 const onScroll = () => {
   const win = globalThis;
+  // (The way of the bubble to the top is a scroll as well: only a hand on the chat is the person's.)
+  if (state.over && !state.moved) state.top = chat().scrollTop;
   win.clearTimeout(state.still);
   state.still = win.setTimeout(() => { if (state.anchor) { update(); backToEnd(); } }, STILL_MS);
   if (state.queued) return;
@@ -75,12 +94,19 @@ const onScroll = () => {
   });
 };
 
+// A finger, a wheel, the bar at the side.
+const onHand = (event) => { if (event.type !== 'mousedown' || event.target === state.box) state.moved = true; };
+const HAND = ['touchmove', 'wheel', 'mousedown'];
+
 function release() {
   state.anchor = null;
+  state.over = false;
+  state.moved = false;
   state.observer?.disconnect();
   state.observer = null;
   state.last = null;
   state.box?.removeEventListener?.('scroll', onScroll);
+  for (const name of HAND) state.box?.removeEventListener?.(name, onHand);
   state.box = null;
   globalThis.clearTimeout(state.still);
   setRoom(0);
@@ -112,6 +138,7 @@ export const sendAnchor = {
     }
     state.box = chat();
     state.box.addEventListener?.('scroll', onScroll, { passive: true });
+    for (const name of HAND) state.box.addEventListener?.(name, onHand, { passive: true });
     update();
     if (!scroll) return;
     state.requestFrame(() => {
@@ -120,6 +147,17 @@ export const sendAnchor = {
       const top = element.getBoundingClientRect().top - chat().getBoundingClientRect().top + chat().scrollTop - pad();
       chat().scrollTo?.({ top: Math.max(0, top), behavior: 'smooth' });
     });
+  },
+  /** The reply is over (submit-final-cleanup-lifecycle.js). */
+  rest() {
+    if (!state.anchor || state.over) return;
+    state.over = true;
+    // (Not put back to a place further down than the bubble at the top: it may have been pulled off it.)
+    state.top = 0;
+    update();
+    if (!state.anchor) return;
+    backToEnd();
+    state.top = chat().scrollTop;
   },
   release
 };

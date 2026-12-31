@@ -108,8 +108,14 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       byUser.set(userId, id);
       closedBy.delete(userId);
       try {
-        const answer = await host.create({ sessionId: id, userId, screen, hasProfile: Boolean(loaded) });
-        if (loaded) await host.putProfile(id, loaded.archive);
+        // (Who finds this browser before the host has heard of it waits for that: `waitReady`.)
+        const making = (async () => {
+          const made = await host.create({ sessionId: id, userId, screen, hasProfile: Boolean(loaded) });
+          if (loaded) await host.putProfile(id, loaded.archive);
+          return made;
+        })();
+        session.making = making.catch(() => {});
+        const answer = await making;
         return { sessionId: id, state: answer?.state || 'starting' };
       } catch (error) {
         forget(session);
@@ -121,6 +127,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
     async waitReady(id, userId, { timeoutMs = 150_000, pollMs = 400, onPoll = null, signal = null } = {}) {
       const session = own(id, userId);
       const until = now() + timeoutMs;
+      await session.making;
       for (;;) {
         if (signal?.aborted) throw new BrowserSessionError('The reply was stopped.', 'aborted');
         const state = await host.get(session.id);

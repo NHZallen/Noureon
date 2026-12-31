@@ -199,10 +199,11 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
             return { ok: false, reason: error?.code === ERROR_CODES.tooManyRuns ? 'too_many' : 'failed' };
           }
         },
-        tell(text) {
+        /** `said`: the words of the person, which the card shows (what the model made of them is for the browser agent). */
+        tell(text, said = '') {
           const work = mine();
           if (!work?.entry.steer?.push(text, randomUUID())) return false;
-          const shown = String(text).split('\n')[0].slice(0, 300);
+          const shown = String(said || text).replace(/\s+/g, ' ').trim().slice(0, 120);
           work.entry.work.told.push(shown);
           tell(work.runId, { ev: { type: 'browser', event: 'steer', text: shown } });
           return true;
