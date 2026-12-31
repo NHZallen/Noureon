@@ -182,7 +182,9 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
       return {
         state() {
           const work = mine();
-          return work ? { ...work.entry.work.state(), held: Boolean(browser.sessions.heldByUser?.(userId)) } : null;
+          if (!work) return null;
+          const { entry } = work;
+          return { ...entry.work.state(), held: Boolean(browser.sessions.heldByUser?.(userId)), page: entry.browserControl?.glance?.() || null, told: [...entry.work.told], minutes: Math.floor((now() - entry.startedAt) / 60_000) };
         },
         async start(order) {
           try {

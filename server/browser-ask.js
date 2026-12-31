@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const BROWSER_ASK_WAIT_MS = 10 * 60 * 1000;
-const LOGIN_METHODS = new Set(['password', 'google', 'apple', 'passkey', 'sms', 'takeover']);
+const LOGIN_METHODS = new Set(['password', 'google', 'apple', 'passkey', 'sms', 'takeover', 'skip']); // ('skip': the person does not sign in)
 const CONFIRM_ACTIONS = new Set(['payment', 'delete', 'change', 'irreversible']);
 const text = (value, limit) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
 
@@ -48,7 +48,7 @@ const KINDS = {
     check: (answer) => (answer?.decision === 'confirm' || answer?.decision === 'cancel' ? { result: { decision: answer.decision }, shown: answer.decision } : null)
   },
   login: {
-    info: (info) => ({ domain: text(info.domain, 100), methods: (Array.isArray(info.methods) ? info.methods : []).filter((method) => LOGIN_METHODS.has(method)).slice(0, 6) }),
+    info: (info) => ({ domain: text(info.domain, 100), methods: (Array.isArray(info.methods) ? info.methods : []).filter((method) => LOGIN_METHODS.has(method)).slice(0, 7) }),
     check: (answer) => {
       if (!LOGIN_METHODS.has(answer?.method)) return null;
       if (answer.method !== 'password') return { result: { method: answer.method }, shown: answer.method };

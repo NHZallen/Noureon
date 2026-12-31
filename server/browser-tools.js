@@ -23,6 +23,16 @@ const REF = { type: 'integer', minimum: 1, description: 'The number of the thing
 const DIALOG = { type: 'string', enum: ['ok'], description: 'Only after an answer said that the page asked something in a small window and Cancel was pressed: do the same action again with "ok" to have OK pressed on that question.' };
 const DIALOG_TEXT = { type: 'string', maxLength: 500, description: 'With dialog "ok", when the small window asked for a text: what to type there.' };
 
+// The step of the work list a call belongs to (only when the work came with a list): the list moves with the work, with no call of its own for it.
+// (What it means stands once in the instruction of the worker, not twenty times in every request.)
+const STEP = { type: 'integer' };
+const withStep = (entry) => (entry.name === 'browser_plan' ? entry : { ...entry, parameters: { ...entry.parameters, properties: { ...entry.parameters.properties, step: STEP }, required: [...(entry.parameters.required || []), 'step'] } });
+
+// A work that goes from page to page without an end (61 pages in seven minutes, round a sign-in page, 2026-12-31) is asked now and then whether it has enough.
+const MANY_PAGES = 12;
+const manyPages = (count) => `[You have opened ${count} pages for this work. If you have what was asked for, write it now. If a sign-in page is in the way, ask the user with browser_request_login. Open more only for what is still missing.]`;
+const withWords = (result, words) => (typeof result === 'string' ? `${result}\n${words}` : { ...result, content: `${result.content}\n${words}` });
+
 export const BROWSER_TOOLS = Object.freeze([
   tool('browser_plan', `Write down, or change, the work list of this reply: the tasks in the order you will do them (at most ${MAX_PLAN_TASKS}, each a few words, in the user's language). Give the whole list each time. Set the status of each task: done, doing (the one you are on now, only one) or todo. A task that is done cannot be changed, moved or taken back; only what is not done yet can change, when the work or the user's wishes change. The list is for this reply only.`, { tasks: { type: 'array', maxItems: MAX_PLAN_TASKS, items: { type: 'object', properties: { text: { type: 'string', maxLength: MAX_TASK_CHARS }, status: { type: 'string', enum: ['todo', 'doing', 'done'] } }, required: ['text'] } } }, ['tasks']),
   tool('browser_open', 'Open a web page (http or https) in the browser, starting the browser if it is not open yet. Give the whole address. To read several pages, call it once for each of them in the same turn.', { url: { type: 'string', maxLength: 2000, description: 'The address, for example https://example.com/.' } }, ['url']),
@@ -173,6 +183,10 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
   const keptFiles = [];
   let lastShot = null;
   let lastElements = new Map();
+  // What the last look showed, and the titles of the pages before it (`glance`).
+  let seen = null;
+  const visited = [];
+  let pages = 0;
   let takesCard = false;
   let subject = null;
   // Where the part of the page ended that the model was given last, in pixels from the top of the window (0: it saw the end): a scroll down goes on there.
@@ -195,6 +209,13 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     if (result.timeout) return 'timeout';
     if (result.decision === 'confirm') { confirmed = { domain: lastDomain, at: Date.now() }; return 'confirm'; }
     return 'no';
+  };
+  // The user does not sign in to a site: it is not gone round (61 pages of one site were opened after that, each with its sign-in page, 2026-12-31). A few of its open pages may still be read, then no more.
+  const unsigned = new Map();
+  const PAGES_UNSIGNED = 3;
+  const notSignedIn = () => {
+    unsigned.set(lastDomain, 0);
+    return `The user does not sign in here. Do not ask again, and do not look for another way into ${lastDomain || 'this site'}: read at most ${PAGES_UNSIGNED} of its pages that open without a login, then write what you could see and say plainly what needs the login.`;
   };
   const declined = (answer) => (answer === 'other' ? otherAnswer(otherWords) : answer === 'cancel' ? 'The reply was stopped.'
     : answer === 'timeout' ? 'The user did not answer the question in time, so it was not done. Do not do it; say what you were about to do and ask in the conversation.'
@@ -273,7 +294,9 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
   // The work list of this reply (browser-plan.js): it lives as long as this loader, which is made for one reply.
   const plan = createBrowserPlan();
   // (The work list came with the work: the model that talks with the person wrote it, browser-work.js.)
-  if (tasks?.length) plan.update(tasks);
+  const stepped = Boolean(tasks?.length);
+  if (stepped) plan.update(tasks);
+  const tools = stepped ? BROWSER_TOOLS.map(withStep) : BROWSER_TOOLS;
   function prewarm() {
     if (tasks?.length) emit({ type: 'browser', event: 'plan', tasks: plan.tasks });
     // A browser this conversation already has open (the reply before left it): its screen is joined out of sight at once, too.
@@ -451,6 +474,8 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     // (What the model was shown counts too: the plain text is only the beginning of the page, without its frames.)
     subject = pageSubject({ title: page.title, text: `${page.text || ''}\n${page.content || ''}` });
     shownTo = page.part?.to || 0;
+    seen = { url: page.url || lastUrl, title: page.title || '', text: page.content || page.text || '' };
+    if (seen.title && visited.at(-1) !== seen.title) { visited.push(seen.title); if (visited.length > 8) visited.shift(); }
   };
   async function lookAfter(sessionId, did, { opened = false, scrolled = false } = {}) {
     // The person took the browser over while the action went on (a wait that was already running): no look at the page is taken until they give it back (the answer is then a plain "done").
@@ -519,6 +544,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
 
   async function run(call) {
     if (call.name !== 'browser_plan') browserFirst.tried();
+    if (stepped && plan.at(Number(call.args?.step))) emit({ type: 'browser', event: 'plan', tasks: plan.tasks });
     if (userEnded) return BROWSER_ENDED_BY_USER;
     // A stop of the reply does not wait for a step of the browser that is on its way (a page that loads slowly, a host that is slow to answer): the step is let go, and its end is not looked at.
     const work = runCall(call);
@@ -531,7 +557,10 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     });
     const result = await Promise.race([work, stopped]);
     if (onAbort) signal.removeEventListener('abort', onAbort);
-    if (!userEnded) return withDialogs(result);
+    if (!userEnded) {
+      if (stepped && call.name === 'browser_open') pages += 1;
+      return withDialogs(stepped && call.name === 'browser_open' && pages >= MANY_PAGES && pages % 6 === 0 ? withWords(result, manyPages(pages)) : result);
+    }
     // A question that was open, or a step that was on its way, ended with the browser: the model is told why, not that the reply was stopped. A browser that opened meanwhile is closed.
     const left = current();
     if (left) await sessions.close(left, userId).catch(() => {});
@@ -662,11 +691,12 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
           if (again.filled?.length) return `${again.filled.includes('password') ? 'The password' : 'The user name'} was typed into the page again from what the user gave a moment ago, so the user was not asked a second time (you cannot see it). ${again.filled.includes('password') ? 'Click the sign-in button, or press Enter, then look at the page.' : 'This page has no password field yet: click the button for the next step, look, and call browser_request_login again for the password.'}`;
         }
         const methods = (Array.isArray(args.methods) ? args.methods : ['password']).filter((m) => ['password', 'google', 'apple', 'passkey', 'sms'].includes(m));
-        const result = await ask('login', { domain: lastDomain, methods: methods.length ? [...new Set([...methods, 'takeover'])] : ['password', 'takeover'] });
-        if (stopped(result)) return stopped(result);
+        const result = await ask('login', { domain: lastDomain, methods: methods.length ? [...new Set([...methods, 'takeover', 'skip'])] : ['password', 'takeover', 'skip'] });
+        if (stopped(result)) { if (!result.other) unsigned.set(lastDomain, 0); return stopped(result); }
+        if (result.method === 'skip') return notSignedIn();
         if (result.method === 'takeover') {
           const handed = await ask('takeover', { domain: lastDomain, reason: '' });
-          return stopped(handed) || (handed.decision === 'done' ? 'The user signed in themselves and gave the browser back. Look at the page with browser_snapshot.' : 'The user did not sign in. Ask them in the conversation what they want.');
+          return stopped(handed) || (handed.decision === 'done' ? 'The user signed in themselves and gave the browser back. Look at the page with browser_snapshot.' : notSignedIn());
         }
         if (result.method !== 'password') return `The user chose to sign in with ${result.method}. Click the button for it on the page, then call browser_request_handover so the user can finish signing in themselves.`;
         if (!origin) return 'This page cannot take a login.';
@@ -687,6 +717,12 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       }
       let sessionId;
       if (call.name === 'browser_open') {
+        const site = domainOf(args.url);
+        // (Only for a work of its own: in the conversation the user can say at once what they want instead.)
+        if (stepped && unsigned.has(site)) {
+          if (unsigned.get(site) >= PAGES_UNSIGNED) return `Not opened: the user does not sign in to ${site}, and ${PAGES_UNSIGNED} of its pages were tried without. Write what you have now, and say what needs the login.`;
+          unsigned.set(site, unsigned.get(site) + 1);
+        }
         const ready = await ensure();
         if (ready.problem) return ready.problem;
         sessionId = ready.sessionId;
@@ -934,6 +970,8 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     handOver() { usedAny = true; },
     /** Whether the person has the browser to themselves at the moment. */
     ownedNote: () => theirsAtStart(),
+    /** Where the browser is, for the model that talks while another one works it: { url, title, text, visited }, or null before the first look. */
+    glance: () => (seen ? { ...seen, visited: visited.slice(0, -1) } : null),
     /** The work list as it stands (the record keeps it with the reply). */
     get plan() { return plan.tasks; },
     /** Starts the browser before it is asked for (see above); and lets it go at the end of the reply when it was never used. */
@@ -979,7 +1017,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
         if (tabId && front) await act(sessionId, { type: 'tabs', op: 'activate', tabId: front }, 1).catch(() => {});
       }
     },
-    get tools() { return maxActions > 0 && actions >= maxActions ? [] : BROWSER_TOOLS; },
+    get tools() { return maxActions > 0 && actions >= maxActions ? [] : tools; },
     /** The files the reply downloaded for the person ({ name, size, mimeType, data: the marker of the stored file }). */
     get files() { return keptFiles; },
     /** The last picture of the browser as a small JPEG data address (the message shows it when the tag of the work is opened), or '' when there is none. */

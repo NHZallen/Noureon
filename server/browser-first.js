@@ -8,7 +8,8 @@ const MOST_TIMES = 2;
 
 const WEB_TOOLS = new Set(['web_search', 'open_page', 'find_in_page']);
 const FETCHES = /https?:\/\/|\b(?:requests|urllib\d?|httpx|aiohttp|yt[-_]dlp|youtube|selenium|playwright|curl|wget|feedparser|snscrape|tweepy)\b/i;
-const fetchesFromTheWeb = (call) => WEB_TOOLS.has(call?.name)
+/** Whether a call goes to the web by another way than the browser: a search, a page read, code that fetches. */
+export const fetchesFromTheWeb = (call) => WEB_TOOLS.has(call?.name)
   || (call?.name === 'run_python' && FETCHES.test(String(call.args?.code || '')))
   || (call?.name === 'run_command' && FETCHES.test(String(call.args?.command || '')));
 

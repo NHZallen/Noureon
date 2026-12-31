@@ -16,7 +16,10 @@ export function startBrowserAgent({ document, configAccess, saveConfig = async (
   let section = null;
   const keyOf = (provider) => { const parts = getService(SERVICES.replyParts); return !parts || Boolean(parts.getApiKeyForProvider(provider)); };
   // The list of the models for the browser: the one of the scheduled tasks (its groups, its search), with the models that can work it.
+  let list = null;
   const chooseModel = async ({ anchor, current, onPick }) => {
+    // (The row pressed again puts it away.)
+    if (list) { list.close(); return; }
     const parts = getService(SERVICES.replyParts);
     if (!parts) return;
     const [{ modelGroups }, { canWorkBrowser }, { openChoices }, { modelPickerText }] = await Promise.all([
@@ -28,10 +31,13 @@ export function startBrowserAgent({ document, configAccess, saveConfig = async (
     const groups = modelGroups({ config: parts.getConfig(), hasKey: (provider) => Boolean(parts.getApiKeyForProvider(provider)), current, recentLabel: words('recent'), betaLabel: words('beta') })
       .map((group) => ({ label: group.label, items: group.models.filter(({ id }) => able.has(id)).map(({ id, name, provider, find }) => ({ value: id, label: name, note: provider, find })) }))
       .filter((group) => group.items.length);
-    openChoices({
+    if (list) return;
+    anchor.setAttribute('aria-expanded', 'true');
+    list = openChoices({
       document, root: document.body, anchor, title: text('baModel'), current, phone: !win.matchMedia?.('(min-width: 768px)')?.matches,
       search: { label: words('searchModels'), none: words('noResults') },
       groups: [{ items: [{ value: '', label: text('baModelSame') }] }, ...groups],
+      onClose: () => { list = null; anchor.setAttribute('aria-expanded', 'false'); },
       // (The chip of the box depends on it: a model that sees nothing has the browser only with this one.)
       onPick: async (id) => { await onPick(id); win.dispatchEvent(new win.CustomEvent(BROWSER_SWITCH_EVENT)); }
     });

@@ -25,6 +25,15 @@ export function createBrowserPlan() {
   let tasks = [];
   return {
     get tasks() { return tasks.map((task) => ({ ...task })); },
+    /** The work is at the task `number` (from 1) now: the one in hand before it is done, or waits again when the work went back. Says whether the list changed. */
+    at(number) {
+      const target = tasks[number - 1];
+      if (!target || target.status !== 'todo') return false;
+      const before = tasks.findIndex((task) => task.status === 'doing');
+      if (before >= 0) tasks[before].status = before < number - 1 ? 'done' : 'todo';
+      target.status = 'doing';
+      return true;
+    },
     /**
      * `incoming` is the whole list as the model wants it now. Done tasks are the server's: one that the model left out or reworded comes back where it was, one that it marked
      * "todo" stays done. Only what is not done follows the model. Returns { tasks, kept } where `kept` counts the done tasks that were put back or kept as they were.

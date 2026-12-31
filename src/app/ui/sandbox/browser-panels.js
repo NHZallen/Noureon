@@ -61,7 +61,7 @@ function confirmPanel({ document, language, info, answer }) {
   return { element: root, focus: () => cancel.focus?.(), destroy: () => root.remove() };
 }
 
-const METHOD_KEYS = { password: 'browserLoginPassword', google: 'browserLoginGoogle', apple: 'browserLoginApple', passkey: 'browserLoginPasskey', sms: 'browserLoginSms', takeover: 'browserLoginTakeover' };
+const METHOD_KEYS = { password: 'browserLoginPassword', google: 'browserLoginGoogle', apple: 'browserLoginApple', passkey: 'browserLoginPasskey', sms: 'browserLoginSms', takeover: 'browserLoginTakeover', skip: 'browserLoginSkip' };
 
 // How to sign in: the ways the page offers; "user name and password" opens the two fields. What is typed goes to the server in the answer, and nowhere else (not into the chat, never shown again).
 function loginPanel({ document, language, info, answer }) {
@@ -101,7 +101,7 @@ function loginPanel({ document, language, info, answer }) {
   let sent = false;
   const finish = (payload) => { if (sent) return; sent = true; root.classList.add('is-sent'); root.querySelectorAll('button, input').forEach((el) => { el.disabled = true; }); answer(payload); };
   for (const method of methods) {
-    const button = make(document, 'button', `bpanel-method${method === 'takeover' ? ' is-quiet' : ''}`, t(METHOD_KEYS[method]));
+    const button = make(document, 'button', `bpanel-method${method === 'takeover' || method === 'skip' ? ' is-quiet' : ''}`, t(METHOD_KEYS[method]));
     button.type = 'button';
     button.addEventListener('click', () => {
       if (method === 'password') { list.hidden = true; other.hidden = true; form.hidden = false; user.input.focus?.(); } else finish({ method });

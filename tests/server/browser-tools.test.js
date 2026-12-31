@@ -8,7 +8,7 @@ import { BROWSER_ENDED_BY_USER, BROWSER_INSTRUCTION, BROWSER_TOOLS, createBrowse
 
 const PAGE = { ok: true, tabId: 'T1', url: 'https://shop.example/items?q=secret-search', title: 'Shop', scroll: { y: 0, height: 2000, view: 700 }, elements: [{ ref: 3, role: 'searchbox', name: 'Search' }, { ref: 4, role: 'password field', name: 'Password' }, { ref: 5, role: 'button', name: 'Go', disabled: true }], text: 'Welcome to the shop', truncated: false };
 
-function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined, current = null, actions = {}, language = 'en', maxActions = 0, autoLook = undefined, logins = null, ask = null, files = null, keepLogin, inputFiles = null, sleep = undefined } = {}) {
+function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined, current = null, actions = {}, language = 'en', maxActions = 0, autoLook = undefined, logins = null, ask = null, files = null, keepLogin, inputFiles = null, sleep = undefined, tasks = null } = {}) {
   const calls = [];
   const events = [];
   let open = current;
@@ -19,7 +19,7 @@ function setup({ signal = null, frameWaitMs = undefined, readFileMs = undefined,
     action: async (id, userId, action) => { calls.push(['action', action]); const handler = actions[action.type]; if (handler) return handler(action); return action.type === 'screenshot' ? { ok: true, mime: 'image/jpeg', base64: 'AAAA' } : action.type === 'snapshot' ? PAGE : { ok: true, url: 'https://shop.example/', title: 'Shop' }; },
     close: async (id) => { calls.push(['close', id]); open = null; return true; }
   };
-  const loader = createBrowserLoader({ sessions, logins, ask, files, userId: 'u1', conversationId: 'c1', language, emit: (event) => events.push(event), maxActions, ...(autoLook === undefined ? {} : { autoLook }), inputFiles, signal, ...(sleep ? { sleep } : {}), ...(frameWaitMs === undefined ? {} : { frameWaitMs }), ...(readFileMs === undefined ? {} : { readFileMs }), ...(keepLogin === undefined ? {} : { keepLogin }), sleep: async () => {} });
+  const loader = createBrowserLoader({ sessions, logins, ask, files, userId: 'u1', conversationId: 'c1', language, tasks, emit: (event) => events.push(event), maxActions, ...(autoLook === undefined ? {} : { autoLook }), inputFiles, signal, ...(sleep ? { sleep } : {}), ...(frameWaitMs === undefined ? {} : { frameWaitMs }), ...(readFileMs === undefined ? {} : { readFileMs }), ...(keepLogin === undefined ? {} : { keepLogin }), sleep: async () => {} });
   return { loader, calls, events, sessions, setOpen: (value) => { open = value; } };
 }
 const call = (name, args = {}) => ({ id: 'x', name, args });
@@ -338,7 +338,7 @@ test('the tripwire: a button named only Submit on a page about deleting is asked
   assert.equal(asked.length, 1, 'an ordinary page is not asked');
 });
 
-function loginWorld({ answers, fill = null }) {
+function loginWorld({ answers, fill = null, tasks = null }) {
   const added = [];
   const sent = [];
   const queue = [...answers];
@@ -346,6 +346,7 @@ function loginWorld({ answers, fill = null }) {
   const logins = { forFill: async () => { throw new LoginError('none', 'There is no saved login for this site.'); }, add: async (userId, login) => { added.push([userId, login]); return { id: 'l1' }; } };
   const t = setup({
     logins,
+    tasks,
     ask: async (kind, info) => { asked.push([kind, info]); return queue.shift(); },
     actions: { text: () => ({ ok: true, url: 'https://github.com/login', title: 'Sign in', text: '' }), 'fill-login': (a) => { sent.push(['login', a]); return fill ? fill(a) : { ok: true, filled: ['username', 'password'] }; }, 'fill-code': (a) => { sent.push(['code', a]); return { ok: true, boxes: 6 }; } }
   });
@@ -356,7 +357,7 @@ function loginWorld({ answers, fill = null }) {
 test('browser_request_login: a password typed in the panel goes to the page (and into the vault when asked), never into the answer or the events', async () => {
   const w = loginWorld({ answers: [{ method: 'password', username: 'who@example.com', password: 'S3cret-pw-1', save: true }] });
   const answer = await w.t.loader.run(call('browser_request_login', { methods: ['password', 'google'] }));
-  assert.deepEqual(w.asked[0], ['login', { domain: 'github.com', methods: ['password', 'google', 'takeover'] }]);
+  assert.deepEqual(w.asked[0], ['login', { domain: 'github.com', methods: ['password', 'google', 'takeover', 'skip'] }]);
   assert.deepEqual(w.sent[0][1], { type: 'fill-login', origins: ['https://github.com'], username: 'who@example.com', password: 'S3cret-pw-1' });
   assert.deepEqual(w.added[0][1], { name: 'github.com', origins: ['https://github.com'], username: 'who@example.com', password: 'S3cret-pw-1' });
   assert.match(answer, /saved for the next time/);
@@ -1384,4 +1385,44 @@ test('the model cannot take back what the person took over on the screen while t
   const impatient = createBrowserLoader({ sessions: t.sessions, userId: 'u1', conversationId: 'c1', language: 'en', emit: () => {}, holdWaitMs: 1000, sleep: async () => {} });
   assert.match(await impatient.run(call('browser_lend', { to: 'model' })), /has not given it back/);
   assert.ok(!t.calls.some((entry) => entry[0] === 'takeBack'));
+});
+
+test('a work that came with its list: every tool takes the step it is for, and the list moves with the work; where the browser is can be told', async () => {
+  const t = setup({ tasks: [{ text: 'Open the shop' }, { text: 'Compare' }, { text: 'Tell' }] });
+  const steps = () => t.loader.plan.map((task) => task.status).join();
+  assert.ok(t.loader.tools.every((entry) => entry.name === 'browser_plan' || entry.parameters.required.includes('step')));
+  assert.ok(BROWSER_TOOLS.every((entry) => !entry.parameters.properties.step), 'only then');
+  assert.equal(t.loader.glance(), null);
+  await t.loader.run(call('browser_open', { url: 'https://shop.example/', step: 1 }));
+  assert.equal(steps(), 'doing,todo,todo');
+  await t.loader.run(call('browser_scroll', { direction: 'down', step: 1 }));
+  assert.equal(t.events.filter((event) => event.event === 'plan').length, 1, 'said once for each change');
+  await t.loader.run(call('browser_scroll', { direction: 'down', step: 3 }));
+  assert.equal(steps(), 'done,todo,doing', 'a step that was passed over does not count as done');
+  await t.loader.run(call('browser_scroll', { direction: 'down', step: 2 }));
+  assert.equal(steps(), 'done,doing,todo');
+  await t.loader.run(call('browser_scroll', { direction: 'down', step: 1 }));
+  await t.loader.run(call('browser_scroll', { direction: 'down', step: 99 }));
+  await t.loader.run(call('browser_scroll', { direction: 'down' }));
+  assert.equal(steps(), 'done,doing,todo', 'a done step stays done; a number that is none changes nothing');
+  assert.match(t.loader.glance().url, /^https:\/\/shop\.example/);
+});
+
+test('a work that opens page after page is asked now and then whether it has enough; a reply that works the browser itself is not', async () => {
+  const t = setup({ tasks: [{ text: 'Read' }] });
+  const told = [];
+  for (let i = 1; i <= 18; i += 1) if (/You have opened/.test(asText(await t.loader.run(call('browser_open', { url: `https://shop.example/${i}`, step: 1 }))))) told.push(i);
+  assert.deepEqual(told, [12, 18]);
+  const own = setup();
+  for (let i = 1; i <= 12; i += 1) assert.doesNotMatch(asText(await own.loader.run(call('browser_open', { url: `https://shop.example/${i}` }))), /You have opened/);
+});
+
+test('the user does not sign in: the site is not gone round; three of its pages at most, other sites as before', async () => {
+  const w = loginWorld({ answers: [{ method: 'skip' }], tasks: [{ text: 'Read' }] });
+  const answer = asText(await w.t.loader.run(call('browser_request_login', { methods: ['password'] })));
+  assert.match(answer, /does not sign in here.*at most 3/s);
+  const open = async (url) => asText(await w.t.loader.run(call('browser_open', { url, step: 1 })));
+  for (let i = 1; i <= 3; i += 1) assert.doesNotMatch(await open(`https://github.com/${i}`), /Not opened/);
+  assert.match(await open('https://www.github.com/4'), /Not opened: the user does not sign in to github\.com/);
+  assert.doesNotMatch(await open('https://other.example/'), /Not opened/);
 });

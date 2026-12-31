@@ -612,6 +612,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         // The questions to the person (a confirmation, a login, a code): the reply waits, and the time it waits is not the reply's time.
         const browserAsker = createBrowserAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (browserControl) browserControl.answer = browserAsker.answer;
+        if (browserControl) browserControl.glance = () => browserLoader?.glance?.() || null;
         const { browserApart, browserFirst } = spec.tools;
         browserLoader = createBrowserLoader({
           sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: [...parts, ...addedParts], sent: spec.tools.inputs || [], userId, files }),

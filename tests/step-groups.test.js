@@ -315,3 +315,10 @@ test('the field for what is said is not given on to a tool, one that has a say o
   assert.deepEqual(given, [{ q: 'a' }]);
   assert.deepEqual(notes.filter((event) => event.type === 'note').map((event) => event.text), ['I will look.']);
 });
+
+test('the calls to the browser agent take no time: nothing is said with them that would be gone a moment later', () => {
+  const tell = { name: 'browser_tell', parameters: { type: 'object', properties: { message: {} }, required: ['message'] } };
+  assert.equal(withSay(tell), tell);
+  assert.equal(narrationOf({ words: 'I will pass it on.', chars: 18, calls: [{ name: 'browser_tell', args: {} }] }), null, 'the words stay the answer');
+  assert.equal(narrationOf({ words: '', chars: 0, calls: [{ name: 'browser_start', args: {} }, { name: 'web_search', args: { say: 'I look for news.' } }] }), null);
+});

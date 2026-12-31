@@ -8,6 +8,8 @@ const MAX_NOTES = 40;
 const MAX_ROWS = 600;
 // A call after which the words before it are still the answer: it is made once everything is said.
 const SILENT_TOOLS = new Set(['memory_write']);
+// The calls to the browser agent (server/browser-work.js) take no time: a line said before them stood on the screen for two seconds, like an answer, and was gone when the answer came. Nothing is said with them.
+const QUICK_TOOLS = new Set(['browser_start', 'browser_tell', 'browser_stop']);
 
 export const NARRATION_GUIDANCE = [
   'Tell the user what you are doing as you work: before your first calls, what you are going to do; and when what you found changes what you do next, or you move on to another part, say so briefly. One or two short sentences, in the language of the user.',
@@ -22,7 +24,7 @@ const SAY_PROPERTY = Object.freeze({
 });
 
 /** The tool with the `say` field, asked for first. */
-export const withSay = (tool) => ({
+export const withSay = (tool) => (QUICK_TOOLS.has(tool.name) ? tool : {
   ...tool,
   parameters: { ...tool.parameters, properties: { say: SAY_PROPERTY, ...tool.parameters?.properties }, required: ['say', ...(tool.parameters?.required || [])] }
 });
@@ -44,7 +46,7 @@ export function unsaid(call, offered = []) {
  * have said it in the `say` field of a call (nothing is taken out of the answer then).
  */
 export function narrationOf({ words, chars, calls }) {
-  if (!calls?.length || calls.every((call) => SILENT_TOOLS.has(call?.name))) return null;
+  if (!calls?.length || calls.every((call) => SILENT_TOOLS.has(call?.name)) || calls.some((call) => QUICK_TOOLS.has(call?.name))) return null;
   const written = String(words || '').trim();
   if (written) return written.length > MAX_NOTE_CHARS ? null : { type: 'note', text: written, chars };
   const said = calls.map((call) => (typeof call?.args?.say === 'string' ? call.args.say.trim() : '')).find(Boolean);

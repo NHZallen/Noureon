@@ -343,6 +343,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     const open = el('button', 'ba-row ba-row-link');
     open.type = 'button';
     open.setAttribute('aria-haspopup', 'listbox');
+    open.setAttribute('aria-expanded', 'false');
     const words = body(text('baModel'), models.words(chosen()) || text('baModelSame'));
     const chevron = el('span', 'ba-chevron');
     chevron.append(icon(document, CHEVRON_RIGHT, 16));
