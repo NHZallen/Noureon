@@ -39,6 +39,12 @@ test('the browser policies keep cookies: the image\'s own preferences set cookie
   assert.equal(policies.BrowserGuestModeEnabled, false);
 });
 
+test('the windows of the browser itself that nobody needs do not come up: the model works inside the page only, it neither sees them nor can answer them', async () => {
+  const policies = JSON.parse((await import('node:fs')).readFileSync(new URL('../browser-host/policies.json', import.meta.url), 'utf8'));
+  for (const name of ['TranslateEnabled', 'PrintingEnabled', 'VideoCaptureAllowed', 'AudioCaptureAllowed', 'PasswordManagerEnabled', 'AllowFileSelectionDialogs', 'PromotionsEnabled', 'DefaultBrowserSettingEnabled']) assert.equal(policies[name], false, name);
+  for (const name of ['DefaultGeolocationSetting', 'DefaultNotificationsSetting']) assert.equal(policies[name], 2, name);
+});
+
 test('the live screen is off by default and checked when on', () => {
   assert.equal(loadConfig(GOOD).live, null);
   const on = loadConfig({ ...GOOD, BROWSER_LIVE_PUBLIC_IP: '203.0.113.7', BROWSER_LIVE_HOST: 'Live.Example.com' });

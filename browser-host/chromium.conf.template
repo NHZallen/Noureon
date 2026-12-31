@@ -5,7 +5,9 @@
 ;   - NO --remote-allow-origins: our controller sends no Origin, and a page in the browser must not be able to talk to DevTools (design §10.2 item 12);
 ;   - --proxy-server: every request goes through the egress proxy, the only way out of the browser network (@@PROXY@@ is filled in by install.sh);
 ;   - a fixed language and time zone (some sites tie a login to them), --password-store=basic (no keyring in the container: cookies are encrypted with a fixed key,
-;     so a saved login still opens on another machine), and the background activity switched off (round eight: it costs CPU and goes nowhere anyway).
+;     so a saved login still opens on another machine), and the background activity switched off (round eight: it costs CPU and goes nowhere anyway);
+;   - --hide-crash-restore-bubble: a login state that was kept while the browser ran looks like the one of a browser that crashed, and every start asked "Restore pages?" over the page. It is
+;     Chromium's own question, not a part of the page: the model neither sees it nor can press it.
 [program:chromium]
 ; LANGUAGE: on Linux Chromium takes the language of its own pages from this variable (gettext style); --lang alone left them in English (seen on the real machine).
 environment=HOME="/home/%(ENV_USER)s",USER="%(ENV_USER)s",DISPLAY="%(ENV_DISPLAY)s",TZ="Asia/Taipei",LANGUAGE="zh_TW:zh"
@@ -15,6 +17,7 @@ command=/usr/bin/chromium
   --display=%(ENV_DISPLAY)s
   --user-data-dir=/home/neko/.config/chromium
   --no-first-run
+  --hide-crash-restore-bubble
   --start-maximized
   --lang=zh-TW
   --password-store=basic

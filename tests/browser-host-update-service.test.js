@@ -11,6 +11,7 @@ const SCRIPT = fileURLToPath(new URL('../browser-host/update-service.sh', import
 const INSTALL = readFileSync(new URL('../browser-host/install.sh', import.meta.url), 'utf8');
 const FILES = /^FILES="([^"]+)"/m.exec(readFileSync(SCRIPT, 'utf8'))[1].split(/\s+/);
 const OLD = '// the file of before\n';
+const OLD_CONF = 'command=/usr/bin/chromium\n  --proxy-server=http://172.29.0.1:8118\n  --no-first-run\n';
 
 // `broken(service)`: whether a browser does not start with the files that are in the service folder now.
 function machine({ browser = '', root = '0', answers = true, state = 'ready', brokenWhenNew = false, looks = true } = {}) {
@@ -18,6 +19,8 @@ function machine({ browser = '', root = '0', answers = true, state = 'ready', br
   const bin = join(dir, 'bin'); const service = join(dir, 'app', 'service');
   mkdirSync(bin); mkdirSync(service, { recursive: true });
   for (const name of FILES) writeFileSync(join(service, name), OLD);
+  writeFileSync(join(dir, 'app', 'chromium.conf'), OLD_CONF);
+  writeFileSync(join(dir, 'app', 'policies.json'), '{}');
   writeFileSync(join(dir, 'host.env'), 'BROWSER_NET_GATEWAY=172.29.0.1\nBROWSER_HOST_SECRET=keep-me\n');
   const tool = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
   tool('id', `echo ${root}`);
@@ -35,7 +38,7 @@ case "$1 $2" in
 esac`);
   writeFileSync(join(dir, 'old-main'), OLD);
   const run = (...args) => { const r = spawnSync('sh', [SCRIPT, ...args], { env: { PATH: `${bin}:${process.env.PATH}`, NOUREON_BROWSER_ENV: join(dir, 'host.env'), NOUREON_BROWSER_APP: join(dir, 'app') }, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; };
-  return { run, installed: (name) => readFileSync(join(service, name), 'utf8'), calls: () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8') : ''), done: () => rmSync(dir, { recursive: true, force: true }) };
+  return { run, installed: (name) => readFileSync(join(service, name), 'utf8'), conf: () => readFileSync(join(dir, 'app', 'chromium.conf'), 'utf8'), policies: () => readFileSync(join(dir, 'app', 'policies.json'), 'utf8'), calls: () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8') : ''), done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 const ofRepo = (name) => readFileSync(new URL(`../browser-host/${name}`, import.meta.url), 'utf8');
 
@@ -48,7 +51,9 @@ test('without a word it only looks: which files differ, and how long a browser t
   try {
     const r = m.run();
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /would change: .*docker-args\.mjs/);
+    assert.match(r.out, /would change: .*docker-args\.mjs.*chromium\.conf policies\.json/);
+    assert.equal(m.conf(), OLD_CONF);
+    assert.equal(m.policies(), '{}');
     assert.match(r.out, /ready after \d+ ms.*closed in \d+ ms/);
     assert.doesNotMatch(m.calls(), /systemctl/);
     assert.equal(m.installed('main.mjs'), OLD);
@@ -62,9 +67,14 @@ test('--yes puts the new files in place, tries one browser with them, and --undo
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /DONE/);
     for (const name of FILES) assert.equal(m.installed(name), ofRepo(name), name);
+    assert.equal(m.conf(), ofRepo('chromium.conf.template').replaceAll('@@PROXY@@', 'http://172.29.0.1:8118'), 'Chromium is started the new way, through the proxy the machine has');
+    assert.equal(m.policies(), ofRepo('policies.json'));
+    assert.match(m.conf(), /^ {2}--hide-crash-restore-bubble$/m);
     assert.match(m.calls(), /systemctl restart[\s\S]*POST \/v1\/sessions\n[\s\S]*\/actions[\s\S]*DELETE \/v1\/sessions\/update-check-\d+\?save=1/);
     assert.doesNotMatch(r.out + m.calls(), /keep-me/);
     assert.equal(m.run('--undo').code, 0);
+    assert.equal(m.conf(), OLD_CONF);
+    assert.equal(m.policies(), '{}');
     for (const name of FILES) assert.equal(m.installed(name), OLD, name);
   } finally { m.done(); }
 });
@@ -76,6 +86,8 @@ test('when the new one does not answer, a browser does not start with it, or it 
       const r = m.run('--yes');
       assert.equal(r.code, 1, r.out);
       assert.match(r.out, /nothing was changed in the end/);
+      assert.equal(m.conf(), OLD_CONF);
+      assert.equal(m.policies(), '{}');
       for (const name of FILES) assert.equal(m.installed(name), OLD, name);
       assert.equal(m.calls().match(/systemctl restart/g).length, 2);
     } finally { m.done(); }

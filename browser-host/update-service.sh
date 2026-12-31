@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck disable=SC1090
-# Puts the program of the browser host (the .mjs files of this folder) on the machine that runs it, and restarts it. Nothing else is touched: not Docker, the network, the firewall, the egress
-# proxy, the settings file or the policies.
+# Puts the program of the browser host (the .mjs files of this folder) on the machine that runs it, with the way Chromium is started (chromium.conf.template, with the proxy address the machine has
+# already) and what it may do (policies.json), and restarts it. Nothing else is touched: not Docker, the network, the firewall, the egress proxy or the settings file.
 #   sh browser-host/update-service.sh          looks only: says which files would change, and how long a browser takes to open and close now
 #   sh browser-host/update-service.sh --yes    does it, opens and closes one browser with it, and puts the files of before back by itself when that fails
 #   sh browser-host/update-service.sh --undo   goes back to the files of before the last --yes
@@ -13,6 +13,8 @@ ENV_FILE="${NOUREON_BROWSER_ENV:-/etc/noureon-browser/host.env}"
 APP="${NOUREON_BROWSER_APP:-/opt/noureon-browser}"
 SERVICE="$APP/service"
 BACKUP="$APP/service.bak-before-update"
+CONF="$APP/chromium.conf"
+POLICIES="$APP/policies.json"
 UNIT=noureon-browser-host.service
 PAGE="${NOUREON_BROWSER_CHECK_URL:-https://example.com/}"
 FILES="auth.mjs cdp-actions.mjs page-look.mjs cdp-service.mjs call.mjs check-origin.mjs config.mjs docker-adapter.mjs docker-args.mjs main.mjs server.mjs session-manager.mjs egress-proxy.mjs live.mjs live-proxy.mjs neko-api.mjs"
@@ -22,6 +24,12 @@ fail() { echo "STOP: $1" >&2; exit 1; }
 [ -f "$ENV_FILE" ] || fail "$ENV_FILE is not there: this is not the browser host"
 [ -f "$SERVICE/main.mjs" ] || fail "$SERVICE/main.mjs is not there: this is not the browser host"
 for f in $FILES; do [ -f "$HERE/$f" ] || fail "$HERE/$f is missing: run this from a whole copy of the repository"; done
+
+for f in chromium.conf.template policies.json; do [ -f "$HERE/$f" ] || fail "$HERE/$f is missing: run this from a whole copy of the repository"; done
+[ -f "$POLICIES" ] || fail "$POLICIES is not there: this is not the browser host"
+PROXY=$(sed -n 's/^ *--proxy-server=\([^ ]*\) *$/\1/p' "$CONF" 2>/dev/null | head -n 1)
+[ -n "$PROXY" ] || fail "$CONF is not there, or names no proxy: this is not the browser host"
+new_conf() { sed "s#@@PROXY@@#$PROXY#" "$HERE/chromium.conf.template"; }
 
 no_browser_open() { [ -z "$(docker ps -q --filter name=^noureon-browser-)" ] || fail "a browser is open now. Wait until it is closed (or stop it at /admin) and run this again."; }
 # (The secret stays in the environment of the small program that signs the request; nothing prints it.)
@@ -63,12 +71,14 @@ try_one() {
   [ "$works" = 1 ] || { echo "it started, but it could not open a page or be closed" >&2; return 1; }
 }
 
-put_back() { rm -rf "$SERVICE.new"; cp -Rp "$BACKUP" "$SERVICE.new"; rm -rf "$SERVICE"; mv "$SERVICE.new" "$SERVICE"; restart; }
+put_back() { rm -rf "$SERVICE.new"; cp -Rp "$BACKUP" "$SERVICE.new"; rm -rf "$SERVICE"; mv "$SERVICE.new" "$SERVICE"; [ ! -f "$BACKUP.conf" ] || { install -m 0644 "$BACKUP.conf" "$CONF"; install -m 0644 "$BACKUP.policies" "$POLICIES"; }; restart; }
 
 case "${1:-}" in
   '')
     changed=
     for f in $FILES; do cmp -s "$HERE/$f" "$SERVICE/$f" || changed="$changed $f"; done
+    new_conf | cmp -s - "$CONF" || changed="$changed chromium.conf"
+    cmp -s "$HERE/policies.json" "$POLICIES" || changed="$changed policies.json"
     echo "files that would change:${changed:- none}"
     no_browser_open
     try_one || fail "the browser host has a problem already"
@@ -76,9 +86,11 @@ case "${1:-}" in
     ;;
   --yes)
     no_browser_open
-    rm -rf "$BACKUP"; cp -Rp "$SERVICE" "$BACKUP"
+    rm -rf "$BACKUP"; cp -Rp "$SERVICE" "$BACKUP"; cp -p "$POLICIES" "$BACKUP.policies"; cp -p "$CONF" "$BACKUP.conf"
     echo "files of before kept in $BACKUP"
     for f in $FILES; do install -m 0644 "$HERE/$f" "$SERVICE/$f"; done
+    new_conf > "$CONF.new"; chmod 0644 "$CONF.new"; mv "$CONF.new" "$CONF"
+    install -m 0644 "$HERE/policies.json" "$POLICIES"
     if restart && try_one; then echo "DONE. To go back: sh $0 --undo"
     else
       echo "a check failed: putting the files of before back" >&2

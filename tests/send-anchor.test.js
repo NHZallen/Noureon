@@ -65,6 +65,22 @@ test('the room goes when the conversation is drawn again (the message is not on 
   assert.equal(again.messageList.style.values.has('--send-room'), false);
 });
 
+test('the chat drawn again: the room is held for the new element of the same message; a chat left standing past its end is put back on it, also when the room was given up', async () => {
+  const { anchor, messageList, chatContainer, observers } = setup();
+  anchor.__astraRenderedMessage = { id: 'q1' };
+  sendAnchor.anchorTo(anchor);
+  const room = messageList.style.values.get('--send-room');
+  const again = Object.assign(Object.create(anchor), { isConnected: true, __astraRenderedMessage: { id: 'q1' } });
+  anchor.isConnected = false;
+  messageList.children.unshift(again);
+  observers.at(-1).callback();
+  assert.equal(messageList.style.values.get('--send-room'), room);
+  Object.assign(chatContainer, { scrollHeight: 1200, clientHeight: 700, scrollTop: 690 });
+  sendAnchor.release();
+  await new Promise((resolve) => { setTimeout(resolve, 900); });
+  assert.equal(chatContainer.scrollTop, 500);
+});
+
 test('a message that takes over from one the chat is held at is anchored without the chat moving', () => {
   const { anchor, scrolls, frames, messageList } = setup();
   sendAnchor.anchorTo(anchor, { scroll: false });

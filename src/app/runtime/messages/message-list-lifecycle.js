@@ -243,10 +243,20 @@ export function createMessageListLifecycle({
         const messages = conversation?.messages || [];
         const pendingElement = conversation?.__astraPendingResponse?.loadingMessageDiv;
         const drawn = [...elements.messageList.children].filter(element => element !== pendingElement && element.dataset?.messageIndex !== undefined);
-        if (!drawn.length || drawn.length >= messages.length) return false;
+        if (!drawn.length || drawn.length > messages.length) return false;
+        const changed = drawn.filter((element, index) => messageViewSignature(element.__astraRenderedMessage) !== messageViewSignature(messages[index]));
+        // (One that has no name of its own cannot be told from another in its place.)
         const sameStart = drawn.every((element, index) => element.dataset.messageIndex === String(index)
-            && messageViewSignature(element.__astraRenderedMessage) === messageViewSignature(messages[index]));
-        if (!sameStart) return false;
+            && (!changed.includes(element) || (messages[index].id && element.__astraRenderedMessage?.id === messages[index].id)));
+        if (!sameStart || (!changed.length && drawn.length === messages.length)) return false;
+        // A message that says something else now (the work of the browser is over, a reply got its sources) is drawn again in its place, the others stay as they are: drawing the whole chat again took
+        // the message just sent off the top, and an iPhone was left standing below the end of the chat (Allen, 2027-01-01).
+        changed.forEach((element) => {
+            const index = drawn.indexOf(element);
+            markMessageElementAsCurrent(messages[index], index, element);
+            if (!element.hidden) drawHistory(element);
+        });
+        if (changed.length) announceChatChanged();
         messages.slice(drawn.length).forEach((message, offset) => {
             const draft = draftOf(message.id);
             const typedIn = !draft && Boolean(message.id) && message.role === 'model' && takeArrival(message.id);

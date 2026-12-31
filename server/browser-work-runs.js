@@ -52,11 +52,9 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
   function recordOf({ runId, entry, spec, result, status }) {
     const seen = entry?.work?.record?.() || { steps: [], plan: spec.work.tasks };
     const made = result?.run?.browser || null;
-    const told = spec.work.told || [];
     return {
       ...seen, ...made, run: runId,
-      end: made?.end === 'lent' ? 'lent' : status === 'ended' ? 'cancelled' : status === 'failed' ? (made?.end === 'timeup' ? 'timeup' : 'failed') : made?.end || 'done',
-      ...(told.length ? { steers: told.map((text) => ({ text, at: 0 })) } : {})
+      end: made?.end === 'lent' ? 'lent' : status === 'ended' ? 'cancelled' : status === 'failed' ? (made?.end === 'timeup' ? 'timeup' : 'failed') : made?.end || 'done'
     };
   }
 
@@ -199,16 +197,22 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
             return { ok: false, reason: error?.code === ERROR_CODES.tooManyRuns ? 'too_many' : 'failed' };
           }
         },
-        /** `said`: the words of the person, which the card shows (what the model made of them is for the browser agent). */
+        /** `said`: the words of the person (what the model made of them is for the browser agent): what stands in the state of the work, and in the request of the result. */
         tell(text, said = '') {
           const work = mine();
           if (!work?.entry.steer?.push(text, randomUUID())) return false;
-          const shown = String(said || text).replace(/\s+/g, ' ').trim().slice(0, 120);
-          work.entry.work.told.push(shown);
-          tell(work.runId, { ev: { type: 'browser', event: 'steer', text: shown } });
+          work.entry.work.told.push(String(said || text).replace(/\s+/g, ' ').trim().slice(0, 300));
           return true;
         },
-        stop: async () => { const work = mine(); return work ? end(work.runId) : false; },
+        /** Resolves 'work' (it was ended, its browser closes), 'browser' (no work was going on, but the browser it left open in this conversation is closed), or '' (nothing was open). */
+        async stop() {
+          const work = mine();
+          if (work) return (await end(work.runId)) ? 'work' : '';
+          const open = browser.sessions.current(userId);
+          if (open?.conversationId !== spec.conversationId) return '';
+          browser.sessions.closeSoon(open.sessionId, userId);
+          return 'browser';
+        },
         /** How the work stands, as the message of this reply keeps it. */
         recordOf(run) {
           const work = active.get(run)?.work;

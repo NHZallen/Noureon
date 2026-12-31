@@ -185,10 +185,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     if (event.event === 'plan' && Array.isArray(event.tasks)) browserPlan = event.tasks.slice(0, 12).map((task) => ({ text: String(task.text || '').slice(0, 120), status: ['todo', 'doing', 'done'].includes(task.status) ? task.status : 'todo' }));
   };
   let browserPlan = [];
-  const browserSteers = [];
   let browserFrame = '';
   // (While the reply still runs the record says so: a page that comes back to the message draws the live card again, not the tag "Done".)
-  const browserRecord = (status = '') => (browserRun ? { ...browserDesk.recordOf(browserRun) } : browserTrace.length ? { end: browserLent ? 'lent' : browserEnded || (status === 'running' ? 'running' : signal?.aborted ? 'cancelled' : 'done'), ...(browserLent ? { lent: browserLent } : {}), steps: browserTrace.slice(), ...(browserPlan.length ? { plan: browserPlan.map((task) => ({ ...task })) } : {}), ...(browserSteers.length ? { steers: browserSteers.map((entry) => ({ ...entry })) } : {}), ...(browserFrame ? { frame: browserFrame } : {}) } : null);
+  const browserRecord = (status = '') => (browserRun ? { ...browserDesk.recordOf(browserRun) } : browserTrace.length ? { end: browserLent ? 'lent' : browserEnded || (status === 'running' ? 'running' : signal?.aborted ? 'cancelled' : 'done'), ...(browserLent ? { lent: browserLent } : {}), steps: browserTrace.slice(), ...(browserPlan.length ? { plan: browserPlan.map((task) => ({ ...task })) } : {}), ...(browserFrame ? { frame: browserFrame } : {}) } : null);
   const record = (status, { downloads = status !== 'running' } = {}) => ({
     status,
     steps: downloads ? downloadSteps() : [],
@@ -252,12 +251,11 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   if (steer && onSegment) {
     steer.setBatchHandler((items, context) => {
       if (items.some((item) => item.given)) for (const take of takeFiles) take(items.filter((item) => item.given));
-      // While the browser is at work the reply is not cut yet: the card, the browser and the work list stay where they are, and what the person added is a line of the work (kept in the record).
+      // While the browser is at work the reply is not cut yet: the card, the browser and the work list stay where they are, and the page is told that what the person added has arrived.
       if (browserLoader?.active) {
         for (const item of items) {
           // (Files with no words are told by their names.)
           const said = String(item.text || (item.parts || []).map((part) => part.inlineData?.name).filter(Boolean).join(', ')).slice(0, 300);
-          if (browserSteers.length < 20) browserSteers.push({ text: said, at: browserTrace.length });
           emitEvent({ type: 'browser', event: 'steer', id: item.id || '', text: said });
         }
         held = { items: [...(held?.items || []), ...items], context };
@@ -297,7 +295,6 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       usedTools.length = 0;
       usedWeb.length = 0;
       browserTrace.length = 0;
-      browserSteers.length = 0;
       browserPlan = [];
       browserEnded = '';
       browserRun = '';

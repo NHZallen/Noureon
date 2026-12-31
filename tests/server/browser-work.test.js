@@ -50,6 +50,7 @@ function world({ rules, chat = [], from = null }) {
       waitReady: async () => ({ state: 'ready' }),
       action: async (id, userId, action) => { browserCalls.push(action.type); return action.type === 'navigate' ? { ok: true, url: action.url, title: 'News' } : action.type === 'snapshot' ? { ok: true, url: 'https://news.example/', title: 'News', content: 'Rain in Taipei', elements: [] } : action.type === 'screenshot' ? { ok: true, mime: 'image/jpeg', base64: '/9j/4AAQSkZJRg==' } : action.type === 'text' ? { ok: true, url: 'https://news.example/', text: 'Rain in Taipei' } : { ok: true }; },
       close: async () => { browserCalls.push('close'); open = null; return true; },
+      closeSoon: () => { browserCalls.push('close'); open = null; return true; },
       heldByUser: () => false,
       lentTo: () => lent,
       takeBack: async () => { browserCalls.push('takeBack'); lent = ''; }
@@ -124,7 +125,7 @@ test('the work goes on beside the talk: the first reply ends at once, another me
   assert.equal(card.run.browser.end, 'done');
   assert.equal(card.run.browser.run, workId);
   assert.ok(card.run.browser.steps.some((step) => step.domain === 'news.example'));
-  assert.match(card.run.browser.steers[0].text, /only Taiwan/);
+  assert.equal(card.run.browser.steers, undefined, 'what the person added is no line of the card');
   await until(() => w.runs.get(workId).status === 'done', 'the record of the run');
   const report = w.asked.find(isReport);
   assert.match(text(report), /You are the one who talks/);
@@ -196,10 +197,31 @@ test('a page that cannot show it, and a scheduled task, work the browser in the 
   }
 });
 
+test('a browser the work left open is closed when the person asks for it, and the answer never says that it could not be', async () => {
+  const w = world({
+    rules: [
+      { when: isReport, then: () => says('Rain in Taipei today.') },
+      { when: (body) => isWorker(body) && afterTool(body, 'browser_open'), then: () => says('Headline: Rain in Taipei.') },
+      { when: isWorker, then: () => calls('browser_open', { url: 'https://news.example/' }) },
+      { when: (body) => /close it/.test(text(body)) && afterTool(body, 'browser_stop'), then: (body) => says(body.messages.at(-1).content) },
+      { when: (body) => /close it/.test(text(body)), then: () => calls('browser_stop', {}) },
+      { when: (body) => afterTool(body, 'browser_start'), then: () => says('I am looking at the news.') },
+      { when: () => true, then: () => calls('browser_start', START) }
+    ]
+  });
+  await w.send(1, 'open the news');
+  await until(() => [...w.messages.values()].some((message) => /Rain in Taipei today/.test(message.parts?.[0]?.text)), 'the result');
+  assert.equal(w.browserCalls.includes('close'), false, 'the work left it open');
+  const answer = async (n) => (await w.send(n, 'close it'), liftSandboxRunBlock((await until(() => w.messages.get(uuid(n))?.status === 'complete' && w.messages.get(uuid(n)), 'the answer')).parts[0].text).text);
+  assert.match(await answer(3), /^The browser is closed; /);
+  assert.equal(w.browserCalls.filter((call) => call === 'close').length, 1);
+});
+
 test('the desk: a work needs a task and a list, one goes at a time, and what is said of it is true', async () => {
   let state = null;
   const started = [];
-  const desk = { state: () => state, start: async (order) => { started.push(order); state = { task: order.task, tasks: order.tasks.map((task) => ({ ...task, status: 'todo' })), domain: '', waiting: 'login' }; return { ok: true, runId: 'r1' }; }, tell: () => Boolean(state), stop: async () => { const was = state; state = null; return Boolean(was); } };
+  const desk = { state: () => state, start: async (order) => { started.push(order); state = { task: order.task, tasks: order.tasks.map((task) => ({ ...task, status: 'todo' })), domain: '', waiting: 'login' }; return { ok: true, runId: 'r1' }; }, tell: () => Boolean(state), stop: async () => { if (state) { state = null; return 'work'; } const was = open ? 'browser' : ''; open = false; return was; } };
+  let open = true;
   const lender = { tools: [{ name: 'browser_lend' }], used: 0, run: async () => 'lent', handOver() {}, ownedNote: () => false, stepEvent: () => null };
   const events = [];
   const loader = createBrowserDeskLoader({ desk, lender, emit: (event) => events.push(event), said: 'my own words' });
@@ -219,6 +241,8 @@ test('the desk: a work needs a task and a list, one goes at a time, and what is 
   assert.match(loader.instruction, /3 min.*"only Taiwan".*"Explore".*Its page now: Sign in to X \(https:\/\/x\.example\/login\)/s, 'what is on its page is known, not guessed');
   assert.equal((loader.instruction.match(/<\/browser-page>/g) || []).length, 1);
   assert.match(await run('browser_stop'), /ended/);
+  assert.match(await run('browser_stop'), /^The browser is closed; /, 'the work is over, the browser it left open is closed');
+  assert.match(await run('browser_stop'), /none is open any more/, 'never that it could not be closed');
   assert.equal(stateText(null), 'No browser agent is at work.');
 });
 

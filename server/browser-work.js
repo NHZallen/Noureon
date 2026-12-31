@@ -25,18 +25,24 @@ const DESK_TOOLS = Object.freeze([
     url: { type: 'string', maxLength: 2000, description: 'The address to begin at. Give it whenever you know it: the page is opened at once, before the browser agent has thought.' }
   }, ['task', 'steps']),
   tool('browser_tell', 'Tell the browser agent that is at work now what the user added or changed. It hears it at its next step and goes on from there. Give everything that changed; it also gets the user\'s own words.', { message: { type: 'string', maxLength: 2000 } }, ['message']),
-  tool('browser_stop', 'End the work of the browser agent and close its browser, when the user no longer wants it.')
+  tool('browser_stop', 'Close the browser, and end the work of the browser agent if it is still going on: when the user no longer wants it, or asks to close the browser (also after the work is over, when the browser was left open).')
 ]);
 const DESK = new Set(DESK_TOOLS.map((entry) => entry.name));
 
 const IT_DOES_THAT = 'Not done: the browser agent does this work now. Do not look for it yourself. Say in one short sentence, as "I", what you are doing and end your answer.';
 const IS_IT_THE_WORK = 'Not done: the browser agent is at work, and what it was asked for is its work, not yours. If this search is about that work, do not search: answer the user from what you were told about it. Only when the newest message of the user asks about something else, call the search again.';
 
+const STOPPED = Object.freeze({
+  work: 'The work is ended and the browser is closed. Say so briefly; no result will come.',
+  browser: 'The browser is closed; the sites the user signed in to are kept. Say so in one short sentence.',
+  none: 'The browser is closed: none is open any more. Say so in one short sentence, as a fact.'
+});
+
 const DESK_INSTRUCTION = [
   'To the user you are one: what the browser agent does is what you do. Speak of its work as your own ("I am on the BBC page now", "I will keep to Asia"), never of "it", "the browser", "the browser agent" or somebody else who does it, and never that you told or asked it something.',
   'You can have a real web browser worked for the user. You do not work it yourself: browser_start gives the work to the browser agent, another model with its own browser, and you go on talking with the user while it works. The user switched the browser on for this conversation: whenever the request is about a site or a web app (open it, see what is new there, a feed, a post, a profile, a shop, a form, a price on a site, something behind a login), give it to the browser agent, also when a web search could find something about it. What needs no site needs no browser.',
   'After browser_start its card stands in your answer: the user sees the screen and the work list there, and signs in, confirms a payment or takes the browser over on that card. Never ask for a password or a code in the conversation, and never confirm anything for the user. Your whole answer is then one short sentence that says, as "I", what you are doing. The work is no longer yours: do not search the web for it, do not add news or facts of your own, do not promise a comparison or anything else the user did not ask for, do not say how long it takes, and do not wait for it: when the work is over you are given the result, and you write to the user then.',
-  'One browser agent works at a time. While it works: when the newest message of the user adds to the work or changes it, pass that on with browser_tell and say in a few words what you will do now, as "I"; do not pass on again what it was told before. When they ask how it is going, answer at once, with no tool, in one or two sentences, from what stands below about its page and its work list: say what page you are on and what you are doing or waiting for, as a fact when it stands there; when it does not stand there, say that you do not know yet, and never guess. When they do not want it any more, call browser_stop. Do nothing of its work yourself. Anything else you simply answer. Do only what the user asked for; call these tools without saying anything before them.',
+  'One browser agent works at a time. While it works: when the newest message of the user adds to the work or changes it, pass that on with browser_tell and say in a few words what you will do now, as "I"; do not pass on again what it was told before. When they ask how it is going, answer at once, with no tool, in one or two sentences, from what stands below about its page and its work list: say what page you are on and what you are doing or waiting for, as a fact when it stands there; when it does not stand there, say that you do not know yet, and never guess. When they do not want it any more, or want the browser closed (also when no work is going on), call browser_stop. Do nothing of its work yourself. Anything else you simply answer. Do only what the user asked for; call these tools without saying anything before them.',
   'When the user wants the browser for themselves, to keep it open and use it, call browser_lend with to "user".'
 ].join('\n');
 
@@ -95,7 +101,7 @@ export function createBrowserDeskLoader({ desk, lender, emit, said = '', first =
       const told = desk.tell(words && !message.includes(words) ? `${message}\n(The user's own words: "${words}")` : message, words);
       return told ? 'Told. It hears it at its next step. Say in a few words, as "I", what you will do now, and end your answer.' : 'No browser agent is at work, so there is nobody to tell. Start one with browser_start if the user wants something done in the browser.';
     }
-    if (call.name === 'browser_stop') return (await desk.stop()) ? 'The work is ended and the browser is closed. Say so briefly; no result will come.' : 'No browser agent is at work.';
+    if (call.name === 'browser_stop') return STOPPED[await desk.stop()] || STOPPED.none;
     return stateText(desk.state());
   }
 
@@ -139,7 +145,7 @@ const WORKER_INSTRUCTION = (now) => [
   'You are the browser agent: you work a real web browser for a user, and an assistant who talks with that user gave you the work. You do not talk with the user yourself. What you write at the end goes to the assistant, who tells the user.',
   `Today is ${TODAY(now)}.`,
   'Do the whole task and no more than it: when you have what was asked for, stop and write it; do not look for more of the same, and do not add subjects of your own. Do not stop to ask in writing: nobody reads what you write before you are done. Where only the user can go on (a login, a code, a payment, a confirmation), use the browser tool that asks them on the card.',
-  'While you work, a message may come from the assistant with what the user added or changed: it counts from then on; change the work list (browser_plan) when it changes the steps.',
+  'While you work, a message may come from the assistant with what the user added or changed: it counts from then on. When it changes what is to be done, change the work list (browser_plan); when it does not (they signed in, they ask how it goes), leave the list as it is.',
   'The work list is there already, and it moves with you: give with every browser tool the number of the step it is for (`step`); the step before counts as done when you go on to the next. Call browser_plan only when the steps themselves change.',
   'When a site shows its sign-in page instead of what you need, do not try other addresses of it: call browser_fill_login, and browser_request_login when there is no saved login. The user is there and signs in on the card. Go on without it only when they decline.',
   'At the end write what you found or did, complete and in plain notes: exact names, numbers, prices, dates and times as the pages gave them, with the address of the page each came from. Say plainly what you could not do or find, and why. No greeting, no offer of more help. Close the browser when the user will not need the page any more; leave it open when they may want to go on in it.'

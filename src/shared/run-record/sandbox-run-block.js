@@ -203,15 +203,13 @@ export function normalizeBrowserRecord(browser) {
     .map((task) => ({ text: oneLine(task?.text, 120), status: BROWSER_TASK_STATES.includes(task?.status) ? task.status : 'todo' }))
     .filter((task) => task.text)
     .slice(0, 12);
-  // What the person added while the browser worked (the reply was not cut for it).
-  const steers = (Array.isArray(browser.steers) ? browser.steers : []).map((entry) => ({ text: oneLine(entry?.text, 300), at: Math.max(0, Math.min(1000, Math.round(Number(entry?.at) || 0))) })).filter((entry) => entry.text).slice(0, 20);
   const lent = browser.end === 'lent' && /^[a-z0-9]{6,12}-[a-f0-9]{12}$/.test(browser.lent) ? browser.lent : '';
   const end = BROWSER_ENDS.includes(browser.end) && (browser.end !== 'lent' || lent) ? browser.end : 'done';
   // The work goes on, or went on, as a run of its own while the person talked (server/browser-work.js): the page follows it by this id.
   const run = /^[0-9a-f-]{36}$/i.test(browser.run) ? String(browser.run) : '';
   // The model chosen for the browser could not be used: the name of the one that worked it instead.
   const fallback = run ? oneLine(browser.fallback, 80) : '';
-  return steps.length || run ? { end, ...(run ? { run } : {}), ...(fallback ? { fallback } : {}), ...(lent ? { lent } : {}), steps, ...(plan.length ? { plan } : {}), ...(steers.length ? { steers } : {}), ...(frame ? { frame } : {}) } : null;
+  return steps.length || run ? { end, ...(run ? { run } : {}), ...(fallback ? { fallback } : {}), ...(lent ? { lent } : {}), steps, ...(plan.length ? { plan } : {}), ...(frame ? { frame } : {}) } : null;
 }
 
 const COUNCIL_STAGES = ['translation', 'firstRound', 'deliberation', 'synthesis'];

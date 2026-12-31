@@ -58,7 +58,8 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
   const steps = [];
   // The work list the model wrote for this reply (the server keeps its rules: a done task never changes); it takes the place of the steps in the list when there is one.
   let plan = null;
-  // What the person added while the work went on (the reply is not cut for it): lines at the end of the list.
+  // What the person should know of the work besides its steps (the time is nearly up, another model took over): lines at the end of the list. (Not what they added themselves: when it changes the work, the
+  // model changes the list. Allen, 2027-01-01.)
   const notes = [];
   let phase = 'run'; // run, queued, done, failed, cancelled
   let view = 'front'; // front, back, pill
@@ -463,12 +464,6 @@ export function createBrowserCard({ document, host, language = 'zh-TW', onCancel
       phase = 'queued';
       view = 'pill';
       queuedLabel = event.label || '';
-      render();
-      return;
-    }
-    if (event?.event === 'steer') {
-      const text = String(event.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-      if (text && notes.length < 20) notes.push({ label: t('browserSteered', { text }), state: 'note' });
       render();
       return;
     }

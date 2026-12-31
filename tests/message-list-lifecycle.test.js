@@ -746,14 +746,26 @@ test('a message that came after the last one drawn is added below it and nothing
   }
 });
 
-test('nothing is added below when the messages drawn are not the first ones of the conversation, or there is nothing new', () => {
+test('a message that says something else now is drawn again in its place and the others stay; another one in its place, or one less, has the chat drawn again', () => {
   const fixture = createFixture();
   try {
-    drawn(fixture, [{ role: 'user', parts: [{ text: 'Q' }] }, { id: 'a1', role: 'model', parts: [{ text: 'A' }] }]);
+    drawn(fixture, [{ id: 'q1', role: 'user', parts: [{ text: 'Q' }] }, { id: 'a1', role: 'model', parts: [{ text: 'A' }] }]);
     assert.equal(fixture.lifecycle.appendMissingMessages(), false, 'nothing new');
+    const before = [...fixture.document.querySelectorAll('#messages > *')];
     fixture.conversation.messages[1] = { id: 'a1', role: 'model', parts: [{ text: 'A, changed elsewhere' }] };
     fixture.conversation.messages.push({ id: 'r1', role: 'model', parts: [{ text: 'new' }] });
-    assert.equal(fixture.lifecycle.appendMissingMessages(), false, 'what is drawn differs: the chat is drawn again as before');
+    const [first] = before;
+    first.firstElementChild.dataset.kept = '1';
+    assert.equal(fixture.lifecycle.appendMissingMessages(), true);
+    const after = [...fixture.document.querySelectorAll('#messages > *')];
+    assert.deepEqual(texts(fixture), ['Q', 'A, changed elsewhere', 'new']);
+    assert.equal(before.every((element, index) => element === after[index]), true);
+    assert.equal(first.firstElementChild.dataset.kept, '1', 'the first was not touched');
+    assert.equal(fixture.lifecycle.isActiveConversationViewCurrent(), true);
+    fixture.conversation.messages[1] = { id: 'other', role: 'model', parts: [{ text: 'Another' }] };
+    assert.equal(fixture.lifecycle.appendMissingMessages(), false, 'another message');
+    fixture.conversation.messages = fixture.conversation.messages.slice(0, 1);
+    assert.equal(fixture.lifecycle.appendMissingMessages(), false, 'a message was deleted');
   } finally {
     fixture.cleanup?.();
   }

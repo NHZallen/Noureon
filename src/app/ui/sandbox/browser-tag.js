@@ -29,7 +29,6 @@ function fill(host) {
       const made = createBrowserCard({ document, host, language, restoring: true });
       if (known.plan?.length) made.handle({ event: 'plan', tasks: known.plan });
       if (known.fallback) made.handle({ event: 'fallback', name: known.fallback });
-      (known.steers || []).forEach((entry) => made.handle({ event: 'steer', text: entry.text }));
       known.steps.forEach((step) => made.handle({ event: 'call', action: step.action, domain: step.domain, label: step.label }));
       return made;
     };

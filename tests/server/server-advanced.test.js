@@ -325,7 +325,6 @@ test('a message the person adds while the browser works comes before the answer:
   assert.deepEqual(told.map((event) => event.id), ['steer-1', 'steer-2']);
   const work = liftSandboxRunBlock((await segments[0].finishing)[0].text);
   assert.equal(work.run.segment, true);
-  assert.deepEqual(work.run.browser.steers.map((entry) => entry.text), ['not that airline', 'and a window seat']);
   assert.equal(work.run.browser.steps.length, 2);
   assert.equal(work.text.trim(), '', 'the message before what was added holds the work only');
   const answer = liftSandboxRunBlock(result.parts[0].text);

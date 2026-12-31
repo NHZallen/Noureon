@@ -21,7 +21,7 @@ export const roomFor = ({ viewport, topPad = 0, span = 0 }) => Math.max(0, Math.
 /** `ideal`: the room with which the bubble stands at the top; `kept`: what there is now; `seen`: how much of it is on the screen. */
 export const restRoom = ({ ideal, kept, seen, moved }) => Math.max(0, Math.round(moved ? Math.min(ideal, kept, seen) : ideal));
 
-const state = { over: false, moved: false, top: 0, elements: null, ResizeObserver: null, requestFrame: (callback) => callback(), anchor: null, observer: null, shown: 0, last: null, box: null, queued: false, still: 0 };
+const state = { over: false, moved: false, top: 0, elements: null, ResizeObserver: null, requestFrame: (callback) => callback(), anchor: null, observer: null, shown: 0, last: null, box: null, queued: false, still: 0, back: 0 };
 
 const list = () => state.elements?.messageList || null;
 const chat = () => state.elements?.chatContainer || null;
@@ -43,7 +43,14 @@ const lastShown = (messages) => {
   return null;
 };
 
+// The chat was drawn again (the cloud brought a change to it): the same message has another element now, and the room is held for that one. (Without it the room went from under a chat that stood in it.)
+const sameMessage = (element) => {
+  const id = element?.__astraRenderedMessage?.id;
+  return (id && [...(list()?.children || [])].find((other) => other.__astraRenderedMessage?.id === id)) || null;
+};
+
 const update = () => {
+  if (state.anchor && !state.anchor.isConnected) state.anchor = sameMessage(state.anchor) || state.anchor;
   const anchor = state.anchor;
   const messages = list()?.children;
   const last = messages?.length ? lastShown(messages) : null;
@@ -74,9 +81,16 @@ const update = () => {
 // A chat that stands past its end, with nobody moving it, is put back on it: an iPhone leaves it there when what it showed got lower under a finger or a flick, and a screen of nothing is left to be seen.
 const backToEnd = () => {
   const box = chat();
-  if (!box || isReaderScrolling(box)) return;
+  if (!box || isReaderScrolling(box)) return false;
   const max = box.scrollHeight - box.clientHeight;
   if (box.scrollTop > max + 1) box.scrollTop = Math.max(0, max);
+  return true;
+};
+// (Also when the room has just been given up: then nobody else looks. A flick that is still going is waited for.)
+const backToEndSoon = () => {
+  globalThis.clearTimeout(state.back);
+  state.back = globalThis.setTimeout(() => { if (!backToEnd()) backToEndSoon(); }, STILL_MS);
+  state.back?.unref?.();
 };
 
 // The room is counted again as the person scrolls, so that what has gone stale is put right before they are far into it, and once more when the chat stands still.
@@ -109,6 +123,7 @@ function release() {
   for (const name of HAND) state.box?.removeEventListener?.(name, onHand);
   state.box = null;
   globalThis.clearTimeout(state.still);
+  if (state.shown) backToEndSoon();
   setRoom(0);
 }
 
