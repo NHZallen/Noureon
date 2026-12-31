@@ -2855,6 +2855,7 @@ test('ready settles tombstoned merge before legacy load and subsequent runtime s
           error: { code: 'PGRST202', message: 'Could not find the function fetch_workspace_delta' }
         };
       }
+      if (name === 'save_workspace_rows') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function save_workspace_rows' } };
       const table = rpcTables[name];
       const byId = new Map((tables[table] || []).map(row => [row.id, row]));
       for (const row of p_rows) byId.set(row.id, row);

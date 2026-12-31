@@ -170,9 +170,11 @@ export function createPersistentWorkspaceRemoteReader({
     if (normalizeCloudSequence(delta.nextSeq) !== copy.head.watermark) throw invalid('Workspace delta summary watermark does not match its pages.');
     assertCurrent();
     const pages = [...delta.pages];
+    // What this page wrote itself (`own`) came from there: it goes in the copy, and there is nothing to do about it.
+    const ofOthers = pages.map(page => ({ changes: page.changes.filter(change => !change.own) })).filter(page => page.changes.length);
     // The conversations the cloud changed since they were last put in the workspace (a row of one, one of its messages, or its deletion), with those an earlier read left unapplied: the only ones there is
     // anything to do about. Unknown (null) when the copy was not trusted: then it is all of them.
-    let touched = trusted && stored.unapplied ? new Set([...stored.unapplied.ids, ...chatsIn(pages)]) : null;
+    let touched = trusted && stored.unapplied ? new Set([...stored.unapplied.ids, ...chatsIn(ofOthers)]) : null;
     let again = null;
     if (trusted && typeof repository.fetchSyncSummary === 'function' && (check === 'now' || (check === 'due' && isCheckDue(await storage.getItem(checkedKey), now())))) {
       again = await lookOver(copy, assertCurrent).catch(error => {
@@ -190,7 +192,7 @@ export function createPersistentWorkspaceRemoteReader({
       }
     }
     const rowCount = pages.reduce((count, page) => count + page.changes.length, 0);
-    const waits = !touched || stored.unapplied.waits || rowCount > 0;
+    const waits = !touched || stored.unapplied.waits || ofOthers.length > 0 || Boolean(again);
     if (!trusted || stored.old || rowCount > 0) {
       if (!await persist({ copy, watermark: stored.watermark, before, removes: stored.removes, unapplied: touched, waits }, assertCurrent)) return null;
       assertCurrent();

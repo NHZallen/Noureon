@@ -120,6 +120,16 @@ export function createShadowUploadDelta(encoded = {}, remoteRows = {}, {
   };
 }
 
+/**
+ * Whether the row the cloud holds (`stored`) says what this device has (`local`, as it is encoded): whoever wrote it knows it already. Not when a file is named in it: where that is in the cloud is learned from the
+ * cloud's row.
+ */
+export function isStoredAsHere(collection, local, stored) {
+  const [here, there] = [normalizeComparableRow(collection, local), normalizeComparableRow(collection, stored)];
+  if (!here || !there || !shadowRowsEqual(here, there)) return false;
+  return collection !== 'messages' || !/"(?:__astraCloudAsset|cloudAssetPending)"/.test(JSON.stringify(local.parts));
+}
+
 /** The rows as they are sent: a conversation or a project the cloud has already says which of its fields this device changed (`changed`). */
 export function withChangedFields(uploadRows = {}, cloudRows = {}) {
   const named = collection => {

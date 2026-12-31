@@ -51,6 +51,10 @@ function isMissingWorkspaceDeltaError(error) {
     && /fetch_workspace_delta|could not find the function|function .* does not exist/i.test(message);
 }
 
+const isMissingFunctionError = error => ['PGRST202', '42883'].includes(String(error?.code || ''));
+// How many numbers of its own a page names when it asks for what is new.
+const MAX_KNOWN = 500;
+
 function createWorkspaceDeltaError(code, message, cause) {
   const error = new Error(message, cause ? { cause } : undefined);
   error.code = code;
@@ -80,6 +84,10 @@ export function createConversationShadowRepository({
   const pageSize = Math.max(1, Math.floor(Number(fetchPageSize) || REMOTE_FETCH_PAGE_SIZE));
   let deltaCapability = null;
   let deltaUnsupportedCause = null;
+  // Whether the database has the functions of 20261231100000 (false once it has said that it does not: then everything goes the way of before).
+  let receiptsCapability = null;
+  // What this page has written and not been told of yet: the number of the change -> { collection, row }.
+  const written = new Map();
 
   async function fetchRangePages(createQuery) {
     const rows = [];
@@ -250,6 +258,51 @@ export function createConversationShadowRepository({
     });
   }
 
+  /**
+   * Folders, conversations and messages (their ids are those of the cloud) written in one go, all of it or none. Resolves what is stored now: { folders, conversations, messages: [{ row, live }] }, with every
+   * conversation that got a message; or null when the database cannot, and nothing was written.
+   */
+  async function save({ folders = [], conversations = [], messages = [] }) {
+    if (receiptsCapability === false) return null;
+    const stored = { folders: [], conversations: new Map(), messages: [] };
+    const parts = new Map(messages.map(row => [row.id, row.parts]));
+    const send = async rows => {
+      const { data: raw, error } = await supabase.rpc('save_workspace_rows', { p_rows: rows });
+      if (error) {
+        if (receiptsCapability === null && isMissingFunctionError(error)) {
+          receiptsCapability = false;
+          return false;
+        }
+        throw error;
+      }
+      receiptsCapability = true;
+      const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      stored.folders.push(...data.folders);
+      for (const row of data.conversations) stored.conversations.set(row.id, row);
+      stored.messages.push(...data.messages.map(({ row, live }) => ({ live: live === true, row: 'parts' in row ? row : { ...row, parts: parts.get(row.id) } })));
+      return true;
+    };
+    const fits = folders.length <= 100 && conversations.length <= 100 && messages.length <= 200;
+    const steps = [];
+    if (fits) steps.push({ folders, conversations, messages });
+    else {
+      for (const [kind, rows, size] of [['folders', folders, 100], ['conversations', conversations, 100], ['messages', messages, 200]]) {
+        for (let index = 0; index < rows.length; index += size) steps.push({ [kind]: rows.slice(index, index + size) });
+      }
+    }
+    for (const step of steps) if (!await send(step)) return null;
+    return { ...stored, conversations: [...stored.conversations.values()] };
+  }
+
+  /** These changes (`rows` as the cloud stores them) are this page's own: it is not to be told what they say (fetchWorkspaceDelta gives them with `own: true`). */
+  function rememberWritten(changes) {
+    for (const { collection, row } of changes) written.set(normalizeRemoteSequence(row.sync_seq), { collection, row });
+    for (const sequence of written.keys()) {
+      if (written.size <= MAX_KNOWN) break;
+      written.delete(sequence);
+    }
+  }
+
   // Nouras are written to their table directly; a database that does not let the page use its sequence gets one made here.
   async function upsertAstraRows(rows) {
     await runInChunks(rows, 100, async chunk => {
@@ -376,15 +429,17 @@ export function createConversationShadowRepository({
       Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : REMOTE_DELTA_PAGE_SIZE,
       1000
     ));
+    for (const sequence of written.keys()) if (BigInt(sequence) <= BigInt(initialSequence)) written.delete(sequence);
+    const known = receiptsCapability ? new Map(written) : new Map();
     const pages = [];
     let currentSequence = initialSequence;
     let rowCount = 0;
 
     while (true) {
-      const { data: rawData, error } = await supabase.rpc('fetch_workspace_delta', {
-        p_after_seq: currentSequence,
-        p_limit: pageLimit
-      });
+      const asked = { p_after_seq: currentSequence, p_limit: pageLimit };
+      const { data: rawData, error } = await (known.size
+        ? supabase.rpc('fetch_workspace_changes', { ...asked, p_known: [...known.keys()] })
+        : supabase.rpc('fetch_workspace_delta', asked));
       if (error) {
         if (isMissingWorkspaceDeltaError(error)) {
           deltaCapability = false;
@@ -409,6 +464,10 @@ export function createConversationShadowRepository({
         );
       }
       let previousSequence = BigInt(currentSequence);
+      data.changes = data.changes.map(change => {
+        const mine = change && change.row === null ? known.get(normalizeRemoteSequence(change.sync_seq)) : null;
+        return mine?.collection === change?.collection ? { ...change, row: mine.row, own: true } : change;
+      });
       for (const change of data.changes) {
         const sequence = normalizeRemoteSequence(change?.sync_seq);
         if (!change || typeof change.collection !== 'string'
@@ -492,6 +551,8 @@ export function createConversationShadowRepository({
     upsertConversations,
     upsertMessages,
     upsertAstras,
+    save,
+    rememberWritten,
     verify,
     fetchWorkspace,
     fetchWorkspaceDelta,

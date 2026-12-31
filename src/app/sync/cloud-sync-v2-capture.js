@@ -2,9 +2,9 @@
 // matched to the cloud's, only what differs from the baseline sent (all of it when there is no trusted baseline), read back to check, and
 // the journal told what was sent. `ctx` is the sync's own (cloud-sync-v2-controller.js); `remote` is cloud-sync-v2-remote-apply.js.
 
-import { encodeWorkspaceConversationShadow } from './cloud-sync-v2-codecs.js';
+import { encodeWorkspaceConversationShadow, getSentFieldsMissing } from './cloud-sync-v2-codecs.js';
 import { filterEncodedWorkspaceByTombstones } from './cloud-sync-v2-deletions.js';
-import { countShadowUploadRows, createShadowUploadDelta, markCutMessagesDeleted, withChangedFields } from './cloud-sync-v2-delta.js';
+import { countShadowUploadRows, createShadowUploadDelta, isStoredAsHere, markCutMessagesDeleted, withChangedFields } from './cloud-sync-v2-delta.js';
 import { preserveDeferredConversationFolderRows, reconcileEncodedMessageIds } from './cloud-sync-v2-merge.js';
 import { MESSAGE_PLACE_TAKEN, emptyShadowRows } from './cloud-sync-v2-shared.js';
 import { isStub } from '../runtime/kernel/conversation-stub.js';
@@ -31,6 +31,38 @@ const uploadCounts = (encoded, uploadRows) => ({
   uploadedAstras: uploadRows.astras.length,
   uploadedRows: countShadowUploadRows(uploadRows)
 });
+
+// Whether the cloud holds what was sent, told from what it says it stored (as repository.verify tells it from the rows read back).
+function checkReceipt(sent, receipt) {
+  const live = new Set(receipt.messages.filter(entry => entry.live).map(entry => entry.row.id));
+  for (const [collection, rows] of [['folders', receipt.folders], ['conversations', receipt.conversations], ['messages', receipt.messages.map(entry => entry.row)]]) {
+    const storedById = new Map(rows.map(row => [row.id, row]));
+    for (const row of sent[collection]) {
+      const differingFields = getSentFieldsMissing(row, withoutUnsent(row, storedById.get(row.id)));
+      if (differingFields.length && !(collection === 'messages' && live.has(row.id))) return { verified: false, mismatch: { collection, id: row.id, differingFields } };
+    }
+  }
+  return { verified: true, mismatch: null };
+}
+// (A column of the cloud that this page does not know is no difference.)
+const withoutUnsent = (sent, stored) => (stored ? Object.fromEntries(Object.entries(stored).filter(([key]) => key in sent)) : stored);
+
+// What of it this device has already, just as it is stored: the only changes it need not be told of. (Another device's change may be in the same row; the server may have kept its own.)
+function ownChanges(receipt, encoded, baseline, localMessageIds) {
+  const byId = rows => new Map(rows.map(row => [row.id, row]));
+  const here = {
+    folders: byId(encoded.folders),
+    // (One that only got a message is as it was.)
+    conversations: new Map([...byId(baseline.conversations), ...byId(encoded.conversations)]),
+    messages: byId(encoded.messages)
+  };
+  const own = (collection, row) => here[collection].has(row.id) && isStoredAsHere(collection, here[collection].get(row.id), row);
+  return [
+    ...receipt.folders.filter(row => own('folders', row)).map(row => ({ collection: 'folders', row })),
+    ...receipt.conversations.filter(row => own('conversations', row)).map(row => ({ collection: 'conversations', row })),
+    ...receipt.messages.filter(({ row, live }) => !live && (row.deleted_at || localMessageIds.has(row.id)) && own('messages', row)).map(({ row }) => ({ collection: 'messages', row }))
+  ];
+}
 
 export function createCapture(ctx, remote) {
   const { state, options } = ctx;
@@ -90,22 +122,25 @@ export function createCapture(ctx, remote) {
 
   // The rows sent and read back. The baseline becomes what the cloud now holds (when it was trusted before), else it is dropped.
   // `onSent`: they are in the cloud (whoever only needs that does not wait for the reading back).
-  async function sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, assertCurrent, onSent }) {
+  async function sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, encoded, localMessageIds, assertCurrent, onSent }) {
     const sent = hadTrustedBaseline ? withChangedFields(uploadRows, baselineBeforeUpload) : uploadRows;
     try {
       if (writeMigrationState) {
         await repository.setMigrationState('shadow', state.backupMarker);
         assertCurrent();
       }
-      if (uploadRows.folders.length) {
+      // (In one go when the database can: it tells what it wrote, and nothing has to be read back.)
+      const receipt = hadTrustedBaseline && repository.save && ['folders', 'conversations', 'messages'].some(kind => uploadRows[kind].length) ? await repository.save(sent) : null;
+      assertCurrent();
+      if (!receipt && uploadRows.folders.length) {
         await repository.upsertFolders(sent.folders);
         assertCurrent();
       }
-      if (uploadRows.conversations.length) {
+      if (!receipt && uploadRows.conversations.length) {
         await repository.upsertConversations(sent.conversations);
         assertCurrent();
       }
-      if (uploadRows.messages.length) {
+      if (!receipt && uploadRows.messages.length) {
         await repository.upsertMessages(uploadRows.messages, { idsReconciled: Boolean(hadTrustedBaseline) });
         assertCurrent();
       }
@@ -114,13 +149,14 @@ export function createCapture(ctx, remote) {
         assertCurrent();
       }
       onSent();
-      const verification = await repository.verify(sent);
+      const verification = receipt ? checkReceipt(sent, receipt) : null;
+      const readBack = verification?.verified === false ? verification : receipt && !sent.astras.length ? verification : await repository.verify(receipt ? { astras: sent.astras } : sent);
       assertCurrent();
-      const verified = typeof verification === 'boolean' ? verification : verification?.verified === true;
+      const verified = typeof readBack === 'boolean' ? readBack : readBack?.verified === true;
       if (!verified) {
         const error = new Error('Sync V2 shadow verification did not match the local workspace.');
         error.code = 'ASTRA_SHADOW_VERIFY_MISMATCH';
-        if (verification?.mismatch) error.details = verification.mismatch;
+        if (readBack?.mismatch) error.details = readBack.mismatch;
         throw error;
       }
       if (writeMigrationState) {
@@ -130,6 +166,8 @@ export function createCapture(ctx, remote) {
         state.backupMarker = null;
       }
       if (hadTrustedBaseline) {
+        if (receipt) repository.rememberWritten(ownChanges(receipt, encoded, baselineBeforeUpload, localMessageIds));
+        // (What was sent, and not what the cloud says it has now: another device's change in the same row is not in the workspace yet, and would look like one of this device the other way round at the next save.)
         state.uploadBaseline = state.uploadBaseline.withSent(baselineBeforeUpload, uploadRows);
         state.baselineTrusted = true;
       } else {
@@ -206,7 +244,9 @@ export function createCapture(ctx, remote) {
       hint: undefined
     });
     assertCurrent();
-    await sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, assertCurrent, onSent });
+    // (A message without an id here is given one on the way: this device learns it from the cloud.)
+    const localMessageIds = new Set((uploadWorkspace.conversations || []).flatMap(conversation => (conversation.messages || []).map(message => message?.id)));
+    await sendRows(uploadRows, { writeMigrationState, hadTrustedBaseline, baselineBeforeUpload, encoded, localMessageIds, assertCurrent, onSent });
     // The journal is told what was sent (not while a folder change waits: that one is not in the cloud yet). A journal changed meanwhile
     // keeps its dirty mark, and the workspace is queued again.
     let acknowledgement = null;

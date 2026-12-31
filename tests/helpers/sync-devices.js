@@ -17,7 +17,7 @@ const quiet = { warn() {}, error() {}, info() {} };
 const literal = (value) => (value === null ? 'null' : `'${String(value).replaceAll("'", "''")}'`);
 
 /** The page's client of the database: what the sync uses of supabase-js. `fails(when)` ('before' or 'after' the database has done it) says whether this request goes wrong there. */
-function clientOf(database, userId, fails, told = () => {}) {
+export function clientOf(database, userId, fails, told = () => {}) {
   const as = database.asUser(userId);
   const refused = (error) => ({ data: null, error: { message: error.message, code: error.code || '' } });
   const ask = async (work) => {

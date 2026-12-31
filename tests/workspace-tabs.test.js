@@ -170,6 +170,30 @@ for (const stubs of [true, false]) {
     assert.equal(stored(storage).texts('c').length, 5);
   });
 
+  for (const opened of [false, true]) test(`a chat that is pinned and unpinned again is not pinned, though another tab or the sync changed it meanwhile (${kind}, ${opened ? 'open' : 'not opened'})`, async () => {
+    const storage = createStorage();
+    const first = await openTab(storage, { stubs });
+    first.add({ ...chat('c'), pinned: false, archived: false });
+    await first.save();
+    const second = await openTab(storage, { stubs });
+    if (opened) await second.open('c');
+    first.rename('c', 'renamed there');
+    await first.save();
+    // (This page has not taken that up yet.)
+    for (const pinned of [true, false, true, false]) {
+      Object.assign(second.find('c'), { pinned, stateUpdatedAt: now() });
+      await second.save();
+      assert.deepEqual([Boolean(stored(storage).of('c').pinned), stored(storage).of('c').title], [pinned, 'renamed there']);
+    }
+    // Both changed the same to the same: that one is this page's as well, and is changed back from there.
+    Object.assign(first.find('c'), { archived: true });
+    await first.save();
+    for (const archived of [true, false]) { Object.assign(second.find('c'), { archived, stateUpdatedAt: now() }); await second.save(); }
+    assert.equal(Boolean(stored(storage).of('c').archived), false);
+    await second.look();
+    assert.deepEqual([second.find('c').title, Boolean(second.find('c').pinned), Boolean(second.find('c').archived)], ['renamed there', false, false]);
+  });
+
   test(`folders of both tabs are kept; what one deleted or renamed is so in the other (${kind})`, async () => {
     const storage = createStorage();
     const first = await openTab(storage, { stubs });

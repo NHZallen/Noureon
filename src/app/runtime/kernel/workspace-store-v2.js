@@ -413,7 +413,8 @@ export function createWorkspaceStoreV2({
       // What the page is based on once this is written; what another tab took out since the page got it, and what it stored that the page has not seen.
       const based = new Map();
       const alike = new Map();
-      // What the conversations of the page are like as they are written now (the page may change them again before the write is done): what it changes them from later.
+      // What the conversations of the page are like as they are written now (the page may change them again before the write is done): what it changes them from later. Also when the page is behind: what it
+      // changed is stored now, and changed back it was taken for never changed (a chat pinned and unpinned while the sync had just stored it stayed pinned, NOU-284).
       const fieldsWritten = new Map();
       const takenOut = new Set();
       const removedBefore = previous?.removed || {};
@@ -466,6 +467,7 @@ export function createWorkspaceStoreV2({
         const wholeHere = !isStub(conversation) || !mine || page.versions.get(id) === known?.fp;
         if (known && known.fp === fp) {
           entries[id] = known;
+          if (mine) fieldsWritten.set(id, canonical(stubShape(conversation)));
           if (wholeHere) based.set(id, fp); else behind = true;
           continue;
         }
@@ -511,6 +513,7 @@ export function createWorkspaceStoreV2({
               entries[id] = known;
               based.set(id, known.fp);
               alike.set(id, fp);
+              fieldsWritten.set(id, canonical(stubShape(conversation)));
               continue;
             }
             const both = other ? mergeVersions(toWrite, other, page.fieldsOf(id)) : null;
@@ -523,6 +526,7 @@ export function createWorkspaceStoreV2({
               if (both === other || fp === known.fp || said(both, json) === said(other)) {
                 entries[id] = known;
                 behind = true;
+                fieldsWritten.set(id, canonical(stubShape(conversation)));
                 continue;
               }
             }
@@ -635,7 +639,7 @@ export function createWorkspaceStoreV2({
         if (mine) {
           for (const [id, fp] of based) { page.versions.set(id, fp); page.sameAs.delete(id); }
           for (const [id, fp] of alike) page.sameAs.set(id, fp);
-          for (const [id, fields] of fieldsWritten) if (based.has(id)) page.stubFields.set(id, fields);
+          for (const [id, fields] of fieldsWritten) page.stubFields.set(id, fields);
           for (const id of removedIds) page.forget(id);
           page.shared = sharedBase;
           page.memory = memoryEntry?.fp ?? null;

@@ -232,6 +232,8 @@ function createSupabase({
             }
           };
         }
+        // (A database without the functions of 20261231100000; the real ones are in tests/database/sync-receipts.test.js and sync-two-devices.test.js.)
+        if (name === 'save_workspace_rows') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.save_workspace_rows' } };
         const table = rpcTables[name];
         if (!table) return { error: new Error(`Unexpected RPC: ${name}`) };
         if (name === 'upsert_workspace_conversations') {
