@@ -129,6 +129,8 @@ function chunkName(id) {
   // P2P sharing (src/app/vendors/sharing-vendor.js) loads its libraries together, each in its own file; the QR decoder only
   // where the browser cannot read a QR code itself (src/app/vendors/qr-scanner.js).
   if (id.includes('peerjs')) return 'vendor-sharing-peer';
+  // The sync password on a browser whose worker did not start (src/app/sync/vault-password-key.js).
+  if (id.includes('/node_modules/hash-wasm/')) return 'vendor-argon2';
   if (id.includes('/node_modules/jsqr/')) return 'vendor-sharing-qr-decoder';
   if (id.includes('qrcode')) return 'vendor-sharing-qrcode';
   if (id.includes('jszip')) return 'vendor-archive';

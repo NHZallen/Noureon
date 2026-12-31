@@ -11,6 +11,7 @@ import {
   forgetRememberedSyncVault,
   isSyncVaultUnlocked,
   lockSyncVault,
+  needsStrongerVaultRecord,
   readSyncVaultRecord,
   rememberedSyncVaultExpiry,
   unlockSyncVault,
@@ -111,6 +112,8 @@ export function createLocalKeyProtection({ storage, getUsername, area = globalTh
     async unlockWithPassword(password) {
       await unlockSyncVault({ storage, username: username(), password });
       emit('astra:sync-vault-unlocked', { username: username() });
+      const record = await readSyncVaultRecord(storage, username());
+      if (needsStrongerVaultRecord(record)) void import('../settings/settings-vault-renewal.js').then(({ strengthenVault }) => strengthenVault({ password, record })).catch(() => {});
     },
 
     /** The unlock with the data key of a passkey. */

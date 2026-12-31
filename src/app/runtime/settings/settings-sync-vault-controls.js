@@ -1,6 +1,7 @@
 import { createSyncNowControls } from './settings-sync-now-controls.js';
 import { createUserUidControls } from './settings-user-uid-controls.js';
 import { announceUser } from '../features/user-ready.js';
+import { isGuessablePassword } from '../../sync/guessable-password.js';
 import { isSyncVaultUnlocked, readSyncVaultRecord, syncVaultPolicy } from '../../sync/sync-vault.js';
 import { getSupabaseClient, isSupabaseConfigured } from '../../auth/supabase-client.js';
 import { readEmailLogin } from '../../auth/email-login-state.js';
@@ -274,6 +275,10 @@ export function createSettingsSyncVaultControls({
     }
     if (password !== confirmation) {
       throw new Error(text('cloudSyncPasswordMismatch', '兩次輸入的同步密碼不一致。'));
+    }
+    const user = getCurrentUser?.() || {};
+    if (isGuessablePassword(password, { about: [user.email, user.displayName] })) {
+      throw new Error(text('cloudSyncPasswordGuessable', '這組密碼太好猜。請混用字母和數字，或用幾個不相關的詞。'));
     }
   };
 

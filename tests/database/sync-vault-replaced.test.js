@@ -3,7 +3,7 @@ import test, { after, before, beforeEach } from 'node:test';
 
 import { createDatabase } from '../helpers/database/supabase-database.js';
 
-// supabase/migrations/20261231200000_sync_vault_replaced_whole.sql with the real SQL: the record of the sync password, the encrypted keys and the passkeys' slots change together or not at all, and a device
+// supabase/migrations/20261231200000_sync_vault_replaced_whole.sql and 20261231400000_vault_record_made_again.sql with the real SQL: the record of the sync password, the encrypted keys and the passkeys' slots change together or not at all, and a device
 // that is behind cannot put an older record back.
 
 let database;
@@ -137,4 +137,18 @@ test('a list of passkeys from before the password was changed cannot be put back
   await A1.query('delete from public.user_vault_recovery');
   assert.match((await A1.error(save, [ada, json([slot('a', 'old')])]))?.message || 'it worked', /sync_vault_changed/, 'a new row is looked at too');
   await A1.query(save, [ada, '[]']);
+});
+
+test('a record that is made again with the same data key leaves the passkeys as they are: one without the name of its key may stay, but not be changed or come new', async () => {
+  const slots = [slot('a', 'old'), slot('b', 'old')];
+  await start({ slots });
+  await A1.query(CALL, args({ from: { vault: OLD, keys: sealed('', 'old'), slots }, to: { vault: record('r1'), keys: sealed('k-r1'), slots } }));
+  assert.deepEqual((await kept(ada)).slots, slots);
+  const save = 'insert into public.user_vault_recovery (user_id, slots) values ($1, $2::jsonb) on conflict (user_id) do update set slots = excluded.slots';
+  for (const refused of [[slot('a', 'changed'), slots[1]], [...slots, slot('c', 'x')], [...slots, slot('c', 'x', 'k-r0')]]) assert.match((await A1.error(save, [ada, json(refused)]))?.message || 'it worked', /sync_vault_changed/);
+  for (const taken of [[slot('a', 'renamed', 'k-r1'), slots[1]], [slots[1], slot('c', 'x', 'k-r1')], [slots[1]]]) {
+    await A1.query(save, [ada, json(taken)]);
+    assert.deepEqual((await kept(ada)).slots, taken);
+  }
+  assert.match((await A1.error(save, [ada, json([slots[0], slots[1]])]))?.message || 'it worked', /sync_vault_changed/, 'one that was taken away does not come back');
 });

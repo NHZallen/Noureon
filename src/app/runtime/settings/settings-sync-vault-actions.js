@@ -10,6 +10,7 @@ import {
   unlockSyncVault
 } from '../../sync/sync-vault.js';
 import { readProtection } from '../security/local-key-rules.js';
+import { strengthenVault } from './settings-vault-renewal.js';
 
 export function bindSyncVaultActions(elements, {
   window, storage, getCurrentUser, showNotification, text, isBusy, setBusy, notifyError, requireMatchingPasswords, refreshSyncVaultControls, recoveryStore,
@@ -47,9 +48,11 @@ export function bindSyncVaultActions(elements, {
     try {
       const user = getCurrentUser();
       setBusy(true);
-      await unlockSyncVault({ storage, username: user.username, password: elements.unlockPassword.value });
+      const password = elements.unlockPassword.value;
+      await unlockSyncVault({ storage, username: user.username, password });
       elements.unlockPassword.value = '';
       dispatchUnlocked(user.username);
+      void strengthenVault({ password, record: await readSyncVaultRecord(storage, user.username), loadSlots: recoveryStore.load });
       showNotification(text('cloudSyncUnlockedNotice', '雲端同步已解鎖。'));
       await refreshSyncVaultControls();
     } catch (error) {

@@ -601,8 +601,12 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
   }
 
   // The vault was opened. What the cloud has is looked at first: an unlock says nothing about whose record is the later one, so it does not send this device's (whoever makes a record marks it itself).
-  async function handleSyncVaultUnlocked(event) {
-    if (event?.detail?.username !== username) return;
+  let settlingUnlock = Promise.resolve();
+  function handleSyncVaultUnlocked(event) {
+    if (event?.detail?.username === username) settlingUnlock = settlingUnlock.then(settleUnlock);
+    return settlingUnlock;
+  }
+  async function settleUnlock() {
     try {
       await fetchRemote();
       await reconcileKind('vault');
@@ -616,10 +620,11 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
 
   /**
    * A new data key (vault-renewal.js) for a changed password or a passkey that was taken away. Nothing else goes up or is applied meanwhile. Throws with the codes `vault-needs-connection` (nothing was
-   * changed) and `vault-changed-elsewhere` (another device was first: its record is taken).
+   * changed) and `vault-changed-elsewhere` (another device was first: its record is taken). It also makes the record again for a password that was just typed (`sameKey`).
    */
   async function renewVault(request) {
     if (globalThis.navigator?.onLine === false) throw Object.assign(new Error('Offline.'), { code: 'vault-needs-connection' });
+    await settlingUnlock;
     await waitForRunningFlush();
     if (pending.has('vault')) await flush();
     const { renewSyncVault } = await import('./vault-renewal.js');
@@ -630,15 +635,17 @@ export async function initializeCloudWorkspaceSync({ window, session, bootstrapQ
     let failed = null;
     try {
       const done = await renewSyncVault({ supabase, storage, username, keys, metaKey, fetchRemote, readStoredMeta, exclusive: withWorkspaceStorageExclusive }, request);
-      remoteWriteEpoch += 1;
-      remote = done.remote;
-      for (const kind of done.sensitiveSettled ? ['vault', 'sensitive'] : ['vault']) {
+      if (done) {
+        remoteWriteEpoch += 1;
+        remote = done.remote;
+      }
+      for (const kind of !done ? [] : done.sensitiveSettled ? ['vault', 'sensitive'] : ['vault']) {
         pending.delete(kind);
         waiting.delete(kind);
         kindErrors.delete(kind);
       }
-      if (done.sensitiveSettled) lastSyncedAt = Date.now();
-      if (done.keysChanged) window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: done.keysChanged }));
+      if (done?.sensitiveSettled) lastSyncedAt = Date.now();
+      if (done?.keysChanged) window.dispatchEvent(new window.CustomEvent('astra:cloud-sensitive-config', { detail: done.keysChanged }));
     } catch (error) {
       failed = error;
     } finally {

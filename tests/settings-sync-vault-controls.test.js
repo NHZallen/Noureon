@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { Window } from 'happy-dom';
 import { createSettingsSyncVaultControls } from '../src/app/runtime/settings/settings-sync-vault-controls.js';
-import { createAndUnlockSyncVault, lockSyncVault } from '../src/app/sync/sync-vault.js';
+import { createAndUnlockSyncVault, isSyncVaultUnlocked, lockSyncVault, readSyncVaultRecord } from '../src/app/sync/sync-vault.js';
 
 function createFixture(overrides = {}) {
   const window = new Window();
@@ -367,6 +367,31 @@ test('a sync password that is too short is reported in the person\'s language, n
   // Unlocking derives a key, which takes a moment.
   for (let waited = 0; notices.length === before && waited < 5000; waited += 20) await flush();
   assert.deepEqual(notices.at(-1), ['同步密碼不正確。', 'error']);
+});
+
+test('a new sync password that is easy to guess is not taken, one with the name of the person in it neither; an old one still opens the vault', async () => {
+  const notices = [];
+  const { window, controls, setCurrentUser, storage } = createFixture({ showNotification: (message, kind) => notices.push([message, kind]) });
+  setCurrentUser(cloudUser);
+  controls.ensureSyncVaultSettings();
+  await controls.refreshSyncVaultControls();
+  const field = (id) => window.document.getElementById(id);
+  for (const password of ['Password2026!', `${cloudUser.email.split('@')[0]}12345678`]) {
+    const before = notices.length;
+    field('sync-vault-create-password').value = password;
+    field('sync-vault-create-confirmation').value = password;
+    field('sync-vault-create-btn').click();
+    await flush();
+    assert.deepEqual(notices.slice(before), [['這組密碼太好猜。請混用字母和數字，或用幾個不相關的詞。', 'error']]);
+    assert.equal(await readSyncVaultRecord(storage, cloudUser.username), null);
+  }
+  await createAndUnlockSyncVault({ storage, username: cloudUser.username, password: 'Password2026!' });
+  lockSyncVault(cloudUser.username);
+  await controls.refreshSyncVaultControls();
+  field('sync-vault-unlock-password').value = 'Password2026!';
+  field('sync-vault-unlock-btn').click();
+  for (let waited = 0; !isSyncVaultUnlocked(cloudUser.username) && waited < 5000; waited += 20) await flush();
+  assert.ok(isSyncVaultUnlocked(cloudUser.username));
 });
 
 test('the errors Supabase answers in English are shown in the person\'s language when changing the login password', async () => {

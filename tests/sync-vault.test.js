@@ -61,8 +61,7 @@ test('sync vault stores only a salted encrypted verifier and rejects a wrong pas
   assert.ok(record.id && record.keyId);
   assert.equal(record.algorithm, 'AES-GCM');
   assert.ok(record.wrappedKey, 'the data key is kept wrapped by the password, never in the clear');
-  assert.equal(record.kdf, 'PBKDF2-SHA-256');
-  assert.equal(record.iterations, syncVaultPolicy.iterations);
+  assert.deepEqual([record.kdf, record.memory, record.passes], ['ARGON2ID', 32 * 1024, 3]);
   assert.equal('password' in record, false);
   assert.equal(JSON.stringify(record).includes(password), false);
   assert.ok(await unlockSyncVaultRecord(password, record, { cryptoProvider: webcrypto }));

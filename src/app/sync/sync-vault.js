@@ -1,5 +1,6 @@
 import { SERVICES, getService } from '../runtime/services.js';
 import { readProtection, writeProtection } from '../runtime/security/local-key-rules.js';
+import { KDF_PBKDF2, deriveLegacyKeyBytes, deriveVaultKey, hasOldPasswordKdf, newPasswordKdf } from './vault-password-key.js';
 const VAULT_VERSION = 1; // the version of the encrypted API keys (the payload), which did not change
 const LEGACY_RECORD_VERSION = 1;
 const RECORD_VERSION = 2;
@@ -8,7 +9,7 @@ const RENEWABLE_RECORD_VERSION = 3;
 const RECORD_VERSIONS = [LEGACY_RECORD_VERSION, RECORD_VERSION, RENEWABLE_RECORD_VERSION];
 // How many earlier data keys go along: a device that was closed for that many changes of the password still reads what it sealed for itself.
 const PREVIOUS_KEYS_KEPT = 20;
-const VAULT_ITERATIONS = 310000;
+const VAULT_ITERATIONS = 310000; // of the records from before Argon2id (vault-password-key.js)
 const VAULT_MIN_PASSWORD_LENGTH = 10;
 const VAULT_CHECK_TEXT = 'ASTRACHAT_SYNC_VAULT_V1';
 // username -> { key, keyId, previous: [{ keyId, key }] } of the vault that is open.
@@ -43,23 +44,6 @@ function requireVaultPassword(password) {
   if (typeof password !== 'string' || password.length < VAULT_MIN_PASSWORD_LENGTH) {
     throw withCode(new TypeError(`Sync vault password must contain at least ${VAULT_MIN_PASSWORD_LENGTH} characters.`), 'vault-password-too-short');
   }
-}
-
-async function deriveVaultKey(password, salt, iterations, cryptoProvider) {
-  const material = await cryptoProvider.subtle.importKey(
-    'raw',
-    encoder.encode(password),
-    'PBKDF2',
-    false,
-    ['deriveKey']
-  );
-  return cryptoProvider.subtle.deriveKey(
-    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
-    material,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  );
 }
 
 // Remembering the unlock on this device. After the sync password (or a passkey) has opened the vault, the data key is kept on this device so that a reload or a
@@ -181,11 +165,6 @@ const getSyncVaultBackupStorageKey = (username) => (username ? `chatSyncVaultV1B
 
 const importDataKey = (keyBytes, cryptoProvider) => cryptoProvider.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
 
-async function deriveLegacyKeyBytes(password, salt, iterations, cryptoProvider) {
-  const material = await cryptoProvider.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-  return new Uint8Array(await cryptoProvider.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, material, 256));
-}
-
 const checkIvOf = (record) => (record.version === LEGACY_RECORD_VERSION ? record.iv : record.checkIv);
 
 /** Whether these key bytes are the data key of this record (its check text opens with them). */
@@ -208,22 +187,23 @@ async function opensRecord(record, key, cryptoProvider) {
 
 const newId = (cryptoProvider) => bytesToBase64(cryptoProvider.getRandomValues(new Uint8Array(12))).replace(/\+/g, '-').replace(/\//g, '_');
 
-async function buildRecord(password, keyBytes, { cryptoProvider, iterations = VAULT_ITERATIONS, renewable = false }) {
+// `iterations`: a record of PBKDF2, as they were made before Argon2id (version 1 turned into 2, and the tests). `keyId`: the name of the data key, when it has one already.
+async function buildRecord(password, keyBytes, { cryptoProvider, iterations = 0, renewable = false, keyId = '' }) {
   requireVaultPassword(password);
+  const kdf = iterations ? { kdf: KDF_PBKDF2, iterations } : newPasswordKdf();
   const salt = cryptoProvider.getRandomValues(new Uint8Array(16));
   const iv = cryptoProvider.getRandomValues(new Uint8Array(12));
   const checkIv = cryptoProvider.getRandomValues(new Uint8Array(12));
-  const wrappingKey = await deriveVaultKey(password, salt, iterations, cryptoProvider);
+  const wrappingKey = await deriveVaultKey(password, salt, kdf, cryptoProvider);
   const key = await importDataKey(keyBytes, cryptoProvider);
   const wrapped = await cryptoProvider.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, keyBytes);
   const check = await cryptoProvider.subtle.encrypt({ name: 'AES-GCM', iv: checkIv }, key, encoder.encode(VAULT_CHECK_TEXT));
   return {
     record: {
       version: renewable ? RENEWABLE_RECORD_VERSION : RECORD_VERSION,
-      ...(renewable && { id: newId(cryptoProvider), keyId: newId(cryptoProvider) }),
+      ...(renewable && { id: newId(cryptoProvider), keyId: keyId || newId(cryptoProvider) }),
       algorithm: 'AES-GCM',
-      kdf: 'PBKDF2-SHA-256',
-      iterations,
+      ...kdf,
       salt: bytesToBase64(salt),
       iv: bytesToBase64(iv),
       wrappedKey: bytesToBase64(new Uint8Array(wrapped)),
@@ -237,12 +217,12 @@ async function buildRecord(password, keyBytes, { cryptoProvider, iterations = VA
 }
 
 /** A new record with a new random data key: { record, key, keyBytes }. */
-export async function createSyncVaultRecord(password, { cryptoProvider = globalThis.crypto, iterations = VAULT_ITERATIONS } = {}) {
+export async function createSyncVaultRecord(password, { cryptoProvider = globalThis.crypto, iterations } = {}) {
   return buildRecord(password, cryptoProvider.getRandomValues(new Uint8Array(32)), { cryptoProvider, iterations, renewable: true });
 }
 
 /** The record that takes the place of `record` (open with `keyBytes`): a new data key under `password`, and the earlier ones sealed with it. { record, key, keyBytes }. */
-export async function createRenewedVaultRecord({ record, keyBytes, password, cryptoProvider = globalThis.crypto, iterations = VAULT_ITERATIONS }) {
+export async function createRenewedVaultRecord({ record, keyBytes, password, cryptoProvider = globalThis.crypto, iterations }) {
   const made = await createSyncVaultRecord(password, { cryptoProvider, iterations });
   const earlier = [{ keyId: record.keyId || '', keyBytes }, ...await openPreviousKeys(record, await importDataKey(keyBytes, cryptoProvider), cryptoProvider)].slice(0, PREVIOUS_KEYS_KEPT);
   const previous = [];
@@ -252,6 +232,15 @@ export async function createRenewedVaultRecord({ record, keyBytes, password, cry
   }
   return { ...made, record: { ...made.record, previous } };
 }
+
+/** The record that takes the place of `record` with the same data key and the same password: only the way the password locks the key is a new one. { record, key, keyBytes }. */
+export async function createStrongerVaultRecord({ record, keyBytes, password, cryptoProvider = globalThis.crypto }) {
+  const made = await buildRecord(password, keyBytes, { cryptoProvider, renewable: true, keyId: record.keyId });
+  return { ...made, record: { ...made.record, previous: Array.isArray(record.previous) ? record.previous : [] } };
+}
+
+/** Whether the record kept on this device should be made again (createStrongerVaultRecord) now that the person has typed the password. */
+export const needsStrongerVaultRecord = hasOldPasswordKdf;
 
 // The data keys before this one: [{ keyId, keyBytes }], the latest first. One that does not open is left out.
 async function openPreviousKeys(record, key, cryptoProvider) {
@@ -269,10 +258,14 @@ async function openPreviousKeys(record, key, cryptoProvider) {
 // The vault is open from now on, with this data key of this record.
 async function holdOpen(username, record, keyBytes, cryptoProvider) {
   const key = await importDataKey(keyBytes, cryptoProvider);
+  await holdOpenWith(username, record, key, cryptoProvider);
+  return key;
+}
+
+async function holdOpenWith(username, record, key, cryptoProvider) {
   const previous = [];
   for (const entry of await openPreviousKeys(record, key, cryptoProvider)) previous.push({ keyId: entry.keyId, key: await importDataKey(entry.keyBytes, cryptoProvider) });
   unlockedVaults.set(username, { key, keyId: record.keyId || '', previous });
-  return key;
 }
 
 /** A record of version 1 (what the app made before 2026-11-12), kept for tests of the move to version 2. */
@@ -280,7 +273,7 @@ export async function createLegacySyncVaultRecord(password, { cryptoProvider = g
   requireVaultPassword(password);
   const salt = cryptoProvider.getRandomValues(new Uint8Array(16));
   const iv = cryptoProvider.getRandomValues(new Uint8Array(12));
-  const key = await deriveVaultKey(password, salt, iterations, cryptoProvider);
+  const key = await deriveVaultKey(password, salt, { iterations }, cryptoProvider);
   const check = await cryptoProvider.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(VAULT_CHECK_TEXT));
   return {
     record: {
@@ -297,7 +290,7 @@ export async function createLegacySyncVaultRecord(password, { cryptoProvider = g
   };
 }
 
-/** The bytes of the data key of a record, opened with the sync password (a record of version 1 or 2). A wrong password throws `vault-password-incorrect`. */
+/** The bytes of the data key of a record, opened with the sync password (a record of any version). A wrong password throws `vault-password-incorrect`. */
 export async function openSyncVaultRecordKeyBytes(password, record, { cryptoProvider = globalThis.crypto } = {}) {
   requireVaultPassword(password);
   if (!record || record.algorithm !== 'AES-GCM' || !RECORD_VERSIONS.includes(record.version)) {
@@ -306,11 +299,11 @@ export async function openSyncVaultRecordKeyBytes(password, record, { cryptoProv
   const salt = base64ToBytes(record.salt);
   const incorrect = () => withCode(new Error('Incorrect sync vault password.'), 'vault-password-incorrect');
   if (record.version === LEGACY_RECORD_VERSION) {
-    const keyBytes = await deriveLegacyKeyBytes(password, salt, record.iterations, cryptoProvider);
+    const keyBytes = await deriveLegacyKeyBytes(password, salt, record, cryptoProvider);
     if (!await verifySyncVaultKeyBytes(record, keyBytes, { cryptoProvider })) throw incorrect();
     return keyBytes;
   }
-  const wrappingKey = await deriveVaultKey(password, salt, record.iterations, cryptoProvider);
+  const wrappingKey = await deriveVaultKey(password, salt, record, cryptoProvider);
   try {
     return new Uint8Array(await cryptoProvider.subtle.decrypt({ name: 'AES-GCM', iv: base64ToBytes(record.iv) }, wrappingKey, base64ToBytes(record.wrappedKey)));
   } catch {
@@ -353,7 +346,7 @@ async function openAndUpgrade({ storage, username, password, cryptoProvider }) {
   if (!record) throw withCode(new Error('No sync vault password has been configured.'), 'vault-not-configured');
   const keyBytes = await openSyncVaultRecordKeyBytes(password, record, { cryptoProvider });
   if (record.version !== LEGACY_RECORD_VERSION) return keyBytes;
-  const upgraded = await buildRecord(password, keyBytes, { cryptoProvider });
+  const upgraded = await buildRecord(password, keyBytes, { cryptoProvider, iterations: VAULT_ITERATIONS });
   // (Kept until the cloud has the new form: tidySyncVaultLeftovers.)
   await storage.setItem(getSyncVaultBackupStorageKey(username), JSON.stringify(record));
   await writeRecord(storage, username, upgraded.record);
@@ -386,13 +379,16 @@ export const rememberRenewedSyncVault = ({ storage, username, keyBytes }) => rem
 
 /**
  * The record kept here may have been replaced since the vault was opened (another tab, another device). A data key that is not the record's is let go of; the unlock kept on this device opens it again when it
- * can. True when the vault is open with the key of its record.
+ * can. A record with the same data key (only the way the password locks it is a new one) leaves the vault open. True when the vault is open with the key of its record.
  */
 export async function followSyncVaultRecord({ storage, username, cryptoProvider = globalThis.crypto } = {}) {
   const open = unlockedVaults.get(username);
   if (!open) return false;
   const record = await readSyncVaultRecord(storage, username);
-  if (record && (record.keyId || '') === open.keyId && await opensRecord(record, open.key, cryptoProvider)) return true;
+  if (record && await opensRecord(record, open.key, cryptoProvider)) {
+    if ((record.keyId || '') !== open.keyId) await holdOpenWith(username, record, open.key, cryptoProvider);
+    return true;
+  }
   unlockedVaults.delete(username);
   return Boolean(record) && restoreRememberedSyncVault({ storage, username, cryptoProvider });
 }
@@ -487,6 +483,5 @@ export function lockSyncVault(username, { storage } = {}) {
 
 export const syncVaultPolicy = Object.freeze({
   version: VAULT_VERSION,
-  iterations: VAULT_ITERATIONS,
   minimumPasswordLength: VAULT_MIN_PASSWORD_LENGTH
 });

@@ -15,7 +15,7 @@ const SEED = Number(process.env.SEED || 1);
 const src = (path) => new URL(`../../src/app/${path}`, import.meta.url);
 const numbers = (seed) => { let state = seed >>> 0; return () => { state = (state + 0x6D2B79F5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
-// The password is stretched for real everywhere else; here it is asked for thousands of times.
+// The password is stretched for real everywhere else (PBKDF2, and Argon2id below); here it is asked for thousands of times.
 const { subtle } = globalThis.crypto;
 for (const name of ['deriveKey', 'deriveBits']) {
   const real = subtle[name].bind(subtle);
@@ -32,9 +32,10 @@ test.before(async () => {
   const values = new Map();
   globalThis.localStorage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
   for (const device of ['phone', 'computer']) {
-    const [vault, sync, seal, slots, passkey, renewal, services, coordinator] = await Promise.all(['sync/sync-vault.js', 'sync/cloud-workspace-sync.js', 'runtime/security/local-key-seal.js', 'sync/vault-recovery-slots.js',
-      'runtime/settings/settings-security-passkey.js', 'runtime/settings/settings-vault-renewal.js', 'runtime/services.js', 'sync/workspace-storage-coordinator.js'].map((path) => importForDevice(src(path), device)));
-    code[device] = { vault, sync, seal, slots, passkey, renewal, services, coordinator };
+    const [vault, sync, seal, slots, passkey, renewal, services, coordinator, passwordKey, slotsStore] = await Promise.all(['sync/sync-vault.js', 'sync/cloud-workspace-sync.js', 'runtime/security/local-key-seal.js', 'sync/vault-recovery-slots.js',
+      'runtime/settings/settings-security-passkey.js', 'runtime/settings/settings-vault-renewal.js', 'runtime/services.js', 'sync/workspace-storage-coordinator.js', 'sync/vault-password-key.js', 'runtime/settings/settings-vault-recovery-slots-store.js'].map((path) => importForDevice(src(path), device)));
+    Object.assign(passwordKey.passwordCost, { memory: 8, passes: 1 });
+    code[device] = { vault, sync, seal, slots, passkey, renewal, services, coordinator, slotsStore };
   }
   console.warn = () => {};
   console.info = () => {};
@@ -46,7 +47,7 @@ const never = () => new Promise(() => {});
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function createDevice({ name, userId, random, passkeyOf, hear }) {
-  const { vault, sync, seal: sealing, slots, passkey, renewal, services } = code[name];
+  const { vault, sync, seal: sealing, slots, passkey, renewal, services, slotsStore } = code[name];
   const username = `supabase:${userId}`;
   const keys = { vault: vault.getSyncVaultStorageKey(username), sensitive: `chatSensitiveConfig_v1_${username}` };
   const values = new Map([['chat_lastUser', username]]);
@@ -94,7 +95,11 @@ function createDevice({ name, userId, random, passkeyOf, hear }) {
       } }
     });
     const renew = renewal.createVaultRenewal({ getPasskeys: () => passkeys, confirmIdentity: async () => true, getSync: () => services.getService(services.SERVICES.workspaceSync) });
-    Object.assign(device.page, { api, passkeys, renew });
+    // What the page does behind an unlock with the password: a record from before Argon2id is made again.
+    const strengthen = async (password) => renewal.strengthenVault({
+      password, record: await vault.readSyncVaultRecord(storage, username), loadSlots: slotsStore.createRecoverySlotsStore({ getSupabase: () => cloud }).load, getSync: () => services.getService(services.SERVICES.workspaceSync)
+    });
+    Object.assign(device.page, { api, passkeys, renew, strengthen });
   };
   device.close = async () => {
     if (!device.page) return;
@@ -153,10 +158,19 @@ async function playRound(seed) {
     return null;
   };
   const unlock = async (device) => {
-    const found = await bytesWith(device, await device.record(), passwords);
+    // (A device that has not heard of a change is opened with the password of before.)
+    const found = await bytesWith(device, await device.record(), [...passwords, ...retired]);
     if (!found) return false;
-    await device.vault.unlockSyncVault({ storage: device.page.storage, username, password: found.password });
-    await device.unlocked();
+    try {
+      await device.vault.unlockSyncVault({ storage: device.page.storage, username, password: found.password });
+    } catch (error) {
+      if (error.code !== 'vault-password-incorrect') throw error; // the record of another device came in just now
+      return false;
+    }
+    await snapshot();
+    void device.unlocked();
+    const stronger = device.page.strengthen(found.password).catch((error) => { if (!/the page is gone/.test(error.message)) throw error; });
+    if (random() < 0.7) await stronger;
     return true;
   };
   const snapshot = async () => { const { vault_record: record } = await cloudRow(); if (record && !past.some((entry) => JSON.stringify(entry.record) === JSON.stringify(record))) past.push({ record, passwords: [...passwords, ...retired] }); };
@@ -214,8 +228,33 @@ async function playRound(seed) {
       const { vault_record: record } = await cloudRow();
       if (!record || !await device.vault.verifySyncVaultKeyBytes(record, found.keyBytes)) return 'behind';
       passkeys.set(credentialId, made);
-      await database.service.query('insert into public.user_vault_recovery (user_id, slots) values ($1, $2::jsonb) on conflict (user_id) do update set slots = excluded.slots', [userId, JSON.stringify([...await cloudSlots(), slot])]);
+      try {
+        await database.service.query('insert into public.user_vault_recovery (user_id, slots) values ($1, $2::jsonb) on conflict (user_id) do update set slots = excluded.slots', [userId, JSON.stringify([...await cloudSlots(), slot])]);
+      } catch (error) {
+        // The record was made again meanwhile (behind an unlock) and its data key has a name now.
+        if (!/sync_vault_changed/.test(error.message)) throw error;
+        passkeys.delete(credentialId);
+        return 'behind';
+      }
       return credentialId;
+    },
+    // A page from before this work, on a third device, changes the password: the record of version 2 is made again with the same data key.
+    async oldPageChanges(device) {
+      await snapshot();
+      const { vault_record: record } = await cloudRow();
+      const found = record?.version === 2 && await bytesWith(device, record, passwords);
+      if (!found) return 'cannot';
+      const next = `password number ${count += 1}`;
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const wrapping = await subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 1 }, await subtle.importKey('raw', new TextEncoder().encode(next), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+      const text = (bytes) => device.slots.bytesToBase64(new Uint8Array(bytes));
+      const made = { ...record, iterations: 1, salt: text(salt), iv: text(iv), wrappedKey: text(await subtle.encrypt({ name: 'AES-GCM', iv }, wrapping, found.keyBytes)) };
+      const written = await database.service.query('update public.user_workspaces set vault_record = $2::jsonb where user_id = $1 and vault_record = $3::jsonb returning user_id', [userId, JSON.stringify(made), JSON.stringify(record)]);
+      if (!written.length) return 'was second';
+      retired.push(...passwords);
+      passwords = [next];
+      return 'done';
     },
     async removePasskey(device) {
       const { slots, loaded } = await device.page.passkeys.reload();
@@ -272,19 +311,37 @@ async function playRound(seed) {
     }
     // Whoever kept an earlier record and its password reads nothing of what is there now.
     for (const old of past) {
-      if (!record.keyId || old.record.keyId === record.keyId) continue;
+      // (Every new data key puts the one before into `previous`; a record that was only made again has as many as before, and the same key.)
+      if ((old.record.previous || []).length === (record.previous || []).length) continue;
       const theirs = await bytesWith(first, old.record, [...old.passwords, ...retired, ...passwords]);
       if (theirs && sealed) await assert.rejects(first.vault.decryptSyncVaultPayload(sealed, await subtle.importKey('raw', theirs.keyBytes, 'AES-GCM', false, ['decrypt'])), `an earlier key opens what is there now ${why()}`);
     }
     await snapshot();
+    // Once more with the password on one device: the record is of today's kind then, under the same data key, and the other device did not have to unlock.
+    const [one, other] = random() < 0.5 ? devices : [...devices].reverse();
+    if (random() < 0.4 || !first.vault.needsStrongerVaultRecord(record)) return;
+    one.vault.lockSyncVault(username, { storage: one.page.storage });
+    await one.vault.unlockSyncVault({ storage: one.page.storage, username, password: present.password });
+    await one.unlocked();
+    await one.page.strengthen(present.password);
+    const stronger = (await cloudRow()).vault_record;
+    log.push(`${one.name} makes the record again`);
+    assert.equal(first.vault.needsStrongerVaultRecord(stronger), false, why());
+    if (record.keyId) assert.equal(stronger.keyId, record.keyId, why());
+    assert.deepEqual([...(await bytesWith(first, stronger, [present.password])).keyBytes], [...present.keyBytes], why());
+    for (let turn = 0; turn < 6 && other.vault.getUnlockedSyncVaultKeyId(username) !== stronger.keyId; turn += 1) { await other.page.api.syncNow(); await wait(); }
+    assert.ok(other.isOpen(), `${other.name} had to unlock ${why()}`);
+    assert.equal(other.vault.getUnlockedSyncVaultKeyId(username), stronger.keyId, why());
+    await settle();
   };
   const values = (device) => device.values.get(device.keys.sensitive);
 
   // It starts on one device; the record is of the form of today, or of one of the two before it.
   const [phone, computer] = devices;
   await phone.open();
-  const form = pick(['today', 'before', 'oldest']);
+  const form = pick(['today', 'yesterday', 'before', 'before', 'oldest']);
   if (form === 'today') await phone.vault.createAndUnlockSyncVault({ storage: phone.page.storage, username, password: passwords[0] });
+  else if (form === 'yesterday') await phone.page.storage.setItem(phone.keys.vault, JSON.stringify((await phone.vault.createSyncVaultRecord(passwords[0], { iterations: 1 })).record));
   else {
     const made = await phone.vault.createLegacySyncVaultRecord(passwords[0]);
     await phone.page.storage.setItem(phone.keys.vault, JSON.stringify(made.record));
@@ -293,11 +350,12 @@ async function playRound(seed) {
   log.push(`the vault is of ${form}`);
   await phone.page.api.queueLocalChange('vault');
   await phone.page.api.flush();
-  if (!phone.isOpen()) await unlock(phone);
+  if (!phone.isOpen()) await phone.vault.unlockSyncVault({ storage: phone.page.storage, username, password: passwords[0] });
   await computer.open();
-  await unlock(computer);
-  await settle();
-  const names = ['key', 'key', 'key', 'password', 'password', 'addPasskey', 'removePasskey', 'unlock', 'unlock', 'lock', 'reopen', 'reopen', 'close', 'sync', 'sync', 'trouble'];
+  await computer.vault.unlockSyncVault({ storage: computer.page.storage, username, password: passwords[0] });
+  await computer.unlocked();
+  if (random() < 0.5) await settle();
+  const names = ['key', 'key', 'key', 'password', 'password', 'addPasskey', 'removePasskey', 'oldPageChanges', 'unlock', 'unlock', 'lock', 'reopen', 'reopen', 'close', 'sync', 'sync', 'trouble'];
   try {
     for (let part = 0; part < 2; part += 1) {
       for (let step = 0; step < 12; step += 1) {

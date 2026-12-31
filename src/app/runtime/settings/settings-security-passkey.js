@@ -85,6 +85,9 @@ export function createPasskeyControls({
     state = { ...state, slots: kept, raw: kept };
   };
 
+  // A slot that is changed names the data key that is in it (the cloud asks for that once the record has a name for its key); one from before does not yet.
+  const named = (slot, record) => (record?.keyId && !slot.vault ? { ...slot, vault: record.keyId } : slot);
+
   // ----- the card
   function renderList() {
     const list = getElements().passkeyList;
@@ -178,7 +181,8 @@ export function createPasskeyControls({
     const label = String(answer ?? '').trim().slice(0, 40);
     if (!label || label === slot.label) return;
     if (!await confirmIdentity({ onlyIfSet: true })) return;
-    await keep((slots) => slots.map((entry) => (entry.id === slotId ? { ...entry, label, updatedAt: new Date().toISOString() } : entry)));
+    const record = await currentRecord();
+    await keep((slots) => slots.map((entry) => (entry.id === slotId ? named({ ...entry, label, updatedAt: new Date().toISOString() }, record) : entry)));
     await refresh();
   }
 
@@ -233,7 +237,7 @@ export function createPasskeyControls({
 
   // A slot from before gets its box now that its passkey answered. When it cannot be kept (the authenticator's code is asked for), it is at hand for this visit.
   async function giveBox(slot, secret, keyBytes) {
-    const boxed = await addSlotBox(slot, { secret, keyBytes });
+    const boxed = named(await addSlotBox(slot, { secret, keyBytes }), await currentRecord());
     const same = JSON.stringify(slot);
     const put = (slots) => slots.map((entry) => (JSON.stringify(entry) === same ? boxed : entry));
     state = { ...state, slots: put(state.slots) };

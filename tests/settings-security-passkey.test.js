@@ -10,7 +10,7 @@ import { deviceName } from '../src/app/runtime/security/device-name.js';
 import { bytesToBase64, openRecoverySlot } from '../src/app/sync/vault-recovery-slots.js';
 
 const user = { username: 'supabase:user-123', email: 'person@example.com', authProvider: 'supabase' };
-// The sync password is stretched with PBKDF2 (310000 rounds) each time it is checked or changed: a few hundred ms in a test.
+// The sync password is stretched with Argon2id each time it is checked or changed: a few hundred ms in a test.
 const flush = () => new Promise((resolve) => setTimeout(resolve, 900));
 const secretFor = (credentialId) => Uint8Array.from({ length: 32 }, (_, index) => (credentialId.charCodeAt(credentialId.length - 1) + index) % 256);
 
