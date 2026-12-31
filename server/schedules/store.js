@@ -7,8 +7,9 @@ const SHARES = 'scheduled_task_shares';
 // (Without the template and the envelope: what a list needs.)
 const LISTED = 'id,user_id,conversation_id,run_conversation_id,new_chat,title,emoji,prompt,status,schedule,time_zone,next_run_at,last_run_at,last_status,last_error,failures,run_id,origin_id,created_at,updated_at,model:template->model,effort:template->request->>reasoningEffort,language:template->request->>language,web:template->tools->>webSearch,advanced:template->tools->>advanced';
 
+export const aad = (userId, id) => ({ userId, messageId: `schedule:${id}` });
+
 export function createScheduleStore({ db, vault }) {
-  const aad = (userId, id) => ({ userId, messageId: `schedule:${id}` });
   const mine = (userId, id) => ({ user_id: `eq.${userId}`, id: `eq.${id}` });
   const first = (rows) => (Array.isArray(rows) ? rows[0] || null : null);
   return {

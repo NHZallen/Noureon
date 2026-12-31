@@ -221,10 +221,12 @@ export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, li
 
   const lines = [];
   const serverPort = apiPort || 20_000 + Math.floor(Math.random() * 20_000);
+  // What the operator changed in the environment since (restartServer).
+  let settings = {};
   const start = () => {
     const child = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(`const real = globalThis.fetch; globalThis.fetch = async (input, init = {}) => { const url = String(input?.url || input); if (url.startsWith('https://stack.supabase.test')) return real(url.replace('https://stack.supabase.test', '${supabaseUrl}'), init); return real('http://127.0.0.1:${provider.address().port}/', { method: 'POST', body: JSON.stringify({ url, body: typeof init.body === 'string' ? init.body : '' }), signal: init.signal }); };`)}`, 'server/main.js'], {
       cwd: new URL('../../', import.meta.url).pathname,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(serverPort), SUPABASE_URL: 'https://stack.supabase.test', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_KEY: `x.${b64({ role: 'service_role' })}.x`, KEY_ENCRYPTION_KEY: encryptionKey, ALLOWED_ORIGINS: appUrl }
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(serverPort), SUPABASE_URL: 'https://stack.supabase.test', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_KEY: `x.${b64({ role: 'service_role' })}.x`, KEY_ENCRYPTION_KEY: encryptionKey, ALLOWED_ORIGINS: appUrl, ...settings }
     });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => lines.push(...String(data).split('\n').filter(Boolean)));
     return child;
@@ -235,7 +237,7 @@ export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, li
   const isUp = async () => { for (let tries = 0; tries < 100; tries += 1) { if (await fetch(`${apiUrl}/healthz`).then((response) => response.ok, () => false)) return; await new Promise((resolve) => setTimeout(resolve, 100)); } throw new Error(`The server did not start:\n${lines.slice(-10).join('\n')}`); };
   await isUp();
   return {
-    supabaseUrl, apiUrl, database, files, problems, lines, asked, answer,
+    supabaseUrl, apiUrl, database, files, problems, lines, asked, answer, encryptionKey,
     /** A person with an account: { id, email, session } (`session` as the browser keeps it). */
     async addPerson({ email = `p${people.size + 1}@example.test`, fullName = '' } = {}) {
       const id = await database.createUser(email);
@@ -244,8 +246,8 @@ export async function startFullStack({ appUrl, apiPort = 0, supabasePort = 0, li
       people.set(id, person);
       return { id, email, session: sessionOf(person) };
     },
-    /** The server ends as at a new version, and another takes its place. */
-    async restartServer() { const gone = new Promise((resolve) => child.once('exit', resolve)); child.kill('SIGTERM'); await gone; child = start(); await isUp(); },
+    /** The server ends as at a new version, and another takes its place. `changed`: settings of its environment that are other from now on. */
+    async restartServer(changed = {}) { settings = { ...settings, ...changed }; const gone = new Promise((resolve) => child.once('exit', resolve)); child.kill('SIGTERM'); await gone; child = start(); await isUp(); },
     async close() { child.kill('SIGKILL'); endLive(); supabase.closeAllConnections(); provider.closeAllConnections(); supabase.close(); provider.close(); await database.close(); }
   };
 }

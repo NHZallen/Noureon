@@ -25,10 +25,12 @@ export function loadConfig(env = process.env) {
   // Running replies needs the service key (to write the person's messages) and a master key (to seal the keys kept for a reply);
   // without both the server still answers /healthz and /v1/whoami, and says replies are unavailable.
   const serviceKey = String(env.SUPABASE_SERVICE_KEY || '');
-  const encryptionVersion = Number(env.KEY_ENCRYPTION_KEY_VERSION || 1);
-  const encryptionKeys = [];
-  if (env.KEY_ENCRYPTION_KEY) encryptionKeys.push({ version: encryptionVersion, key: String(env.KEY_ENCRYPTION_KEY) });
-  if (env.KEY_ENCRYPTION_KEY_PREVIOUS && encryptionVersion > 1) encryptionKeys.push({ version: encryptionVersion - 1, key: String(env.KEY_ENCRYPTION_KEY_PREVIOUS) });
+  // The master keys: the one that seals, and those that were used before it (the latest first, separated by commas), which only open. How to replace one: server/README.md. The version is a number kept beside
+  // what is sealed; it follows from how many there were before, and opening does not depend on it (key-vault.js), so a wrong one locks nothing.
+  const currentKey = String(env.KEY_ENCRYPTION_KEY || '').trim();
+  const previousKeys = [...new Set(list(env.KEY_ENCRYPTION_KEY_PREVIOUS))].filter((key) => key !== currentKey);
+  const encryptionVersion = Number(env.KEY_ENCRYPTION_KEY_VERSION || previousKeys.length + 1);
+  const encryptionKeys = currentKey ? [currentKey, ...previousKeys].map((key, age) => ({ version: Math.max(1, encryptionVersion - age), key })) : [];
   if (Boolean(serviceKey) !== (encryptionKeys.length > 0)) problems.push('SUPABASE_SERVICE_KEY and KEY_ENCRYPTION_KEY go together: set both or neither');
   if (!Number.isInteger(encryptionVersion) || encryptionVersion < 1) problems.push('KEY_ENCRYPTION_KEY_VERSION must be a whole number from 1');
   // The sandbox host (sandbox-host/README.md): where Python runs for replies in Advanced mode. Both or neither.
@@ -81,6 +83,8 @@ export function loadConfig(env = process.env) {
     supabaseAnonKey,
     serviceKey,
     encryptionKeys: Object.freeze(encryptionKeys),
+    // How long after the start what was sealed with an earlier key is sealed again (key-reseal.js); set by tests.
+    keyResealAfterMs: Number(env.KEY_RESEAL_AFTER_MS) || 0,
     runsConfigured: Boolean(serviceKey && encryptionKeys.length),
     sandboxUrl,
     sandboxToken,

@@ -33,7 +33,7 @@ test('keys are sealed for one person and one message, and nothing else opens the
   const flipped = Buffer.from(sealed, 'base64');
   flipped[0] ^= 1;
   assert.throws(() => vault.open([prefix, iv, tag, flipped.toString('base64')].join('.'), 1, { userId: USER, messageId: MESSAGE }), /cannot be opened/, 'a changed byte');
-  assert.throws(() => vault.open(envelope, 2, { userId: USER, messageId: MESSAGE }), /cannot be opened/, 'an unknown key version');
+  assert.throws(() => createKeyVault([{ version: 1, key: masterKey() }]).open(envelope, 1, { userId: USER, messageId: MESSAGE }), /cannot be opened/, 'another master key');
   assert.throws(() => vault.open('garbage', 1, { userId: USER, messageId: MESSAGE }), /cannot be opened/);
   assert.notEqual(vault.seal(secrets, { userId: USER, messageId: MESSAGE }).envelope, envelope, 'a fresh nonce each time');
 });

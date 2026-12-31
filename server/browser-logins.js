@@ -30,7 +30,7 @@ export function originOf(text) {
   }
 }
 
-const aadOf = (id) => ({ messageId: `browser-login:${id}` });
+export const aadOf = (id) => ({ messageId: `browser-login:${id}` });
 const fact = (row) => ({ id: row.id, name: row.name, origins: row.origins, createdAt: row.created_at, lastUsedAt: row.last_used_at });
 
 export function createBrowserLogins({ db, vault, now = () => new Date(), makeId = randomUUID }) {

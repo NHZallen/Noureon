@@ -35,7 +35,7 @@ export class ConnectorError extends Error {
   }
 }
 
-const aadOf = (connectorId) => ({ messageId: `mcp:${connectorId}` });
+export const aadOf = (connectorId) => ({ messageId: `mcp:${connectorId}` });
 const toolHash = (tool) => createHash('sha256').update(JSON.stringify([tool.name, tool.description, tool.inputSchema])).digest('hex').slice(0, 32);
 const asArray = (value) => (Array.isArray(value) ? value : []);
 const asObject = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
@@ -506,8 +506,9 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
  * Keeps the clients that dynamic registration gave (the table mcp_oauth_clients), for server/mcp/oauth.js `resolveClient`. The secret that a registration may give is kept sealed
  * (the vault, bound to the key of the row); a row whose secret cannot be opened (the master key was replaced without the old one) is as if there were none, and the client is registered again.
  */
+export const clientAad = (key) => ({ userId: 'mcp-oauth-clients', messageId: `client:${key}` });
 export function createDbClientStore(db, vault = null) {
-  const aad = (key) => ({ userId: 'mcp-oauth-clients', messageId: `client:${key}` });
+  const aad = clientAad;
   return {
     async get(key) {
       const rows = await db.select('mcp_oauth_clients', { filters: { key: `eq.${key}` }, limit: 1 });

@@ -124,6 +124,34 @@ export function createBrowserProfileStore({ db, vault, url, serviceKey, fetchImp
       await db.upsert('browser_profiles', { user_id: userId, object_path: path, size_bytes: blob.length, key_version: keyVersion, updated_at: stamp, last_used_at: stamp }, { onConflict: 'user_id' });
       return { sizeBytes: blob.length };
     },
+    /**
+     * Seals a stored login state again with the master key of today: 'current' (it was already), 'moved', 'busy' (used within the last day: a browser may be running, and it is sealed anew when that ends),
+     * 'unreadable' (no key opens it; it stays as it is) or 'gone'.
+     */
+    async reseal(userId) {
+      const path = pathOf(userId);
+      const facts = await row(userId);
+      if (!facts) return 'gone';
+      const isBusy = (one) => [one.last_used_at, one.updated_at].some((at) => now() - Date.parse(at || 0) < DAY_MS);
+      if (isBusy(facts)) return 'busy';
+      const response = await fetchImpl(objectUrl(path), { headers: auth, signal: AbortSignal.timeout(timeoutMs) });
+      if (!response.ok) throw new BrowserProfileError(`The login state could not be read (${response.status}).`, 'failed', response.status);
+      let opened;
+      try {
+        opened = vault.inspectBlob(Buffer.from(await response.arrayBuffer()), facts.key_version, sealing(userId));
+      } catch {
+        return 'unreadable';
+      }
+      if (opened.current) return 'current';
+      const { blob, keyVersion } = vault.sealBlob(opened.bytes, sealing(userId));
+      const still = await row(userId);
+      if (!still) return 'gone';
+      if (isBusy(still)) return 'busy';
+      const kept = await fetchImpl(objectUrl(path), { method: 'POST', headers: { ...auth, 'Content-Type': 'application/octet-stream', 'x-upsert': 'true' }, body: blob, signal: AbortSignal.timeout(timeoutMs) });
+      if (!kept.ok) throw new BrowserProfileError(`The login state could not be kept (${kept.status}).`, 'failed', kept.status);
+      await db.update('browser_profiles', { user_id: `eq.${userId}` }, { key_version: keyVersion }, { returning: 'user_id' });
+      return 'moved';
+    },
     /** Sites to log out of when the next browser starts (a person logged out or deleted a password while no browser was running). */
     async addPendingClear(userId, sites) {
       const wanted = [...new Set((Array.isArray(sites) ? sites : []).map((site) => String(site).toLowerCase()).filter((site) => SITE.test(site)))];

@@ -14,7 +14,10 @@ import { createSpaces } from './spaces/service.js';
 import { createSpaceSharing } from './spaces/share.js';
 import { createSpaceStore } from './spaces/store.js';
 import { createMailer } from './mailer.js';
+import { createBrowserProfileStore } from './browser-profile-store.js';
+import { createKeyReseal } from './key-reseal.js';
 import { createKeyVault } from './key-vault.js';
+import { createPictureLinkKeys } from './picture-link-keys.js';
 import { createLogger } from './log.js';
 import { createMetrics } from './metrics.js';
 import { LIMITS } from './protocol.js';
@@ -80,6 +83,8 @@ let projectInvites = null;
 let securityNotices = null;
 let files = null;
 let sweeper = null;
+let pictureKeys; // (without a database: the ones made from the settings alone, app.js)
+let keyReseal = null;
 let checkRunsStore = async () => {};
 let checkSandbox = async () => {};
 const SANDBOX_CHECK_MS = 10 * 60 * 1000;
@@ -111,6 +116,9 @@ if (config.runsConfigured) {
       said = event;
     });
     const vault = createKeyVault(config.encryptionKeys);
+    // What is kept sealed is sealed again when the master key was replaced (server/README.md, 更換主金鑰).
+    pictureKeys = createPictureLinkKeys({ secrets: config.encryptionKeys.map((one) => one.key), db, vault });
+    keyReseal = createKeyReseal({ db, vault, links: pictureKeys, profiles: createBrowserProfileStore({ db, vault, url: config.supabaseUrl, serviceKey: config.serviceKey, log }), log, ...(config.keyResealAfterMs ? { firstAfterMs: config.keyResealAfterMs } : {}) });
     credentials = createCredentialStore({ db, vault });
     connectors = createConnectorService({ db, vault, log, config: { allowed: config.connectorAllowed, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), waitlistTo: config.waitlistTo, preregistered: config.connectorPreregistered, redirectUri: config.connectorRedirectUri, cimdUrl: config.connectorClientId, identity: { clientUri: config.siteUrl, logoUri: `${config.siteUrl}/logo-small.png`, tosUri: `${config.siteUrl}/terms`, policyUri: `${config.siteUrl}/privacy` }, clientStore: createDbClientStore(db, vault) } });
     browser = createBrowserService({ config: config.browser, db, vault, url: config.supabaseUrl, serviceKey: config.serviceKey, log, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), alertTo: config.reportTo });
@@ -135,7 +143,7 @@ if (config.runsConfigured) {
 }
 
 const sessionKeys = createSessionKeys({ supabaseUrl: config.supabaseUrl, log });
-const server = createServer(createApp({ sessionKeys, config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser, schedules, spaceParts }));
+const server = createServer(createApp({ sessionKeys, config, log, metrics, instance, runs, credentials, files, connectors, memoryRebuild, shares, projectReader, projectInvites, securityNotices, browser, schedules, spaceParts, pictureKeys, keyReseal }));
 // A long request (a reply that streams) is never cut by these; the replies themselves run apart from the request.
 server.requestTimeout = 60_000;
 server.headersTimeout = 30_000;
@@ -152,6 +160,7 @@ server.listen(config.port, () => {
   schedules?.start();
   spaceParts.spaces?.start();
   sweeper?.start();
+  keyReseal?.start();
   shares?.start();
 });
 
@@ -160,6 +169,7 @@ const stop = async (signal) => {
   server.close();
   sessionKeys.stop();
   sweeper?.stop();
+  keyReseal?.stop();
   schedules?.stop();
   spaceParts.spaces?.stop();
   shares?.stop();

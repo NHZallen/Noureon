@@ -64,11 +64,13 @@ const LINK = /^\/v1\/pictures\/([A-Za-z0-9_-]{27})\/([A-Za-z0-9_-]{8,2800})$/;
 
 const isAddress = (value) => typeof value === 'string' && value.length <= PICTURE_LIMITS.urlChars && /^https?:\/\/[^\s]+$/i.test(value);
 
-/** `secrets`: the server's own secrets, the newest first (links made with an older one stay good). Returns a handler of the same form as the relay's: resolves 0 when the address is not one of these. */
-export function createPictures({ secrets = [], allowedOrigins = [], load = fetchPublic, limits = PICTURE_LIMITS, now = Date.now } = {}) {
-  const keys = secrets.filter(Boolean).map((secret) => createHmac('sha256', secret).update('noureon picture links 1').digest());
+/** The key links are signed with, made from one of the server's own secrets. */
+export const pictureLinkKey = (secret) => createHmac('sha256', secret).update('noureon picture links 1').digest();
+
+/** `keys()`: the keys of the links (`pictureLinkKey`), the one that signs first; links made with the others stay good, as a chat keeps them. Returns a handler of the same form as the relay's: resolves 0 when the address is not one of these. */
+export function createPictures({ keys: linkKeys = () => [], allowedOrigins = [], load = fetchPublic, limits = PICTURE_LIMITS, now = Date.now } = {}) {
   const mark = (key, address) => createHmac('sha256', key).update(address).digest().subarray(0, 20).toString('base64url');
-  const linkTo = (address) => `/v1/pictures/${mark(keys[0], address)}/${Buffer.from(address).toString('base64url')}`;
+  const linkTo = (address) => `/v1/pictures/${mark(linkKeys()[0], address)}/${Buffer.from(address).toString('base64url')}`;
   const asks = createRateLimiter({ limit: limits.asksPerMinute, windowMs: 60_000, now });
   const looks = createRateLimiter({ limit: limits.looksPerMinute, windowMs: 60_000, now });
 
@@ -179,7 +181,7 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
   });
 
   return async function pictures(request, response, { url, address, origin, corsHeaders, securityHeaders }) {
-    if (!keys.length || !url.pathname.startsWith('/v1/pictures')) return 0;
+    if (!linkKeys().length || !url.pathname.startsWith('/v1/pictures')) return 0;
     const answer = (status, body) => {
       if (response.headersSent || response.destroyed) return status;
       const text = JSON.stringify(body);
@@ -218,7 +220,7 @@ export function createPictures({ secrets = [], allowedOrigins = [], load = fetch
     if (!looks.take(address)) return refuse(429, 'Too many requests; wait a minute.');
     const target = Buffer.from(link[2], 'base64url').toString('utf8');
     const given = Buffer.from(link[1]);
-    if (!keys.some((key) => timingSafeEqual(given, Buffer.from(mark(key, target)))) || !isAddress(target)) return refuse(404, 'Not found.');
+    if (!linkKeys().some((key) => timingSafeEqual(given, Buffer.from(mark(key, target)))) || !isAddress(target)) return refuse(404, 'Not found.');
     let picture;
     try {
       const bytes = await get(target, gone.signal);

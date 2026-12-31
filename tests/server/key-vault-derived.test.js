@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import test from 'node:test';
 
-import { createCredentialStore } from '../../server/cli-credentials.js';
+import { loadConfig } from '../../server/config.js';
 import { createKeyVault } from '../../server/key-vault.js';
 
 const MASTER = randomBytes(32);
@@ -23,7 +23,7 @@ test('what is sealed now is in the form with a key of the person, and opens only
   const vault = vaultOf();
   const { envelope, keyVersion } = vault.seal({ gemini: 'AIza-secret' }, { userId: ADA, messageId: 'm1' });
   assert.match(envelope, /^nk2\./);
-  assert.equal(vault.isCurrent(envelope, keyVersion), true);
+  assert.equal(vault.inspect(envelope, keyVersion, { userId: ADA, messageId: 'm1' }).current, true);
   assert.deepEqual(vault.open(envelope, keyVersion, { userId: ADA, messageId: 'm1' }), { gemini: 'AIza-secret' });
   assert.throws(() => vault.open(envelope, keyVersion, { userId: BOB, messageId: 'm1' }), /cannot be opened/);
   assert.throws(() => vault.open(envelope, keyVersion, { userId: ADA, messageId: 'm2' }), /cannot be opened/);
@@ -45,7 +45,7 @@ test('the older form (the master key itself) still opens, is not current, and a 
   const vault = vaultOf();
   const old = legacyEnvelope({ v: 'kept' }, { userId: ADA, messageId: 'm1' });
   assert.deepEqual(vault.open(old, 1, { userId: ADA, messageId: 'm1' }), { v: 'kept' });
-  assert.equal(vault.isCurrent(old, 1), false);
+  assert.equal(vault.inspect(old, 1, { userId: ADA, messageId: 'm1' }).current, false);
   assert.throws(() => vaultOf(1, randomBytes(32)).open(old, 1, { userId: ADA, messageId: 'm1' }), /cannot be opened/);
   const parts = vault.seal({ v: 'x' }, { userId: ADA, messageId: 'm1' }).envelope.split('.');
   parts[3] = Buffer.from(parts[3], 'base64').map((byte, index) => (index === 0 ? byte ^ 1 : byte)).toString('base64');
@@ -59,33 +59,37 @@ test('a master key that is replaced: the new one seals, the previous one still o
   const next = randomBytes(32);
   const both = createKeyVault([{ version: 2, key: next.toString('base64') }, { version: 1, key: previous.toString('base64') }]);
   assert.deepEqual(both.open(sealedThen.envelope, 1, { userId: ADA, messageId: 'm' }), { v: 'then' });
-  assert.equal(both.isCurrent(sealedThen.envelope, 1), false, 'sealed again under the new master when it is read');
+  assert.equal(both.inspect(sealedThen.envelope, 1, { userId: ADA, messageId: 'm' }).current, false, 'to be sealed again under the new master (key-reseal.js)');
   assert.deepEqual(both.open(legacyEnvelope({ v: 'old form' }, { userId: ADA, messageId: 'm' }, previous), 1, { userId: ADA, messageId: 'm' }), { v: 'old form' });
   assert.equal(both.seal({ v: 'now' }, { userId: ADA, messageId: 'm' }).keyVersion, 2);
 });
 
-test('a credential sealed in the older form is sealed again with the person\'s own key when it is read, and only if the row did not change meanwhile', async () => {
-  const vault = vaultOf();
-  const row = { user_id: ADA, name: 'GITHUB_TOKEN', envelope: legacyEnvelope({ value: 'ghp_old' }, { userId: ADA, messageId: 'credential:GITHUB_TOKEN' }), key_version: 1, updated_at: '2026-11-01T00:00:00.000Z' };
-  const rows = [row];
-  const matches = (filters) => (entry) => Object.entries(filters || {}).every(([column, condition]) => {
-    const [op, ...rest] = String(condition).split('.');
-    const value = rest.join('.');
-    return op === 'eq' ? String(entry[column]) === value : value.replace(/^\(|\)$/g, '').split(',').includes(String(entry[column]));
-  });
-  const updates = [];
-  const db = {
-    select: async (table, { filters } = {}) => rows.filter(matches(filters)).map((entry) => ({ ...entry })),
-    update: async (table, filters, values) => { updates.push(filters); const hit = rows.filter(matches(filters)); hit.forEach((entry) => Object.assign(entry, values)); return hit; }
-  };
-  const store = createCredentialStore({ db, vault });
+test('the number kept beside an envelope or a file only says which key to try first: a forgotten or wrong one locks nothing, and is not taken for the present form', () => {
+  const [first, second, third] = [randomBytes(32), randomBytes(32), randomBytes(32)].map((key) => key.toString('base64'));
+  const of = { userId: ADA, messageId: 'm' };
+  const file = { userId: ADA, purpose: 'browser-profile', objectId: 'profile' };
+  const then = createKeyVault([{ version: 1, key: first }]);
+  const sealed = then.seal({ v: 1 }, of);
+  const blob = then.sealBlob(Buffer.from('kept'), file);
+  // The number was not raised when the key was replaced: both are called 1.
+  const now = createKeyVault([{ version: 1, key: second }, { version: 1, key: first }]);
+  assert.deepEqual(now.inspect(sealed.envelope, 1, of), { value: { v: 1 }, current: false });
+  assert.deepEqual([now.inspectBlob(blob.blob, 1, file).bytes.toString(), now.inspectBlob(blob.blob, 1, file).current], ['kept', false]);
+  for (const version of [1, 2, 7, null]) assert.deepEqual(now.open(sealed.envelope, version, of), { v: 1 });
+  const again = now.seal({ v: 1 }, of);
+  assert.equal(now.inspect(again.envelope, again.keyVersion, of).current, true);
+  assert.equal(now.inspect(again.envelope, 9, of).current, false, 'the present key under another number: written again with the right one');
+  const without = createKeyVault([{ version: 3, key: third }]);
+  assert.throws(() => without.open(sealed.envelope, 1, of), /cannot be opened/);
+  assert.throws(() => without.openBlob(blob.blob, 1, file), /cannot be opened/);
+});
 
-  assert.deepEqual(await store.values(ADA, ['GITHUB_TOKEN']), { GITHUB_TOKEN: 'ghp_old' });
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.match(rows[0].envelope, /^nk2\./);
-  assert.equal(updates.length, 1);
-  assert.equal(updates[0].envelope.startsWith('eq.nk1.'), true, 'the write is guarded by the envelope that was read');
-  assert.deepEqual(await store.values(ADA, ['GITHUB_TOKEN']), { GITHUB_TOKEN: 'ghp_old' });
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(updates.length, 1, 'once it is in the current form it is not written again');
+test('the settings: any number of earlier keys, the latest first; the version follows from how many there are, and the present key is not listed twice', () => {
+  const settings = { SUPABASE_URL: 'https://project.supabase.example', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_KEY: 'service' };
+  const keysOf = (env) => loadConfig({ ...settings, ...env }).encryptionKeys.map(({ version, key }) => `${version}${key}`);
+  assert.deepEqual(keysOf({ KEY_ENCRYPTION_KEY: 'A' }), ['1A']);
+  assert.deepEqual(keysOf({ KEY_ENCRYPTION_KEY: 'B', KEY_ENCRYPTION_KEY_PREVIOUS: 'A' }), ['2B', '1A']);
+  assert.deepEqual(keysOf({ KEY_ENCRYPTION_KEY: ' C ', KEY_ENCRYPTION_KEY_PREVIOUS: ' B , A,, C ,B' }), ['3C', '2B', '1A']);
+  assert.deepEqual(keysOf({ KEY_ENCRYPTION_KEY: 'B', KEY_ENCRYPTION_KEY_VERSION: '1', KEY_ENCRYPTION_KEY_PREVIOUS: 'A' }), ['1B', '1A'], 'a version that was not raised');
+  assert.deepEqual(keysOf({ KEY_ENCRYPTION_KEY: 'B', KEY_ENCRYPTION_KEY_VERSION: '5', KEY_ENCRYPTION_KEY_PREVIOUS: 'A' }), ['5B', '4A']);
 });

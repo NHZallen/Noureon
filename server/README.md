@@ -8,7 +8,7 @@
 
 | 端點 | 需要登入 | 說明 |
 |---|---|---|
-| `GET /healthz` | 否 | 伺服器是否活著，回傳版本、執行時間與 Python 沙盒上次檢查的結果（`sandbox`：`ok`、`down`、`unknown`、`off`；每 10 分鐘檢查一次） |
+| `GET /healthz` | 否 | 伺服器是否活著，回傳版本、執行時間與 Python 沙盒上次檢查的結果（`sandbox`：`ok`、`down`、`unknown`、`off`；每 10 分鐘檢查一次），以及加密保存的資料狀況（`keys`：`old` 是還用舊主金鑰鎖著的筆數，`unreadable` 是沒有鑰匙打得開的筆數；見「更換主金鑰」） |
 | `GET /v1/whoami` | 是 | 回傳目前登入者的 id，用來確認「瀏覽器的登入」和「伺服器」接得上 |
 | `POST /v1/runs/validate` | 是 | 檢查一份回覆請求的格式，不會真的執行（S1 的 `POST /v1/runs` 會用同一份檢查） |
 | `POST /v1/research` | 是 | 開始一次深度研究（請求內 `kind: 'research'`、`research.topic`）；一般回覆走 `POST /v1/runs`，兩個位址互不接對方的請求 |
@@ -30,7 +30,8 @@
 | `SUPABASE_URL` | 專案網址，跟網站用的 `VITE_SUPABASE_URL` 一樣 |
 | `SUPABASE_PUBLISHABLE_KEY` | 公開金鑰，跟網站用的 `VITE_SUPABASE_PUBLISHABLE_KEY` 一樣（不是服務金鑰） |
 | `ALLOWED_ORIGINS` | 選填，允許從哪些網站呼叫，用逗號分隔；不填就是 `https://noureon.com` 與 `https://www.noureon.com` |
-| `SUPABASE_SERVICE_KEY`、`KEY_ENCRYPTION_KEY` | 伺服器代寫回覆用的服務金鑰與加密暫存金鑰用的主金鑰（要一起設） |
+| `SUPABASE_SERVICE_KEY`、`KEY_ENCRYPTION_KEY` | 伺服器代寫回覆用的服務金鑰與加密用的主金鑰（要一起設；主金鑰用 `openssl rand -base64 32` 產生） |
+| `KEY_ENCRYPTION_KEY_PREVIOUS` | 選填：換主金鑰時，以前用過的主金鑰，最新的在前，用逗號分隔。只用來打開舊的。做法見下面「更換主金鑰」 |
 | `SANDBOX_RUNNER_URL`、`SANDBOX_RUNNER_TOKEN` | 選填，要一起設：Python 沙盒主機的 runner 位址（如 `http://10.0.0.1:7788`，是這台機器上 Docker 橋接網路 `docker0` 的位址，用 `ip -4 addr show docker0` 看；Coolify 把 Docker 的位址範圍改成 10.x，所以不是舊的 `10.42.0.1`）與密鑰（VPS 上 `/etc/noureon-sandbox/token` 的內容）。沒設，或沙盒主機現在連不上／拒絕，Python 回覆回 `unsupported_mode`，瀏覽器改在本機執行。啟動日誌會有 `sandbox_ok` 或 `sandbox_failed` |
 | （不用設定） | 看圖檢查在伺服器上做，需要映像裡有畫圖用的原生套件；啟動日誌 `slides_ok` 表示可用，`slides_unavailable` 表示不可用（檢查由瀏覽器照舊做） |
 | `ASSET_SWEEP` | 選填：設成 `delete` 才會真的刪除「沒有任何資料列提到、且超過一天」的孤兒檔案（每天一次，啟動後 2 分鐘先跑一次）；不設就只在日誌寫 `asset_orphans_found`（數量、位元組、前 20 個檔名），什麼都不刪。第一次刪除請先看過清單再設 |
@@ -48,6 +49,25 @@
 | `PORT` | 選填，預設 8080 |
 
 **服務金鑰、主金鑰與沙盒密鑰只能放在 Coolify 的環境變數裡，不要寫進程式碼、不要貼到對話或日誌。**
+
+## 更換主金鑰（使用者操作）
+
+主金鑰鎖著連接器登入、命令工具憑證、瀏覽器登入與登入檔、已排程和空間的金鑰。懷疑外洩，或想定期更換時照下面做。整個過程網站照常使用，使用者不用重新登入或重新輸入任何東西。
+
+1. 開 `https://api.noureon.com/healthz`，確認有 `"keys":{"old":0,"unreadable":0}`。`unreadable` 不是 0 就先別換：表示現在已經有資料打不開。
+2. 在自己的電腦執行 `openssl rand -base64 32`，把結果存進密碼管理工具。
+3. 在 Coolify 的環境變數：
+   - 把**現在的** `KEY_ENCRYPTION_KEY` 複製到 `KEY_ENCRYPTION_KEY_PREVIOUS`。裡面已經有值的話，加在最前面，用逗號隔開。
+   - 把 `KEY_ENCRYPTION_KEY` 改成新的。
+4. 重新部署。剛啟動時 `healthz` 的 `old` 是還用舊主金鑰鎖著的筆數；約 3 分鐘後伺服器會自動全部換成新的，`old` 變成 0。
+   - 一天內用過的瀏覽器登入檔會等到沒人用時再換，每小時檢查一次，所以 `old` 可能會停在 1、2 筆，隔天再看。
+   - `unreadable` 變多，表示舊的主金鑰沒貼對。把第 3 步貼對再部署就會恢復，打不開的資料不會被改動。
+5. `old` 是 0，而且已經超過 3 小時（正在寫的回覆也用完了舊的），就可以清空 `KEY_ENCRYPTION_KEY_PREVIOUS`，再部署一次。
+6. 舊的主金鑰在密碼管理工具裡留著：要還原當時的資料庫備份會用到。
+
+主金鑰已經外洩時，換主金鑰只保護之後的。拿到舊主金鑰又拿到資料庫內容的人，仍然讀得到當時的登入，所以還要請使用者重新連接連接器。
+
+`KEY_ENCRYPTION_KEY_VERSION` 不用設。
 
 ## 在 Coolify 部署（使用者操作）
 

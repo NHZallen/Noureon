@@ -28,7 +28,7 @@ test('another person, purpose or name cannot open it; a changed byte cannot be o
   flipped[flipped.length - 1] ^= 1;
   assert.throws(() => vault.openBlob(flipped, keyVersion, ctx), /cannot be opened/);
   assert.throws(() => vault.openBlob(Buffer.from('nb1short'), keyVersion, ctx), /cannot be opened/);
-  assert.throws(() => vault.openBlob(blob, 9, ctx), /cannot be opened/);
+  assert.throws(() => createKeyVault([{ version: 1, key: keyOf() }]).openBlob(blob, keyVersion, ctx), /cannot be opened/, 'another master key');
 });
 
 test('a sealed file is not the sealed text of the other form, and the purpose has to be a plain word', () => {

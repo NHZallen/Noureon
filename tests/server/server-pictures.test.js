@@ -8,7 +8,7 @@ import { loadConfig } from '../../server/config.js';
 import { createLogger } from '../../server/log.js';
 import { picturesInPage } from '../../server/page-pictures.js';
 import { pictureSize } from '../../server/picture-size.js';
-import { PICTURE_LIMITS, createPictures } from '../../server/pictures.js';
+import { PICTURE_LIMITS, createPictures, pictureLinkKey } from '../../server/pictures.js';
 import { fetchPublic, siteIconDeps } from '../../src/shared/net/public-fetch.js';
 
 // The pictures from the web in the interactive panels (server/pictures.js): the first candidate that is really a picture is chosen, its link can only be made here, and nothing else can be fetched with it.
@@ -33,7 +33,7 @@ async function withPictures(run, { sites = {}, secrets = ['secret-one'], limits 
     if (!found) throw new Error('status');
     return { bytes: found };
   };
-  const pictures = createPictures({ secrets, allowedOrigins: [ORIGIN], load, limits, ...(now ? { now } : {}) });
+  const pictures = createPictures({ keys: () => secrets.map(pictureLinkKey), allowedOrigins: [ORIGIN], load, limits, ...(now ? { now } : {}) });
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://local');
     const status = await pictures(request, response, { url, address: '1.2.3.4', origin: String(request.headers.origin || ''), corsHeaders: { Vary: 'Origin' }, securityHeaders: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });

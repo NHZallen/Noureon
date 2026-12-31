@@ -4,6 +4,7 @@ import { bearerToken, createTokenVerifier } from './auth.js';
 import { createLogger } from './log.js';
 import { ERROR_CODES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { createRateLimiter } from './rate-limit.js';
+import { createPictureLinkKeys } from './picture-link-keys.js';
 import { createPictures } from './pictures.js';
 import { createRelay } from './relay.js';
 import { createMetrics, routeLabel } from './metrics.js';
@@ -111,7 +112,7 @@ export function clientAddress(request) {
 }
 
 /** Returns the function that answers one request: `(request, response) => Promise<void>`. */
-export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null, schedules = null, spaceParts = {}, sessionKeys = null } = {}) {
+export function createApp({ config, fetchImpl = fetch, log = createLogger(), metrics = createMetrics(), instance = '', now = Date.now, runs = null, credentials = null, files = null, connectors = null, memoryRebuild = null, shares = null, projectReader = null, projectInvites = null, securityNotices = null, browser = null, schedules = null, spaceParts = {}, sessionKeys = null, pictureKeys = createPictureLinkKeys({ secrets: (config.encryptionKeys || []).map((one) => one.key) }), keyReseal = null } = {}) {
   const verify = createTokenVerifier({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetchImpl, now, sessionKeys });
   const startLimiter = createRateLimiter({ limit: LIMITS.createPerMinute, windowMs: 60_000, now });
   const credentialLimiter = createRateLimiter({ limit: 30, windowMs: 60_000, now });
@@ -128,7 +129,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const browserLogins = createBrowserLoginRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
 
   const relay = createRelay({ fetchImpl, allowedOrigins: config.allowedOrigins, now });
-  const pictures = createPictures({ secrets: (config.encryptionKeys || []).map((one) => one.key), allowedOrigins: config.allowedOrigins, now });
+  const pictures = createPictures({ keys: pictureKeys.keys, allowedOrigins: config.allowedOrigins, now });
 
   const corsHeaders = (origin) => (origin && config.allowedOrigins.includes(origin)
     ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, x-opencode-session', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'X-File-Type', 'Access-Control-Max-Age': '600' }
@@ -195,7 +196,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
         return;
       }
       if (route === 'GET /healthz') {
-        send(response, 200, { ok: true, protocol: PROTOCOL_VERSION, build: config.build, ...(instance ? { instance } : {}), runs: Boolean(runs), sandbox: runs?.sandboxState?.() || 'off', ...(runs?.sandboxCheckMs?.() != null ? { sandboxMs: runs.sandboxCheckMs() } : {}), uptimeSeconds: Math.round((now() - startedAt) / 1000) }, origin);
+        send(response, 200, { ok: true, protocol: PROTOCOL_VERSION, build: config.build, ...(instance ? { instance } : {}), runs: Boolean(runs), sandbox: runs?.sandboxState?.() || 'off', ...(runs?.sandboxCheckMs?.() != null ? { sandboxMs: runs.sandboxCheckMs() } : {}), ...(keyReseal?.state() ? { keys: keyReseal.state() } : {}), uptimeSeconds: Math.round((now() - startedAt) / 1000) }, origin);
         status = 200;
         return;
       }

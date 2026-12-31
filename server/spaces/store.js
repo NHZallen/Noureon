@@ -10,8 +10,9 @@ const LISTED = 'id,user_id,conversation_id,name,icon,job_when,time_zone,uses,sit
 const WORKING = `${LISTED},template`;
 const SHARED = 'code,share_id,user_id,space_id,origin_id,owner_name,name,icon,source,job,job_when,uses,sites,with_private,data,files,created_at';
 
+export const aad = (userId, id) => ({ userId, messageId: `space:${id}` });
+
 export function createSpaceStore({ db, vault }) {
-  const aad = (userId, id) => ({ userId, messageId: `space:${id}` });
   const mine = (userId, id) => ({ user_id: `eq.${userId}`, id: `eq.${id}` });
   const first = (rows) => (Array.isArray(rows) ? rows[0] || null : null);
   const list = async (table, options) => (await db.select(table, options)) || [];
