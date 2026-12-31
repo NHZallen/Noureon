@@ -41,7 +41,7 @@ import { categoriesOf } from '../src/app/runtime/memory-notes/categories.js';
 import { createServerTidy } from './memory-tidy.js';
 import { scopedMemory } from './memory-scope.js';
 import { sharedProjectMemory } from './shared-project-memory.js';
-import { createBrowserDeskLoader, wordsOf } from './browser-work.js';
+import { createBrowserDeskLoader, withFirstPage, wordsOf } from './browser-work.js';
 import { createScheduleLoader } from './schedules/tool.js';
 import { createSpaceLoader } from './spaces/tool.js';
 import { createServerMediaViewer } from './project-media-view.js';
@@ -988,8 +988,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       }
       if (!signal?.aborted) await streamWithSkills(searched);
     } else {
+      const begin = spec.work?.url && browserLoader && !resume ? await withFirstPage({ parts, url: spec.work.url, again: spec.work.opened === true, loader: browserLoader, onStep: skillEvents }) : parts;
       onMark('model_asked', now() - startedAt);
-      await streamWithSkills(parts);
+      if (!signal?.aborted) await streamWithSkills(begin);
     }
   } catch (error) {
     // A stop keeps what was written; anything else is the reply's failure.

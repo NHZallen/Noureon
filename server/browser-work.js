@@ -4,6 +4,7 @@
 // the reply that started it, and the record of that message is put right at the end (`withBrowserRecord`).
 
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
+import { toolResult } from '../src/data/tool-result.js';
 import { modelSupportsVision } from '../src/app/runtime/shell/model-registry.js';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { MAX_PLAN_TASKS, MAX_TASK_CHARS } from './browser-plan.js';
@@ -21,7 +22,7 @@ const DESK_TOOLS = Object.freeze([
   tool('browser_start', `Give a piece of work in the browser to the browser agent: another model that works a real browser by itself while you go on talking with the user. Say in the task everything it needs to know: what the user wants, their conditions, what to bring back (it sees the user's words, not your thoughts). Give the work list: the steps in the order they are to be done, short, in the user's language, each a real step of this task (not "open the browser"). It returns at once; the result comes to you when the work is done.`, {
     task: { type: 'string', maxLength: 4000, description: 'What is to be done and what to bring back.' },
     steps: { type: 'array', minItems: 1, maxItems: MAX_PLAN_TASKS, items: { type: 'string', maxLength: MAX_TASK_CHARS }, description: 'The work list, in the user\'s language.' },
-    url: { type: 'string', maxLength: 2000, description: 'The address to begin at, when there is one.' }
+    url: { type: 'string', maxLength: 2000, description: 'The address to begin at. Give it whenever you know it: the page is opened at once, before the browser agent has thought.' }
   }, ['task', 'steps']),
   tool('browser_tell', 'Tell the browser agent that is at work now what the user added or changed. It hears it at its next step and goes on from there. Give everything that changed; it also gets the user\'s own words.', { message: { type: 'string', maxLength: 2000 } }, ['message']),
   tool('browser_check', 'See how far the browser agent is: its work list, the site it is on, and whether it waits for the user. Only when what you were told about it is not enough.'),
@@ -205,6 +206,27 @@ export function withBrowserRecord(parts, record) {
 }
 
 /**
+ * The page to begin at is opened before the browser agent is asked anything (`url` of the work): to give the work to another model costs a turn, and this gives it back (that model would spend its first turn on
+ * asking for this page). Returns the parts of the request with the page as it stands. The picture goes with the first turn only, like those of earlier looks (tool-result.js): sent again with every turn it would
+ * only make each one slower. `again`: another model takes over, and the page is open already.
+ */
+export async function withFirstPage({ parts, url, again = false, loader, onStep }) {
+  const call = again ? { id: 'first_page', name: 'browser_snapshot', args: {} } : { id: 'first_page', name: 'browser_open', args: { url } };
+  loader.startRound([call]);
+  const step = again ? null : loader.stepEvent(call);
+  if (step) onStep(step);
+  const { content, images } = toolResult(await loader.run(call));
+  const pictures = images.map((image) => ({ inlineData: { mimeType: image.mimeType, data: image.data } }));
+  const given = [...parts, { text: `The page to begin at was opened for you already (browser_open ${url}); this is the answer. Go on from here, and do not open it again.\n${content}` }, ...pictures];
+  const startRound = loader.startRound.bind(loader);
+  loader.startRound = (calls) => {
+    if (pictures.length && calls.some((one) => one.name !== 'browser_plan')) given.splice(-pictures.splice(0).length);
+    startRound(calls);
+  };
+  return given;
+}
+
+/**
  * The work with the model the person chose for the browser; when that one cannot even begin (its key is refused, it is gone, there is no credit), the model of the chat does it. `began()`: something was done already
  * (then a failure is a failure); `onFallback(name)` is told which model took over.
  */
@@ -223,7 +245,7 @@ export async function withFallback({ write, args, began, onFallback }) {
     }
     onFallback(String(chat.model.info?.name || chat.model.id), error);
     const { reasoningEffort } = chat.request;
-    return write({ ...args, resume: null, spec: { ...spec, model: chat.model, request: { ...spec.request, ...(reasoningEffort ? { reasoningEffort } : {}) } }, secrets: { ...secrets, providerKey: secrets.chatKey } });
+    return write({ ...args, resume: null, spec: { ...spec, work: { ...spec.work, opened: true }, model: chat.model, request: { ...spec.request, ...(reasoningEffort ? { reasoningEffort } : {}) } }, secrets: { ...secrets, providerKey: secrets.chatKey } });
   }
 }
 

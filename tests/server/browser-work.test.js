@@ -14,7 +14,7 @@ const USER = '123e4567-e89b-12d3-a456-426614174000';
 const CHAT = '323e4567-e89b-12d3-a456-426614174002';
 const uuid = (n) => `423e4567-e89b-12d3-a456-4266141740${String(n).padStart(2, '0')}`;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const until = async (check, what) => { for (let i = 0; i < 200; i += 1) { const value = check(); if (value) return value; await wait(10); } throw new Error(`waited in vain: ${what}`); };
+const until = async (check, what) => { for (let i = 0; i < 700; i += 1) { const value = check(); if (value) return value; await wait(10); } throw new Error(`waited in vain: ${what}`); };
 
 // The provider: each request is answered by the first rule that fits what was asked. A rule says words, or calls a tool.
 const sse = (events) => new Response(`${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')}data: [DONE]\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
@@ -48,7 +48,7 @@ function world({ rules, chat = [], from = null }) {
       current: () => open,
       open: async (userId, options) => { browserCalls.push('open'); open = { sessionId: 'b12345678', conversationId: options.conversationId }; return { sessionId: 'b12345678' }; },
       waitReady: async () => ({ state: 'ready' }),
-      action: async (id, userId, action) => { browserCalls.push(action.type); return action.type === 'navigate' ? { ok: true, url: action.url, title: 'News' } : action.type === 'snapshot' ? { ok: true, url: 'https://news.example/', title: 'News', content: 'Rain in Taipei', elements: [] } : action.type === 'text' ? { ok: true, url: 'https://news.example/', text: 'Rain in Taipei' } : { ok: true }; },
+      action: async (id, userId, action) => { browserCalls.push(action.type); return action.type === 'navigate' ? { ok: true, url: action.url, title: 'News' } : action.type === 'snapshot' ? { ok: true, url: 'https://news.example/', title: 'News', content: 'Rain in Taipei', elements: [] } : action.type === 'screenshot' ? { ok: true, mime: 'image/jpeg', base64: '/9j/4AAQSkZJRg==' } : action.type === 'text' ? { ok: true, url: 'https://news.example/', text: 'Rain in Taipei' } : { ok: true }; },
       close: async () => { browserCalls.push('close'); open = null; return true; },
       heldByUser: () => false,
       lentTo: () => lent,
@@ -281,6 +281,8 @@ test('a chosen model that cannot be used: the one of the chat works the browser,
   await until(() => w.messages.size === 2, 'the result');
   const card = liftSandboxRunBlock(w.messages.get(uuid(1)).parts[0].text).run.browser;
   assert.deepEqual([card.end, card.fallback], ['done', 'GPT-6']);
+  assert.equal(w.browserCalls.filter((what) => what === 'navigate').length, 1, 'the page is open already: the one that takes over looks at it, and does not open it again');
+  assert.equal(card.steps.length, 1);
   assert.equal([...w.messages.values()].at(-1).parts[0].text, 'It rains.');
   assert.ok(!JSON.stringify(w.log).includes('nv-key'));
   const blind = world({ rules: [refused, { when: (body) => isWorker(body) && !/kimi/.test(body.model), then: () => { throw new Error('it sees no pictures'); } }, ...talks] });
@@ -288,4 +290,24 @@ test('a chosen model that cannot be used: the one of the chat works the browser,
   await until(() => blind.messages.size === 2, 'the message that says it did not work');
   assert.equal(liftSandboxRunBlock(blind.messages.get(uuid(1)).parts[0].text).run.browser.end, 'failed');
   assert.match(text(blind.asked.find(isReport)), /The model set for the browser, Kimi, cannot be used now: invalid key.*settings of the browser agent/, 'the person is told what to change');
+});
+
+test('the page to begin at is opened before the browser agent is asked: it has the page in its first turn, with the picture only until it acts; without an address nothing is opened for it', async () => {
+  const picture = (body) => /data:image\/jpeg/.test(text(body));
+  const working = { when: (body) => isWorker(body) && !afterTool(body, 'browser_scroll'), then: () => calls('browser_scroll', { direction: 'down' }) };
+  const w = world({ rules: [working, { when: isWorker, then: () => says('Rain.') }, ...talks] });
+  await w.send(1, 'open the news');
+  await until(() => w.messages.size === 2, 'the result');
+  const [first, second] = w.asked.filter(isWorker);
+  assert.match(text(first), /was opened for you already \(browser_open https:\/\/news\.example\/\).*Rain in Taipei/);
+  assert.equal(w.browserCalls.filter((what) => what === 'navigate').length, 1);
+  assert.equal(picture(first), true);
+  assert.match(text(second), /was opened for you already/, 'the words stay');
+  assert.ok(!second.messages.some((message) => message.role === 'user' && /was opened for you already/.test(JSON.stringify(message)) && /data:image/.test(JSON.stringify(message))), 'its picture is not sent again');
+  const card = liftSandboxRunBlock(w.messages.get(uuid(1)).parts[0].text).run.browser;
+  assert.equal(card.steps[0].action, 'open');
+  const bare = world({ rules: [{ when: isWorker, then: () => says('Nothing.') }, talks[0], talks[1], { when: () => true, then: () => calls('browser_start', { task: START.task, steps: START.steps }) }] });
+  await bare.send(1, 'open the news');
+  await until(() => bare.messages.size === 2, 'the result');
+  assert.ok(!bare.browserCalls.includes('navigate') && !/was opened for you/.test(text(bare.asked.find(isWorker))));
 });

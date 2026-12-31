@@ -147,7 +147,8 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
     work: (runId, execute, args) => withFallback({
       write: execute,
       args,
-      began: () => Boolean(active.get(runId)?.work?.record().steps.length),
+      // (The page to begin at was opened by the server, not by the model.)
+      began: () => (active.get(runId)?.work?.record().steps.length || 0) > (args.spec.work.url ? 1 : 0),
       onFallback: (name, error) => {
         log('browser_model_fallback', { runId, provider: args.spec.model.provider, code: error?.code || '', message: scrub(error?.message, args.secrets).slice(0, 160) });
         const event = { type: 'browser', event: 'fallback', name };
