@@ -144,7 +144,8 @@ export function startQuotaRings({ document, getApiKey, getLanguage = () => 'en',
   document.addEventListener('visibilitychange', onVisible);
   document.addEventListener('focusout', onKeyInputLeft);
   win?.addEventListener?.('focus', onVisible);
-  win?.addEventListener?.('astra:cloud-sensitive-config', () => { void sync(); });
+  // The keys are read from this device a moment after this has started, and may come from the cloud later: asked at both.
+  for (const name of ['noureon:keys-read', 'astra:cloud-sensitive-config']) win?.addEventListener?.(name, () => { void sync(); });
   void sync();
 
   return { sync, render, element: () => element };

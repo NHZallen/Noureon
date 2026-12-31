@@ -190,3 +190,18 @@ test('the five languages have the same words', () => {
   assert.equal(quotaText('xx', 'rolling'), '5 hours');
   assert.equal(quotaText('en', 'left', { percent: 7 }), '7% left');
 });
+
+test('the rings come as soon as the key is read from this device, not only when the cloud has answered', async () => {
+  const { window, state, el } = setup({ key: '' });
+  try {
+    await flush();
+    assert.equal(el().hidden, true);
+    assert.equal(state.asked.length, 0);
+    state.key = 'oc-key';
+    window.dispatchEvent(new window.CustomEvent('noureon:keys-read'));
+    await flush();
+    assert.equal(el().hidden, false);
+  } finally {
+    window.happyDOM.abort();
+  }
+});

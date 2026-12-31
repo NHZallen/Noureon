@@ -30,8 +30,11 @@ export function beginKeysSettling({ cloud = false, giveUpMs = 8000 } = {}) {
   timer.unref?.();
 }
 
-/** The keys of this device were read (there may be none). */
-export const keysLocalRead = () => change(() => { state.local = true; });
+/** The keys of this device were read (there may be none). Said at once with `noureon:keys-read`, also when those of the cloud are still waited for: what only needs a key goes on then (the usage rings). */
+export const keysLocalRead = () => {
+  change(() => { state.local = true; });
+  globalThis.window?.dispatchEvent?.(new globalThis.CustomEvent('noureon:keys-read'));
+};
 
 /** The sync of the cloud account is ready, or keys arrived from it. */
 export const keysCloudAnswered = () => change(() => { state.cloud = true; });

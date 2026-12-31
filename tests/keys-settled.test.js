@@ -54,3 +54,18 @@ test('a sync that never answers does not hide a missing key for ever', async () 
 }));
 
 test.after(() => window.close());
+
+test('that the keys of this device were read is said at once, also while the cloud is waited for', () => {
+  let said = 0;
+  const count = () => { said += 1; };
+  window.addEventListener('noureon:keys-read', count);
+  try {
+    beginKeysSettling({ cloud: true, giveUpMs: 60_000 });
+    keysLocalRead();
+    assert.equal(said, 1);
+    assert.equal(keysSettled(), false);
+    keysCloudAnswered();
+  } finally {
+    window.removeEventListener('noureon:keys-read', count);
+  }
+});
