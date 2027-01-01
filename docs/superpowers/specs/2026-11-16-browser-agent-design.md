@@ -870,3 +870,14 @@ Allen：做完就關（不等 30 分鐘），下次打開時帶回上次開著�
 - **關掉就失效的登入**：Chromium 加 `--restore-last-session`，這類 cookie 會跟著保存。
 - **查到的問題**：Chromium 會把表單填過的值（含卡號、安全碼）寫進 `Default/Sessions`、`Sessions_Encrypted`，姓名與效期寫進 `Web Data`；以前這些跟著登入狀態一起打包。現在打包時排除（`docker-args.mjs` `PROFILE_TYPED`），解開舊備份時也丟掉。真的 Chromium 測試：`tests/browser-host-kept-tabs.test.js`。
 - **要更新瀏覽器主機**（`update-service.sh`）；沒更新前，分頁不會帶回，舊的打包方式照舊。
+
+## 20. 做完改成凍結（Allen 2027-01-01 決定，先量再做）
+
+§19 的「做完就關、下次照網址重開」會重新載入頁面。Allen 要原封不動：做完改成凍結（`docker pause`），記憶體推到硬碟（cgroup `memory.reclaim`），**保留一週**。
+
+- 最多 4 個凍結中；超過一週、超過 4 個、主機重開或更新主機程式時真的關掉，之後照網址重開（§19，那時不限 5 個）。
+- 主機的硬碟記憶體要換成加密的（現在的 `/swapfile` 4 GB 沒有加密，瀏覽器的記憶體裡可能有密碼或卡號）；要填信用卡的頁面凍結前先關掉。
+- 哪個人有凍結中的瀏覽器由主機記（主伺服器每次上線重啟就忘了）。
+- 刪除登入資料時凍結的一起刪；隱私權政策五種語言。
+- **先量**：`browser-host/probe-freeze.sh`（主機上跑，空白的測試瀏覽器）。量凍結後省多少記憶體、解凍後第一個動作多久。數字不好就不做。
+- 主機（2027-01-01 Allen 回報）：核心 6.8、cgroup v2、12 GB（可用 8）、swap 4 GB、硬碟剩 41 GB。
