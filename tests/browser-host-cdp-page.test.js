@@ -234,6 +234,13 @@ const CARD_PAGE = `<!doctype html><title>Pay</title><form onsubmit="return false
 const CARD_SPLIT = `<!doctype html><title>Pay two</title><input autocomplete="cc-number" aria-label="Card number"><select autocomplete="cc-exp-month" aria-label="Month"><option>01</option><option>08</option></select><select autocomplete="cc-exp-year" aria-label="Year"><option>2028</option><option>2029</option></select>`;
 const FULL_CARD = { number: '4242424242424242', expMonth: '08', expYear: '29', expYear4: '2029', cvc: '123', name: 'Chen Da-Ming', line1: '1 Main St', zip: '100', country: 'Taiwan' };
 
+/** An answer as text, without what is random in it (the id of the tab, the port of the test site), which may by chance hold the digits of the card. */
+const withoutRandom = ({ tabId, origin, ...rest }) => {
+  assert.match(tabId, /^[0-9A-F]{32}$/);
+  assert.match(origin, /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/);
+  return JSON.stringify(rest);
+};
+
 test('a card is typed into the fields of the page, only on the site it is for; the answer names the fields and holds no value; a field the page does not have is said', { skip: chromium() && spawnSync('openssl', ['version']).status === 0 ? false : 'no Chromium or no openssl here' }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdp-card-'));
   const keyPath = path.join(dir, 'key.pem'); const certPath = path.join(dir, 'cert.pem');
@@ -262,7 +269,7 @@ test('a card is typed into the fields of the page, only on the site it is for; t
   const done = await act({ type: 'fill-card', origins: [origin], card: FULL_CARD });
   assert.deepEqual(done.filled.sort(), ['country', 'cvc', 'exp', 'line1', 'name', 'number', 'zip'].sort());
   assert.deepEqual(done.missing, []);
-  assert.ok(!JSON.stringify(done).includes('4242'));
+  assert.ok(!withoutRandom(done).includes('4242'));
   const look = await act({ type: 'snapshot' });
   const value = (name) => look.elements.find((e) => e.name === name)?.value;
   for (const name of ['Card number', 'Expiry', 'CVC', 'Name on card']) assert.equal(value(name), undefined, `${name} is not given to a model`);
@@ -476,7 +483,7 @@ test('card boxes that sit in frames of another site are typed into only when the
   const done = await until(async () => { const answer = await typed(); return answer.filled?.includes('number') && answer.filled?.includes('cvc') ? answer : null; }) || await typed();
   assert.ok(done.filled.includes('number') && done.filled.includes('cvc') && done.filled.includes('name'), JSON.stringify(done));
   assert.ok(!done.missing.includes('number') && !done.missing.includes('cvc'));
-  assert.ok(!JSON.stringify(done).includes('4242'));
+  assert.ok(!withoutRandom(done).includes('4242'));
   // What is in the boxes of the frames now (read through the browser's own DevTools, as the test's eyes).
   const version = await (await fetch(`${devtools}/json/version`)).json();
   const socket = new WebSocket(version.webSocketDebuggerUrl);
