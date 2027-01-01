@@ -882,6 +882,7 @@ Allen：做完就關（不等 30 分鐘），下次打開時帶回上次開著�
 - **兩段式（Allen 2027-01-01，量完後決定）**：停放後 30 分鐘內只凍結、留在記憶體（幾乎立刻回來）；之後搬到硬碟（約 5 秒回來）；一週後關掉。記憶體裡的瀏覽器（在跑的加凍結的）不超過同時可開的 2 個，多了就提早搬。
 - **實作**：主機 `session-manager.mjs` 的 `park`（`parking`→`parked`，喚醒用同一個 session id）；`POST /v1/sessions/:id/park`、`DELETE /v1/parked/:userId`、`POST /v1/sessions` 回 `resumed`。伺服器 `browser-sessions.js` 關閉時改呼叫 `park`（舊主機回 404 就照舊關閉）；刪除登入資料、收回使用權、不保留登入的瀏覽器一律關掉。回覆開始時預先叫醒、沒用到就放回去（`unused`），一週不重新起算。
 - **搬記憶體**要 root：`memory-helper.py`（unix socket，只收 `park`／`wake` 加 session id；硬碟記憶體沒有全部加密就拒絕）。安裝：`setup-parking.sh`（加密硬碟記憶體 8 GB、關掉原本沒加密的、`noureon-browser.slice.d` 放行、裝輔助程式；`--undo` 復原）。沒裝時只在記憶體留 30 分鐘就關掉。
+- **認瀏覽器看容器編號，不看群組（2027-01-01 主機上第一次搬就被拒）**：輔助程式原本要求容器在 `noureon-browser` 群組裡，但那要主機設定 `BROWSER_CGROUP_PARENT`，安裝腳本沒有寫這一項（假路徑的測試沒發現）。改成群組名稱要是這個容器自己的編號。§4 寫的「瀏覽器加入 `noureon-browser.slice`」在主機上是否生效，要在主機確認。
 - 量測用的 `probe-freeze.sh` 做完量測後刪掉。
 - 限制：停放當下打包的登入狀態可能缺最後幾十秒的 cookie（Chromium 隔一段時間才寫檔）；只有凍結的瀏覽器超時被丟掉、且 30 秒內剛登入才會遇到。更新主機程式或主機重開時凍結的會清掉，之後照網址重開。
 - 主機（2027-01-01 Allen 回報）：核心 6.8、cgroup v2、12 GB（可用 8）、swap 4 GB、硬碟剩 41 GB。

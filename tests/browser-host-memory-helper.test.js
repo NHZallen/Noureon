@@ -11,15 +11,18 @@ import { askMemoryHelper } from '../browser-host/docker-adapter.mjs';
 const python = spawnSync('python3', ['-c', 'import grp, os; print(grp.getgrgid(os.getgid()).gr_name)']);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function helper(t, { swaps = '/dev/dm-0', swapCurrent = '1048576', cgroup = '0::/noureon.slice/noureon-browser.slice/docker-x.scope' } = {}) {
+const CONTAINER = 'ab'.repeat(32);
+
+// (By default where Docker puts a container when the host names no group of its own for the browsers.)
+async function helper(t, { swaps = '/dev/dm-0', swapCurrent = '1048576', where = `system.slice/docker-${CONTAINER}.scope`, cgroup = `0::/${where}` } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mem-helper-'));
-  const group = path.join(dir, 'cg', 'noureon.slice', 'noureon-browser.slice', 'docker-x.scope');
+  const group = path.join(dir, 'cg', ...where.split('/'));
   fs.mkdirSync(group, { recursive: true });
   fs.mkdirSync(path.join(dir, 'proc', '4242'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'proc', '4242', 'cgroup'), `${cgroup}\n`);
   for (const [name, text] of [['memory.swap.max', '0'], ['memory.current', '700000000'], ['memory.swap.current', swapCurrent], ['memory.reclaim', ''], ['cgroup.procs', `${process.pid}\n`]]) fs.writeFileSync(path.join(group, name), text);
   fs.writeFileSync(path.join(dir, 'swaps'), `Filename\tType\tSize\tUsed\tPriority\n${swaps}\tpartition\t8388604\t0\t10\n`);
-  fs.writeFileSync(path.join(dir, 'docker'), '#!/bin/sh\ncase "$4" in noureon-browser-sess-12345678) echo 4242 ;; *) exit 1 ;; esac\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'docker'), `#!/bin/sh\ncase "$4" in noureon-browser-sess-12345678) echo 4242 ${CONTAINER} ;; *) exit 1 ;; esac\n`, { mode: 0o755 });
   const socket = path.join(dir, 'sock');
   const child = spawn('python3', ['-I', path.join(import.meta.dirname, '..', 'browser-host', 'memory-helper.py')], {
     env: { ...process.env, NOUREON_MEMORY_SOCKET: socket, NOUREON_MEMORY_GROUP: python.stdout.toString().trim(), NOUREON_CGROUP_ROOT: path.join(dir, 'cg'), NOUREON_PROC_ROOT: path.join(dir, 'proc'), NOUREON_SWAPS_FILE: path.join(dir, 'swaps'), NOUREON_DOCKER: path.join(dir, 'docker') },
@@ -50,6 +53,9 @@ test('it moves a browser to disk only with encrypted swap, answers yes only when
   assert.equal(fs.readFileSync(path.join(plain.group, 'memory.reclaim'), 'utf8'), '');
   const nothing = await helper(t, { swapCurrent: '0' });
   assert.equal(await nothing.ask('park sess-12345678'), false);
+  for (const where of [`noureon.slice/noureon-browser.slice/docker-${CONTAINER}.scope`, `docker/${CONTAINER}`]) assert.equal(await (await helper(t, { where })).ask('park sess-12345678'), true, where);
   const elsewhere = await helper(t, { cgroup: '0::/system.slice/ssh.service' });
-  assert.equal(await elsewhere.ask('park sess-12345678'), false, 'only a group of the browsers');
+  assert.equal(await elsewhere.ask('park sess-12345678'), false, 'only the container\'s own group');
+  const another = await helper(t, { cgroup: `0::/system.slice/docker-${'cd'.repeat(32)}.scope` });
+  assert.equal(await another.ask('park sess-12345678'), false, 'not the group of another container');
 });

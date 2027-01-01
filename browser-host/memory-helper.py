@@ -18,6 +18,7 @@ PROC = os.environ.get("NOUREON_PROC_ROOT", "/proc")
 SWAPS = os.environ.get("NOUREON_SWAPS_FILE", "/proc/swaps")
 DOCKER = os.environ.get("NOUREON_DOCKER", "docker")
 REQUEST = re.compile(r"^(park|wake) ([A-Za-z0-9][A-Za-z0-9_-]{7,63})\n?$")
+CONTAINER = re.compile(r"^[0-9a-f]{64}$")
 
 SYS_PIDFD_OPEN = 434  # the same on x86_64 and arm64
 SYS_PROCESS_MADVISE = 440
@@ -33,15 +34,15 @@ class Region(ctypes.Structure):
 
 
 def group_of(session):
-    """The control group of the browser's container, found through its first process."""
-    found = subprocess.run([DOCKER, "inspect", "-f", "{{.State.Pid}}", f"noureon-browser-{session}"], capture_output=True, text=True, timeout=20)
-    pid = found.stdout.strip()
-    if found.returncode != 0 or not pid.isdigit() or pid == "0":
+    """The control group of the browser's container, found through its first process. It has to be that container's own group (its name carries the container's id), wherever Docker put it."""
+    found = subprocess.run([DOCKER, "inspect", "-f", "{{.State.Pid}} {{.Id}}", f"noureon-browser-{session}"], capture_output=True, text=True, timeout=20)
+    pid, _, container = found.stdout.strip().partition(" ")
+    if found.returncode != 0 or not pid.isdigit() or pid == "0" or not CONTAINER.match(container):
         raise Refused("no such browser")
     with open(f"{PROC}/{pid}/cgroup") as listing:
         paths = [line.strip()[3:] for line in listing if line.startswith("0::")]
-    if not paths or "noureon-browser" not in paths[0] or ".." in paths[0]:
-        raise Refused("not a browser's group")
+    if not paths or ".." in paths[0] or paths[0].rstrip("/").split("/")[-1] not in (container, f"docker-{container}.scope"):
+        raise Refused("not the browser's own group")
     return CGROUP + paths[0]
 
 
