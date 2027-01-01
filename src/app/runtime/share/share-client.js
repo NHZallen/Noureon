@@ -8,7 +8,7 @@ export const SHARE_MAX = 30;
 /** The address of a share: the page of the share is served by the same site as the app. */
 export const shareUrl = (code, origin = globalThis.location?.origin || 'https://noureon.com') => `${String(origin).replace(/\/$/, '')}/s/${code}`;
 
-// What the server said, as { code, ... } for the dialog: 'limit', 'too_large' (with `what`: 'text' | 'files'), 'gone', 'sign_in', 'generic'.
+// What the server said, as { code, ... } for the dialog: 'limit', 'too_large' (with `what`: 'text' | 'files'), 'quota' (no room in the person's storage), 'gone', 'sign_in', 'generic'.
 const failure = (result) => {
   const error = result?.data?.error || {};
   const reason = error.reason || '';
@@ -16,6 +16,7 @@ const failure = (result) => {
   if (reason === 'removed') return { ok: false, code: 'removed' };
   if (reason === 'limit') return { ok: false, code: 'limit', max: Number(error.limit) || SHARE_MAX };
   if (reason === 'too_large') return { ok: false, code: 'too_large', what: error.what === 'files' ? 'files' : 'text' };
+  if (reason === 'quota') return { ok: false, code: 'quota' };
   if (result?.status === 404 || reason === 'not_active') return { ok: false, code: 'gone' };
   return { ok: false, code: 'generic' };
 };

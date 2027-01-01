@@ -23,12 +23,13 @@ const readOf = (overrides = {}) => ({
   ...overrides
 });
 
-function setup({ read = readOf(), copy = async () => ({ size: 1000, mimeType: 'image/png' }), finish = true, existing = [], sharesRow = null } = {}) {
+function setup({ read = readOf(), copy = async () => ({ size: 1000, mimeType: 'image/png' }), finish = true, existing = [], sharesRow = null, files = null } = {}) {
   const calls = [];
   const removed = [];
   const store = {
     copyUserFile: async (args) => { calls.push(['copy', args.hash]); return copy(args); },
     putBytes: async ({ bytes }) => { calls.push(['put', bytes.byteLength]); return { hash: HASH_B, size: bytes.byteLength }; },
+    folder: async () => existing.map((name) => ({ name, size: 1000 })),
     list: async () => existing,
     removeAll: async (names) => { removed.push(...names); return names.length; }
   };
@@ -45,7 +46,7 @@ function setup({ read = readOf(), copy = async () => ({ size: 1000, mimeType: 'i
       return null;
     }
   };
-  return { shares: createShares({ db, store, now: () => Date.parse('2026-10-31T00:00:00Z') }), calls, removed };
+  return { shares: createShares({ db, store, files, now: () => Date.parse('2026-10-31T00:00:00Z') }), calls, removed };
 }
 
 test('a code is 32 letters and digits, drawn from random numbers, and never the same twice', () => {
@@ -120,6 +121,40 @@ test('a refresh makes the snapshot again, keeps the code, and removes the files 
   await assert.rejects(() => setup({ sharesRow: { ...row, status: 'conversation_deleted' } }).shares.refresh({ userId: USER, shareId }), (error) => error.code === 'not_active');
 });
 
+const storage = (used, quotaBytes = 5000) => ({ quotaBytes, usage: async () => used });
+
+test('the files of a share need room in the storage of the person: without it nothing is made, a conversation without files is always shared, and an unknown use stops nobody', async () => {
+  const make = (options) => { const made = setup(options); return { ...made, done: made.shares.create({ userId: USER, conversationId: CONVERSATION, mode: 'view' }) }; };
+  // The picture (1000, twice in the conversation, one file) and the document (5).
+  await make({ files: storage(3995) }).done;
+  const full = make({ files: storage(3996), existing: [`s/${HASH_A}`] });
+  await assert.rejects(() => full.done, (error) => error instanceof ShareError && error.code === 'quota');
+  assert.ok(full.calls.some((call) => call[0] === 'server_drop_conversation_share'), 'no link is left');
+  assert.deepEqual(full.removed, [`s/${HASH_A}`], 'nor a file');
+  await make({ files: storage(9000), read: readOf({ messages: [{ role: 'user', created_at: '2026-10-30T00:00:01.000Z', parts: [{ text: 'Only words' }] }] }) }).done;
+  await make({ files: storage(null) }).done;
+});
+
+test('a share made again only needs room for what it has more than before; refused, it stays as it was and what was copied for it goes', async () => {
+  const shareId = '44444444-4444-4444-8444-444444444444';
+  const row = { id: shareId, conversation_id: CONVERSATION, code: 'K'.repeat(32), mode: 'view', show_name: false, owner_name: '', title: 'old', status: 'active', created_at: '2026-10-29T00:00:00Z' };
+  const old = [`${shareId}/${HASH_A}`, `${shareId}/${'c'.repeat(64)}`];
+  await setup({ sharesRow: row, existing: [...old], files: storage(9000) }).shares.refresh({ userId: USER, shareId });
+  const existing = [old[0]];
+  const copied = `${shareId}/${'d'.repeat(64)}`;
+  const growing = setup({ sharesRow: row, existing, files: storage(4996), copy: async () => { existing.push(copied); return { size: 1000, mimeType: 'image/png' }; } });
+  await assert.rejects(() => growing.shares.refresh({ userId: USER, shareId }), (error) => error.code === 'quota');
+  assert.deepEqual(growing.removed, [copied]);
+  assert.equal(growing.calls.some((call) => call[0] === 'server_finish_conversation_share' || call[0] === 'server_drop_conversation_share'), false);
+});
+
+test('two shares at once do not both take the last room', async () => {
+  let used = 3500;
+  const { shares } = setup({ files: { quotaBytes: 5000, usage: async () => used }, copy: async () => { await new Promise((resolve) => { setTimeout(resolve, 5); }); used += 1000; return { size: 1000, mimeType: 'image/png' }; } });
+  const results = await Promise.allSettled([1, 2].map(() => shares.create({ userId: USER, conversationId: CONVERSATION, mode: 'view' })));
+  assert.deepEqual(results.map((result) => result.reason?.code || 'made'), ['made', 'quota']);
+});
+
 test('the sweep removes the files no share points to and drops the shares that stayed half made, and never throws', async () => {
   const { shares, removed } = setup();
   const result = await shares.sweepOnce();
@@ -144,6 +179,10 @@ test('the store copies a file of the person into the share\'s folder through the
   await assert.rejects(() => store.copyUserFile({ userId: 'not-an-id', shareId, hash: HASH_A }));
   await assert.rejects(() => store.copyUserFile({ userId: USER, shareId, hash: '../etc' }));
   assert.equal(await store.removeAll(['../x', `${shareId}/${HASH_A}`]), 1, 'only a name of the right form is removed');
+  const rows = [{ name: HASH_A, metadata: { size: 321 } }, { name: '.emptyFolderPlaceholder', metadata: null }];
+  const folder = createShareStore({ url: 'https://x.supabase.test', serviceKey: 'service', fetchImpl: async () => new Response(JSON.stringify(rows), { status: 200 }) });
+  assert.deepEqual(await folder.folder(shareId), [{ name: `${shareId}/${HASH_A}`, size: 321 }]);
+  assert.deepEqual(await folder.list(shareId), [`${shareId}/${HASH_A}`]);
   const missing = createShareStore({ url: 'https://x.supabase.test', serviceKey: 'service', fetchImpl: async () => new Response('{}', { status: 404 }) });
   assert.equal(await missing.copyUserFile({ userId: USER, shareId, hash: HASH_A }), null, 'a file that is not there any more is not an error');
 });

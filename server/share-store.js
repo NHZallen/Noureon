@@ -88,13 +88,16 @@ export function createShareStore({ url, serviceKey, fetchImpl = fetch, timeoutMs
     return { hash, size: bytes.byteLength };
   }
 
-  /** The names (`<share id>/<hash>`) in the folder of a share. */
-  async function list(shareId) {
+  /** The files in the folder of a share: [{ name: `<share id>/<hash>`, size }]. */
+  async function folder(shareId) {
     const response = await call(`object/list/${SHARED_BUCKET}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: shareId, limit: 1000, offset: 0 }) });
     if (!response.ok) throw new ShareStoreError(`The folder could not be read (${response.status}).`, response.status);
     const rows = await response.json().catch(() => []);
-    return (Array.isArray(rows) ? rows : []).map((row) => `${shareId}/${row?.name}`).filter((name) => SAFE_NAME.test(name));
+    return (Array.isArray(rows) ? rows : []).map((row) => ({ name: `${shareId}/${row?.name}`, size: Number(row?.metadata?.size) || 0 })).filter((file) => SAFE_NAME.test(file.name));
   }
+
+  /** The names (`<share id>/<hash>`) in the folder of a share. */
+  const list = async (shareId) => (await folder(shareId)).map((file) => file.name);
 
   /** Removes files of the bucket by name. Resolves how many it was asked to remove. */
   async function removeAll(names) {
@@ -105,5 +108,5 @@ export function createShareStore({ url, serviceKey, fetchImpl = fetch, timeoutMs
     return prefixes.length;
   }
 
-  return { copyUserFile, copyToUser, putBytes, list, removeAll };
+  return { copyUserFile, copyToUser, putBytes, folder, list, removeAll };
 }

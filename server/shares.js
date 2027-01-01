@@ -1,11 +1,13 @@
 // Sharing a conversation (docs/superpowers/specs/2026-10-31-conversation-share-design.md). The server makes the snapshot: it reads the person's conversation through the database (never the
 // workspace tables directly), takes the memory out, copies the files the conversation holds to the public bucket of the share, and keeps the snapshot in `conversation_shares`.
+// The copies of files count in the storage of the person who shares (user_asset_usage), and a share there is no room for is not made.
 // Whoever has the code reads it through the database function `get_shared_conversation`, which the page of the share calls itself (no sign-in, nothing of this server).
 
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { MODELS } from '../src/app/runtime/shell/model-registry.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
+import { createTurns } from './turns.js';
 
 export const SHARE_LIMITS = Object.freeze({ shares: 30, snapshotBytes: 5 * 1024 * 1024, assetBytes: 100 * 1024 * 1024, messages: 2000 });
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -14,7 +16,7 @@ const SHARED_MARKER = '__astraSharedAsset';
 const SWEEP_EVERY_MS = 2 * 60 * 1000;
 
 export class ShareError extends Error {
-  /** `code`: 'not_found', 'limit', 'too_large', 'not_active', 'removed', 'storage', 'database'. */
+  /** `code`: 'not_found', 'limit', 'too_large', 'quota' (no room in the person's storage), 'not_active', 'removed', 'storage', 'database'. */
   constructor(message, code, extra = {}) {
     super(message);
     this.name = 'ShareError';
@@ -40,8 +42,22 @@ export function textForShare(text, role) {
   return `${formatSandboxRunBlock({ ...others, ...(tools.length ? { tools } : {}) })}${rest}`;
 }
 
-export function createShares({ db, store, log = noop, now = Date.now, limits = SHARE_LIMITS, setRepeat = setInterval, clearRepeat = clearInterval, reportMail = null } = {}) {
+/** `files`: the file store (how full the storage of a person is, and how much it holds). `inTurn`: server/turns.js, the same one for everything that fills the storage with shared files. */
+export function createShares({ db, store, files = null, inTurn = createTurns(), log = noop, now = Date.now, limits = SHARE_LIMITS, setRepeat = setInterval, clearRepeat = clearInterval, reportMail = null } = {}) {
   let repeat = null;
+
+  /** Counts a file that goes along; refused when they are too much for one share, or for the room the person has (`ctx.room`, null when it is not known). */
+  function count(ctx, size) {
+    ctx.bytes += size;
+    if (ctx.bytes > limits.assetBytes) throw new ShareError('The files are too large to share.', 'too_large', { what: 'files' });
+    if (ctx.room !== null && ctx.bytes > ctx.room) throw new ShareError('There is no room in the storage for the files of the conversation.', 'quota');
+  }
+
+  /** How many bytes of files a share may have: what is free, and what the share has now (`held`), so that making it again is never refused when it does not grow. Null when it is not known. */
+  async function roomFor(userId, held = 0) {
+    const used = files ? await files.usage(userId) : null;
+    return used === null ? null : Math.max(0, files.quotaBytes - used) + held;
+  }
 
   /**
    * Walks a part of a message: a file the person kept (a marker with a path in their folder) is copied to the share's folder and the marker names it there; the bytes of a file that was never
@@ -72,8 +88,7 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
         }
         entry = info ? { size: info.size, mimeType: marker.mimeType || info.mimeType } : { missing: true };
         ctx.copied.set(hash, entry);
-        if (info) ctx.bytes += info.size;
-        if (ctx.bytes > limits.assetBytes) throw new ShareError('The files are too large to share.', 'too_large', { what: 'files' });
+        if (info) count(ctx, info.size);
       }
       return entry.missing ? { [SHARED_MARKER]: { missing: true } } : { [SHARED_MARKER]: { path: `${ctx.shareId}/${hash}`, mimeType: entry.mimeType, encoding: marker.encoding || 'base64', size: entry.size } };
     }
@@ -96,8 +111,9 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
       return value;
     }
     if (!bytes.byteLength) return value;
-    ctx.bytes += bytes.byteLength;
-    if (ctx.bytes > limits.assetBytes) throw new ShareError('The files are too large to share.', 'too_large', { what: 'files' });
+    // (The same bytes twice are one file.)
+    const same = createHash('sha256').update(bytes).digest('hex');
+    if (!(ctx.copied.get(same)?.size > 0)) count(ctx, bytes.byteLength);
     let saved;
     try {
       saved = await store.putBytes({ shareId: ctx.shareId, bytes, mimeType: ctx.mimeType || 'application/octet-stream' });
@@ -109,8 +125,8 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
   }
 
   /** The snapshot of a conversation as read from the database (`read`): { snapshot, assets: [file names in the share's folder], bytes }. */
-  async function buildSnapshot({ read, userId, shareId }) {
-    const ctx = { userId, shareId, bytes: 0, copied: new Map(), inFile: false, mimeType: '' };
+  async function buildSnapshot({ read, userId, shareId, room }) {
+    const ctx = { userId, shareId, room, bytes: 0, copied: new Map(), inFile: false, mimeType: '' };
     const messages = [];
     for (const message of (read.messages || []).slice(0, limits.messages)) {
       const parts = [];
@@ -145,7 +161,7 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
   };
 
   /** Makes a share of a conversation. Resolves { id, code, mode, showName, title, createdAt }. */
-  async function create({ userId, conversationId, mode, showName = false, ownerName = '' }) {
+  async function create({ userId, conversationId, mode, showName, ownerName }) {
     if (mode !== 'view' && mode !== 'continue') throw new ShareError('The mode is not known.', 'bad_request');
     const read = await readConversation(userId, conversationId);
     if (Number(read.active_shares) >= limits.shares) throw new ShareError('The limit of shares is reached.', 'limit', { limit: limits.shares });
@@ -160,7 +176,7 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
       throw new ShareError('The share could not be made.', 'database');
     }
     try {
-      const built = await buildSnapshot({ read, userId, shareId });
+      const built = await buildSnapshot({ read, userId, shareId, room: await roomFor(userId) });
       const done = await db.rpc('server_finish_conversation_share', { p_share_id: shareId, p_user_id: userId, p_title: read.conversation.title, p_snapshot: built.snapshot, p_snapshot_bytes: built.bytes, p_show_name: null, p_owner_name: null });
       if (done !== true) throw new ShareError('The share could not be finished.', 'database');
     } catch (error) {
@@ -176,9 +192,17 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
     if (!share) throw new ShareError('That share is not there.', 'not_found');
     if (share.status !== 'active') throw new ShareError('That share is not active.', 'not_active');
     const read = await readConversation(userId, share.conversation_id);
+    const before = await store.folder(shareId).catch(() => null);
+    const room = before && await roomFor(userId, before.reduce((sum, file) => sum + file.size, 0));
     let built;
     try {
-      built = await buildSnapshot({ read, userId, shareId });
+      built = await buildSnapshot({ read, userId, shareId, room });
+    } catch (error) {
+      // The share stays as it was, and what was copied for the new one takes no room.
+      if (before) await store.list(shareId).then((names) => store.removeAll(names.filter((name) => !before.some((file) => file.name === name)))).catch((left) => log('share_prune_failed', { name: left?.name || 'Error' }));
+      throw error instanceof ShareError ? error : new ShareError('The share could not be made again.', 'database');
+    }
+    try {
       const done = await db.rpc('server_finish_conversation_share', { p_share_id: shareId, p_user_id: userId, p_title: read.conversation.title, p_snapshot: built.snapshot, p_snapshot_bytes: built.bytes, p_show_name: null, p_owner_name: null });
       if (done !== true) throw new ShareError('The share could not be finished.', 'database');
     } catch (error) {
@@ -216,8 +240,8 @@ export function createShares({ db, store, log = noop, now = Date.now, limits = S
   }
 
   return {
-    create,
-    refresh,
+    create: ({ userId, conversationId, mode, showName = false, ownerName = '' }) => inTurn(userId, () => create({ userId, conversationId, mode, showName, ownerName })),
+    refresh: ({ userId, shareId }) => inTurn(userId, () => refresh({ userId, shareId })),
     sweepOnce,
     start() {
       if (!repeat) repeat = setRepeat(() => { void sweepOnce(); }, SWEEP_EVERY_MS);

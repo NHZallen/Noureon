@@ -8,6 +8,7 @@ import { noop } from '../../src/app/runtime/utils/noop.js';
 import { isTimeZone } from '../../src/shared/schedule/recurrence.js';
 import { nextJobTime } from '../../src/shared/spaces/job-times.js';
 import { PERSONAL_USES, kindOf } from './abilities.js';
+import { createTurns } from '../turns.js';
 import { SpaceError, publicSpace, templateOf } from './service.js';
 import { MAX_SPACES } from './store.js';
 
@@ -27,19 +28,10 @@ async function few(items, work) {
 
 const hashOf = (path) => String(path).split('/')[1];
 
-export function createSpaceSharing({ store, abilities, shareStore, files, log = noop, now = Date.now, limits = SHARE_LIMITS }) {
+export function createSpaceSharing({ store, abilities, shareStore, files, log = noop, now = Date.now, limits = SHARE_LIMITS, inTurn = createTurns() }) {
   const whole = async (userId, id) => (await store.whole(userId, id)) || Promise.reject(new SpaceError('not_found', 'There is no such space.'));
   const sharedRow = async (code) => (CODE.test(String(code || '')) ? store.shared(code) : null);
   const drop = async (shareId) => { try { await shareStore.removeAll(await shareStore.list(shareId)); } catch (error) { log('space_share_files_left', { shareId, message: String(error?.message || '').slice(0, 120) }); } };
-  // (One after another for each person: two at once would both find room for what only one of them has room for.)
-  const busy = new Map();
-  const inTurn = (userId, work) => {
-    const turn = (busy.get(userId) || Promise.resolve()).then(work, work);
-    busy.set(userId, turn);
-    const over = () => { if (busy.get(userId) === turn) busy.delete(userId); };
-    turn.then(over, over);
-    return turn;
-  };
   /** Refuses what the storage of the person has no room for (when it is known how full it is). */
   async function roomFor(userId, chosen) {
     if (!chosen.length) return;

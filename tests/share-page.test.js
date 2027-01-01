@@ -25,7 +25,7 @@ test('the address of a share is the page of the site', () => {
 
 test('the client sends the name only when the person chose to show it, and understands the failures', async () => {
   const sent = [];
-  const answers = [okShare({ showName: true }), { ok: false, status: 409, data: { error: { reason: 'limit', limit: 30 } } }, { ok: false, status: 413, data: { error: { reason: 'too_large', what: 'files' } } }, { ok: false, status: 404, data: {} }, { ok: false, status: 401, data: {} }];
+  const answers = [okShare({ showName: true }), { ok: false, status: 409, data: { error: { reason: 'limit', limit: 30 } } }, { ok: false, status: 413, data: { error: { reason: 'too_large', what: 'files' } } }, { ok: false, status: 413, data: { error: { reason: 'quota' } } }, { ok: false, status: 404, data: {} }, { ok: false, status: 401, data: {} }];
   const client = createShareClient({ request: async (method, path, options) => { sent.push({ method, path, body: JSON.parse(options.body) }); return answers.shift(); } });
   const first = await client.create({ conversationId: CONV, mode: 'continue', showName: true, ownerName: 'Ada' });
   assert.equal(first.ok, true);
@@ -33,6 +33,7 @@ test('the client sends the name only when the person chose to show it, and under
   assert.deepEqual(await client.create({ conversationId: CONV, mode: 'view', showName: false, ownerName: 'Ada' }), { ok: false, code: 'limit', max: 30 });
   assert.equal(sent[1].body.ownerName, '');
   assert.deepEqual(await client.create({ conversationId: CONV, mode: 'view' }), { ok: false, code: 'too_large', what: 'files' });
+  assert.deepEqual(await client.create({ conversationId: CONV, mode: 'view' }), { ok: false, code: 'quota' });
   assert.equal((await client.refresh('x')).code, 'gone');
   assert.equal((await client.create({ conversationId: CONV, mode: 'view' })).code, 'sign_in');
   assert.equal(failureText(text, { code: 'limit', max: SHARE_MAX }).includes('30'), true);

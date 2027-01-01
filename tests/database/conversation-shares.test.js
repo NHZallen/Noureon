@@ -168,6 +168,20 @@ test('the files of the public bucket that no share points to are the orphans', a
   assert.ok((await database.service.query('select * from public.orphan_shared_assets(100)')).some((row) => row.name === `${shareId}/${hash}`), 'a share taken away leaves its files as orphans');
 });
 
+test('the files of a share count in the storage of its owner until it is taken away or its conversation goes, and in nobody else\'s', async () => {
+  const used = async (person) => Number((await database.service.query('select public.user_asset_usage($1) as used', [person]))[0].used);
+  const [before, others] = [await used(ada), await used(bob)];
+  const conversations = [await conversationOf(A), await conversationOf(A)];
+  const shares = [await share(ada, conversations[0]), await share(ada, conversations[1], { activate: false })];
+  for (const { shareId } of shares) await database.service.query("insert into storage.objects (bucket_id, name, metadata) values ('shared-assets', $1, '{\"size\": 700}'::jsonb)", [`${shareId}/${'e'.repeat(64)}`]);
+  assert.equal(await used(ada), before + 1400, 'also while it is being made');
+  assert.equal(await used(bob), others);
+  await A.query('select public.revoke_conversation_share($1)', [shares[0].shareId]);
+  assert.equal(await used(ada), before + 700);
+  await callWith(A, 'upsert_workspace_conversations', [{ id: conversations[1], title: 'Strawberry cake', model: 'm', provider: 'p', created_at: now(), deleted_at: now() }]);
+  assert.equal(await used(ada), before);
+});
+
 // ---------- reports (supabase/migrations/20261031050000_add_share_report_review.sql)
 
 const reportFrom = (address, shareCode, reason = '') => database.anonFrom(address).query('select public.report_shared_conversation($1, $2) as ok', [shareCode, reason]);

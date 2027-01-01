@@ -42,6 +42,7 @@ import { createProjectInvites } from './project-invites.js';
 import { createSecurityNotices } from './security-notices.js';
 import { createShareReportMailer } from './share-reports.js';
 import { createShareStore } from './share-store.js';
+import { createTurns } from './turns.js';
 import { canDrawSlides } from './slides/available.js';
 import { getFontKit } from './slides/font-kit.js';
 import { executeVisionCheck } from './vision-check.js';
@@ -126,8 +127,9 @@ if (config.runsConfigured) {
     schedules = createSchedules({ db, vault, log });
     // The spaces (server/spaces/): what one can ask for is the same for its page and for its background program.
     const spaceStore = createSpaceStore({ db, vault });
+    const inTurn = createTurns();
     const abilities = createAbilities({ store: spaceStore, db, files, connectors, memory: createMemoryRecords({ db }), history: createHistorySearch({ db }), schedules });
-    spaceParts = { spaces: createSpaces({ store: spaceStore, abilities, log }), abilities, sharing: createSpaceSharing({ store: spaceStore, abilities, shareStore: createShareStore({ url: config.supabaseUrl, serviceKey: config.serviceKey }), files, log }) };
+    spaceParts = { spaces: createSpaces({ store: spaceStore, abilities, log }), abilities, sharing: createSpaceSharing({ store: spaceStore, abilities, shareStore: createShareStore({ url: config.supabaseUrl, serviceKey: config.serviceKey }), files, inTurn, log }) };
     runs = createRunManager({ schedules, spaces: spaceParts.spaces, store: createRunStore({ db, limits: LIMITS }), db, vault, sandbox, files, credentials, connectors, browser, skills: createServerSkills({ db, bundles: skillBundles }), memory: Object.assign(createMemoryRecords({ db }), { history: createHistorySearch({ db }), projectVectors: createProjectVectorSearch({ db }) }), vision: { available: canDrawSlides, execute: executeVisionCheck, getKit: getFontKit }, limits: LIMITS, log });
     schedules.attach(runs);
     // The rebuild of the memory from the past conversations, which goes on when the page is closed (server/memory-rebuild.js).
@@ -135,7 +137,7 @@ if (config.runsConfigured) {
     projectReader = createProjectReader({ db, files });
     projectInvites = createProjectInvites({ db, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), appUrl: config.appUrl, log });
     securityNotices = createSecurityNotices({ mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), appUrl: config.appUrl, log });
-    shares = createShares({ db, store: createShareStore({ url: config.supabaseUrl, serviceKey: config.serviceKey }), log, reportMail: createShareReportMailer({ db, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), to: config.reportTo, appUrl: config.appUrl, log }) });
+    shares = createShares({ db, store: createShareStore({ url: config.supabaseUrl, serviceKey: config.serviceKey }), files, inTurn, log, reportMail: createShareReportMailer({ db, mailer: createMailer({ apiKey: config.mailKey, from: config.mailFrom }), to: config.reportTo, appUrl: config.appUrl, log }) });
   } catch (error) {
     log('config_error', { message: error.message });
     process.exit(1);
