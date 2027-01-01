@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/fr.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/fr.js');
 export default {
+  "20.9.0": [
+    "<strong>Noureon 20.9.0 : notes de version</strong>",
+    "Dans cette version, vous pouvez continuer à discuter pendant que l’agent navigateur travaille, et lui demander de vous laisser le navigateur ouvert. La conversation ne défile plus non plus jusqu’à un écran vide.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Discuter pendant que le navigateur travaille : </strong>un second modèle s’occupe désormais du navigateur, et la conversation n’a plus à attendre. Demandez où il en est, ajoutez une condition, arrêtez-le ou parlez d’autre chose ; le résultat arrive tout seul à la fin. Lors de notre essai, une question sur l’avancement a reçu sa réponse en 3 secondes environ.</li><li><strong>Choisir le modèle du navigateur : </strong>il se choisit dans les réglages de l’agent navigateur, dans une liste avec recherche. Par défaut, c’est celui de la conversation. Si le modèle choisi n’a pas de clé ou ne peut pas être utilisé, celui de la conversation prend le relais. Le modèle de la conversation ne voit pas les images ? Choisissez-en un qui les voit pour le navigateur.</li><li><strong>Un navigateur laissé ouvert pour vous : </strong>dites « ouvre un navigateur et laisse-le-moi » : dès qu’il est ouvert, il est à vous. Rendez-le ou fermez-le quand vous avez fini. Il reste ouvert 2 heures au plus et se ferme au bout de 30 minutes si personne ne le regarde.</li><li><strong>Ne pas se connecter : </strong>quand un site demande une connexion, vous pouvez désormais refuser. Les pages qui montrent quand même leur contenu sont lues.</li></ul>",
+    "<strong>Corrections</strong>",
+    "<ul><li>Après une réponse, la conversation ne défile plus jusqu’à un écran vide, et les boutons sont plus proches de la réponse.</li><li>« Ferme le navigateur » fonctionne aussi quand le travail est déjà terminé.</li><li>Le navigateur n’affiche plus ses propres fenêtres pour restaurer des pages, traduire ou imprimer, et ne demande plus la position, la caméra ni le micro.</li><li>La liste des tâches ne répète plus les mêmes lignes.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>L’agent navigateur est toujours sur invitation.</li><li>Le modèle du navigateur doit pouvoir voir les images. Les deux modèles utilisent vos propres clés API.</li></ul>"
+  ],
   "20.8.3": [
     "<strong>Noureon 20.8.3 : notes de version</strong>",
     "Dans cette version, l’agent navigateur lit mieux les pages, y fait davantage de choses et les ouvre plus vite ; les heures sont plus claires dans les conversations, et la conversation ne descend plus toute seule.",

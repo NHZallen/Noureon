@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/es.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/es.js');
 export default {
+  "20.9.0": [
+    "<strong>Noureon 20.9.0: notas de la versión</strong>",
+    "En esta versión puedes seguir conversando mientras trabaja el agente de navegador y pedirle que te deje el navegador abierto. Además, el chat ya no se desplaza hasta una pantalla vacía.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Conversar mientras el navegador trabaja: </strong>ahora un segundo modelo se encarga del navegador, así que el chat no tiene que esperar. Pregunta cómo va, añade una condición, dile que pare o habla de otra cosa; el resultado llega solo al terminar. En nuestra prueba, una pregunta sobre el progreso se respondió en unos 3 segundos.</li><li><strong>Elegir el modelo del navegador: </strong>se elige en los ajustes del agente de navegador, en una lista con búsqueda. De forma predeterminada es el mismo del chat. Si el modelo elegido no tiene clave o no se puede usar, lo sustituye el del chat. ¿El modelo del chat no ve imágenes? Elige para el navegador uno que sí las vea.</li><li><strong>Un navegador abierto para ti: </strong>di «abre un navegador y déjamelo» y será tuyo en cuanto se abra. Devuélvelo o ciérralo cuando termines. Permanece abierto hasta 2 horas y se cierra a los 30 minutos si nadie lo está mirando.</li><li><strong>No iniciar sesión: </strong>cuando un sitio pide iniciar sesión, ahora puedes decir que no. Las páginas que muestran su contenido de todos modos se siguen leyendo.</li></ul>",
+    "<strong>Correcciones</strong>",
+    "<ul><li>Después de una respuesta, el chat ya no se desplaza hasta una pantalla vacía, y los botones están más cerca de la respuesta.</li><li>«Cierra el navegador» también funciona cuando el trabajo ya ha terminado.</li><li>El navegador ya no muestra sus propias ventanas para restaurar páginas, traducir o imprimir, ni pide la ubicación, la cámara o el micrófono.</li><li>La lista de tareas ya no repite elementos.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>El agente de navegador sigue necesitando una invitación.</li><li>El modelo del navegador debe poder ver imágenes. Ambos modelos usan tus propias claves de API.</li></ul>"
+  ],
   "20.8.3": [
     "<strong>Noureon 20.8.3: notas de la versión</strong>",
     "En esta versión, el agente de navegador lee mejor las páginas, hace más cosas en ellas y las abre más rápido; las horas del chat son más claras y el chat ya no baja solo.",

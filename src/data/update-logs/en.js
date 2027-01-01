@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/en.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/en.js');
 export default {
+  "20.9.0": [
+    "<strong>Noureon 20.9.0 Release Notes</strong>",
+    "In this release you can go on chatting while the browser agent works, and ask it to leave the browser open for you. A chat also no longer scrolls into an empty screen.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Chat while the browser works: </strong>the work in the browser is now done by a second model, so the chat does not have to wait. Ask how it is going, add a condition, tell it to stop or talk about something else; the result comes by itself when it is done. In our trial, a question about the progress was answered in about 3 seconds.</li><li><strong>Choose the model for the browser: </strong>pick it in the settings of the browser agent, in a list you can search. By default it is the same as the chat. If the chosen model has no key or cannot be used, the chat model takes over. A chat model that cannot see pictures is fine too: choose one that can for the browser.</li><li><strong>A browser left open for you: </strong>say “open a browser and leave it to me” and it is yours as soon as it is open. Give it back or close it when you are done. It stays open for up to 2 hours, and closes after 30 minutes when nobody is watching it.</li><li><strong>Skip signing in: </strong>when a site asks you to sign in, you can now choose not to. Pages that show their content anyway are still read.</li></ul>",
+    "<strong>Fixes</strong>",
+    "<ul><li>After a reply, the chat no longer scrolls into an empty screen, and the buttons sit closer to the reply.</li><li>“Close the browser” now also works when the work is already done.</li><li>The browser no longer shows its own windows for restoring pages, translating and printing, or asks for your location, camera or microphone.</li><li>The work list no longer repeats items.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>The browser agent still needs an invitation.</li><li>The model for the browser has to be able to see pictures. Both models use your own API keys.</li></ul>"
+  ],
   "20.8.3": [
     "<strong>Noureon 20.8.3 Release Notes</strong>",
     "In this release the browser agent reads pages better, does more on them and opens them faster, the times in a chat are clearer, and the chat no longer moves down by itself.",
