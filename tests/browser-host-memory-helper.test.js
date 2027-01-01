@@ -30,6 +30,8 @@ async function helper(t, { swaps = '/dev/dm-0', swapCurrent = '1048576', cgroup 
   return { group, ask: (line) => askMemoryHelper(line, { socket, timeoutMs: 20_000 }) };
 }
 
+const maySpeedUpOthers = () => (BigInt(`0x${/^CapEff:\s*([0-9a-f]+)/m.exec(fs.readFileSync('/proc/self/status', 'utf8'))[1]}`) >> 23n & 1n) === 1n; // CAP_SYS_NICE
+
 const skip = python.status === 0 && process.platform === 'linux' ? false : 'no python3 here';
 
 test('it moves a browser to disk only with encrypted swap, answers yes only when something went there, and asks it back', { skip }, async (t) => {
@@ -38,7 +40,8 @@ test('it moves a browser to disk only with encrypted swap, answers yes only when
   assert.equal(await good.ask('park sess-12345678'), true);
   assert.equal(fs.readFileSync(path.join(good.group, 'memory.swap.max'), 'utf8'), 'max');
   assert.equal(fs.readFileSync(path.join(good.group, 'memory.reclaim'), 'utf8'), '700000000');
-  assert.equal(await good.ask('wake sess-12345678'), true);
+  // Asking another process's memory back needs CAP_SYS_NICE (the host's helper runs as root); without it the helper says no.
+  assert.equal(await good.ask('wake sess-12345678'), maySpeedUpOthers());
   assert.equal(await good.ask('park another-one-0000'), false, 'no such browser');
   assert.equal(await good.ask('park ../../etc'), false);
   assert.equal(await good.ask('rm -rf /'), false);
