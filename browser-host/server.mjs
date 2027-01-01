@@ -48,6 +48,14 @@ export function createServer({ manager, verifier, live = null, maxProfileBytes =
     ...(live ? liveRoutes(manager, live) : []),
     { method: 'POST', re: new RegExp(`^/v1/sessions/${ID}/save$`), run: async ({ match }) => ({ status: 200, binary: await manager.save(match[1]) }) },
     {
+      method: 'POST', re: new RegExp(`^/v1/sessions/${ID}/park$`),
+      run: async ({ match, url }) => {
+        const { profile } = await manager.park(match[1], { save: url.searchParams.get('save') === '1', unused: url.searchParams.get('unused') === '1' });
+        return profile ? { status: 200, binary: profile } : { status: 200, body: { ok: true } };
+      }
+    },
+    { method: 'DELETE', re: /^\/v1\/parked\/([A-Za-z0-9_-]{1,64})$/, run: async ({ match }) => ({ status: 200, body: { ok: true, removed: await manager.forgetUser(match[1]) } }) },
+    {
       method: 'DELETE', re: new RegExp(`^/v1/sessions/${ID}$`),
       run: async ({ match, url }) => {
         const wantSave = url.searchParams.get('save') === '1';

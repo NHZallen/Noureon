@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { createDockerAdapter, dockerRun, dockerService } from '../browser-host/docker-adapter.mjs';
+import { askMemoryHelper, createDockerAdapter, dockerRun, dockerService } from '../browser-host/docker-adapter.mjs';
 import { HostError } from '../browser-host/session-manager.mjs';
 
 const PATHS = { conf: '/opt/x/chromium.conf', policies: '/opt/x/policies.json', seccomp: '/opt/x/seccomp.json', cdpScript: '/opt/x/cdp-actions.mjs' };
@@ -72,6 +72,18 @@ test('the open pages: written beside the login state as addresses, opened once f
   const none = setup(() => reply('', 1, 'cat: no such file'), { persistent: false });
   await none.adapter.restoreTabs(S);
   assert.equal(none.calls.length, 1);
+});
+
+test('putting a browser aside: freezing and waking are docker pause and unpause; its memory is moved by the helper, asked by session', async () => {
+  const asked = [];
+  const t = setup(() => reply(''), { memory: async (line) => { asked.push(line); return line.startsWith('park'); }, persistent: false });
+  await t.adapter.pause(S);
+  await t.adapter.unpause(S);
+  assert.deepEqual(t.calls.map((c) => c.args), [['pause', 'noureon-browser-sess-12345678'], ['unpause', 'noureon-browser-sess-12345678']]);
+  assert.equal(await t.adapter.moveToDisk(S), true);
+  await t.adapter.readBack(S);
+  assert.deepEqual(asked, ['park sess-12345678', 'wake sess-12345678']);
+  assert.equal(await askMemoryHelper('park sess-12345678', { socket: path.join(os.tmpdir(), 'no-such-helper.sock') }), false, 'without the helper nothing is moved');
 });
 
 test('stopping and removing things that are already gone is fine; real failures are reported', async () => {

@@ -866,7 +866,7 @@ Allen：「來優化瀏覽器吧」。先用真的 Chromium 和主機自己的�
 Allen：做完就關（不等 30 分鐘），下次打開時帶回上次開著的網頁；換到別的對話也看得到（瀏覽器是那個人的一個）。
 
 - **關閉**：回覆（或瀏覽器模型的工作）一結束，伺服器就關瀏覽器（`server/browser-tools.js` `closeWhenDone`）。不關的情況：交給使用者自己用或使用者正在接管、另一則回覆正在用、剛交給瀏覽器模型的那則、回覆被停止、沒用過。
-- **帶回分頁**：主機關閉前記下最多 5 個網址（前面那個排第一），寫在登入狀態裡的 `noureon-tabs.json`，下次啟動開回來（`browser-host/cdp-actions.mjs` 的 `tabs` `keep`／`restore`）。只記網址；有信用卡欄位或金流框的頁面不記。還原是重新載入，填到一半的表單不會回來。
+- **帶回分頁**：主機關閉前記下開著的網址（不限數量，前面那個排第一），寫在登入狀態裡的 `noureon-tabs.json`，下次啟動開回來（`browser-host/cdp-actions.mjs` 的 `tabs` `keep`／`restore`）。只記網址；有信用卡欄位或金流框的頁面不記。還原是重新載入，填到一半的表單不會回來。
 - **關掉就失效的登入**：Chromium 加 `--restore-last-session`，這類 cookie 會跟著保存。
 - **查到的問題**：Chromium 會把表單填過的值（含卡號、安全碼）寫進 `Default/Sessions`、`Sessions_Encrypted`，姓名與效期寫進 `Web Data`；以前這些跟著登入狀態一起打包。現在打包時排除（`docker-args.mjs` `PROFILE_TYPED`），解開舊備份時也丟掉。真的 Chromium 測試：`tests/browser-host-kept-tabs.test.js`。
 - **要更新瀏覽器主機**（`update-service.sh`）；沒更新前，分頁不會帶回，舊的打包方式照舊。
@@ -879,6 +879,10 @@ Allen：做完就關（不等 30 分鐘），下次打開時帶回上次開著�
 - 主機的硬碟記憶體要換成加密的（現在的 `/swapfile` 4 GB 沒有加密，瀏覽器的記憶體裡可能有密碼或卡號）；要填信用卡的頁面凍結前先關掉。
 - 哪個人有凍結中的瀏覽器由主機記（主伺服器每次上線重啟就忘了）。
 - 刪除登入資料時凍結的一起刪；隱私權政策五種語言。
-- **先量**：`browser-host/probe-freeze.sh`（主機上跑，空白的測試瀏覽器）。量凍結後省多少記憶體、解凍後第一個動作多久。數字不好就不做。
+- **兩段式（Allen 2027-01-01，量完後決定）**：停放後 30 分鐘內只凍結、留在記憶體（幾乎立刻回來）；之後搬到硬碟（約 5 秒回來）；一週後關掉。記憶體裡的瀏覽器（在跑的加凍結的）不超過同時可開的 2 個，多了就提早搬。
+- **實作**：主機 `session-manager.mjs` 的 `park`（`parking`→`parked`，喚醒用同一個 session id）；`POST /v1/sessions/:id/park`、`DELETE /v1/parked/:userId`、`POST /v1/sessions` 回 `resumed`。伺服器 `browser-sessions.js` 關閉時改呼叫 `park`（舊主機回 404 就照舊關閉）；刪除登入資料、收回使用權、不保留登入的瀏覽器一律關掉。回覆開始時預先叫醒、沒用到就放回去（`unused`），一週不重新起算。
+- **搬記憶體**要 root：`memory-helper.py`（unix socket，只收 `park`／`wake` 加 session id；硬碟記憶體沒有全部加密就拒絕）。安裝：`setup-parking.sh`（加密硬碟記憶體 8 GB、關掉原本沒加密的、`noureon-browser.slice.d` 放行、裝輔助程式；`--undo` 復原）。沒裝時只在記憶體留 30 分鐘就關掉。
+- 量測用的 `probe-freeze.sh` 做完量測後刪掉。
+- 限制：停放當下打包的登入狀態可能缺最後幾十秒的 cookie（Chromium 隔一段時間才寫檔）；只有凍結的瀏覽器超時被丟掉、且 30 秒內剛登入才會遇到。更新主機程式或主機重開時凍結的會清掉，之後照網址重開。
 - 主機（2027-01-01 Allen 回報）：核心 6.8、cgroup v2、12 GB（可用 8）、swap 4 GB、硬碟剩 41 GB。
 - **量到的（2027-01-01，主機上 4 個網頁，硬碟 swap）**：凍結後記憶體 778→27 MB（硬碟 478 MB；另一次 1404→54 MB，硬碟 784 MB）。解凍到第一張畫面：照舊 12.0 秒（之後第一次看頁面再 10.8 秒）；先整批讀回（`probe-readahead.py`）5.1 秒（之後第一次看頁面 4.5 秒）。解凍本身約 0.4 秒。新開一個瀏覽器 18–23 秒，還要再載網頁。

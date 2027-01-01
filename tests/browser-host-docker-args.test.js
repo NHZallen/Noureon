@@ -18,7 +18,7 @@ test('the browser container: no capabilities except the six, no new privileges, 
   assert.ok(args.includes(`seccomp=${GOOD.seccompPath}`));
   assert.ok(pairs(args).includes('--network noureon-browser'));
   assert.ok(pairs(args).includes('--restart no'));
-  assert.ok(pairs(args).includes('--memory 2g') && pairs(args).includes('--memory-swap 2g'), 'memory is limited and swap is off');
+  assert.ok(pairs(args).includes('--memory 2g') && pairs(args).includes('--memory-swap -1'), 'memory is limited; swap is what the slice allows, which is none until setup-parking.sh');
   assert.ok(args.includes('--pids-limit'));
   assert.equal(args.at(-1), 'ghcr.io/m1k1o/neko/chromium:latest');
 });

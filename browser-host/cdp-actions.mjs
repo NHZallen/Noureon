@@ -185,7 +185,6 @@ async function toFront(cdp, targetId) {
   inFront(targetId);
 }
 // ---- The pages that are opened again next time ----
-const KEPT_TABS = 5;
 const EMPTY_PAGE = /^(about:blank|chrome:\/\/new-?tab(-page)?\/?)$/;
 const keptAddress = (url) => { try { return /^https?:/i.test(checkNavigableUrl(url)); } catch { return false; } };
 /** Whether the page has a field for a card, or a frame of a payment provider; a page that cannot be asked counts as one. */
@@ -1110,13 +1109,23 @@ async function perform(action, devtools, onDialog, watched) {
         const front = pages.length ? await frontTab(cdp, pages) : null;
         const urls = [];
         for (const page of front ? [front, ...pages.filter((p) => p.targetId !== front.targetId)] : pages) {
-          if (urls.length >= KEPT_TABS) break;
           if (keptAddress(page.url) && !urls.includes(page.url) && !(await asksForACard(cdp, page.targetId))) urls.push(page.url);
         }
         return { ok: true, urls };
       }
+      if (action.op === 'tidy') {
+        // Before the browser is put aside: a page that takes a card does not wait there with what was typed into it.
+        const pages = await pagesOf(cdp);
+        let left = pages.length;
+        for (const page of pages) {
+          if (!keptAddress(page.url) || !(await asksForACard(cdp, page.targetId))) continue;
+          if (left > 1) { await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => {}); left -= 1; }
+          else await cdp.send('Page.navigate', { url: 'about:blank' }, await attach(cdp, page.targetId));
+        }
+        return { ok: true };
+      }
       if (action.op === 'restore') {
-        const urls = (Array.isArray(action.urls) ? action.urls : []).filter(keptAddress).slice(0, KEPT_TABS);
+        const urls = (Array.isArray(action.urls) ? action.urls : []).filter(keptAddress);
         if (!urls.length) return { ok: true, opened: 0 };
         const empty = (await pagesOf(cdp)).filter((p) => EMPTY_PAGE.test(p.url));
         const made = [];

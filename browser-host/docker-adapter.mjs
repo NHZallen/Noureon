@@ -1,9 +1,10 @@
 // The part that really runs `docker`: it turns the calls of the session manager into the command lines of docker-args.mjs and runs them with execFile-style
 // arguments (no shell). `run` is replaceable, so the tests use a fake. Docker's own words are never passed on to callers beyond the first line of its error.
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { HostError } from './session-manager.mjs';
 import {
-  keepTabsArgs, keptTabsArgs, forgetTabsArgs, browserRunArgs, sidecarArgs, sidecarServiceArgs, sidecarRemoveArgs, checkActionSize, STDIN_ACTIONS, profileLoadArgs, profileSaveArgs, volumeCreateArgs, holderRunArgs, holderRemoveArgs, ipArgs, screenMmArgs, squareMm, stopArgs, removeArgs, volumeRemoveArgs, stateArgs, orphanContainersArgs, orphanVolumesArgs
+  checkSessionId, pauseArgs, unpauseArgs, keepTabsArgs, keptTabsArgs, forgetTabsArgs, browserRunArgs, sidecarArgs, sidecarServiceArgs, sidecarRemoveArgs, checkActionSize, STDIN_ACTIONS, profileLoadArgs, profileSaveArgs, volumeCreateArgs, holderRunArgs, holderRemoveArgs, ipArgs, screenMmArgs, squareMm, stopArgs, removeArgs, volumeRemoveArgs, stateArgs, orphanContainersArgs, orphanVolumesArgs
 } from './docker-args.mjs';
 
 /** Runs `docker <args>`. Resolves { code, stdout: Buffer, stderr: string, truncated }; never rejects. code -1: output too large, -2: timed out, -3: could not run docker. */
@@ -70,7 +71,22 @@ const askNeko = async (ip) => { try { const r = await fetch(`http://${ip}:8080/h
 // Docker is asked for the state of the container this often while it starts (each time is a program of its own); neko is asked in between.
 const STATE_EVERY_MS = 2000;
 
-export function createDockerAdapter({ run = dockerRun, paths, options = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, startService = dockerService, answers = askNeko }) {
+export const MEMORY_SOCKET = '/run/noureon-browser-memory/sock';
+/** One line to the small root helper that moves a frozen browser's memory (memory-helper.py); true when it says it was done, false when it is not there or says no. */
+export function askMemoryHelper(line, { socket = MEMORY_SOCKET, timeoutMs = 90_000 } = {}) {
+  return new Promise((resolve) => {
+    let answer = '';
+    const connection = net.connect(socket);
+    const done = () => { connection.destroy(); resolve(/^ok\b/.test(answer)); };
+    connection.setTimeout(timeoutMs, done);
+    connection.on('error', done);
+    connection.on('connect', () => connection.write(`${line}\n`));
+    connection.on('data', (chunk) => { answer += chunk; if (answer.includes('\n')) done(); });
+    connection.on('end', done);
+  });
+}
+
+export function createDockerAdapter({ memory = askMemoryHelper, run = dockerRun, paths, options = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, startService = dockerService, answers = askNeko }) {
   const must = (result, what) => { if (result.code !== 0) throw new Error(`${what} failed: ${firstLine(result.stderr)}`); return result; };
   const tolerant = async (args) => { const r = await run(args, { timeoutMs: 30_000 }); return r.code === 0 || /No such (container|volume)/i.test(r.stderr); };
 
@@ -165,6 +181,14 @@ export function createDockerAdapter({ run = dockerRun, paths, options = {}, slee
       const px = { w: n[0], h: n[1] }; const mm = { w: n[2], h: n[3] };
       return mm.w === want.w && mm.h === want.h ? { ok: true, px, mm } : { ok: false, why: `read back ${mm.w}x${mm.h} mm, wanted ${want.w}x${want.h}`, px, mm };
     },
+    // ---- Putting a browser aside (session-manager.mjs `park`) ----
+    async tidyCards(s) { await this.action(s, { type: 'tabs', op: 'tidy' }); },
+    /** Freezes the browser; the sidecar of its actions is ended (the first action after waking starts one). */
+    async pause(s) { await closeService(s); must(await run(pauseArgs(s.sessionId), { timeoutMs: 20_000 }), 'freezing the browser'); },
+    async unpause(s) { must(await run(unpauseArgs(s.sessionId), { timeoutMs: 20_000 }), 'waking the browser'); },
+    /** Its memory to disk, and back all at once: the small root helper does it (memory-helper.py). False when it is not installed or cannot. */
+    async moveToDisk(s) { return memory(`park ${checkSessionId(s.sessionId)}`); },
+    async readBack(s) { await memory(`wake ${checkSessionId(s.sessionId)}`); },
     /** Writes down which pages are open (addresses only, see the action `tabs` `keep`), beside the login state. */
     async rememberTabs(s) {
       const { urls = [] } = await this.action(s, { type: 'tabs', op: 'keep' });

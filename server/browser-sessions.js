@@ -51,11 +51,25 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
   const forget = (session) => { byId.delete(session.id); if (byUser.get(session.userId) === session.id) byUser.delete(session.userId); };
   // The dots are put back on the page (the host is told; nothing waits for the answer).
   const hide = (session) => { try { Promise.resolve(host.action?.(session.id, { type: 'reveal', on: false }, { wait: 15_000 })).catch(() => {}); } catch { /* the dots come back with the next look of the model anyway */ } };
+  // (A browser the host woke is known by its own name; who asked in the meantime with the name made for it finds it all the same.)
+  const rename = (session, id) => { byId.delete(session.id); session.id = id; byId.set(id, session); byUser.set(session.userId, id); };
   const own = (id, userId) => {
-    const session = byId.get(String(id || ''));
+    const session = byId.get(String(id || '')) || [...byId.values()].find((other) => other.asked === id);
     if (!session || session.userId !== userId) throw new BrowserSessionError('There is no such browser.', 'not_found');
     return session;
   };
+  // The host keeps the browser, frozen, for the next time. A host that has not been updated has no such route: it is closed the ordinary way.
+  async function putAside(session, unused) {
+    try {
+      return await host.park(session.id, { save: session.keepLogin && !unused, unused });
+    } catch (error) {
+      if (error?.status !== 404 && error?.status !== 405) throw error;
+      return host.stop(session.id, { save: session.keepLogin });
+    }
+  }
+  async function forgetAside(userId) {
+    try { await host.forgetUser?.(userId); } catch (error) { if (error?.status !== 404) log('browser_forget_failed', { code: error?.code || '', status: error?.status || 0 }); }
+  }
   // When a person deleted their login state: a browser that was open then keeps nothing any more, or its next save would bring back what was deleted.
   const droppedAt = new Map();
   const saving = new Map(); // the save of a person that is on its way
@@ -103,23 +117,25 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
         }
       }
       const id = makeId();
-      const session = { id, userId, keepLogin, conversationId: String(conversationId || ''), openedAt: now(), savedAt: now(), pendingClear: loaded?.pendingClear || [] };
+      const session = { id, asked: id, userId, keepLogin, conversationId: String(conversationId || ''), openedAt: now(), savedAt: now(), pendingClear: loaded?.pendingClear || [] };
       byId.set(id, session);
       byUser.set(userId, id);
       closedBy.delete(userId);
       try {
         // (Who finds this browser before the host has heard of it waits for that: `waitReady`.)
         const making = (async () => {
-          const made = await host.create({ sessionId: id, userId, screen, hasProfile: Boolean(loaded) });
-          if (loaded) await host.putProfile(id, loaded.archive);
+          const made = await host.create({ sessionId: id, userId, screen, hasProfile: Boolean(loaded), ...(keepLogin ? {} : { fresh: true }) });
+          // The host had this person's browser put aside and wakes that one: it has its own name, and needs the login state only if it cannot be woken.
+          if (made?.resumed && made.sessionId) { rename(session, made.sessionId); session.resumed = true; session.spare = loaded?.archive || null; }
+          else if (loaded) await host.putProfile(id, loaded.archive);
           return made;
         })();
         session.making = making.catch(() => {});
         const answer = await making;
-        return { sessionId: id, state: answer?.state || 'starting' };
+        return { sessionId: session.id, state: answer?.state || 'starting' };
       } catch (error) {
         forget(session);
-        await host.stop(id).catch(() => {});
+        await host.stop(session.id).catch(() => {});
         throw error;
       }
     },
@@ -132,7 +148,14 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
         if (signal?.aborted) throw new BrowserSessionError('The reply was stopped.', 'aborted');
         const state = await host.get(session.id);
         onPoll?.(state);
+        if (state?.state === 'awaiting_profile' && session.spare) {
+          const archive = session.spare;
+          session.spare = null;
+          await host.putProfile(session.id, archive);
+          continue;
+        }
         if (state?.state === 'ready') {
+          session.spare = null;
           // Sites the person logged out of while no browser was running, and sites nobody used for as long as the person chose: their login state goes now, before anything is done in the browser.
           if (session.pendingClear.length) {
             try {
@@ -226,18 +249,21 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       const session = own(id, userId);
       return keep(session, () => host.save(session.id), 'now');
     },
-    /** Closes a browser: the host stops it and, after it has stopped, packs the login state, which is sealed and kept. Resolves whether the login state was kept. */
-    async close(id, userId) {
+    /**
+     * Closes a browser as far as this server is concerned, and keeps its login state (sealed). The host puts it aside, frozen, to be woken as it was; it is stopped for good when `destroy` is asked,
+     * when it keeps no logins, or when the host cannot put it aside. Resolves whether the login state was kept.
+     */
+    async close(id, userId, { destroy = false, unused = false } = {}) {
       const session = own(id, userId);
       forget(session);
       const going = (async () => {
         let archive = null;
         try {
-          archive = await host.stop(session.id, { save: session.keepLogin });
+          archive = !destroy && mayKeep(session) && host.park ? await putAside(session, unused) : await host.stop(session.id, { save: session.keepLogin });
         } catch (error) {
           if (error?.code !== 'not_found') throw error;
         }
-        if (!archive && session.keepLogin) log('browser_close_no_login_state', {});
+        if (!archive && session.keepLogin && !unused) log('browser_close_no_login_state', {});
         return archive ? keep(session, async () => archive, 'close') : false;
       })();
       closing.set(userId, going);
@@ -252,7 +278,7 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
     /** Lets a browser go that was started before it was asked for and never used: nothing was done in it, so nothing is kept (unless sites were logged out in it, then it is closed the ordinary way). */
     async discard(id, userId) {
       const session = own(id, userId);
-      if (session.cleared) return this.close(id, userId);
+      if (session.cleared || session.resumed) return this.close(id, userId, { unused: !session.cleared });
       forget(session);
       await host.stop(session.id, { save: false }).catch(() => {});
       return false;
@@ -311,27 +337,32 @@ export function createBrowserSessions({ host, profiles, mayOpen = async (userId)
       session.conversationId = String(conversationId || '');
       return { sessionId: session.id };
     },
-    /** The person deletes their login state: the browser they have open (or one that is just closing) keeps nothing from here on. Resolves when no save is on its way; then the stored one can be removed. */
+    /** The person deletes their login state: the browser they have open (or one that is just closing) keeps nothing from here on, and the one put aside goes. Resolves when no save is on its way; then the stored one can be removed. */
     async dropLogin(userId) {
       droppedAt.set(userId, now());
       await saving.get(userId)?.catch(() => {});
+      // (One that is just being put aside goes as soon as it is; the deleting does not wait for a browser to close.)
+      const going = closing.get(userId);
+      if (going) void going.catch(() => {}).then(() => forgetAside(userId));
+      else await forgetAside(userId);
     },
     /** Closes every browser this server opened (when it stops), keeping the login states. */
     async closeAll() {
       for (const session of [...byId.values()]) await this.close(session.id, session.userId).catch(() => {});
       await Promise.allSettled([...closing.values()]);
     },
-    /** Closes the browser a person has open, whichever conversation it is in (their access was taken back); the login state is kept. Resolves whether there was one. */
+    /** Closes the browser a person has open, whichever conversation it is in (their access was taken back), and the one put aside; the login state is kept. Resolves whether there was one open. */
     async closeOf(userId) {
       const id = byUser.get(userId);
-      if (!id) return false;
-      await this.close(id, userId);
-      return true;
+      if (id) await this.close(id, userId, { destroy: true });
+      await closing.get(userId)?.catch(() => {});
+      await forgetAside(userId);
+      return Boolean(id);
     },
     /** For the people in charge: every browser this server opened is closed (the login states are kept); resolves how many. */
     async stopAll() {
       const open = [...byId.values()];
-      for (const session of open) await this.close(session.id, session.userId).catch(() => {});
+      for (const session of open) await this.close(session.id, session.userId, { destroy: true }).catch(() => {});
       return open.length;
     },
     /** How many browsers are open (for the health view). */

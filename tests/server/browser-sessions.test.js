@@ -458,3 +458,71 @@ test('a browser given to the person stays theirs with no screen connected, until
   await w.sessions.control(sessionId, A, { mode: 'model' });
   assert.equal(w.sessions.lentTo(A), '', 'given back on the screen');
 });
+
+// A host that can put browsers aside: it remembers whose it has and wakes that one.
+function parkingWorld({ stored = { archive: Buffer.from('tar'), pendingClear: [] }, awake = 'ready' } = {}) {
+  const w = world({ stored });
+  const aside = new Map();
+  const create = w.host.create;
+  w.host.create = async (spec) => {
+    const had = aside.get(spec.userId);
+    if (!had || spec.fresh) return create(spec);
+    aside.delete(spec.userId);
+    w.calls.push(['resume', had]);
+    w.states.set(had, awake);
+    return { sessionId: had, state: 'starting', resumed: true };
+  };
+  w.host.park = async (id, options) => { w.calls.push(['park', id, options]); aside.set(w.calls.find((call) => call[0] === 'create')[1].userId, id); w.states.set(id, 'parked'); return options.save ? Buffer.from('parked') : null; };
+  w.host.forgetUser = async (userId) => { w.calls.push(['forget', userId]); aside.delete(userId); };
+  w.host.putProfile = async (id, archive) => { w.calls.push(['putProfile', id, archive.toString()]); w.states.set(id, 'ready'); };
+  return { ...w, aside };
+}
+const names = (w) => w.calls.map((call) => call[0]).filter((name) => ['create', 'putProfile', 'park', 'resume', 'stop', 'forget'].includes(name));
+
+test('closing puts the browser aside and keeps its login state; the next one of the person is that same browser, under its own name', async () => {
+  const w = parkingWorld();
+  const first = await w.sessions.open(A, {});
+  await w.sessions.waitReady(first.sessionId, A);
+  assert.equal(await w.sessions.close(first.sessionId, A), true);
+  assert.deepEqual(w.saved.at(-1), [A, 'parked']);
+  const again = await w.sessions.open(A, {});
+  assert.equal(again.sessionId, first.sessionId);
+  await w.sessions.waitReady(again.sessionId, A);
+  assert.deepEqual(names(w), ['create', 'putProfile', 'park', 'resume'], 'no login state is sent to one that was only frozen');
+  assert.equal(w.sessions.current(A).sessionId, first.sessionId);
+});
+
+test('one that cannot be woken gets the login state; one woken ahead of a wish that did not come goes back without a save', async () => {
+  const w = parkingWorld({ awake: 'awaiting_profile' });
+  const first = await w.sessions.open(A, {});
+  await w.sessions.waitReady(first.sessionId, A);
+  await w.sessions.close(first.sessionId, A);
+  const again = await w.sessions.open(A, {});
+  await w.sessions.waitReady(again.sessionId, A);
+  assert.deepEqual(names(w).slice(-2), ['resume', 'putProfile']);
+  const saved = w.saved.length;
+  await w.sessions.discard(again.sessionId, A);
+  assert.deepEqual(w.calls.at(-1), ['park', first.sessionId, { save: false, unused: true }]);
+  assert.equal(w.saved.length, saved);
+});
+
+test('deleting the login state, taking access back and browsers that keep no logins leave nothing aside; a host that cannot park is stopped as before', async () => {
+  const w = parkingWorld();
+  const first = await w.sessions.open(A, {});
+  await w.sessions.close(first.sessionId, A);
+  await w.sessions.dropLogin(A);
+  assert.equal(w.aside.size, 0);
+  const second = await w.sessions.open(A, {});
+  await w.sessions.closeOf(A);
+  assert.deepEqual(w.calls.slice(-2).map((call) => call[0]), ['stop', 'forget']);
+  assert.ok(second.sessionId);
+  const third = await w.sessions.open(B, { keepLogin: false });
+  assert.equal(w.calls.filter((call) => call[0] === 'create').at(-1)[1].fresh, true);
+  await w.sessions.close(third.sessionId, B);
+  assert.equal(w.calls.at(-1)[0], 'stop');
+  const old = world({ stored: null });
+  old.host.park = async () => { throw new BrowserHostError('not_found', { status: 404, code: 'not_found' }); };
+  const one = await old.sessions.open(A, {});
+  assert.equal(await old.sessions.close(one.sessionId, A), true);
+  assert.deepEqual(old.calls.at(-1), ['stop', one.sessionId, true]);
+});

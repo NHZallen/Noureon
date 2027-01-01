@@ -50,7 +50,11 @@ export function loadConfig(env = process.env) {
       maxQueue: int(env, 'BROWSER_MAX_QUEUE', 10, { min: 0, max: 100 }),
       idleMs: int(env, 'BROWSER_IDLE_MINUTES', 30, { min: 1, max: 1440 }) * 60_000,
       taskMaxMs: int(env, 'BROWSER_TASK_MAX_MINUTES', 120, { min: 1, max: 1440 }) * 60_000,
-      maxProfileBytes: int(env, 'BROWSER_MAX_PROFILE_MB', 150, { min: 1, max: 1024 }) * 1024 * 1024
+      maxProfileBytes: int(env, 'BROWSER_MAX_PROFILE_MB', 150, { min: 1, max: 1024 }) * 1024 * 1024,
+      // Browsers whose work is done are frozen instead of closed (0: none are).
+      maxParked: int(env, 'BROWSER_MAX_PARKED', 4, { min: 0, max: 16 }),
+      parkRamMs: int(env, 'BROWSER_PARK_MEMORY_MINUTES', 30, { min: 1, max: 10_080 }) * 60_000,
+      parkMaxMs: int(env, 'BROWSER_PARK_DAYS', 7, { min: 1, max: 30 }) * 86_400_000
     },
     paths: { conf: path.join(app, 'chromium.conf'), policies: path.join(app, 'policies.json'), seccomp: path.join(app, 'chromium-seccomp.json'), cdpScript: path.join(app, 'service', 'cdp-actions.mjs'), cdpService: path.join(app, 'service', 'cdp-service.mjs') },
     docker: { persistentSidecar: env.BROWSER_SIDECAR_MODE !== 'oneshot', network: env.BROWSER_NET_NAME || 'noureon-browser', image: env.BROWSER_IMAGE || undefined, memory: env.BROWSER_MEMORY || '2g', shmSize: env.BROWSER_SHM || '1g', pidsLimit: int(env, 'BROWSER_PIDS', 1024, { min: 64, max: 4096 }), cgroupParent: env.BROWSER_CGROUP_PARENT || undefined, volumeMb: int(env, 'BROWSER_PROFILE_VOLUME_MB', 512, { min: 16, max: 1024 }), maxProfileBytes: int(env, 'BROWSER_MAX_PROFILE_MB', 150, { min: 1, max: 1024 }) * 1024 * 1024 }

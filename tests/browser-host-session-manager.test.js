@@ -62,12 +62,102 @@ test('the open pages are written down while the browser still runs and opened ag
   assert.ok((await slow.stop(id(3), { save: true })).profile, 'a browser that does not answer is still closed and its logins kept');
 });
 
+// A host whose browsers can be frozen: `disk: false` is a machine without the helper that moves memory to disk.
+function parking(config = {}, { disk = true } = {}) {
+  const calls = [];
+  let clock = 1_000_000;
+  const record = (name) => async (s) => { calls.push([name, s.sessionId]); };
+  const adapter = {
+    createVolume: async () => {}, loadProfile: async () => {}, startContainer: record('start'), waitReady: async () => {}, stopContainer: record('stop'), removeContainer: record('remove'), removeVolume: async () => {},
+    exportProfile: async (s) => Buffer.from(`profile-of-${s.sessionId}`), tidyCards: record('tidy'), rememberTabs: record('keep'), pause: record('pause'), unpause: record('unpause'),
+    moveToDisk: async (s) => { calls.push(['toDisk', s.sessionId]); return disk; }, readBack: record('readBack'), listOrphans: async () => ({ containers: [], volumes: [] })
+  };
+  const m = createSessionManager({ adapter, config, now: () => clock, makeSecret: () => 'x'.repeat(24) });
+  const names = (what) => calls.filter((c) => c[0] === what).map((c) => c[1]);
+  const open = async (n, user = `user${n}`, extra = {}) => { const answer = m.create({ sessionId: id(n), userId: user, screen: { w: 1024, h: 768 }, ...extra }); await settle(); return answer; };
+  return { m, calls, names, open, advance: async (ms) => { clock += ms; await m.tick(); await settle(); } };
+}
+
+test('a browser put aside is frozen with its login state given back, does not count as running, and its person gets that same one again', async () => {
+  const t = parking();
+  await t.open(1, 'alice');
+  const { profile } = await t.m.park(id(1), { save: true });
+  assert.equal(profile.toString(), `profile-of-${id(1)}`);
+  assert.deepEqual(t.calls.map((c) => c[0]), ['start', 'tidy', 'keep', 'pause']);
+  assert.equal(t.m.get(id(1)).state, 'parked');
+  assert.deepEqual(t.m.summary(), { sessions: 0, queued: 0, maxSessions: 2, parked: 1 });
+  const again = await t.open(2, 'alice', { hasProfile: true });
+  assert.equal(again.sessionId, id(1), 'the one that was put aside, not a new one');
+  assert.equal(again.resumed, true);
+  assert.equal(t.m.get(id(1)).state, 'ready');
+  assert.deepEqual(t.names('unpause'), [id(1)]);
+  assert.deepEqual(t.names('readBack'), [], 'it had not gone to disk');
+  assert.deepEqual(t.names('start'), [id(1)], 'nothing was started anew');
+});
+
+test('after 30 minutes its memory goes to disk and is read back when it is woken; after a week it is removed; without a way to disk it is removed after 30 minutes', async () => {
+  const t = parking();
+  await t.open(1, 'alice');
+  await t.m.park(id(1), {});
+  await t.advance(29 * 60_000);
+  assert.deepEqual(t.names('toDisk'), []);
+  await t.advance(2 * 60_000);
+  assert.deepEqual(t.names('toDisk'), [id(1)]);
+  await t.open(2, 'alice');
+  assert.deepEqual(t.names('readBack'), [id(1)]);
+  await t.m.park(id(1), {});
+  await t.advance(31 * 60_000);
+  await t.advance(7 * 24 * 3_600_000);
+  assert.deepEqual(t.names('remove'), [id(1)]);
+  assert.equal(t.m.summary().parked, 0);
+  const without = parking({}, { disk: false });
+  await without.open(1, 'alice');
+  await without.m.park(id(1), {});
+  await without.advance(31 * 60_000);
+  assert.deepEqual(without.names('remove'), [id(1)]);
+});
+
+test('at most four are kept, the oldest goes first; in memory there are never more browsers than may run; a fresh start, forgetting a person and a plain stop remove theirs', async () => {
+  const t = parking({ maxParked: 4 });
+  for (let n = 1; n <= 5; n += 1) { await t.open(n); await t.m.park(id(n), {}); await t.advance(1000); }
+  assert.deepEqual(t.names('remove'), [id(1)], 'the fifth pushed the oldest out');
+  assert.deepEqual(t.names('toDisk'), [id(1), id(2), id(3)], 'two may run, so two stay in memory');
+  await t.open(6);
+  assert.deepEqual(t.names('toDisk'), [id(1), id(2), id(3), id(4)], 'one runs, so one of the others stays in memory');
+  await t.open(7, 'user5', { fresh: true });
+  assert.ok(t.names('remove').includes(id(5)), 'a browser that keeps no logins does not go on with the old one');
+  assert.equal(await t.m.forgetUser('user4'), 1);
+  await t.m.stop(id(3));
+  assert.deepEqual(t.names('remove').sort(), [id(1), id(3), id(4), id(5)]);
+  assert.equal(t.m.summary().parked, 1);
+});
+
+test('one that cannot be woken is removed and started again from the login state the main server sends', async () => {
+  const t = parking();
+  await t.open(1, 'alice');
+  await t.m.park(id(1), {});
+  let broken = true;
+  const calls = t.calls;
+  const adapter = { createVolume: async () => {}, loadProfile: async () => { calls.push(['loaded']); }, startContainer: async () => {}, waitReady: async () => {}, stopContainer: async () => {}, removeContainer: async () => {}, removeVolume: async () => {}, exportProfile: async () => Buffer.from('p'), pause: async () => {}, unpause: async () => { if (broken) throw new Error('gone'); }, listOrphans: async () => ({ containers: [], volumes: [] }) };
+  const m = createSessionManager({ adapter, makeSecret: () => 'x'.repeat(24) });
+  m.create({ sessionId: id(1), userId: 'bob', screen: { w: 1024, h: 768 } });
+  await settle();
+  await m.park(id(1), {});
+  assert.equal(m.create({ sessionId: id(2), userId: 'bob', screen: { w: 1024, h: 768 }, hasProfile: true }).resumed, true);
+  await settle();
+  assert.equal(m.get(id(1)).state, 'awaiting_profile');
+  m.putProfile(id(1), Buffer.from('archive'));
+  await settle();
+  assert.equal(m.get(id(1)).state, 'ready');
+  broken = false;
+});
+
 test('the machine holds at most maxSessions; the rest wait in order and move up when a place is freed', async () => {
   const t = setup({ maxSessions: 2 });
   make(t.m, 1); make(t.m, 2); await settle();
   assert.deepEqual(make(t.m, 3), { ...t.m.get(id(3)), state: 'queued', position: 1 });
   assert.equal(make(t.m, 4).position, 2);
-  assert.deepEqual(t.m.summary(), { sessions: 2, queued: 2, maxSessions: 2 });
+  assert.deepEqual(t.m.summary(), { sessions: 2, queued: 2, maxSessions: 2, parked: 0 });
   await t.m.stop(id(1)); await settle();
   assert.equal(t.m.get(id(3)).state, 'ready');
   assert.equal(t.m.get(id(4)).state, 'queued');
@@ -126,7 +216,7 @@ test('when every start fails, each one is reported and the queue still empties (
   const t = setup({ maxSessions: 1 }, { startContainer: async () => { throw new Error('image missing'); } });
   make(t.m, 1); make(t.m, 2); make(t.m, 3); await settle(); await settle(); await settle();
   for (const n of [1, 2, 3]) assert.equal(t.m.get(id(n)).state, 'failed');
-  assert.deepEqual(t.m.summary(), { sessions: 0, queued: 0, maxSessions: 1 });
+  assert.deepEqual(t.m.summary(), { sessions: 0, queued: 0, maxSessions: 1, parked: 0 });
 });
 
 test('actions need a ready browser, and each one counts as being used', async () => {

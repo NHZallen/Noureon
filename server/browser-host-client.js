@@ -76,6 +76,17 @@ export function createBrowserHostClient({ url, secret, fetchImpl = fetch, timeou
     async setScreen(id, ratio) { return (await request('POST', `${sessionPath(id)}/screen`, { json: { ratio }, wait: 20_000 })).json; },
     /** The login state kept after the host stopped a browser by itself (idle, time limit): a Buffer, or throws `not_found` when it is gone. */
     async collect(id) { return (await request('GET', `${sessionPath(id)}/profile`, { wait: 120_000 })).bytes; },
+    /** Puts a browser aside, frozen, to be woken as it is the next time its person asks for one; with `save` its login state comes back (a Buffer), else null. `unused`: it was woken and nothing was done in it. */
+    async park(id, { save = false, unused = false } = {}) {
+      const query = [save ? 'save=1' : '', unused ? 'unused=1' : ''].filter(Boolean).join('&');
+      const answer = await request('POST', `${sessionPath(id)}/park${query ? `?${query}` : ''}`, { wait: 120_000 });
+      return answer.bytes || null;
+    },
+    /** Removes the browser a person has put aside, if there is one (their login state is deleted, or they may not use browsers any more). */
+    async forgetUser(userId) {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(userId || ''))) throw new BrowserHostError('That person is not named right.', { status: 400, code: 'bad_request' });
+      return (await request('DELETE', `/v1/parked/${userId}`, { wait: 60_000 })).json;
+    },
     /** Stops a browser; with `save` the host packs the login state after the browser has closed and returns it (a Buffer), else null. */
     async stop(id, { save = false } = {}) {
       const answer = await request('DELETE', `${sessionPath(id)}${save ? '?save=1' : ''}`, { wait: 120_000 });

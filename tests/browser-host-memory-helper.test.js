@@ -1,0 +1,52 @@
+// The root helper that moves a frozen browser's memory (browser-host/memory-helper.py), run as a program with a pretend control group, swap list and docker, and asked over its socket the way
+// the host asks (askMemoryHelper). What needs the real kernel (memory going to disk) is tried on the host.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { askMemoryHelper } from '../browser-host/docker-adapter.mjs';
+
+const python = spawnSync('python3', ['-c', 'import grp, os; print(grp.getgrgid(os.getgid()).gr_name)']);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function helper(t, { swaps = '/dev/dm-0', swapCurrent = '1048576', cgroup = '0::/noureon.slice/noureon-browser.slice/docker-x.scope' } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mem-helper-'));
+  const group = path.join(dir, 'cg', 'noureon.slice', 'noureon-browser.slice', 'docker-x.scope');
+  fs.mkdirSync(group, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'proc', '4242'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'proc', '4242', 'cgroup'), `${cgroup}\n`);
+  for (const [name, text] of [['memory.swap.max', '0'], ['memory.current', '700000000'], ['memory.swap.current', swapCurrent], ['memory.reclaim', ''], ['cgroup.procs', `${process.pid}\n`]]) fs.writeFileSync(path.join(group, name), text);
+  fs.writeFileSync(path.join(dir, 'swaps'), `Filename\tType\tSize\tUsed\tPriority\n${swaps}\tpartition\t8388604\t0\t10\n`);
+  fs.writeFileSync(path.join(dir, 'docker'), '#!/bin/sh\ncase "$4" in noureon-browser-sess-12345678) echo 4242 ;; *) exit 1 ;; esac\n', { mode: 0o755 });
+  const socket = path.join(dir, 'sock');
+  const child = spawn('python3', ['-I', path.join(import.meta.dirname, '..', 'browser-host', 'memory-helper.py')], {
+    env: { ...process.env, NOUREON_MEMORY_SOCKET: socket, NOUREON_MEMORY_GROUP: python.stdout.toString().trim(), NOUREON_CGROUP_ROOT: path.join(dir, 'cg'), NOUREON_PROC_ROOT: path.join(dir, 'proc'), NOUREON_SWAPS_FILE: path.join(dir, 'swaps'), NOUREON_DOCKER: path.join(dir, 'docker') },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  t.after(async () => { child.kill('SIGKILL'); await sleep(50); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (let i = 0; i < 100 && !fs.existsSync(socket); i += 1) await sleep(50);
+  return { group, ask: (line) => askMemoryHelper(line, { socket, timeoutMs: 20_000 }) };
+}
+
+const skip = python.status === 0 && process.platform === 'linux' ? false : 'no python3 here';
+
+test('it moves a browser to disk only with encrypted swap, answers yes only when something went there, and asks it back', { skip }, async (t) => {
+  const good = await helper(t);
+  assert.equal(await good.ask('ping'), true);
+  assert.equal(await good.ask('park sess-12345678'), true);
+  assert.equal(fs.readFileSync(path.join(good.group, 'memory.swap.max'), 'utf8'), 'max');
+  assert.equal(fs.readFileSync(path.join(good.group, 'memory.reclaim'), 'utf8'), '700000000');
+  assert.equal(await good.ask('wake sess-12345678'), true);
+  assert.equal(await good.ask('park another-one-0000'), false, 'no such browser');
+  assert.equal(await good.ask('park ../../etc'), false);
+  assert.equal(await good.ask('rm -rf /'), false);
+  const plain = await helper(t, { swaps: '/swapfile' });
+  assert.equal(await plain.ask('park sess-12345678'), false, 'swap that is not encrypted is not used');
+  assert.equal(fs.readFileSync(path.join(plain.group, 'memory.reclaim'), 'utf8'), '');
+  const nothing = await helper(t, { swapCurrent: '0' });
+  assert.equal(await nothing.ask('park sess-12345678'), false);
+  const elsewhere = await helper(t, { cgroup: '0::/system.slice/ssh.service' });
+  assert.equal(await elsewhere.ask('park sess-12345678'), false, 'only a group of the browsers');
+});

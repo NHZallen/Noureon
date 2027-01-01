@@ -62,6 +62,24 @@ test('the addresses of the open pages are written down, the one in front first a
   assert.deepEqual(await second.act({ type: 'tabs', op: 'restore', urls: [] }), { ok: true, opened: 0 });
 });
 
+test('before a browser is put aside, its pages that take a card are closed; the only page is emptied instead', { skip }, async (t) => {
+  const w = await world(t);
+  const browser = await w.start(w.folder());
+  await browser.act({ type: 'navigate', url: `${w.origin}/pay` });
+  await browser.act({ type: 'tabs', op: 'new', url: `${w.origin}/a` });
+  await sleep(800);
+  assert.deepEqual(await browser.act({ type: 'tabs', op: 'tidy' }), { ok: true });
+  await sleep(500);
+  const left = await addresses(browser, w.origin);
+  assert.ok(left.includes('/a') && !left.includes('/pay'), left.join());
+  for (const tab of (await browser.act({ type: 'tabs', op: 'list' })).tabs) if (!tab.url.endsWith('/a')) await browser.act({ type: 'tabs', op: 'close', tabId: tab.tabId });
+  await browser.act({ type: 'navigate', url: `${w.origin}/pay` });
+  await sleep(500);
+  await browser.act({ type: 'tabs', op: 'tidy' });
+  await sleep(500);
+  assert.deepEqual((await browser.act({ type: 'tabs', op: 'list' })).tabs.map((tab) => tab.url), ['about:blank']);
+});
+
 test('what was typed into a payment form and sent is in the profile on the disk, and in nothing of what is packed of it', { skip: skip || (spawnSync('tar', ['--version']).status === 0 ? false : 'no tar here') }, async (t) => {
   const w = await world(t);
   const dir = w.folder();

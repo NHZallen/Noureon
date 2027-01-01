@@ -68,6 +68,22 @@ export function createLive({ config, makeNeko = (baseUrl, apiToken) => createNek
       await s.live.neko.settings({ locked_controls: true, private_mode: false });
       await square(s, s.screen ?? RATIO_SIZES['4:3'], 'start'); // before anybody watches: the first pipeline is built with square pixels
     },
+    /** The browser is put aside: nobody can connect or type any more; its port and secrets stay its own, as the container was started with them. */
+    async park(s) {
+      if (!s.live) return;
+      byPath.delete(s.live.pathToken);
+      s.live.cardTicket = null;
+      for (const viewer of [...s.live.viewers.values()]) await s.live.neko?.deleteMember(viewer.memberId).catch(() => {});
+      s.live.viewers.clear();
+      s.live.controller = null;
+      await s.live.neko?.reset().catch(() => {});
+    },
+    /** It is woken: the same port and address, nobody in control. */
+    async resume(s) {
+      if (!s.live?.neko) throw new HostError(409, 'not_live', 'no live screen was kept');
+      byPath.set(s.live.pathToken, s);
+      await s.live.neko.settings({ locked_controls: true, private_mode: false });
+    },
     release(s) {
       if (!s.live) return;
       used.delete(s.live.slot);

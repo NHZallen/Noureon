@@ -133,7 +133,8 @@ export function browserRunArgs(options) {
     '--label', 'noureon.browser=1', '--label', `noureon.session=${sessionId}`,
     '--cap-drop=ALL', ...BROWSER_CAPS.flatMap((cap) => [`--cap-add=${cap}`]),
     '--security-opt', 'no-new-privileges', '--security-opt', `seccomp=${seccompPath}`,
-    '--memory', memory, '--memory-swap', memory, '--shm-size', shm, '--pids-limit', String(pids),
+    '--memory', memory, '--memory-swap', '-1', // (no swap all the same unless the slice allows it: setup-parking.sh, which makes the swap an encrypted one first)
+    '--shm-size', shm, '--pids-limit', String(pids),
     // No health check of Docker: it starts a program in the container each time, for as long as the browser lives. The host asks neko itself while it starts (docker-adapter.mjs, waitReady).
     '--no-healthcheck'];
   if (options.cgroupParent) args.push('--cgroup-parent', checkText(options.cgroupParent, 'cgroup parent'));
@@ -232,6 +233,8 @@ export function screenMmArgs({ sessionId, screen }) {
 /** The address of the browser container on the isolated network (what the live screen and its proxy talk to). */
 export const ipArgs = (sessionId) => ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', containerName(sessionId)];
 export const stopArgs = (sessionId) => ['stop', '-t', '10', containerName(sessionId)];
+export const pauseArgs = (sessionId) => ['pause', containerName(sessionId)];
+export const unpauseArgs = (sessionId) => ['unpause', containerName(sessionId)];
 export const removeArgs = (sessionId) => ['rm', '-f', containerName(sessionId)];
 export const volumeRemoveArgs = (sessionId) => ['volume', 'rm', '-f', volumeName(sessionId)];
 /** Whether the browser container still runs, and its address ("running 172.29.0.5"). */

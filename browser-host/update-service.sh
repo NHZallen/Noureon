@@ -31,7 +31,17 @@ PROXY=$(sed -n 's/^ *--proxy-server=\([^ ]*\) *$/\1/p' "$CONF" 2>/dev/null | hea
 [ -n "$PROXY" ] || fail "$CONF is not there, or names no proxy: this is not the browser host"
 new_conf() { sed "s#@@PROXY@@#$PROXY#" "$HERE/chromium.conf.template"; }
 
-no_browser_open() { [ -z "$(docker ps -q --filter name=^noureon-browser-)" ] || fail "a browser is open now. Wait until it is closed (or stop it at /admin) and run this again."; }
+# (A browser that is frozen, put aside for later, is not open: the restart removes it, and its person gets a new one with the same pages.)
+no_browser_open() {
+  health=$(host GET /v1/health 2>/dev/null || true)
+  case "$health" in
+    *'"sessions":0,"queued":0'*) return 0 ;;
+    *'"sessions":'*) fail "a browser is open now. Wait until it is closed (or stop it at /admin) and run this again." ;;
+  esac
+  [ -z "$(docker ps -q --filter name=^noureon-browser- --filter status=running)" ] || fail "a browser is open now. Wait until it is closed (or stop it at /admin) and run this again."
+}
+# The root helper of frozen browsers, when setup-parking.sh installed it, is renewed with the rest.
+helper() { [ ! -f "$APP/memory-helper.py" ] || cmp -s "$HERE/memory-helper.py" "$APP/memory-helper.py" || { install -m 0755 "$HERE/memory-helper.py" "$APP/memory-helper.py" && systemctl restart noureon-browser-memory.service; }; }
 # (The secret stays in the environment of the small program that signs the request; nothing prints it.)
 host() { ( set -a; . "$ENV_FILE"; set +a; BROWSER_HOST_BIND="$BROWSER_NET_GATEWAY" node "$SERVICE/call.mjs" "$@" ); }
 ms() { node -p 'Date.now()'; }
@@ -91,7 +101,7 @@ case "${1:-}" in
     for f in $FILES; do install -m 0644 "$HERE/$f" "$SERVICE/$f"; done
     new_conf > "$CONF.new"; chmod 0644 "$CONF.new"; mv "$CONF.new" "$CONF"
     install -m 0644 "$HERE/policies.json" "$POLICIES"
-    if restart && try_one; then echo "DONE. To go back: sh $0 --undo"
+    if restart && try_one; then helper || echo "the memory helper could not be renewed (journalctl -u noureon-browser-memory)" >&2; echo "DONE. To go back: sh $0 --undo"
     else
       echo "a check failed: putting the files of before back" >&2
       put_back || fail "the browser host did not come back; look at: journalctl -u $UNIT -n 30"
