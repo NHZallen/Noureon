@@ -51,17 +51,11 @@
     background: linear-gradient(to bottom, var(--chat-bg), transparent);
 }
 
-/* Room at the end of the chat: an empty block after the messages whose height is set by the script
-   (reader-scroll-guard.js) to take a chat that has come to rest on its end off it, without moving anything on screen.
-   (The value is taken by this block alone: handed down as a variable usually is, each change of it had every element of a conversation look at its styles again, 130 ms on a slow
-   phone each time the message box opened or closed.) */
+/* The spare room at the end of the chat, which takes a chat that has come to rest on its end off it, is no block of these styles: the script puts an empty element of that height after
+   the messages (reader-scroll-guard.js); the room below a message just sent is padding it writes on the list (features/send-anchor.js). The script keeps each number in a variable too, for itself.
+   Registered so that the messages do not inherit it: handed down, each change of it had every element of a conversation look at its styles again, 130 ms on a slow phone. */
 @property --end-room { syntax: '<length>'; inherits: false; initial-value: 0px; }
-#chat-container::after {
-    --end-room: inherit;
-    content: "";
-    display: block;
-    height: var(--end-room, 0px);
-}
+@property --send-room { syntax: '<length>'; inherits: false; initial-value: 0px; }
 
 /* A chat too short to scroll still scrolls: its list is a few pixels taller than the scroller. On iPhone a scroller with nothing to
    scroll does not take the swipe, the page behind it does, and the chat looks frozen. With range the swipe is the chat's, and it

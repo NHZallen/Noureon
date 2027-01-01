@@ -18,7 +18,7 @@ before(async () => {
 after(async () => { await browser?.close(); });
 
 const words = '<p>這是一段比較長的回答內容，讓對話可以捲動，寬度不同時行數就不同。</p>'.repeat(30);
-const PAGE = `<!doctype html><style>body{margin:0}#wrap{width:300px}#chat-container{height:500px;overflow-y:auto}#chat-container::after{content:"";display:block;height:var(--end-room,0px)}p{font:16px/24px sans-serif;margin:0 0 12px}</style><div id="wrap"><div id="chat-container"><div>${words}</div></div></div>`;
+const PAGE = `<!doctype html><style>body{margin:0}#wrap{width:300px}#chat-container{height:500px;overflow-y:auto}p{font:16px/24px sans-serif;margin:0 0 12px}</style><div id="wrap"><div id="chat-container"><div>${words}</div></div></div>`;
 
 test('a chat at its end that grows wider and shorter stays where it is', async () => {
   // (A device that is scrolled with fingers: only there the room is given.)
@@ -71,7 +71,7 @@ test('a chat pushed to its end with a wheel stops there: what is left of the pus
 }, { timeout: 30_000 });
 
 // A short chat with a message just sent at its top, and the room for the reply below (send-anchor.js).
-const SENT = `<!doctype html><style>body{margin:0}#chat-container{height:500px;overflow-y:auto;padding:24px 0}#chat-container::after{content:"";display:block;height:var(--end-room,0px)}#message-list::after{content:"";display:block;height:var(--send-room,0px)}p{font:16px/24px sans-serif;margin:0 0 12px}</style><div id="chat-container"><div id="message-list"><div id="asked"><p>問題</p></div><div id="reply"></div></div></div>`;
+const SENT = `<!doctype html><style>body{margin:0}#chat-container{height:500px;overflow-y:auto;padding:24px 0}p{font:16px/24px sans-serif;margin:0 0 12px}</style><div id="chat-container"><div id="message-list"><div id="asked"><p>問題</p></div><div id="reply"></div></div></div>`;
 
 test('a chat at its end while the reply fills the room below does not walk down; once the room is full it follows', async () => {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 }, hasTouch: true });

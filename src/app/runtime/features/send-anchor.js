@@ -1,6 +1,6 @@
 // After a message is sent, its bubble goes to the top of the chat and the reply is written below it, into room that is kept empty for it (the same as in ChatGPT and Claude): the person
-// sees their own message and the start of the reply at once, and the chat does not carry them down to the end of a long reply. The room is the empty block at the end of the message
-// list (--send-room, styles/chat-reply-layout.css); it shrinks as the reply fills it, and is nothing once the reply is taller than the chat. While there is room the chat is not "at
+// sees their own message and the start of the reply at once, and the chat does not carry them down to the end of a long reply. The room is padding at the end of the message
+// list, written on the list itself (its number is kept in --send-room as well; an iPhone did not draw a `::after` of that height again when it changed, and the room stayed as it was first); it shrinks as the reply fills it, and is nothing once the reply is taller than the chat. While there is room the chat is not "at
 // its end", so the streaming does not follow the reply down (chat-scroll-position.js): the person scrolls down, or taps the button that goes to the end.
 
 import { isReaderScrolling } from '../../ui/motion/reader-scroll-guard.js';
@@ -32,6 +32,7 @@ const setRoom = (px) => {
   state.shown = px;
   if (px > 0) list().style.setProperty(ROOM, `${px}px`);
   else list().style.removeProperty(ROOM);
+  list().style.paddingBottom = px > 0 ? `${px}px` : '';
 };
 
 // The last of the messages that takes room on the page. One that is put away has no place (all its numbers are nothing): taken for the end of the chat it made the room as large as the chat.

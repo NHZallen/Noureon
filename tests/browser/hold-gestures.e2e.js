@@ -179,7 +179,15 @@ test('on a phone the box is held to speak and the send button is held to choose 
     await pullTo(608, 520);
     assert.deepEqual(await ring(), [true, false, '新對話']);
     // (The chat may be given more range at its end under the finger, reader-scroll-guard.js: the ring goes on from where it is.)
-    await page.evaluate(() => { const chat = document.getElementById('chat-container'); chat.style.setProperty('--end-room', `${(Number.parseFloat(chat.style.getPropertyValue('--end-room')) || 0) + 30}px`); });
+    await page.evaluate(() => {
+      const chat = document.getElementById('chat-container');
+      const room = (Number.parseFloat(chat.style.getPropertyValue('--end-room')) || 0) + 30;
+      chat.style.setProperty('--end-room', `${room}px`);
+      let block = chat.querySelector(':scope > [data-end-room]');
+      if (!block) chat.append(block = Object.assign(document.createElement('div'), { }));
+      block.setAttribute('data-end-room', '');
+      block.style.height = `${room}px`;
+    });
     // (Not yet full where it was before: the way is long on purpose, so that it is not done by the way.)
     await pullTo(508, 440);
     assert.deepEqual(await ring(), [true, false, '新對話']);

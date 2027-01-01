@@ -28,9 +28,36 @@ const moveBox = (box, guard, top) => {
 };
 
 // A box resting on its end is taken off it by making its range two pixels longer, not by moving it: what is on
-// screen does not change at all (moving it, even by two pixels, shows as a tick). The room is a CSS variable that
-// an empty block at the end of the box (::after, see chat-edge-fade.css and ledger.css) takes its height from.
+// screen does not change at all (moving it, even by two pixels, shows as a tick). (The room was a `::after` whose
+// height came from a CSS variable, and an iPhone did not draw that again when the variable changed: the room stayed
+// as it was first, Allen's recording of 2027-01-02.) The number is kept in a property of the box as well, for whoever
+// counts with it; no style reads it.
+// In the chat the room is an empty element after the messages (its padding is written by others: the message box as it
+// opens and closes). The other boxes are rewritten as they stream, and take it as padding of their own.
 const END_ROOM = '--end-room';
+// The box's own padding at its end, as it was before room was given.
+const ownPadding = new WeakMap();
+const paintRoom = (box, px) => {
+  if (box.id === 'chat-container' && typeof box.append === 'function') {
+    let block = box.querySelector(':scope > [data-end-room]');
+    if (!block) {
+      if (px <= 0) return;
+      block = box.ownerDocument.createElement('div');
+      block.setAttribute('data-end-room', '');
+      block.setAttribute('aria-hidden', 'true');
+    }
+    if (box.lastElementChild !== block) box.append(block);
+    block.style.height = `${px}px`;
+    return;
+  }
+  if (px <= 0) {
+    box.style.paddingBottom = '';
+    ownPadding.delete(box);
+    return;
+  }
+  if (!ownPadding.has(box)) ownPadding.set(box, Number.parseFloat(box.ownerDocument?.defaultView?.getComputedStyle?.(box)?.paddingBottom) || 0);
+  box.style.paddingBottom = `${ownPadding.get(box) + px}px`;
+};
 const ROOM_STEP = 2;
 // When a scroll arrives at the end (a fling, the end of a chat being opened) it is given more at once, while it is still
 // moving: a swipe started a moment after the scrolling stopped lands on a chat already off the end.
@@ -52,6 +79,7 @@ const setRoom = (box, px) => {
   box.style.overflowAnchor = 'none';
   if (px > 0) box.style.setProperty(END_ROOM, `${px}px`);
   else box.style.removeProperty(END_ROOM);
+  paintRoom(box, px);
   void box.scrollHeight; // (laid out while it is off)
   box.style.overflowAnchor = '';
 };

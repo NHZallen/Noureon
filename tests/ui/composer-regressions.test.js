@@ -170,11 +170,12 @@ test('the header is a slim block without a divider and the chat fades under it',
   assert.doesNotMatch(css, /position:\s*absolute/);
   assert.doesNotMatch(css, /(?<!-)mask-image\s*:/);
   assert.match(css, /#chat-container::before\s*\{[^}]*top:\s*calc\(var\(--chat-pad\) \* -1\);[^}]*linear-gradient\(to bottom, var\(--chat-bg\), transparent\)/s);
-  // Nothing sticky or coloured is placed at the bottom: the only thing there is an empty block with no height until
-  // the script gives the chat room at its end (reader-scroll-guard.js).
-  const after = /#chat-container::after\s*\{([^}]*)\}/.exec(css)?.[1] || '';
-  assert.match(after, /height:\s*var\(--end-room,\s*0px\)/);
-  assert.doesNotMatch(after, /position|background|gradient/);
+  // No style places anything at the bottom: the spare room there is made by the script (reader-scroll-guard.js). An
+  // iPhone did not draw a `::after` again when the variable of its height changed, so no style takes the room from one.
+  assert.doesNotMatch(css, /#chat-container::after|var\(--end-room/);
+  // (The numbers the script keeps in variables must not be inherited: each change would restyle every message.)
+  for (const name of ['--end-room', '--send-room']) assert.match(css, new RegExp(`@property ${name} \\{[^}]*inherits: false`));
+  for (const file of ['src/styles/chat-reply-layout.css', 'src/styles/ledger.css']) assert.doesNotMatch(readUiSource(file), /var\(--(send|end)-room/);
   assert.doesNotMatch(css, /wallpaper/);
   assert.doesNotMatch(css, /backdrop-filter/);
 });
