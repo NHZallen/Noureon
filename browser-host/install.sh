@@ -169,10 +169,11 @@ if [ "$DRY" = 0 ]; then
   ensure BROWSER_MAX_SESSIONS 2
   ensure BROWSER_IDLE_MINUTES 60
   ensure BROWSER_TASK_MAX_MINUTES 120
+  ensure BROWSER_CGROUP_PARENT noureon-browser.slice
   chmod 600 "$ENV_FILE"
   echo "settings: the secret for the main server is in $ENV_FILE (BROWSER_HOST_SECRET; it is not printed here)"
 else
-  echo "  [dry-run] add to $ENV_FILE when missing: BROWSER_HOST_SECRET (a new random one), BROWSER_ALLOWED_IPS=10.0.1.0/24, BROWSER_HOST_BIND=$BROWSER_NET_GATEWAY, BROWSER_HOST_PORT=40010, BROWSER_MAX_SESSIONS=2, ..."
+  echo "  [dry-run] add to $ENV_FILE when missing: BROWSER_HOST_SECRET (a new random one), BROWSER_ALLOWED_IPS=10.0.1.0/24, BROWSER_HOST_BIND=$BROWSER_NET_GATEWAY, BROWSER_HOST_PORT=40010, BROWSER_MAX_SESSIONS=2, BROWSER_CGROUP_PARENT=noureon-browser.slice, ..."
 fi
 run install -m 0644 browser-host/noureon-browser-host.service /etc/systemd/system/noureon-browser-host.service
 run systemctl daemon-reload
