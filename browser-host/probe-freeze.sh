@@ -9,9 +9,10 @@ set -eu
 ENV_FILE="${NOUREON_BROWSER_ENV:-/etc/noureon-browser/host.env}"
 APP="${NOUREON_BROWSER_APP:-/opt/noureon-browser}"
 SERVICE="$APP/service"
+HERE=$(cd "$(dirname "$0")" && pwd)
 CGROOT="${NOUREON_CGROUP_ROOT:-/sys/fs/cgroup}"
 PROC="${NOUREON_PROC_ROOT:-/proc}"
-FROZEN_SECONDS="${NOUREON_FROZEN_SECONDS:-60}"
+FROZEN_SECONDS="${NOUREON_FROZEN_SECONDS:-45}"
 SETTLE_SECONDS="${NOUREON_SETTLE_SECONDS:-30}"
 PAGES="${NOUREON_PROBE_PAGES:-https://en.wikipedia.org/wiki/Taiwan https://news.ycombinator.com/ https://developer.mozilla.org/ https://www.bbc.com/news}"
 fail() { echo "STOP: $1" >&2; exit 1; }
@@ -78,23 +79,33 @@ slice_before=$(cat "$slice/memory.swap.max")
 echo max >"$slice/memory.swap.max"
 echo max >"$group/memory.swap.max"
 
-echo "== frozen"
-from=$(ms)
-docker pause "$name" >/dev/null || fail "it could not be frozen"
-for _ in 1 2 3; do cat "$group/memory.current" >"$group/memory.reclaim" 2>/dev/null || true; done
-echo "  freezing and moving to disk took $(($(ms) - from)) ms"
-echo "  memory in RAM: $(mb "$group/memory.current") MB"
-echo "  memory on disk: $(mb "$group/memory.swap.current") MB"
-sleep "$FROZEN_SECONDS"
+# Freezes the browser, moves it to disk, thaws it after a while and times what it can do; with "ahead" its memory is asked back all at once before it is thawed.
+round() { # how
+  echo "== frozen ($1)"
+  from=$(ms)
+  docker pause "$name" >/dev/null || fail "it could not be frozen"
+  for _ in 1 2 3; do cat "$group/memory.current" >"$group/memory.reclaim" 2>/dev/null || true; done
+  echo "  freezing and moving to disk took $(($(ms) - from)) ms"
+  echo "  memory in RAM: $(mb "$group/memory.current") MB, on disk: $(mb "$group/memory.swap.current") MB"
+  sleep "$FROZEN_SECONDS"
 
-echo "== thawed after $FROZEN_SECONDS seconds"
-from=$(ms)
-docker unpause "$name" >/dev/null || fail "it could not be thawed"
-echo "  unfreezing took $(($(ms) - from)) ms"
-timed "first picture of the screen" '{"type":"screenshot"}'
-timed "first look at the page" '{"type":"snapshot","inOrder":true}'
-timed "second picture" '{"type":"screenshot"}'
-timed "a second look at the page" '{"type":"snapshot","inOrder":true}'
+  echo "== thawed after $FROZEN_SECONDS seconds ($1)"
+  all=$(ms)
+  if [ "$1" = ahead ]; then
+    python3 -I "$HERE/probe-readahead.py" "$group" || echo "  nothing could be asked back"
+    echo "  asking it back took $(($(ms) - all)) ms"
+  fi
+  from=$(ms)
+  docker unpause "$name" >/dev/null || fail "it could not be thawed"
+  echo "  unfreezing took $(($(ms) - from)) ms"
+  timed "first picture of the screen" '{"type":"screenshot"}'
+  echo "  from asking for it to the first picture: $(($(ms) - all)) ms"
+  timed "first look at the page" '{"type":"snapshot","inOrder":true}'
+  timed "second picture" '{"type":"screenshot"}'
+  echo "  memory in RAM: $(mb "$group/memory.current") MB, on disk: $(mb "$group/memory.swap.current") MB"
+}
+
+round plain
+if command -v python3 >/dev/null 2>&1; then round ahead; else echo "python3 is not here: the read-back was not tried"; fi
 timed "a new page" '{"type":"navigate","url":"https://example.com/"}'
-echo "  memory in RAM: $(mb "$group/memory.current") MB, on disk: $(mb "$group/memory.swap.current") MB"
 echo "DONE"
