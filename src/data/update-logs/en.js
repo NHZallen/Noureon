@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/en.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/en.js');
 export default {
+  "20.9.2": [
+    "<strong>Noureon 20.9.2 Release Notes</strong>",
+    "This release makes the browser agent easier to control while it works, and fixes a large blank area below replies on iPhone.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Stop it while it works:</strong> while the browser is at work and the message box is empty, the send button becomes a stop button.</li><li><strong>The result appears as it is written:</strong> the answer after the browser's work now shows word by word instead of all at once at the end; if you stop it halfway, what was written stays.</li><li><strong>Thinking depth for the browser:</strong> in the browser agent settings you can choose how long the model that works the browser thinks; it is Low by default.</li></ul>",
+    "<strong>Fixes</strong>",
+    "<ul><li>On iPhone, after a reply the chat could be scrolled into a large blank area until the keyboard had been opened and closed.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>The browser agent still needs an invitation.</li></ul>"
+  ],
   "20.9.1": [
     "<strong>Noureon 20.9.1 Release Notes</strong>",
     "In this release the browser agent keeps its pages when it has finished, so you can go on from there next time.",

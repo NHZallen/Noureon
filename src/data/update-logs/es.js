@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/es.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/es.js');
 export default {
+  "20.9.2": [
+    "<strong>Notas de la versión Noureon 20.9.2</strong>",
+    "Esta versión hace que el agente del navegador sea más fácil de controlar mientras trabaja y corrige un gran espacio en blanco bajo las respuestas en iPhone.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Detenerlo mientras trabaja:</strong> cuando el navegador está trabajando y el cuadro de mensaje está vacío, el botón de enviar se convierte en un botón de detener.</li><li><strong>El resultado aparece a medida que se escribe:</strong> la respuesta tras el trabajo del navegador ahora se muestra palabra por palabra en vez de aparecer entera al final; si la detienes a la mitad, lo escrito se queda.</li><li><strong>Nivel de razonamiento del navegador:</strong> en los ajustes del agente del navegador puedes elegir cuánto piensa el modelo que maneja el navegador; por defecto es Bajo.</li></ul>",
+    "<strong>Correcciones</strong>",
+    "<ul><li>En iPhone, después de una respuesta, el chat se podía desplazar hasta un gran espacio en blanco hasta que se abría y cerraba el teclado.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>El agente del navegador todavía requiere invitación.</li></ul>"
+  ],
   "20.9.1": [
     "<strong>Notas de la versión Noureon 20.9.1</strong>",
     "En esta versión el agente de navegación conserva sus páginas al terminar, para que la próxima vez siga desde ahí.",

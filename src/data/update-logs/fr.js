@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/fr.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/fr.js');
 export default {
+  "20.9.2": [
+    "<strong>Notes de version de Noureon 20.9.2</strong>",
+    "Cette version rend l'agent navigateur plus facile à maîtriser pendant qu'il travaille et corrige un grand vide sous les réponses sur iPhone.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Arrêt pendant le travail :</strong> quand le navigateur travaille et que la zone de saisie est vide, le bouton d'envoi devient un bouton d'arrêt.</li><li><strong>Le résultat s'affiche au fur et à mesure :</strong> la réponse qui suit le travail du navigateur apparaît mot à mot au lieu d'arriver d'un bloc ; si vous l'arrêtez en cours de route, ce qui est écrit reste.</li><li><strong>Niveau de réflexion du navigateur :</strong> dans les réglages de l'agent navigateur, vous pouvez choisir combien de temps réfléchit le modèle qui pilote le navigateur ; il est sur Faible par défaut.</li></ul>",
+    "<strong>Corrections</strong>",
+    "<ul><li>Sur iPhone, après une réponse, la conversation pouvait défiler dans un grand vide jusqu'à ce que le clavier soit ouvert puis refermé.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>L'agent navigateur nécessite toujours une invitation.</li></ul>"
+  ],
   "20.9.1": [
     "<strong>Notes de version de Noureon 20.9.1</strong>",
     "Avec cette version, l'agent de navigation garde ses pages une fois le travail fini : vous reprenez là où il s'était arrêté.",

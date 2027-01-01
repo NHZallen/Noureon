@@ -2,6 +2,20 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.9.2",
+    date: "2027-01-02",
+    content: [
+      "<strong>Noureon 20.9.2 發布說明</strong>",
+      "本版本改善瀏覽器代理工作時的操作，並修正 iPhone 上回覆下面的大片空白。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>工作中可以停止：</strong>瀏覽器在做事、輸入框是空的時候，送出鍵會變成停止鍵。</li><li><strong>結果邊寫邊出現：</strong>瀏覽器做完後的回答會逐字顯示，不再等寫完才整段出現；寫到一半按停止，已寫出的部分會留下。</li><li><strong>瀏覽器的思考程度：</strong>在瀏覽器代理的設定裡，可以另外選操作瀏覽器的模型想多久，預設是「低」。</li></ul>",
+      "<strong>修正</strong>",
+      "<ul><li>iPhone 上回覆後，對話可以往下滑進一大片空白，要打開再收起鍵盤才恢復正常。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>瀏覽器代理目前仍需要邀請才能使用。</li></ul>"
+    ]
+  },
+  {
     version: "20.9.1",
     date: "2027-01-02",
     content: [
