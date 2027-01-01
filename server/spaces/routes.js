@@ -28,7 +28,7 @@ const one = (rest = '') => new RegExp(`^/v1/spaces/${ID}${rest}$`);
 const shared = (rest = '') => new RegExp(`^/v1/shared-spaces/${CODE}${rest}$`);
 const CALL_BYTES = 28 * 1024 * 1024;
 const SMALL_BYTES = 256 * 1024;
-const CODES = { not_found: ERROR_CODES.notFound, bad_space: ERROR_CODES.badRequest, too_many: ERROR_CODES.wrongPhase, owned: ERROR_CODES.wrongPhase, busy: ERROR_CODES.wrongPhase };
+const CODES = { not_found: ERROR_CODES.notFound, bad_space: ERROR_CODES.badRequest, too_many: ERROR_CODES.wrongPhase, owned: ERROR_CODES.wrongPhase, busy: ERROR_CODES.wrongPhase, quota: ERROR_CODES.requestTooLarge };
 /** What a browser may show of a file by its own address; anything else is only ever a download. */
 const SHOWN = /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/[\w.+-]+|audio\/[\w.+-]+|application\/pdf)$/;
 

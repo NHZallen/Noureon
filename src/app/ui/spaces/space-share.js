@@ -83,7 +83,7 @@ export function openSpaceShare({ document, language, space, client, name = '', n
     button.textContent = t('sharePreparing');
     if (made?.withPrivate !== withPrivate) prepare();
     let result = await made.work;
-    if (!result.ok) { made = null; prepare(); result = await made.work; }
+    if (!result.ok && result.reason !== 'shareFull') { made = null; prepare(); result = await made.work; }
     button.disabled = false;
     button.textContent = t('shareLink');
     if (!result.ok) { made = null; notify(t(result.reason), 'error'); return; }

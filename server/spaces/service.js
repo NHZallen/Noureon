@@ -22,7 +22,7 @@ export const MAX_JOB_FAILURES = 5;
 const TOLD_MS = 10 * 60_000;
 
 export class SpaceError extends Error {
-  /** `code`: 'not_found', 'bad_space' (its page or its program cannot be kept; `problems` says why), 'too_many', 'owned' (the shared space is theirs already), 'busy'. */
+  /** `code`: 'not_found', 'bad_space' (its page or its program cannot be kept; `problems` says why), 'too_many', 'owned' (the shared space is theirs already), 'busy', 'quota' (no room in the storage). */
   constructor(code, message, problems = []) {
     super(message);
     this.name = 'SpaceError';

@@ -4,7 +4,7 @@
 import { USAGE_NAMES, USAGE_PROVIDERS } from '../../../shared/spaces/usage-keys.js';
 import { serverRequest } from '../cli/cli-server-bridge.js';
 
-const REASONS = { not_found: 'gone', busy: 'busy', too_many: 'tooMany', owned: 'owned' };
+const REASONS = { not_found: 'gone', busy: 'busy', too_many: 'tooMany', owned: 'owned', quota: 'shareFull' };
 const LIST_KEY = 'noureon-spaces';
 const CALL_MS = 100_000;
 const HASH = /^[0-9a-f]{64}$/;

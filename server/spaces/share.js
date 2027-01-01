@@ -1,5 +1,5 @@
 // Sharing a space (docs/superpowers/specs/2026-12-27-spaces-design.md, §7): a copy of it as it is at that moment, for whoever has the link. What is private (what it remembers, its files, and the files of
-// the person it shows) goes along only when the person agreed; without that the copy is the page and its program. Keys and logins are in no copy. Whoever adds it gets a space of their own: nothing goes on
+// the person it shows) goes along only when the person agreed; without that the copy is the page and its program. The copies of files count in the storage of the person who shares them (user_asset_usage). Keys and logins are in no copy. Whoever adds it gets a space of their own: nothing goes on
 // between the two.
 
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -31,6 +31,22 @@ export function createSpaceSharing({ store, abilities, shareStore, files, log = 
   const whole = async (userId, id) => (await store.whole(userId, id)) || Promise.reject(new SpaceError('not_found', 'There is no such space.'));
   const sharedRow = async (code) => (CODE.test(String(code || '')) ? store.shared(code) : null);
   const drop = async (shareId) => { try { await shareStore.removeAll(await shareStore.list(shareId)); } catch (error) { log('space_share_files_left', { shareId, message: String(error?.message || '').slice(0, 120) }); } };
+  // (One after another for each person: two at once would both find room for what only one of them has room for.)
+  const busy = new Map();
+  const inTurn = (userId, work) => {
+    const turn = (busy.get(userId) || Promise.resolve()).then(work, work);
+    busy.set(userId, turn);
+    const over = () => { if (busy.get(userId) === turn) busy.delete(userId); };
+    turn.then(over, over);
+    return turn;
+  };
+  /** Refuses what the storage of the person has no room for (when it is known how full it is). */
+  async function roomFor(userId, chosen) {
+    if (!chosen.length) return;
+    const used = await files.usage(userId);
+    const bytes = [...new Map(chosen.map((file) => [hashOf(file.path), Number(file.size) || 0])).values()].reduce((sum, size) => sum + size, 0);
+    if (used !== null && used + bytes > files.quotaBytes) throw new SpaceError('quota', 'There is no room in the storage for the files that would be shared.');
+  }
   async function ownedOf(userId, row) {
     if (row.user_id === userId) return { owned: true, mine: true, spaceId: row.space_id };
     const spaceId = await store.owned(userId, row.origin_id);
@@ -45,14 +61,15 @@ export function createSpaceSharing({ store, abilities, shareStore, files, log = 
       return { data: keys.length, files: inside.length, uses: PERSONAL_USES.filter((name) => row.uses.includes(name)), isPrivate: keys.length > 0 || inside.length > 0, links: links.map((link) => ({ code: link.code, withPrivate: link.with_private, at: link.created_at })) };
     },
 
-    /** Makes the copy: { code, files (how many went along), left (how many did not: too many, too large, or gone) }. */
-    async share(userId, id, { withPrivate = false } = {}) {
+    /** Makes the copy: { code, files (how many went along), left (how many did not: too many, too large, or gone) }. Refused with 'quota' when the storage of the person has no room for the files. */
+    share: (userId, id, { withPrivate = false } = {}) => inTurn(userId, async () => {
       const row = await whole(userId, id);
       if ((await store.sharesOf(userId, id)).length >= limits.links) throw new SpaceError('too_many', `A space can have ${limits.links} links at most.`);
       const shareId = randomUUID();
       const inside = withPrivate ? await abilities.filesOf(row) : [];
       let bytes = 0;
       const chosen = inside.slice(0, limits.files).filter((file) => { bytes += Number(file.size) || 0; return bytes <= limits.bytes; });
+      await roomFor(userId, chosen);
       const code = randomBytes(18).toString('base64url');
       // (The row first: the files of a folder no row knows are cleared away, supabase: orphan_shared_assets.)
       await store.share({
@@ -70,7 +87,7 @@ export function createSpaceSharing({ store, abilities, shareStore, files, log = 
         throw error;
       }
       return { code, files: kept.length, left: inside.length - kept.length };
-    },
+    }),
 
     /** A shared copy, for anyone who has its link. `userId`: who asks, when they are signed in: `owned` with the id of their own when they have it already, `mine` when they shared it. */
     async shared(code, userId = null) {

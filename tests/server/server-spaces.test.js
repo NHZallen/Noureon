@@ -190,6 +190,22 @@ test('every file of the person is there with what was said about it, and is foun
   await rows("insert into storage.objects (bucket_id, name, metadata) values ('shared-assets', $1, '{\"size\": 10}'::jsonb)", [`${folder}/${'b'.repeat(64)}`]);
   assert.deepEqual(await orphans(), []);
   assert.equal((await ask('GET', `/v1/shared-spaces/${full.code}`)).data.mine, true);
+  // The copies count in the storage of who shares them; what has no room is not shared, the space by itself is.
+  const used = async (who) => Number((await rows('select public.user_asset_usage($1) as used', [who]))[0].used);
+  const [before] = await rows('select user_id from public.spaces where id = $1', [id]);
+  const filled = `${before.user_id}/${'c'.repeat(64)}`;
+  const base = await used(before.user_id);
+  assert.ok(base >= 10 && await used(bob.id) < base, 'the 10 bytes of the copy are in it, and in nobody else\'s');
+  await rows("insert into storage.objects (bucket_id, name, metadata) values ('user-assets', $1, jsonb_build_object('size', $2::bigint))", [filled, 500 * 1024 * 1024 - base]);
+  const links = async () => (await ask('GET', `/v1/spaces/${id}/share`)).data.links.length;
+  const had = await links();
+  const refused = await ask('POST', `/v1/spaces/${id}/share`, { withPrivate: true });
+  assert.deepEqual([refused.status, refused.data.error.reason], [413, 'quota']);
+  assert.equal(await links(), had, 'nothing is left of it');
+  const alone = await ask('POST', `/v1/spaces/${id}/share`, { withPrivate: false });
+  assert.equal(alone.status, 201);
+  await ask('DELETE', `/v1/shared-spaces/${alone.data.code}`);
+  await rows("delete from storage.objects where name = $1", [filled]);
 
   const added = await ask('POST', `/v1/shared-spaces/${full.code}/add`, { model, request: { language: 'en' }, tools: {}, timeZone: 'Europe/Paris' }, bob);
   assert.equal(added.status, 201, JSON.stringify(added.data));
