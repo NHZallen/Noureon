@@ -339,3 +339,27 @@ test('the button is the send button again from the press of Stop on, while the s
   running.helper.updateInputState();
   assert.match(running.elements.submitButtonIcon.innerHTML, /<rect/);
 });
+
+test('while the browser agent works in the chat shown, an empty box has a stop button for it; words in the box are sent as ever', async () => {
+  const { browserWorkBegan, browserWorkEnded } = await import('../src/app/runtime/browser-agent/browser-running.js');
+  const attributes = new Set();
+  const submitButton = { disabled: true, getAttribute: () => null, setAttribute: () => {}, toggleAttribute: (name, on) => { attributes[on ? 'add' : 'delete'](name); } };
+  const idle = createHarness({ messageValue: '', elements: { submitButton } });
+  const card = { isConnected: true };
+  browserWorkBegan('run-1', { element: card, stop: () => {} });
+  try {
+    idle.helper.updateInputState();
+    assert.equal(submitButton.disabled, false);
+    assert.match(idle.elements.submitButtonIcon.innerHTML, /<rect /, 'the stop square');
+    assert.equal(attributes.has('data-stops-browser'), true);
+    const writing = createHarness({ messageValue: 'and only Taiwan', elements: { submitButton } });
+    writing.helper.updateInputState();
+    assert.doesNotMatch(writing.elements.submitButtonIcon.innerHTML, /<rect /);
+    assert.equal(attributes.has('data-stops-browser'), false);
+    card.isConnected = false; // another chat is shown
+    idle.helper.updateInputState();
+    assert.equal(attributes.has('data-stops-browser'), false);
+  } finally {
+    browserWorkEnded('run-1');
+  }
+});

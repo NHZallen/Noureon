@@ -16,7 +16,10 @@ const MAX_FINALS = 200;
  * `active` are the runs of this process (runId -> entry); `begin({ userId, spec })` starts one, `write(args)` makes a reply (executor.js), `keep(runId, messageId, spec)` keeps what it takes to go on after a
  * restart, `close(runId, ending)` records the end, `tell(runId, event)` tells the pages that watch it; `restarting` is the reason a run is put down with when the process ends.
  */
-export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, restarting, begin, write, keep, close, tell, othersMs = OTHERS_MS, reportMs = REPORT_MS }) {
+// How often the words of the result, as they are written, are sent to the pages that watch.
+const DRAFT_EVERY_MS = 120;
+
+export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, restarting, begin, write, keep, close, tell, show = (_runId, _event) => {}, othersMs = OTHERS_MS, reportMs = REPORT_MS }) {
   // How the works ended that were over before the reply that gave them (its message is written after that).
   const finals = new Map();
   // The messages in which the card of a work stands: null until they are written, then their parts (the server cannot read the messages of a person, it only knows what it wrote itself).
@@ -41,7 +44,13 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
 
   async function end(runId) {
     const entry = active.get(runId);
-    if (!entry?.work || entry.work.over) return false;
+    if (!entry?.work) return false;
+    // The work is done and its result is being told: the person's stop ends the telling there (what is written stays).
+    if (entry.work.over) {
+      entry.work.stopTelling = true;
+      entry.work.stopReport?.();
+      return true;
+    }
     entry.work.ended = true;
     await Promise.resolve(entry.browserControl?.end?.()).catch((error) => log('browser_work_end_failed', { runId, message: String(error?.message || '').slice(0, 160) }));
     if (!entry.controller.signal.aborted) entry.controller.abort('stopped');
@@ -74,9 +83,22 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
     const down = () => { if (controller.signal.reason === restarting) stop.abort(restarting); };
     controller.signal.addEventListener('abort', down);
     const timer = setTimeout(() => stop.abort('time_limit'), reportMs);
+    const work = active.get(runId)?.work;
+    if (work) work.stopReport = () => stop.abort('stopped');
+    const stopped = () => Boolean(work?.stopTelling);
     let made = null;
+    // The words so far, sent to the pages as they are written: the message itself comes only when they are whole.
+    let written = '';
+    let shownAt = 0;
+    const draft = (parts) => {
+      written = liftSandboxRunBlock(parts?.[0]?.text || '').text;
+      if (!written.trim() || now() - shownAt < DRAFT_EVERY_MS) return;
+      shownAt = now();
+      show(runId, { ev: { type: 'browser', event: 'draft', conversationId: spec.conversationId, messageId: spec.assistantMessageId, text: written } });
+    };
+    if (stopped()) return {};
     try {
-      made = await write({ spec: reportSpecOf({ spec, messages: chat.messages || [], outcome }), secrets: { providerKey: secrets.chatKey }, signal: stop.signal, userId, onProblem: (what, error) => log(what, { runId, message: scrub(error?.message, secrets).slice(0, 200) }) });
+      made = await write({ spec: reportSpecOf({ spec, messages: chat.messages || [], outcome }), secrets: { providerKey: secrets.chatKey }, signal: stop.signal, userId, onUpdate: draft, onProblem: (what, error) => log(what, { runId, message: scrub(error?.message, secrets).slice(0, 200) }) });
     } catch (error) {
       log('browser_report_failed', { runId, message: scrub(error?.message, secrets).slice(0, 200) });
     } finally {
@@ -85,11 +107,13 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
     }
     if (controller.signal.reason === restarting) return null;
     const lifted = liftSandboxRunBlock(made?.parts?.[0]?.text || '');
-    const words = lifted.text.trim() || plainReport(spec.request.language, outcome);
+    // (Stopped by the person: what they saw is what stays; nothing is put in its place.)
+    const words = lifted.text.trim() || (stopped() ? written.trim() : plainReport(spec.request.language, outcome));
     // The files the browser brought come with the result.
     const files = (result?.parts || []).filter((part) => part?.sandboxFile);
     const ids = new Set(files.map((part) => part.sandboxFile.id));
     const steps = (result?.run?.steps || []).filter((step) => (step.files || []).some((file) => ids.has(file.id)));
+    if (stopped() && !words && !files.length) return {};
     const run = lifted.run || steps.length ? { status: 'done', ...lifted.run, steps } : null;
     return { parts: [{ text: `${run ? formatSandboxRunBlock(run) : ''}${words}` }, ...files] };
   }

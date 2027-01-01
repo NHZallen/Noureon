@@ -291,7 +291,9 @@ export function createRunManager({
     write: (args) => execute({ fetchImpl, now, ...args }),
     keep: (runId, messageId, spec) => store.goOnIn(runId, messageId, spec),
     close: (runId, ending) => close(runId, ending),
-    tell: (runId, event) => { const live = active.get(runId)?.live; if (live) { applyLive(live, event); fan(live, event); } }
+    tell: (runId, event) => { const live = active.get(runId)?.live; if (live) { applyLive(live, event); fan(live, event); } },
+    // Told to the pages that watch now, and not kept: the words of the result while they are written.
+    show: (runId, event) => { const live = active.get(runId)?.live; if (live) fan(live, event); }
   });
 
   /** Records that a run is over. Never throws: the message is written by now, and a record that fails must not touch it. */

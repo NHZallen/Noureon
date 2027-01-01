@@ -807,6 +807,12 @@ test('the reply of the visual check is typed in as a draft with a grey card, the
       assert.equal(second.document.querySelectorAll('[data-arrival-draft]').length, 1);
       other.dispatchEvent(new other.CustomEvent('astra:result-draft-discard', { detail: { id: 'r9' } }));
       assert.equal(second.document.querySelectorAll('[data-arrival-draft]').length, 0);
+      // The browser agent's result, being written: words only, no card of a file.
+      other.dispatchEvent(new other.CustomEvent('astra:result-draft', { detail: { conversationId: 'c2', id: 'r10', text: 'Rain in', plain: true } }));
+      other.dispatchEvent(new other.CustomEvent('astra:result-draft', { detail: { conversationId: 'c2', id: 'r10', text: 'Rain in Taipei', plain: true } }));
+      const words = second.document.querySelector('[data-arrival-draft="r10"]');
+      assert.match(words.textContent, /Rain in Taipei/);
+      assert.equal(words.querySelectorAll('.file-skeleton').length, 0);
     } finally {
       second.cleanup?.();
     }

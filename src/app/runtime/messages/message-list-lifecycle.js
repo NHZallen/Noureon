@@ -196,11 +196,11 @@ export function createMessageListLifecycle({
     };
     const draftOf = (id) => (id ? [...elements.messageList.children].find(element => element.dataset?.arrivalDraft === id) || null : null);
 
-    // The reply the server is making (the visual check's), whose words are known before its deck is: drawn below the chat at once as the model writes
+    // The reply the server is making (the visual check's; with `plain`, the result of the browser agent, which has no file), whose words are known before it is saved: drawn below the chat at once as the model writes
     // them (each time the words are told again they are the words so far), with the card of a file being made where the deck will be. It is not one
     // of the conversation's messages (no index): the message that comes in the end takes its place, and when the check ends some other way it goes
     // (arriving-messages.js, appendMissingMessages, discardResultDraft).
-    const showResultDraft = ({ conversationId, id, text, label, onDrawn }) => {
+    const showResultDraft = ({ conversationId, id, text, label, onDrawn, plain = false }) => {
         const conversation = getActiveConversation();
         if (!id || !text || !conversation || conversation.id !== conversationId) return;
         const existing = draftOf(id);
@@ -215,7 +215,7 @@ export function createMessageListLifecycle({
         }
         const drawn = [...elements.messageList.children].filter(element => element.dataset?.messageIndex !== undefined);
         if (drawn.length !== (conversation.messages || []).length) return;
-        const element = addMessageToUI({ id, role: 'model', parts: [{ text }], createdAt: new Date().toISOString(), metadata: { visionCheck: { free: true } } }, drawn.length, false, false, { conversation });
+        const element = addMessageToUI({ id, role: 'model', parts: [{ text }], createdAt: new Date().toISOString(), ...(plain ? {} : { metadata: { visionCheck: { free: true } } }) }, drawn.length, false, false, { conversation });
         delete element.dataset.messageIndex;
         element.dataset.arrivalDraft = id;
         const content = element.querySelector('.message-content');
@@ -225,7 +225,7 @@ export function createMessageListLifecycle({
         const slot = document.createElement('div');
         slot.className = 'result-draft-text';
         slot.append(...root.childNodes);
-        root.append(slot, createFileSkeleton(document, label));
+        root.append(slot, ...(plain ? [] : [createFileSkeleton(document, label)]));
         // The top of the words is where the saved panel of the run goes.
         onDrawn?.(root);
         follow(element);

@@ -384,3 +384,35 @@ test('while the browser agent has the work, the model that talks does not search
     assert.equal(next.heldBack([search]).size, 0, 'asked for again: it was for something else');
   });
 });
+
+test('the words of the result are sent to the pages as they are written; the person can stop them there, and what was written stays', async () => {
+  // The result comes in pieces and does not end until it is let go.
+  let push; let finishIt;
+  const slow = (body, { signal }) => new Response(new ReadableStream({
+    start(controller) {
+      const say = (delta) => controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: delta } }] })}\n\n`));
+      push = say; finishIt = () => { controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n')); controller.close(); };
+      signal?.addEventListener('abort', () => { try { controller.error(new Error('aborted')); } catch { /* closed already */ } });
+      say('Rain in ');
+    }
+  }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const w = world({ rules: [{ when: isReport, then: slow }, { when: isWorker, then: async () => { await held; return says('Headline: rain.'); } }, ...talks.slice(1)] });
+  await w.send(1, 'open the news');
+  await until(() => w.messages.get(uuid(1))?.status === 'complete', 'the first reply');
+  const workId = liftSandboxRunBlock(w.messages.get(uuid(1)).parts[0].text).run.browser.run;
+  const events = [];
+  w.manager.watch({ userId: USER, runId: workId, send: (event) => events.push(event), close: () => {} });
+  release();
+  const drafts = () => events.filter((event) => event.ev?.event === 'draft');
+  await until(() => drafts().length, 'the words as they are written');
+  assert.equal(drafts()[0].ev.conversationId, CHAT);
+  assert.equal(drafts()[0].ev.text, 'Rain in ');
+  assert.equal(w.messages.size, 1, 'no message of the result yet');
+  assert.equal((await w.manager.endBrowser({ userId: USER, runId: workId })).ended, true);
+  const resultId = w.runs.get(workId).p_message_id;
+  const result = await until(() => w.messages.get(resultId), 'what was written stays');
+  assert.equal(result.parts[0].text, 'Rain in');
+  assert.ok(push && finishIt);
+});

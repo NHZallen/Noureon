@@ -5,6 +5,7 @@ import { followRun, serverRequest } from '../cli/cli-server-bridge.js';
 import { expectArrival } from '../messages/arriving-messages.js';
 import { SERVICES, getService } from '../services.js';
 import { signedApi } from './browser-status-client.js';
+import { browserWorkBegan, browserWorkEnded } from './browser-running.js';
 
 const pathOf = (runId) => `/v1/runs/${encodeURIComponent(runId)}/browser`;
 const post = (runId, body) => serverRequest('POST', pathOf(runId), { body: JSON.stringify(body) });
@@ -30,8 +31,13 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
   let seen = false;
   let gone = false;
   const stop = new AbortController();
+  // The words of the result, drawn below the chat while they are written (the message takes their place when it comes).
+  let draftId = '';
+  const result = (name, detail) => document.defaultView?.dispatchEvent(new document.defaultView.CustomEvent(name, { detail }));
+  const endWork = () => { void post(runId, { end: true }).catch(() => {}); };
+  browserWorkBegan(runId, { element: card.element, stop: endWork });
   card.workFor({
-    onCancel: () => { void post(runId, { end: true }).catch(() => {}); },
+    onCancel: endWork,
     onAnswer: (askId, answer) => post(runId, { askId, answer }),
     onGone: () => { gone = true; stop.abort(); }
   });
@@ -58,9 +64,15 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
   };
   const take = (event) => {
     if (event.event === 'live' || event.event === 'warm') { show(event.sessionId); return; }
+    if (event.event === 'draft') {
+      draftId = event.messageId;
+      result('astra:result-draft', { conversationId: event.conversationId, id: event.messageId, text: event.text, plain: true });
+      return;
+    }
     if (event.event === 'over') {
       record = event.record || null;
       if (event.messageId) void bringIn(event.messageId);
+      else if (draftId) result('astra:result-draft-discard', { id: draftId });
       return;
     }
     // The card lets go of its picture when the browser fails: when it goes on, its screen is joined afresh.
@@ -80,6 +92,7 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
       return event.done ? 'done' : null;
     }
   });
+  browserWorkEnded(runId);
   if (gone) return true;
   onOver(record);
   card.endWork(record);

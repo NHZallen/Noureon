@@ -1,6 +1,7 @@
 // What the message box does as the person types: the send button's state, its height, Enter to send, the unsent text kept with the
 // conversation, the box kept above a phone's keyboard, and the button that sends or stops.
 
+import { browserWorkShown } from '../browser-agent/browser-running.js';
 import { removeLastComposerIndicatorOnDelete } from './composer-indicator-keyboard.js';
 import { replySteering } from './reply-steering.js';
 import { watchComposerGrowth } from './composer-growth-watch.js';
@@ -56,7 +57,7 @@ export function bindComposerInput({
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
             e.preventDefault();
             if (getAbortController()) replySteering.press();
-            else if (!ALL_ELEMENTS.submitButton.disabled) {
+            else if (!ALL_ELEMENTS.submitButton.disabled && !ALL_ELEMENTS.submitButton.hasAttribute('data-stops-browser')) {
                 submitChatForm();
             }
         }
@@ -88,8 +89,12 @@ export function bindComposerInput({
             try { getAbortController().abort(); } catch {}
             // The button is the send button again at once; what is written now goes when the stopped reply is written down.
             resolveEventsUpdateInputState();
+        } else if (ALL_ELEMENTS.submitButton.hasAttribute('data-stops-browser')) {
+            browserWorkShown()?.stop();
         } else if (!ALL_ELEMENTS.submitButton.disabled) {
             submitChatForm();
         }
     });
+    // The work of the browser agent began or ended: the button says what it does now.
+    document.addEventListener?.('noureon:browser-running', () => resolveEventsUpdateInputState());
 }
