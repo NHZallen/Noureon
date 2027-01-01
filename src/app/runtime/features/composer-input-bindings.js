@@ -1,7 +1,7 @@
 // What the message box does as the person types: the send button's state, its height, Enter to send, the unsent text kept with the
 // conversation, the box kept above a phone's keyboard, and the button that sends or stops.
 
-import { browserWorkShown } from '../browser-agent/browser-running.js';
+import { stopBrowserWork } from '../browser-agent/browser-running.js';
 import { removeLastComposerIndicatorOnDelete } from './composer-indicator-keyboard.js';
 import { replySteering } from './reply-steering.js';
 import { watchComposerGrowth } from './composer-growth-watch.js';
@@ -90,7 +90,7 @@ export function bindComposerInput({
             // The button is the send button again at once; what is written now goes when the stopped reply is written down.
             resolveEventsUpdateInputState();
         } else if (ALL_ELEMENTS.submitButton.hasAttribute('data-stops-browser')) {
-            browserWorkShown()?.stop();
+            stopBrowserWork(ALL_ELEMENTS.submitButton.getAttribute('data-stops-browser'));
         } else if (!ALL_ELEMENTS.submitButton.disabled) {
             submitChatForm();
         }

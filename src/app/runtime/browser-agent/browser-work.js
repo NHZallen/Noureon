@@ -5,7 +5,7 @@ import { followRun, serverRequest } from '../cli/cli-server-bridge.js';
 import { expectArrival } from '../messages/arriving-messages.js';
 import { SERVICES, getService } from '../services.js';
 import { signedApi } from './browser-status-client.js';
-import { browserWorkBegan, browserWorkEnded } from './browser-running.js';
+import { browserWorkBegan, browserWorkEnded, browserWorkTelling } from './browser-running.js';
 
 const pathOf = (runId) => `/v1/runs/${encodeURIComponent(runId)}/browser`;
 const post = (runId, body) => serverRequest('POST', pathOf(runId), { body: JSON.stringify(body) });
@@ -30,6 +30,8 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
   let record = null;
   let seen = false;
   let gone = false;
+  // The browser is done and the result is being told: from here the work is followed with or without its card (the record reaches the message while the words are written, and the card goes with it).
+  let telling = false;
   const stop = new AbortController();
   // The words of the result, drawn below the chat while they are written (the message takes their place when it comes).
   let draftId = '';
@@ -39,7 +41,7 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
   card.workFor({
     onCancel: endWork,
     onAnswer: (askId, answer) => post(runId, { askId, answer }),
-    onGone: () => { gone = true; stop.abort(); }
+    onGone: () => { gone = true; if (!telling) stop.abort(); }
   });
   const show = (sessionId) => {
     if (!sessionId || (sessionId === session && connection)) return;
@@ -58,11 +60,15 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
     const own = (events || []).filter((event) => event?.type === 'browser' && event.event !== 'point');
     const answered = new Set(own.filter((event) => event.event === 'answer').map((event) => event.id));
     const place = own.findLast((event) => event.event === 'live' || event.event === 'warm');
-    card.startWork();
+    if (!gone) card.startWork();
     own.forEach((event) => { if (event.event !== 'live' && event.event !== 'warm' && !(event.event === 'ask' && answered.has(event.id))) take(event); });
     if (place) show(place.sessionId);
   };
   const take = (event) => {
+    if (event.event === 'reporting') {
+      telling = true;
+      browserWorkTelling(runId, event.conversationId);
+    }
     if (event.event === 'live' || event.event === 'warm') { show(event.sessionId); return; }
     if (event.event === 'draft') {
       draftId = event.messageId;
@@ -75,6 +81,7 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
       else if (draftId) result('astra:result-draft-discard', { id: draftId });
       return;
     }
+    if (gone) return;
     // The card lets go of its picture when the browser fails: when it goes on, its screen is joined afresh.
     if (event.event === 'failed') {
       const before = connection;
@@ -93,7 +100,10 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
     }
   });
   browserWorkEnded(runId);
-  if (gone) return true;
+  if (gone) {
+    if (telling) onOver(record);
+    return true;
+  }
   onOver(record);
   card.endWork(record);
   return seen;

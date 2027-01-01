@@ -343,7 +343,7 @@ test('the button is the send button again from the press of Stop on, while the s
 test('while the browser agent works in the chat shown, an empty box has a stop button for it; words in the box are sent as ever', async () => {
   const { browserWorkBegan, browserWorkEnded } = await import('../src/app/runtime/browser-agent/browser-running.js');
   const attributes = new Set();
-  const submitButton = { disabled: true, getAttribute: () => null, setAttribute: () => {}, toggleAttribute: (name, on) => { attributes[on ? 'add' : 'delete'](name); } };
+  const submitButton = { disabled: true, getAttribute: () => null, setAttribute: (name) => { attributes.add(name); }, removeAttribute: (name) => { attributes.delete(name); }, toggleAttribute: () => {} };
   const idle = createHarness({ messageValue: '', elements: { submitButton } });
   const card = { isConnected: true };
   browserWorkBegan('run-1', { element: card, stop: () => {} });

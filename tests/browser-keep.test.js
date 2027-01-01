@@ -11,6 +11,7 @@ const { browserTagElement } = await import('../src/app/ui/sandbox/browser-tag.js
 const { createSandboxLedger } = await import('../src/app/ui/sandbox/sandbox-ledger.js');
 const { letGoOfKept } = await import('../src/app/ui/sandbox/browser-keep.js');
 const { normalizeBrowserRecord } = await import('../src/shared/run-record/sandbox-run-block.js');
+const { browserWorkShown } = await import('../src/app/runtime/browser-agent/browser-running.js');
 after(() => {
   letGoOfKept();
   delete globalThis.document;
@@ -156,13 +157,14 @@ const run = () => {
   registerRunWatcher((runId, { onEvent, signal }) => new Promise((resolve) => {
     const watcher = { runId, onEvent, resolve };
     watchers.push(watcher);
-    signal?.addEventListener('abort', () => resolve(false));
+    // (A channel that was let go tells nothing more, as the real one.)
+    signal?.addEventListener('abort', () => { watcher.onEvent = () => null; resolve(false); });
     onEvent({ r: { answer: '', events: past.map((event) => ({ ...event })) } });
   }));
   return {
     watchers,
-    event: (event) => { past.push(event); watchers.forEach(({ onEvent }) => onEvent({ ev: event })); },
-    end: (record, messageId) => { watchers.forEach(({ onEvent, resolve }) => { onEvent({ ev: { type: 'browser', event: 'over', record, messageId } }); if (onEvent({ done: 'complete' }) === 'done') resolve(true); }); },
+    event: (event) => { past.push(event); watchers.forEach((watcher) => watcher.onEvent({ ev: event })); },
+    end: (record, messageId) => { watchers.forEach((watcher) => { watcher.onEvent({ ev: { type: 'browser', event: 'over', record, messageId } }); if (watcher.onEvent({ done: 'complete' }) === 'done') watcher.resolve(true); }); },
     forget: () => { past = []; }
   };
 };
@@ -279,4 +281,29 @@ test('a browser that got ready after the work was given away is joined by the wo
   ledger.remove();
   work.end({ ...works, end: 'done' }, '');
   await wait();
+});
+
+test('the result is being told when the message is drawn again as its tag: the words keep coming and the stop stays', async () => {
+  const work = run();
+  const FIFTH = RUN.replace('1-', '5-');
+  const saved = message({ ...works, run: FIFTH });
+  await wait(100);
+  const drafts = [];
+  const onDraft = (event) => drafts.push(event.detail.text);
+  page.addEventListener('astra:result-draft', onDraft);
+  work.event({ type: 'browser', event: 'reporting', conversationId: 'c1' });
+  // The record reaches the page: the message is the plain tag now, and the card is gone for good.
+  saved.element.replaceChildren();
+  await wait(4300);
+  work.event({ type: 'browser', event: 'draft', conversationId: 'c1', messageId: 'm9', text: 'Rain' });
+  assert.deepEqual(drafts, ['Rain']);
+  assert.equal(browserWorkShown('c1')?.runId, FIFTH);
+  assert.equal(browserWorkShown('c2'), null, 'not in another conversation');
+  browserWorkShown('c1').stop();
+  await wait(10);
+  assert.deepEqual(asked.filter(([method]) => method === 'POST'), [['POST', `/v1/runs/${FIFTH}/browser`, '{"end":true}']]);
+  work.end({ ...works, run: FIFTH, end: 'done' }, 'm9');
+  await wait();
+  assert.equal(browserWorkShown('c1'), null);
+  page.removeEventListener('astra:result-draft', onDraft);
 });

@@ -45,8 +45,11 @@ export function createSettingsUpdateInputStateHelper({
         const tipTexts = i18n[config.uiLanguage] || {};
         const setSubmitLabel = (key) => { const label = tipTexts[key]; if (label && submitButton.getAttribute('aria-label') !== label) submitButton.setAttribute('aria-label', label); };
         // The browser agent works beside the talk: with an empty box and no reply under way, the button stops that work.
-        const browsing = !replyUnderWay(getAbortController()) && !hasContent && Boolean(browserWorkShown());
-        submitButton.toggleAttribute?.('data-stops-browser', browsing);
+        const browserWork = !replyUnderWay(getAbortController()) && !hasContent ? browserWorkShown(getActiveConversation()?.id) : null;
+        const browsing = Boolean(browserWork);
+        // (The run the button stops is written on it, for the click: composer-input-bindings.js.)
+        if (browsing) submitButton.setAttribute?.('data-stops-browser', browserWork.runId);
+        else submitButton.removeAttribute?.('data-stops-browser');
         setSubmitLabel((replyUnderWay(getAbortController()) || browsing) && !hasContent ? 'stopReply' : 'sendMessage');
         // Nothing to send and nothing to say why: where there is a microphone it stands alone (ui/voice/voice-input.css hides the button then).
         const idle = (on) => submitButton.toggleAttribute?.('data-idle', on);

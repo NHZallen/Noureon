@@ -134,8 +134,9 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
     if (finals.size > MAX_FINALS) finals.delete(finals.keys().next().value);
     let messageId = '';
     try {
+      // (Told also after a restart: the page follows the telling with or without the card from here.)
+      if (!ended) tell(runId, { ev: { type: 'browser', event: 'reporting', conversationId: spec.conversationId } });
       if (!ended && !spec.done) {
-        tell(runId, { ev: { type: 'browser', event: 'reporting' } });
         // After a restart only the telling is made again.
         const { artifacts: _artifacts, ...kept } = result || {};
         await keep(runId, spec.assistantMessageId, { ...spec, done: { ...kept, record, ...(failure ? { failure } : {}) } }).catch((error) => log('browser_work_keep_failed', { runId, message: String(error?.message || '').slice(0, 160) }));
