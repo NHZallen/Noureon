@@ -956,13 +956,13 @@ test('"wait for it": nothing is opened until the other browser is gone, and the 
   assert.match(asText(result), /Done\./);
 });
 
-test('a browser another conversation left open and nobody uses is taken over without a question: no restart, one empty tab, and this reply is at work with it until its end', async () => {
+test('a browser another conversation left open and nobody uses is taken over without a question: no restart, what is open in it stays open, and this reply is at work with it until its end', async () => {
   const t = busySetup({ inUse: () => false });
   assert.match(asText(await t.loader.run(call('browser_tabs', { op: 'list' }))), /No browser is open\. Call browser_open/, 'before that the model is told to open one, not to ask the person to close the other');
   const result = await t.loader.run(call('browser_open', { url: 'https://shop.example/' }));
   assert.match(asText(result), /Done\./);
   assert.deepEqual(t.asked, []);
-  assert.deepEqual(t.calls, [['takeOver'], ['tabs', 'list'], ['tabs', 'new'], ['tabs', 'close', 'OLD-1'], ['tabs', 'close', 'OLD-2']]);
+  assert.deepEqual(t.calls, [['takeOver']]);
   assert.deepEqual(t.work, ['b-other']);
   await t.loader.releaseUnused();
   assert.deepEqual(t.work, ['b-other', 'done'], 'at the end of the reply it is free again');
@@ -970,7 +970,7 @@ test('a browser another conversation left open and nobody uses is taken over wit
 });
 
 test('when it cannot be taken over (the logins are to be treated otherwise, too little time is left, it does not answer) it is closed and a new one starts, still without a question', async () => {
-  for (const setupOf of [{ joinable: false }, { status: { open: true, state: 'ready', taskMsLeft: 5 * 60_000 } }, { status: { open: false } }, { failTabs: true }]) {
+  for (const setupOf of [{ joinable: false }, { status: { open: true, state: 'ready', taskMsLeft: 5 * 60_000 } }, { status: { open: false } }]) {
     const t = busySetup({ inUse: () => false, ...setupOf });
     assert.match(asText(await t.loader.run(call('browser_open', { url: 'https://shop.example/' }))), /Done\./);
     assert.deepEqual(t.asked, []);
@@ -1378,6 +1378,39 @@ test('a browser the person holds when the reply is over stays with them; one the
   await ended.loader.run(call('browser_lend', { to: 'user' }));
   await ended.loader.endByUser();
   assert.equal(ended.loader.leaveToUser(), '');
+});
+
+test('the answer is done: the browser is closed at once, unless somebody has it, the work was given away, the answer was stopped, or it was never used', async () => {
+  const world = ({ inUse = false, signal = null } = {}) => {
+    const t = setup({ signal });
+    t.sessions.inUse = () => inUse;
+    t.sessions.closeSoon = (id) => { t.calls.push(['closeSoon', id]); };
+    return t;
+  };
+  const closed = (t) => t.calls.filter((entry) => entry[0] === 'closeSoon');
+  const done = world();
+  await done.loader.run(call('browser_open', { url: 'https://shop.example/' }));
+  await done.loader.releaseUnused();
+  assert.deepEqual(closed(done), [['closeSoon', 'b00000001']]);
+  const held = world({ inUse: true });
+  await held.loader.run(call('browser_open', { url: 'https://shop.example/' }));
+  await held.loader.releaseUnused();
+  assert.deepEqual(closed(held), []);
+  const given = world();
+  await given.loader.run(call('browser_open', { url: 'https://shop.example/' }));
+  given.loader.handOver();
+  await given.loader.releaseUnused();
+  assert.deepEqual(closed(given), []);
+  const stop = new AbortController();
+  const stopped = world({ signal: stop.signal });
+  await stopped.loader.run(call('browser_open', { url: 'https://shop.example/' }));
+  stop.abort();
+  await stopped.loader.releaseUnused();
+  assert.deepEqual(closed(stopped), []);
+  const unused = world();
+  unused.setOpen({ sessionId: 'b00000001', conversationId: 'c1' });
+  await unused.loader.releaseUnused();
+  assert.deepEqual(closed(unused), []);
 });
 
 test('the model cannot take back what the person took over on the screen while the reply works: it waits for them', async () => {

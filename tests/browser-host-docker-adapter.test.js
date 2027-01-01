@@ -27,7 +27,9 @@ test('the calls become the exact command lines, in the right place', async () =>
   const [volume, holder, load, start] = t.calls;
   assert.deepEqual(volume.args.slice(0, 2), ['volume', 'create']);
   assert.equal(holder.args[0], 'run'); assert.ok(holder.args.includes('-d') && holder.args.includes('--network') && holder.args.includes('none'), 'the volume is kept mounted by a small container before anything is unpacked');
-  assert.deepEqual(load.args.slice(-17), ['tar', 'xzf', '-', '--exclude', 'SingletonLock', '--exclude', './SingletonLock', '--exclude', 'SingletonSocket', '--exclude', './SingletonSocket', '--exclude', 'SingletonCookie', '--exclude', './SingletonCookie', '-C', '/data']);
+  const dropped = ['SingletonLock', 'SingletonSocket', 'SingletonCookie', ...['Sessions', 'Sessions_Encrypted', 'Web Data', 'Web Data-journal', 'Account Web Data', 'Account Web Data-journal'].map((name) => `Default/${name}`)];
+  const line = ['tar', 'xzf', '-', ...dropped.flatMap((name) => ['--exclude', name, '--exclude', `./${name}`]), '-C', '/data'];
+  assert.deepEqual(load.args.slice(-line.length), line, 'the records of tabs and forms of a copy kept before are left behind');
   assert.equal(load.opts.input.toString(), 'archive', 'the archive goes in on stdin, not on the command line');
   assert.ok(!load.args.join(' ').includes('archive'));
   assert.equal(start.args[0], 'run'); assert.ok(start.args.includes('--cap-drop=ALL')); assert.ok(start.args.includes(`seccomp=${PATHS.seccomp}`));
@@ -54,6 +56,22 @@ test('packing: the bytes come back; a result that was too large is a 413; a fail
   assert.ok(t.calls[0].opts.maxBytes <= 150 * 1024 * 1024);
   await assert.rejects(setup(() => reply('', -1, '', { truncated: true })).adapter.exportProfile(S), (e) => e instanceof HostError && e.status === 413);
   await assert.rejects(setup(() => reply('', 1, 'boom first line\nsecret second line')).adapter.exportProfile(S), (e) => /boom first line/.test(e.message) && !/secret/.test(e.message));
+});
+
+test('the open pages: written beside the login state as addresses, opened once from it; a browser that has none is left as it is', async () => {
+  const t = setup((args) => (args.includes('node') || args.join(' ').includes('"op"') ? reply('{"ok":true,"urls":["https://a.example/x"]}\n') : reply('')), { persistent: false });
+  await t.adapter.rememberTabs(S);
+  const [ask, write] = t.calls;
+  assert.ok(ask.args.includes(JSON.stringify({ type: 'tabs', op: 'keep' })));
+  assert.deepEqual(write.args, ['exec', '-i', 'noureon-browser-sess-12345678-holder', 'sh', '-c', 'cat > /data/noureon-tabs.json'].map((part, i) => (i === 2 ? write.args[2] : part)));
+  assert.equal(write.opts.input.toString(), '["https://a.example/x"]');
+  const back = setup((args) => (args.includes('cat') ? reply('["https://a.example/x"]') : reply('{"ok":true,"opened":1}\n')), { persistent: false });
+  await back.adapter.restoreTabs(S);
+  assert.deepEqual(back.calls.map((c) => c.args.includes('cat') ? 'read' : c.args.includes('rm') ? 'forget' : 'open'), ['read', 'forget', 'open']);
+  assert.ok(back.calls[2].args.includes(JSON.stringify({ type: 'tabs', op: 'restore', urls: ['https://a.example/x'] })));
+  const none = setup(() => reply('', 1, 'cat: no such file'), { persistent: false });
+  await none.adapter.restoreTabs(S);
+  assert.equal(none.calls.length, 1);
 });
 
 test('stopping and removing things that are already gone is fine; real failures are reported', async () => {

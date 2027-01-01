@@ -13,7 +13,10 @@ export const PROFILE_MOUNT = '/home/neko/.config/chromium';          // --user-d
 // later browser answer that the profile is used by another computer, and the person's browser cannot be started any more (found 2026-11-19: a save taken while the browser ran, and a
 // close whose save failed, left such a copy). They are left out when the profile is packed and, to heal a copy that was kept with them before, when it is unpacked (busybox tar
 // compares the whole name of a member when it unpacks, which is `./SingletonLock`, so both spellings are given; checked on the real host 2026-11-20).
-export const PROFILE_EXCLUDES = ['Cache', 'BrowserMetrics', 'Code Cache', 'GPUCache', 'Service Worker/CacheStorage', 'ShaderCache', 'GrShaderCache', 'DawnCache', 'SingletonLock', 'SingletonSocket', 'SingletonCookie'];
+// What the browser writes of the tabs and of the forms, which holds what was typed in them, a card's security code too (seen 2027-01-01): never kept. Which pages were open is kept as addresses only (TABS_FILE).
+export const PROFILE_TYPED = ['Sessions', 'Sessions_Encrypted', 'Web Data', 'Web Data-journal', 'Account Web Data', 'Account Web Data-journal'];
+export const PROFILE_EXCLUDES = ['Cache', 'BrowserMetrics', 'Code Cache', 'GPUCache', 'Service Worker/CacheStorage', 'ShaderCache', 'GrShaderCache', 'DawnCache', 'SingletonLock', 'SingletonSocket', 'SingletonCookie', ...PROFILE_TYPED];
+export const TABS_FILE = '/data/noureon-tabs.json';
 export const PROFILE_LOCKS = ['SingletonLock', 'SingletonSocket', 'SingletonCookie'];
 
 // How often the virtual screen is drawn, per second. The browser paints at this pace, whatever the stream sends (LIVE_PIPELINES): at 20 a click was seen up to 50 ms later than it had to be, and often one
@@ -90,8 +93,14 @@ const inHolder = (sessionId, ...flags) => ['exec', ...flags, holderName(sessionI
 
 /** Unpacks a profile archive (tar.gz on stdin) into the volume. */
 export function profileLoadArgs({ sessionId }) {
-  return [...inHolder(sessionId, '-i'), 'tar', 'xzf', '-', ...PROFILE_LOCKS.flatMap((name) => ['--exclude', name, '--exclude', `./${name}`]), '-C', '/data'];
+  // (A copy kept before 2027-01-01 still holds the records of the tabs and forms: they are left behind here, so the next save is without them. Unpacking, busybox matches whole paths.)
+  const dropped = [...PROFILE_LOCKS, ...PROFILE_TYPED.map((name) => `Default/${name}`)];
+  return [...inHolder(sessionId, '-i'), 'tar', 'xzf', '-', ...dropped.flatMap((name) => ['--exclude', name, '--exclude', `./${name}`]), '-C', '/data'];
 }
+/** The addresses of the pages that were open (stdin), and reading and removing them: they travel with the login state. */
+export const keepTabsArgs = ({ sessionId }) => [...inHolder(sessionId, '-i'), 'sh', '-c', `cat > ${TABS_FILE}`];
+export const keptTabsArgs = ({ sessionId }) => [...inHolder(sessionId), 'cat', TABS_FILE];
+export const forgetTabsArgs = ({ sessionId }) => [...inHolder(sessionId), 'rm', '-f', TABS_FILE];
 /** Packs the volume (tar.gz on stdout), without the caches. */
 export function profileSaveArgs({ sessionId }) {
   return [...inHolder(sessionId), 'tar', 'czf', '-', ...PROFILE_EXCLUDES.flatMap((name) => ['--exclude', name]), '-C', '/data', '.'];

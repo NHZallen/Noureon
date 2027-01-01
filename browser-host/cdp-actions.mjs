@@ -184,6 +184,27 @@ async function toFront(cdp, targetId) {
   await cdp.send('Target.activateTarget', { targetId });
   inFront(targetId);
 }
+// ---- The pages that are opened again next time ----
+const KEPT_TABS = 5;
+const EMPTY_PAGE = /^(about:blank|chrome:\/\/new-?tab(-page)?\/?)$/;
+const keptAddress = (url) => { try { return /^https?:/i.test(checkNavigableUrl(url)); } catch { return false; } };
+/** Whether the page has a field for a card, or a frame of a payment provider; a page that cannot be asked counts as one. */
+async function asksForACard(cdp, targetId) {
+  let sessionId = '';
+  try {
+    sessionId = await attach(cdp, targetId);
+    const expression = `[...document.querySelectorAll('input, select, iframe')].some((e) => e.tagName === 'IFRAME'
+      ? ${JSON.stringify(PAYMENT_FRAME_HOSTS)}.some((h) => { try { const u = new URL(e.src).hostname; return u === h || u.endsWith('.' + h); } catch { return false; } })
+      : /^cc-/.test(e.getAttribute('autocomplete') || '') || /card.?number|cardnumber|cc-?num|\\bcvc\\b|\\bcvv\\b|卡號|安全碼/i.test([e.name, e.id, e.placeholder, e.getAttribute('aria-label')].join(' ')))`;
+    const answer = await cdp.send('Runtime.evaluate', { expression, returnByValue: true }, sessionId, 3000);
+    return answer.result?.value !== false;
+  } catch {
+    return true;
+  } finally {
+    if (sessionId) await cdp.send('Target.detachFromTarget', { sessionId }).catch(() => {});
+  }
+}
+
 async function attach(cdp, targetId) { return (await cdp.send('Target.attachToTarget', { targetId, flatten: true })).sessionId; }
 
 
@@ -1082,6 +1103,27 @@ async function perform(action, devtools, onDialog, watched) {
         const pages = (await inTabOrder(cdp, await pagesOf(cdp))).slice(0, 12);
         const front = await frontTab(cdp, pages);
         return { ok: true, tabs: pages.map((p) => ({ tabId: p.targetId, url: p.url, title: p.title, active: p.targetId === front?.targetId })) };
+      }
+      if (action.op === 'keep') {
+        // The pages to open again next time, the one in front first: addresses only. A page that asks for a card is not kept.
+        const pages = await inTabOrder(cdp, await pagesOf(cdp));
+        const front = pages.length ? await frontTab(cdp, pages) : null;
+        const urls = [];
+        for (const page of front ? [front, ...pages.filter((p) => p.targetId !== front.targetId)] : pages) {
+          if (urls.length >= KEPT_TABS) break;
+          if (keptAddress(page.url) && !urls.includes(page.url) && !(await asksForACard(cdp, page.targetId))) urls.push(page.url);
+        }
+        return { ok: true, urls };
+      }
+      if (action.op === 'restore') {
+        const urls = (Array.isArray(action.urls) ? action.urls : []).filter(keptAddress).slice(0, KEPT_TABS);
+        if (!urls.length) return { ok: true, opened: 0 };
+        const empty = (await pagesOf(cdp)).filter((p) => EMPTY_PAGE.test(p.url));
+        const made = [];
+        for (const url of urls) made.push((await cdp.send('Target.createTarget', { url, background: true })).targetId);
+        for (const page of empty) await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => {});
+        await toFront(cdp, made[0]);
+        return { ok: true, opened: made.length };
       }
       if (action.op === 'activate') {
         if (!action.tabId) throw new Error('tabId is needed');

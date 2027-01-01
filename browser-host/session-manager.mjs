@@ -2,7 +2,7 @@
 // Design doc §4.2 and §2.3: at most `maxSessions` at once on the machine, one per user, the rest queue; a browser nobody touched for `idleMs` or that has run for
 // `taskMaxMs` is stopped. States: queued -> awaiting_profile (only when a login state is coming) -> starting -> ready -> stopping -> stopped, or failed.
 //
-// adapter: createVolume(s) loadProfile(s, buffer) startContainer(s) waitReady(s, ms) exportProfile(s) -> Buffer stopContainer(s) removeContainer(s) removeVolume(s)
+// adapter: createVolume(s) loadProfile(s, buffer) restoreTabs(s) rememberTabs(s) startContainer(s) waitReady(s, ms) exportProfile(s) -> Buffer stopContainer(s) removeContainer(s) removeVolume(s)
 //          action(s, action) -> result   listOrphans() -> { containers: [sessionId], volumes: [sessionId] }      (s = { sessionId, screen, userPassword, adminPassword })
 import crypto from 'node:crypto';
 import { checkSessionId, checkScreen } from './docker-args.mjs';
@@ -16,7 +16,7 @@ const randomHex = (bytes) => crypto.randomBytes(bytes).toString('hex');
 export function createSessionManager({ adapter, live = null, config = {}, now = Date.now, log = () => {}, makeSecret = () => randomHex(12) }) {
   const cfg = {
     enabled: true, maxSessions: 2, maxQueue: 10, idleMs: 1_800_000, taskMaxMs: 7_200_000, startTimeoutMs: 90_000, profileWaitMs: 60_000,
-    collectMs: 600_000, forgetMs: 3_600_000, maxProfileBytes: 150 * 1024 * 1024, ...config
+    collectMs: 600_000, forgetMs: 3_600_000, maxProfileBytes: 150 * 1024 * 1024, tabsMs: 6_000, ...config
   };
   const sessions = new Map();
   const queue = []; // session ids, oldest first
@@ -40,6 +40,18 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
     if (!keepVolume) await quietly(adapter.removeVolume(s), 'volume', s);
   }
 
+  /** The open pages are written down or opened again: never for long, and never a reason for a browser not to start or not to stop. */
+  async function tabsTask(s, work, what) {
+    let timer = null;
+    try {
+      await Promise.race([work(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('it took too long')), cfg.tabsMs); })]);
+    } catch (error) {
+      log({ ev: 'tabs_failed', sessionId: s.sessionId, what, why: String(error?.message || error).slice(0, 120) });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function promote() {
     while (queue.length && running().length < cfg.maxSessions) {
       const s = sessions.get(queue.shift());
@@ -60,12 +72,14 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
     s.state = 'starting';
     try {
       await adapter.createVolume(s);
+      const kept = Boolean(s.profile);
       if (s.profile) { const archive = s.profile; s.profile = null; await adapter.loadProfile(s, archive); }
       if (s.state !== 'starting') throw new Error('stopped while starting');
       live?.allocate(s); // a port for the live screen (none free: the browser does not start)
       await adapter.startContainer(s);
       await adapter.waitReady(s, cfg.startTimeoutMs);
       adapter.prepareActions?.(s); // the sidecar for the actions starts while the live screen is made ready
+      if (kept) await tabsTask(s, () => adapter.restoreTabs?.(s), 'restoring');
       if (s.state !== 'starting') throw new Error('stopped while starting');
       await live?.ready(s);
       s.state = 'ready'; s.startedAt = now(); s.lastActionAt = s.startedAt;
@@ -127,6 +141,7 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
     const s = need(sessionId);
     if (s.state !== 'ready') throw new HostError(409, 'not_ready', `the browser is ${s.state}`);
     s.lastActionAt = now();
+    await tabsTask(s, () => adapter.rememberTabs?.(s), 'keeping');
     return adapter.exportProfile(s);
   }
 
@@ -140,6 +155,7 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
     const wasReady = s.state === 'ready';
     s.state = 'stopping'; s.stoppedReason = reason; s.profile = null;
     live?.release(s);                                          // the viewers and the port go first; nobody can connect to a browser that is closing
+    if (wasReady && (wantSave || keepVolume)) await tabsTask(s, () => adapter.rememberTabs?.(s), 'keeping'); // while the browser still runs
     await quietly(adapter.stopContainer(s), 'stop', s);        // a clean stop first: Chromium closes its files before they are packed
     await quietly(adapter.removeContainer(s), 'remove', s);
     let profile = null;

@@ -23,7 +23,7 @@ function setup(config = {}, hooks = {}) {
   const logs = [];
   let n = 0;
   const m = createSessionManager({ adapter, config, now: () => clock, log: (e) => logs.push(e), makeSecret: () => `secret${String(n++).padStart(18, '0')}` });
-  return { m, calls, logs, advance: (ms) => { clock += ms; }, names: (what) => calls.filter((c) => c[0] === what).map((c) => c[1]) };
+  return { m, calls, logs, adapterOf: adapter, advance: (ms) => { clock += ms; }, names: (what) => calls.filter((c) => c[0] === what).map((c) => c[1]) };
 }
 const id = (n) => `session-${String(n).padStart(8, '0')}`;
 const make = (m, n, user = `user${n}`, extra = {}) => m.create({ sessionId: id(n), userId: user, screen: { w: 1024, h: 768 }, ...extra });
@@ -37,6 +37,29 @@ test('a session starts: volume, container, ready; the view never shows passwords
   const text = JSON.stringify(t.m.get(id(1)));
   assert.ok(!text.includes('secret'), 'no password in the view');
   assert.ok(!text.includes('profile-of'));
+});
+
+test('the open pages are written down while the browser still runs and opened again with its login state; a failure of it stops nothing', async () => {
+  const seen = [];
+  const t = setup();
+  const m = createSessionManager({ adapter: { ...t.adapterOf, rememberTabs: async () => { seen.push('keep'); }, restoreTabs: async () => { seen.push('restore'); } }, makeSecret: () => 'x'.repeat(24), config: {} });
+  m.create({ sessionId: id(1), userId: 'u', screen: { w: 1024, h: 768 }, hasProfile: true });
+  await settle();
+  m.putProfile(id(1), Buffer.from('archive'));
+  await settle();
+  assert.equal(m.get(id(1)).state, 'ready');
+  assert.deepEqual(seen, ['restore']);
+  await m.save(id(1));
+  await m.stop(id(1), { save: true });
+  assert.deepEqual(seen, ['restore', 'keep', 'keep']);
+  m.create({ sessionId: id(2), userId: 'v', screen: { w: 1024, h: 768 } });
+  await settle();
+  await m.stop(id(2), { save: false });
+  assert.deepEqual(seen, ['restore', 'keep', 'keep'], 'a new browser opens nothing, a thrown away one keeps nothing');
+  const slow = createSessionManager({ adapter: { ...t.adapterOf, rememberTabs: () => new Promise(() => {}) }, makeSecret: () => 'y'.repeat(24), config: { tabsMs: 20 } });
+  slow.create({ sessionId: id(3), userId: 'w', screen: { w: 1024, h: 768 } });
+  await settle();
+  assert.ok((await slow.stop(id(3), { save: true })).profile, 'a browser that does not answer is still closed and its logins kept');
 });
 
 test('the machine holds at most maxSessions; the rest wait in order and move up when a place is freed', async () => {

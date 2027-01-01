@@ -860,3 +860,13 @@ Allen：「來優化瀏覽器吧」。先用真的 Chromium 和主機自己的�
 - `browser-keep.js`：回覆的步驟清單拿掉時，還在使用者手上的卡片連同畫面整張搬進存好的訊息，不重連。訊息重畫也是同一張。
 - 重新整理：訊息用標記問伺服器，對得上才重新連畫面；超過 3 小時的標記不問。
 - 換到別的對話：畫面放掉，瀏覽器還是使用者的，回來再連。
+
+## 19. 重開瀏覽器帶回分頁，做完就關（NOU-293，2027-01-01）
+
+Allen：做完就關（不等 30 分鐘），下次打開時帶回上次開著的網頁；換到別的對話也看得到（瀏覽器是那個人的一個）。
+
+- **關閉**：回覆（或瀏覽器模型的工作）一結束，伺服器就關瀏覽器（`server/browser-tools.js` `closeWhenDone`）。不關的情況：交給使用者自己用或使用者正在接管、另一則回覆正在用、剛交給瀏覽器模型的那則、回覆被停止、沒用過。
+- **帶回分頁**：主機關閉前記下最多 5 個網址（前面那個排第一），寫在登入狀態裡的 `noureon-tabs.json`，下次啟動開回來（`browser-host/cdp-actions.mjs` 的 `tabs` `keep`／`restore`）。只記網址；有信用卡欄位或金流框的頁面不記。還原是重新載入，填到一半的表單不會回來。
+- **關掉就失效的登入**：Chromium 加 `--restore-last-session`，這類 cookie 會跟著保存。
+- **查到的問題**：Chromium 會把表單填過的值（含卡號、安全碼）寫進 `Default/Sessions`、`Sessions_Encrypted`，姓名與效期寫進 `Web Data`；以前這些跟著登入狀態一起打包。現在打包時排除（`docker-args.mjs` `PROFILE_TYPED`），解開舊備份時也丟掉。真的 Chromium 測試：`tests/browser-host-kept-tabs.test.js`。
+- **要更新瀏覽器主機**（`update-service.sh`）；沒更新前，分頁不會帶回，舊的打包方式照舊。

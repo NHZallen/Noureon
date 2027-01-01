@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { HostError } from './session-manager.mjs';
 import {
-  browserRunArgs, sidecarArgs, sidecarServiceArgs, sidecarRemoveArgs, checkActionSize, STDIN_ACTIONS, profileLoadArgs, profileSaveArgs, volumeCreateArgs, holderRunArgs, holderRemoveArgs, ipArgs, screenMmArgs, squareMm, stopArgs, removeArgs, volumeRemoveArgs, stateArgs, orphanContainersArgs, orphanVolumesArgs
+  keepTabsArgs, keptTabsArgs, forgetTabsArgs, browserRunArgs, sidecarArgs, sidecarServiceArgs, sidecarRemoveArgs, checkActionSize, STDIN_ACTIONS, profileLoadArgs, profileSaveArgs, volumeCreateArgs, holderRunArgs, holderRemoveArgs, ipArgs, screenMmArgs, squareMm, stopArgs, removeArgs, volumeRemoveArgs, stateArgs, orphanContainersArgs, orphanVolumesArgs
 } from './docker-args.mjs';
 
 /** Runs `docker <args>`. Resolves { code, stdout: Buffer, stderr: string, truncated }; never rejects. code -1: output too large, -2: timed out, -3: could not run docker. */
@@ -164,6 +164,20 @@ export function createDockerAdapter({ run = dockerRun, paths, options = {}, slee
       if (n.length !== 4 || !n.every(Number.isInteger)) return { ok: false, why: 'nothing read back' };
       const px = { w: n[0], h: n[1] }; const mm = { w: n[2], h: n[3] };
       return mm.w === want.w && mm.h === want.h ? { ok: true, px, mm } : { ok: false, why: `read back ${mm.w}x${mm.h} mm, wanted ${want.w}x${want.h}`, px, mm };
+    },
+    /** Writes down which pages are open (addresses only, see the action `tabs` `keep`), beside the login state. */
+    async rememberTabs(s) {
+      const { urls = [] } = await this.action(s, { type: 'tabs', op: 'keep' });
+      must(await run(keepTabsArgs({ sessionId: s.sessionId }), { input: Buffer.from(JSON.stringify(urls)), timeoutMs: 10_000 }), 'keeping the tabs');
+    },
+    /** Opens the pages that were written down, once (a browser that is not closed cleanly does not open them a second time). */
+    async restoreTabs(s) {
+      const kept = await run(keptTabsArgs({ sessionId: s.sessionId }), { timeoutMs: 10_000 });
+      if (kept.code !== 0) return;
+      await run(forgetTabsArgs({ sessionId: s.sessionId }), { timeoutMs: 10_000 });
+      let urls = [];
+      try { urls = JSON.parse(kept.stdout.toString('utf8')); } catch { /* a file cut short */ }
+      if (Array.isArray(urls) && urls.length) await this.action(s, { type: 'tabs', op: 'restore', urls });
     },
     async exportProfile(s) {
       const r = await run(profileSaveArgs({ sessionId: s.sessionId }), { timeoutMs: 120_000, maxBytes: options.maxProfileBytes ?? 150 * 1024 * 1024 });

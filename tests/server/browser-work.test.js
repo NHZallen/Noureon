@@ -197,7 +197,7 @@ test('a page that cannot show it, and a scheduled task, work the browser in the 
   }
 });
 
-test('a browser the work left open is closed when the person asks for it, and the answer never says that it could not be', async () => {
+test('the browser closes by itself when the work is done; asked to close it then, the answer says so as a fact; one the person has is closed when they ask', async () => {
   const w = world({
     rules: [
       { when: isReport, then: () => says('Rain in Taipei today.') },
@@ -211,10 +211,14 @@ test('a browser the work left open is closed when the person asks for it, and th
   });
   await w.send(1, 'open the news');
   await until(() => [...w.messages.values()].some((message) => /Rain in Taipei today/.test(message.parts?.[0]?.text)), 'the result');
-  assert.equal(w.browserCalls.includes('close'), false, 'the work left it open');
+  await until(() => w.browserCalls.includes('close'), 'the browser closed by itself');
   const answer = async (n) => (await w.send(n, 'close it'), liftSandboxRunBlock((await until(() => w.messages.get(uuid(n))?.status === 'complete' && w.messages.get(uuid(n)), 'the answer')).parts[0].text).text);
-  assert.match(await answer(3), /^The browser is closed; /);
-  assert.equal(w.browserCalls.filter((call) => call === 'close').length, 1);
+  // (The next reply may start a browser ahead of the model's wish, which is then the one that is closed: either way it is closed, and said so.)
+  assert.match(await answer(3), /^The browser is closed/);
+  const before = w.browserCalls.filter((call) => call === 'close').length;
+  w.giveToPerson();
+  assert.match(await answer(5), /^The browser is closed; /);
+  assert.equal(w.browserCalls.filter((call) => call === 'close').length, before + 1);
 });
 
 test('the desk: a work needs a task and a list, one goes at a time, and what is said of it is true', async () => {
