@@ -63,14 +63,14 @@ test('the open pages are written down while the browser still runs and opened ag
 });
 
 // A host whose browsers can be frozen: `disk: false` is a machine without the helper that moves memory to disk.
-function parking(config = {}, { disk = true } = {}) {
+function parking(config = {}, { disk = true, ...overrides } = {}) {
   const calls = [];
   let clock = 1_000_000;
   const record = (name) => async (s) => { calls.push([name, s.sessionId]); };
   const adapter = {
     createVolume: async () => {}, loadProfile: async () => {}, startContainer: record('start'), waitReady: async () => {}, stopContainer: record('stop'), removeContainer: record('remove'), removeVolume: async () => {},
     exportProfile: async (s) => Buffer.from(`profile-of-${s.sessionId}`), tidyCards: record('tidy'), rememberTabs: record('keep'), pause: record('pause'), unpause: record('unpause'),
-    moveToDisk: async (s) => { calls.push(['toDisk', s.sessionId]); return disk; }, readBack: record('readBack'), listOrphans: async () => ({ containers: [], volumes: [] })
+    moveToDisk: async (s) => { calls.push(['toDisk', s.sessionId]); return disk; }, readBack: record('readBack'), listOrphans: async () => ({ containers: [], volumes: [] }), ...overrides
   };
   const m = createSessionManager({ adapter, config, now: () => clock, makeSecret: () => 'x'.repeat(24) });
   const names = (what) => calls.filter((c) => c[0] === what).map((c) => c[1]);
@@ -93,6 +93,15 @@ test('a browser put aside is frozen with its login state given back, does not co
   assert.deepEqual(t.names('unpause'), [id(1)]);
   assert.deepEqual(t.names('readBack'), [], 'it had not gone to disk');
   assert.deepEqual(t.names('start'), [id(1)], 'nothing was started anew');
+});
+
+test('one on disk is woken without waiting for its memory to be read back', async () => {
+  const t = parking({}, { readBack: () => new Promise(() => {}) }); // it never ends
+  await t.open(1, 'alice');
+  await t.m.park(id(1), {});
+  await t.advance(30 * 60_000);
+  await t.open(2, 'alice');
+  assert.equal(t.m.get(id(1)).state, 'ready');
 });
 
 test('after 30 minutes its memory goes to disk and is read back when it is woken; after a week it is removed; without a way to disk it is removed after 30 minutes', async () => {

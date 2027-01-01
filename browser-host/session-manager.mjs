@@ -87,8 +87,9 @@ export function createSessionManager({ adapter, live = null, config = {}, now = 
     s.state = 'starting';
     try {
       await makeRoom();
-      if (s.onDisk) await adapter.readBack?.(s).catch((error) => log({ ev: 'read_back_failed', sessionId: s.sessionId, why: String(error?.message || error).slice(0, 120) }));
       await adapter.unpause(s);
+      // Its memory is asked back while it wakes, not before: measured on the host (2027-01-01, 690 MB on disk) the page answered after 6 to 7 s this way, 10 to 23 s when all of it was read first.
+      if (s.onDisk) void (async () => adapter.readBack?.(s))().catch((error) => log({ ev: 'read_back_failed', sessionId: s.sessionId, why: String(error?.message || error).slice(0, 120) }));
       await adapter.waitReady(s, cfg.startTimeoutMs);
       adapter.prepareActions?.(s);
       await live?.resume(s);

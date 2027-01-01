@@ -883,7 +883,15 @@ Allen：做完就關（不等 30 分鐘），下次打開時帶回上次開著�
 - **實作**：主機 `session-manager.mjs` 的 `park`（`parking`→`parked`，喚醒用同一個 session id）；`POST /v1/sessions/:id/park`、`DELETE /v1/parked/:userId`、`POST /v1/sessions` 回 `resumed`。伺服器 `browser-sessions.js` 關閉時改呼叫 `park`（舊主機回 404 就照舊關閉）；刪除登入資料、收回使用權、不保留登入的瀏覽器一律關掉。回覆開始時預先叫醒、沒用到就放回去（`unused`），一週不重新起算。
 - **搬記憶體**要 root：`memory-helper.py`（unix socket，只收 `park`／`wake` 加 session id；硬碟記憶體沒有全部加密就拒絕）。安裝：`setup-parking.sh`（加密硬碟記憶體 8 GB、關掉原本沒加密的、`noureon-browser.slice.d` 放行、裝輔助程式；`--undo` 復原）。沒裝時只在記憶體留 30 分鐘就關掉。
 - **認瀏覽器看容器編號，不看群組（2027-01-01 主機上第一次搬就被拒）**：輔助程式原本要求容器在 `noureon-browser` 群組裡，但那要主機設定 `BROWSER_CGROUP_PARENT`，安裝腳本沒有寫這一項（假路徑的測試沒發現）。改成群組名稱要是這個容器自己的編號。§4 寫的「瀏覽器加入 `noureon-browser.slice`」在主機上確認沒有生效（容器在 `system.slice`，權重與總上限一直沒套用）。Allen 決定打開：`host.env` 加 `BROWSER_CGROUP_PARENT=noureon-browser.slice`，安裝腳本和範例設定也寫上。
-- **讀回來的時間（2027-01-01，主機）**：272 MB 搬出去 1.6 秒，讀回來 7.3 秒，比換加密硬碟記憶體前量的 5.1 秒慢。`browser-host/probe-wake.mjs` 在主機上比較「讀完再叫醒」「邊讀邊叫醒」「不預讀」，看到數字再決定要不要改。
+- **讀回來的時間（2027-01-01，主機）**：272 MB 搬出去 1.6 秒，讀回來 7.3 秒，比換加密硬碟記憶體前量的 5.1 秒慢。在主機上比較三種叫醒（四個網頁、硬碟上約 690–720 MB，從叫醒算起）：
+
+| | 第一張畫面 | 第一次看頁面 |
+|---|---|---|
+| 讀完再叫醒（原本） | 22.8／10.2 秒 | 24.0／11.3 秒 |
+| 邊讀邊叫醒 | 6.6／5.8 秒 | 9.5／6.8 秒 |
+| 不預讀 | 11.1 秒 | 13.2 秒 |
+
+改成邊讀邊叫醒（`session-manager.mjs` 的 `wake`）。同一次量到全新瀏覽器開好 5.8 秒、四個網頁再 4.0 秒。資源上限也確認生效：群組 `noureon-browser.slice`、`memory.max` 4 GB、swap 6 GB、`cpu.weight` 20。
 - 量測用的 `probe-freeze.sh` 做完量測後刪掉。
 - 限制：停放當下打包的登入狀態可能缺最後幾十秒的 cookie（Chromium 隔一段時間才寫檔）；只有凍結的瀏覽器超時被丟掉、且 30 秒內剛登入才會遇到。更新主機程式或主機重開時凍結的會清掉，之後照網址重開。
 - 主機（2027-01-01 Allen 回報）：核心 6.8、cgroup v2、12 GB（可用 8）、swap 4 GB、硬碟剩 41 GB。
