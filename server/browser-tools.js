@@ -497,6 +497,8 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
     seen = { url: page.url || lastUrl, title: page.title || '', text: page.content || page.text || '' };
     if (seen.title && visited.at(-1) !== seen.title) { visited.push(seen.title); if (visited.length > 8) visited.shift(); }
   };
+  // How much of the last look was waiting for the page's content (ms), and whether that waiting showed more: to judge the waits of browser-page-ready.js by what they bring.
+  let waited = null;
   async function lookAfter(sessionId, did, { opened = false, scrolled = false } = {}) {
     // The person took the browser over while the action went on (a wait that was already running): no look at the page is taken until they give it back (the answer is then a plain "done").
     if (sessions.heldByUser?.(userId)) {
@@ -515,7 +517,9 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       if (!page || !Array.isArray(page.elements)) return null;
       let still = '';
       if (opened || (page.url && page.url !== lastUrl)) {
+        const from = Date.now();
         const ready = await pageReady.wait(domainOf(page.url), page, async () => (await act(sessionId, { type: 'text', maxChars: 4_000 }, 1))?.text);
+        waited = { wait: Date.now() - from, ...(ready.again ? { again: true } : {}) };
         if (ready.again) {
           // (The picture of the first look ends first: the last one taken is the one that is kept for the tag.)
           await look.image;
@@ -917,9 +921,10 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
             : result?.newTab ? 'Done. It opened a new tab, which is in front now; here it is. (browser_back goes back to the tab before.)'
               : result?.closedTab ? 'Done. This tab had no page before it, so it was closed; here is the tab it came from.' : 'Done. Here is the page now.';
         const thereAt = Date.now();
+        waited = null;
         const looked = await lookAfter(sessionId, did, { opened: call.name === 'browser_open', scrolled: call.name === 'browser_scroll' && result?.moved === true && !Number.isInteger(args.ref) });
         // Only times: a slow page can be told from a slow look (kept with the run, server/runs.js).
-        if (call.name === 'browser_open') onOpenTime({ open: thereAt - openedFrom, look: Date.now() - thereAt, ...(inGroup ? { together: true } : {}) });
+        if (call.name === 'browser_open') onOpenTime({ open: thereAt - openedFrom, look: Date.now() - thereAt, ...waited, ...(inGroup ? { together: true } : {}) });
         if (looked) return looked;
       }
       if (call.name === 'browser_tabs') {

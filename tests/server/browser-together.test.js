@@ -141,5 +141,5 @@ test('a browser that has just started and has no tab yet gets one for the first 
   const answers = await w.open('https://a.example/', 'https://b.example/');
   assert.ok(answers.every((answer) => /words words/.test(answer)));
   assert.equal(times.length, 2);
-  for (const time of times) assert.deepEqual(Object.keys(time), ['open', 'look', 'together']);
+  for (const time of times) assert.deepEqual(Object.keys(time), ['open', 'look', 'wait', 'together']);
 });
