@@ -216,7 +216,7 @@ export function createBrowserWorkRuns({ active, browser, db, log, now, scrub, re
             if (open && browser.sessions.lentTo?.(userId) && open.conversationId === spec.conversationId) await browser.sessions.takeBack(open.sessionId, userId);
             const work = workSpecOf({ chat: spec, order, resultMessageId: randomUUID(), messageId: messageId(), runId, now: now() });
             cards.set(work.work.messageId, null);
-            return { ok: true, runId: await begin({ userId, spec: { ...work, secrets: { providerKey: secrets.browserKey || secrets.providerKey, chatKey: secrets.providerKey } } }) };
+            return { ok: true, conversationId: spec.conversationId, runId: await begin({ userId, spec: { ...work, secrets: { providerKey: secrets.browserKey || secrets.providerKey, chatKey: secrets.providerKey } } }) };
           } catch (error) {
             log('browser_work_not_started', { code: error?.code || '', message: String(error?.message || '').slice(0, 160) });
             return { ok: false, reason: error?.code === ERROR_CODES.tooManyRuns ? 'too_many' : 'failed' };

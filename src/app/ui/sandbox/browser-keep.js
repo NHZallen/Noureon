@@ -6,6 +6,7 @@
 
 import { getBrowserStatus, signedApi } from '../../runtime/browser-agent/browser-status-client.js';
 import { followBrowserWork } from '../../runtime/browser-agent/browser-work.js';
+import { browserWorkMoved } from '../../runtime/browser-agent/browser-running.js';
 
 const PARKED_MS = 15_000;
 const LOOK_MS = 2_000;
@@ -69,6 +70,7 @@ function keep(entry, mark, host) {
   host.replaceChildren(entry.card.element);
   entry.place?.remove();
   playOn(entry.card);
+  browserWorkMoved();
   entry.card.watch(({ phase }) => {
     if (phase === 'run' || phase === 'queued') return;
     if (phase !== 'disposed') over.add(entry.mark);
@@ -125,6 +127,7 @@ export function showKept(host, mark) {
   if (kept?.mark === mark) {
     host.replaceChildren(kept.card.element);
     playOn(kept.card);
+    browserWorkMoved();
     return true;
   }
   if (!parked || (parked.runId ? parked.runId !== mark : !isLent(mark) || timeOf(mark) < parked.startedAt - CLOCKS_MS)) return false;
@@ -153,14 +156,14 @@ export async function joinKept(host, mark, makeCard) {
 export const endOf = (runId) => ends.get(runId) || (over.has(runId) ? { end: 'done', steps: [] } : null);
 
 /** The card follows the work of the browser agent `runId` until it is over. `host`: the message it stands in, when the reply that gave the work is over already; `screen`: the live screen the card is joined to. */
-export async function followInCard({ card, runId, document, tasks = null, screen = null, host = null }) {
+export async function followInCard({ card, runId, document, conversationId = '', tasks = null, screen = null, host = null }) {
   if (card.gone) return;
   letGoOfKept();
   const work = { runId, screen };
   works.set(card, work);
   if (tasks?.length) card.handle({ event: 'plan', tasks });
   const following = followBrowserWork({
-    card, runId, document, screen,
+    card, runId, document, conversationId, screen,
     onScreen: (next) => { work.screen = next; },
     onOver: (record) => { if (record) ends.set(runId, record); }
   });

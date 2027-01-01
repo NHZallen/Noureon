@@ -24,7 +24,7 @@ const bringIn = async (messageId) => {
  * Follows the work `runId` in `card` (ui/sandbox/browser-card.js) until it is over. `screen` is the connection the card has already ({ sessionId, connection }), or null; `onOver(record)` is told how it ended.
  * Resolves false when there is no such work any more (it was over before, or cannot be asked for).
  */
-export async function followBrowserWork({ card, runId, document, screen = null, onScreen = () => {}, onOver = () => {} }) {
+export async function followBrowserWork({ card, runId, document, conversationId = '', screen = null, onScreen = () => {}, onOver = () => {} }) {
   let session = screen?.sessionId || '';
   let connection = screen?.connection || null;
   let record = null;
@@ -37,7 +37,7 @@ export async function followBrowserWork({ card, runId, document, screen = null, 
   let draftId = '';
   const result = (name, detail) => document.defaultView?.dispatchEvent(new document.defaultView.CustomEvent(name, { detail }));
   const endWork = () => { void post(runId, { end: true }).catch(() => {}); };
-  browserWorkBegan(runId, { element: card.element, stop: endWork });
+  browserWorkBegan(runId, { element: card.element, stop: endWork, conversationId });
   card.workFor({
     onCancel: endWork,
     onAnswer: (askId, answer) => post(runId, { askId, answer }),

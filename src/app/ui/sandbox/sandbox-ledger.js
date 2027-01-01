@@ -118,7 +118,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
     if (event.event === 'apart') {
       apart = true;
       const screen = liveConnection && { sessionId: liveSession, connection: liveConnection };
-      void Promise.all([browserCard, import('./browser-keep.js')]).then(([card, { followInCard }]) => followInCard({ card, runId: event.run, document, tasks: event.tasks, screen })).catch(() => {});
+      void Promise.all([browserCard, import('./browser-keep.js')]).then(([card, { followInCard }]) => followInCard({ card, runId: event.run, document, conversationId: event.conversationId, tasks: event.tasks, screen })).catch(() => {});
       return;
     }
     // The live screen is not a step: the page connects to it (what the connector does is up to the owner of the reply).

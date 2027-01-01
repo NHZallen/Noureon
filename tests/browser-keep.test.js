@@ -307,3 +307,20 @@ test('the result is being told when the message is drawn again as its tag: the w
   assert.equal(browserWorkShown('c1'), null);
   page.removeEventListener('astra:result-draft', onDraft);
 });
+
+test('the reply that gave the work ends: its chat has the stop at once, while the card is on its way into the message', async () => {
+  const work = run();
+  const SIXTH = RUN.replace('1-', '6-');
+  const host = page.document.createElement('div');
+  page.document.body.append(host);
+  const ledger = createSandboxLedger({ document: page.document, host, language: 'en', summary: true, onBrowserLive: () => null });
+  ledger.event({ type: 'browser', event: 'apart', run: SIXTH, tasks: [{ text: 'Open the news' }], conversationId: 'c1' });
+  await wait();
+  ledger.remove();
+  // (This is the moment the composer looks: the reply is over.)
+  assert.equal(browserWorkShown('c1')?.runId, SIXTH);
+  assert.equal(browserWorkShown('c2'), null, 'not in another chat');
+  work.end({ ...works, run: SIXTH, end: 'done' }, '');
+  await wait();
+  assert.equal(browserWorkShown('c1'), null);
+});

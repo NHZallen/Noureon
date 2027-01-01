@@ -65,7 +65,7 @@ export function stateText(state) {
 }
 
 /**
- * The tools of the model that talks. `desk` (runs.js): start({ task, tasks, url, said }) -> { ok, runId } or { ok: false, reason }, tell(text), stop(), state(). `lender` is the loader of the browser
+ * The tools of the model that talks. `desk` (runs.js): start({ task, tasks, url, said }) -> { ok, runId, conversationId } or { ok: false, reason }, tell(text), stop(), state(). `lender` is the loader of the browser
  * (browser-tools.js), of which only browser_lend is given here; it also starts the browser before it is asked for.
  */
 export function createBrowserDeskLoader({ desk, lender, emit, said = '', first = false }) {
@@ -91,7 +91,7 @@ export function createBrowserDeskLoader({ desk, lender, emit, said = '', first =
       if (!result.ok) return result.reason === 'too_many' ? 'It could not start: the user has too many replies going at once. Tell them to try again when one is over.' : 'The browser agent could not start now. Say so to the user, and go on without it.';
       started = result.runId;
       lender.handOver();
-      emit({ type: 'browser', event: 'apart', run: result.runId, tasks });
+      emit({ type: 'browser', event: 'apart', run: result.runId, tasks, ...(result.conversationId ? { conversationId: result.conversationId } : {}) });
       return 'The browser agent has begun; its card is in your answer. Say in one short sentence, as "I", what you are doing (nothing more when you said it already) and end your answer. The result comes to you when it is done.';
     }
     if (call.name === 'browser_tell') {
