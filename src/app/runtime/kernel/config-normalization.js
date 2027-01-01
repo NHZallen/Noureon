@@ -206,6 +206,7 @@ export function normalizeLoadedLegacyConfig({
   normalizedConfig.sidebarPins = normalizePins(normalizedConfig.sidebarPins);
   normalizedConfig.visualReplies = normalizeVisualReplies(normalizedConfig.visualReplies);
   normalizedConfig.browserKeepLogin = normalizedConfig.browserKeepLogin !== false;
+  normalizedConfig.browserEffort = ['low', 'medium', 'high', 'chat'].includes(normalizedConfig.browserEffort) ? normalizedConfig.browserEffort : 'low';
   normalizedConfig.browserModel = typeof normalizedConfig.browserModel === 'string' ? normalizedConfig.browserModel.slice(0, 200) : '';
   normalizedConfig.localKeyProtection = normalizeLocalKeyPolicy(normalizedConfig.localKeyProtection);
   normalizedConfig.decisionModel = normalizeDecisionModel(normalizedConfig.decisionModel);

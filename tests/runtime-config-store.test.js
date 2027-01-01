@@ -24,6 +24,7 @@ const expectedConfig = (defaultModelId) => ({
   visualReplies: 'default',
   browserKeepLogin: true,
   browserModel: '',
+  browserEffort: 'low',
   localKeyProtection: null,
   decisionModel: 'typesafe/jev-1.16',
     reduceMotion: 'system',

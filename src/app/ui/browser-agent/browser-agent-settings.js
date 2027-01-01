@@ -15,6 +15,7 @@ const MESSAGE_MS = 4500;
 const COPIED_MS = 1600;
 // Why a code was refused, by the reason the server gives.
 // After how many days without use a login goes, with the words of each (the server takes only these, server/browser-profile-store.js); 0 keeps it.
+export const EFFORT_CHOICES = [['low', 'baEffortLow'], ['medium', 'baEffortMedium'], ['high', 'baEffortHigh'], ['chat', 'baEffortChat']];
 export const KEEP_CHOICES = [[0, 'baKeepNever'], [30, 'baKeepMonth1'], [90, 'baKeepMonth3'], [180, 'baKeepMonth6'], [365, 'baKeepYear1']];
 const REFUSED = { invalid_code: 'baCodeInvalid', own_code: 'baCodeOwn', too_many: 'baCodeTooMany', revoked: 'baRevoked' };
 
@@ -29,6 +30,7 @@ const icon = (document, paths, size = 18) => {
 // The marks in front of the rows (the same line style as the rest of the settings).
 const KEEP = '<path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 4v5h-5"></path>';
 const MODEL = '<rect x="5" y="5" width="14" height="14" rx="3"></rect><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"></path>';
+const DEPTH = '<path d="M4 17a8 8 0 1 1 16 0"></path><path d="M12 17l4-5"></path>';
 const CLOCK = '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>';
 const TRASH = '<path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"></path><path d="M9 7V4h6v3"></path>';
 const ACCOUNTS = '<circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6"></path><path d="M18 14.4c1.8.8 3 2.6 3 5.6"></path>';
@@ -358,6 +360,15 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       }
     }));
     card.append(open);
+    const effort = el('select', 'ba-select ba-effort');
+    effort.setAttribute('aria-label', text('baEffort'));
+    for (const [value, key] of EFFORT_CHOICES) { const option = el('option', '', text(key)); option.value = value; effort.append(option); }
+    effort.value = configAccess?.getConfig?.().browserEffort || 'low';
+    effort.addEventListener('change', async () => {
+      configAccess?.mutateConfig?.({ browserEffort: effort.value });
+      try { await saveConfig(); } catch { /* the choice stays on this device until the next save */ }
+    });
+    card.append(row(mark(DEPTH), body(text('baEffort')), effort));
     block.append(card);
     return block;
   }

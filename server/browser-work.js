@@ -5,7 +5,7 @@
 
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
 import { toolResult } from '../src/data/tool-result.js';
-import { modelSupportsVision } from '../src/app/runtime/shell/model-registry.js';
+import { getModelReasoningConfig, modelSupportsVision } from '../src/app/runtime/shell/model-registry.js';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { MAX_PLAN_TASKS, MAX_TASK_CHARS } from './browser-plan.js';
 import { createBrowserFirst, fetchesFromTheWeb } from './browser-first.js';
@@ -151,6 +151,21 @@ const WORKER_INSTRUCTION = (now) => [
   'At the end write what you found or did, complete and in plain notes: exact names, numbers, prices, dates and times as the pages gave them, with the address of the page each came from. Say plainly what you could not do or find, and why. No greeting, no offer of more help. Close the browser when the user will not need the page any more; leave it open when they may want to go on in it.'
 ].join('\n');
 
+const DEPTHS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'highest'];
+/**
+ * How long the model that works the browser thinks before each step: its own setting ('low' unless the person changed it), because a step is one click and the chat's depth made every one wait as long as an answer.
+ * A model without that level gets the nearest it has: for 'low' the highest that is not above it ("none" only when there is nothing else), for the others the lowest that is not below. 'chat', and a page that
+ * sends nothing: as before, the depth of the chat when it is the chat's model, else the model's own.
+ */
+export function browserDepth({ model, effort, chatModel, chatEffort }) {
+  if (!effort || effort === 'chat') return model === chatModel && chatEffort ? { reasoningEffort: chatEffort } : {};
+  const rank = (value) => DEPTHS.indexOf(value);
+  const options = [...(getModelReasoningConfig(model?.info)?.options || [])].sort((a, b) => rank(a) - rank(b));
+  if (!options.length) return {};
+  const pick = effort === 'low' ? options.filter((value) => value !== 'none' && rank(value) <= rank(effort)).at(-1) ?? options[0] : options.find((value) => rank(value) >= rank(effort)) ?? options.at(-1);
+  return { reasoningEffort: pick };
+}
+
 /** The request of the browser agent. `order`: { task, tasks, url, said }, `chat`: the request of the reply that gave the work, `messageId` the message its card stands in, `runId` that reply. */
 export function workSpecOf({ chat, order, resultMessageId, messageId, runId, now }) {
   const { request, tools } = chat;
@@ -161,9 +176,8 @@ export function workSpecOf({ chat, order, resultMessageId, messageId, runId, now
     `The work list:\n${order.tasks.map((task, index) => `${index + 1}. ${task.text}`).join('\n')}`
   ].filter(Boolean).join('\n\n');
   const { reasoningEffort, generation, language } = request;
-  // (The depth of thinking was chosen for the model of the chat: another one takes its own.)
   const model = tools.browserModel || chat.model;
-  const depth = model === chat.model && reasoningEffort ? { reasoningEffort } : {};
+  const depth = browserDepth({ model, effort: tools.browserEffort, chatModel: chat.model, chatEffort: reasoningEffort });
   return {
     protocol: chat.protocol,
     clientVersion: chat.clientVersion,
@@ -181,7 +195,7 @@ export function workSpecOf({ chat, order, resultMessageId, messageId, runId, now
       ...(generation ? { generation } : {}),
       ...depth
     },
-    tools: { webSearch: 'off', searchProvider: tools.searchProvider, searchDepth: tools.searchDepth, advanced: false, browser: true, ...(tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}), ...(tools.inputs ? { inputs: tools.inputs } : {}) },
+    tools: { webSearch: 'off', searchProvider: tools.searchProvider, searchDepth: tools.searchDepth, advanced: false, browser: true, ...(tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}), ...(tools.browserEffort ? { browserEffort: tools.browserEffort } : {}), ...(tools.inputs ? { inputs: tools.inputs } : {}) },
     work: {
       ...order,
       messageId,
@@ -264,8 +278,9 @@ export async function withFallback({ write, args, began, onFallback }) {
       throw error;
     }
     onFallback(String(chat.model.info?.name || chat.model.id), error);
-    const { reasoningEffort } = chat.request;
-    return write({ ...args, resume: null, spec: { ...spec, work: { ...spec.work, opened: true }, model: chat.model, request: { ...spec.request, ...(reasoningEffort ? { reasoningEffort } : {}) } }, secrets: { ...secrets, providerKey: secrets.chatKey } });
+    const { reasoningEffort: _theirs, ...request } = spec.request;
+    const depth = browserDepth({ model: chat.model, effort: spec.tools?.browserEffort, chatModel: chat.model, chatEffort: chat.request.reasoningEffort });
+    return write({ ...args, resume: null, spec: { ...spec, work: { ...spec.work, opened: true }, model: chat.model, request: { ...request, ...depth } }, secrets: { ...secrets, providerKey: secrets.chatKey } });
   }
 }
 

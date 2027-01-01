@@ -366,7 +366,7 @@ export function createServerReply({
         // The spaces: the model may make small apps for the person (server/spaces/tool.js).
         ...(spaces ? { spaces } : {}),
         // The browser (a temporary switch for the test site; the server decides who may use it).
-        ...(browsing ? { browser: true, browserApart: true, ...(browserModel ? { browserModel: { provider: browserModel.provider, id: getModelApiId(browserModel), info: browserModel } } : {}), ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
+        ...(browsing ? { browser: true, browserApart: true, ...(browserModel ? { browserModel: { provider: browserModel.provider, id: getModelApiId(browserModel), info: browserModel } } : {}), browserEffort: config?.browserEffort || 'low', ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
         // The memory of notes: the server gives the model search_memory and memory_write (it reads the notes from the table, checks a write and saves it there).
         ...(memory ? { memory: memoryTools } : {}),
         // The files of the project the model may look into (data/project-files-tool.js): their names, and the text or where the server reads them from the cloud.

@@ -216,7 +216,7 @@ test('how long a login is kept without use: never at first, the choices the serv
   client.setKeepDays = async (days) => (fails ? { ok: false } : setKeepDays(days));
   mountBrowserAgentSection({ document, text, client });
   await tick();
-  const select = document.querySelector('#browser-agent-section .ba-select');
+  const select = document.querySelector('#browser-agent-section .ba-select:not(.ba-effort)');
   assert.deepEqual([...select.options].map((option) => option.textContent), ['Never', '1 month', '3 months', '6 months', '1 year']);
   assert.equal(select.value, '0');
   await change(select, '180');
@@ -229,11 +229,11 @@ test('how long a login is kept without use: never at first, the choices the serv
   const chosen = page();
   mountBrowserAgentSection({ document: chosen.document, text, client: fakeClient({ getProfile: async () => ({ ok: true, exists: false, keepDays: 365 }) }) });
   await tick();
-  assert.equal(chosen.document.querySelector('.ba-select').value, '365', 'also with no login state kept yet');
+  assert.equal(chosen.document.querySelector('.ba-select:not(.ba-effort)').value, '365', 'also with no login state kept yet');
   const unknown = page();
   mountBrowserAgentSection({ document: unknown.document, text, client: fakeClient({ getProfile: async () => ({ ok: false }) }) });
   await tick();
-  assert.equal(unknown.document.querySelector('.ba-select').disabled, true, 'a choice that is not known is not shown as "never"');
+  assert.equal(unknown.document.querySelector('.ba-select:not(.ba-effort)').disabled, true, 'a choice that is not known is not shown as "never"');
 });
 
 test('the person\'s own codes are listed, the unused one can be copied; there is nothing for the people in charge here', async () => {
@@ -429,4 +429,18 @@ test('the model for the browser: the row says which one, the list is asked for w
   assert.equal(asked[1].current, 'a/b');
   await asked[1].onPick('');
   assert.deepEqual([state.browserModel, row.querySelector('.ba-desc').textContent], ['', 'Same as the chat']);
+});
+
+test('how long the model of the browser thinks: little unless the person says otherwise, and the choice is saved', async () => {
+  const { document } = page();
+  let saved = 0;
+  const { state, configAccess } = config({});
+  mountBrowserAgentSection({ document, text, client: fakeClient(), configAccess, saveConfig: async () => { saved += 1; }, models: { words: () => '', choose: () => {} } });
+  await tick();
+  const select = document.querySelector('#browser-agent-section .ba-effort');
+  assert.deepEqual([...select.options].map((option) => option.textContent), ['Low', 'Medium', 'High', 'Same as the chat']);
+  assert.equal(select.value, 'low');
+  select.value = 'chat'; select.dispatchEvent(new document.defaultView.Event('change'));
+  await tick();
+  assert.deepEqual([state.browserEffort, saved], ['chat', 1]);
 });
