@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/en.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/en.js');
 export default {
+  "20.9.1": [
+    "<strong>Noureon 20.9.1 Release Notes</strong>",
+    "In this release the browser agent keeps its pages when it has finished, so you can go on from there next time.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>Pages stay for next time:</strong> when an answer is done, the browser is paused instead of closed and kept for up to one week. Ask it to do more and it goes on from the same page, with what was half typed and the scroll position still there; the tabs are also there in another conversation. \"Stay logged in\" has to be on.</li><li><strong>Quick to go on:</strong> within 30 minutes it picks up at once, without opening the pages again. After 30 minutes it moves to an encrypted disk; with four pages open it was ready again after about 7 to 10 seconds in our test, while a new browser loading those four pages took about 10 seconds.</li><li><strong>Uses less:</strong> once on disk it takes about 96% less memory.</li></ul>",
+    "<strong>Fixes</strong>",
+    "<ul><li>Saved login data no longer includes what was typed into forms on web pages, such as card numbers and security codes.</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>The browser agent still needs an invitation.</li><li>Pages with card fields are not kept.</li><li>The server keeps at most 4 paused browsers at a time; when that is full, or after one week, a browser is closed and the next time it opens the same addresses again.</li><li>Times and memory were measured on the server before release and vary with the sites and the network.</li></ul>"
+  ],
   "20.9.0": [
     "<strong>Noureon 20.9.0 Release Notes</strong>",
     "In this release you can go on chatting while the browser agent works, and ask it to leave the browser open for you. A chat also no longer scrolls into an empty screen.",

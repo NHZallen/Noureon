@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/fr.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/fr.js');
 export default {
+  "20.9.1": [
+    "<strong>Notes de version de Noureon 20.9.1</strong>",
+    "Avec cette version, l'agent de navigation garde ses pages une fois le travail fini : vous reprenez là où il s'était arrêté.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>Les pages restent pour la suite :</strong> quand la réponse est terminée, le navigateur est mis en pause au lieu d'être fermé, et conservé jusqu'à une semaine. Demandez-lui autre chose : il reprend sur la même page, avec le texte à moitié saisi et la position de défilement ; les onglets sont aussi là depuis une autre conversation. L'option « Rester connecté » doit être activée.</li><li><strong>Reprise rapide :</strong> dans les 30 minutes, il reprend aussitôt, sans rouvrir les pages. Après 30 minutes, il passe sur un disque chiffré ; avec quatre pages ouvertes, il était de nouveau prêt en 7 à 10 secondes environ lors de notre test, contre environ 10 secondes pour un nouveau navigateur chargeant ces quatre pages.</li><li><strong>Moins gourmand :</strong> une fois sur disque, il occupe environ 96 % de mémoire en moins.</li></ul>",
+    "<strong>Corrections</strong>",
+    "<ul><li>Les données de connexion enregistrées ne contiennent plus ce qui a été saisi dans les formulaires des pages, comme les numéros de carte et les codes de sécurité.</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>L'agent de navigation nécessite toujours une invitation.</li><li>Les pages avec des champs de carte bancaire ne sont pas conservées.</li><li>Le serveur garde au plus 4 navigateurs en pause à la fois ; quand la limite est atteinte, ou après une semaine, le navigateur est fermé et rouvre les mêmes adresses la fois suivante.</li><li>Les temps et la mémoire ont été mesurés sur le serveur avant la publication et varient selon les sites et le réseau.</li></ul>"
+  ],
   "20.9.0": [
     "<strong>Noureon 20.9.0 : notes de version</strong>",
     "Dans cette version, vous pouvez continuer à discuter pendant que l’agent navigateur travaille, et lui demander de vous laisser le navigateur ouvert. La conversation ne défile plus non plus jusqu’à un écran vide.",

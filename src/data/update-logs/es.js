@@ -2,6 +2,16 @@
 // Every version that has notes is here (those before 18.0.0 in older/es.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/es.js');
 export default {
+  "20.9.1": [
+    "<strong>Notas de la versión Noureon 20.9.1</strong>",
+    "En esta versión el agente de navegación conserva sus páginas al terminar, para que la próxima vez siga desde ahí.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>Las páginas se quedan para después:</strong> cuando termina la respuesta, el navegador se pausa en vez de cerrarse y se guarda hasta una semana. Pídele algo más y sigue en la misma página, con lo que estaba a medio escribir y la posición de desplazamiento; las pestañas también están desde otra conversación. Debe estar activado «Mantener la sesión».</li><li><strong>Vuelve enseguida:</strong> dentro de 30 minutos continúa al momento, sin volver a abrir las páginas. Pasados 30 minutos se mueve a un disco cifrado; con cuatro páginas abiertas, en nuestra prueba estuvo listo de nuevo en unos 7 a 10 segundos, mientras que un navegador nuevo tardó unos 10 segundos en cargar esas cuatro páginas.</li><li><strong>Ocupa menos:</strong> una vez en disco usa aproximadamente un 96 % menos de memoria.</li></ul>",
+    "<strong>Correcciones</strong>",
+    "<ul><li>Los datos de inicio de sesión guardados ya no incluyen lo escrito en formularios de las páginas, como números de tarjeta y códigos de seguridad.</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>El agente de navegación sigue requiriendo invitación.</li><li>Las páginas con campos de tarjeta no se conservan.</li><li>El servidor guarda como máximo 4 navegadores en pausa a la vez; cuando está lleno, o pasada una semana, el navegador se cierra y la próxima vez vuelve a abrir las mismas direcciones.</li><li>Los tiempos y la memoria se midieron en el servidor antes del lanzamiento y varían según los sitios y la red.</li></ul>"
+  ],
   "20.9.0": [
     "<strong>Noureon 20.9.0: notas de la versión</strong>",
     "En esta versión puedes seguir conversando mientras trabaja el agente de navegador y pedirle que te deje el navegador abierto. Además, el chat ya no se desplaza hasta una pantalla vacía.",
