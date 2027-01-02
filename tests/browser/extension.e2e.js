@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
 
+import { LoginError } from '../../server/browser-logins.js';
 import { buildExtension } from '../../scripts/build-extension.mjs';
 import { createApp } from '../../server/app.js';
 import { loadConfig } from '../../server/config.js';
@@ -119,7 +120,7 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   });
   loader.prewarm();
   assert.match(loader.instruction, /Shop/);
-  assert.equal(loader.tools.some((tool) => /login|payment|lend/.test(tool.name)), false);
+  assert.equal(loader.tools.some((tool) => /lend|close/.test(tool.name)), false);
   const groups = () => worker.evaluate(async () => chrome.tabGroups.query({}));
   assert.deepEqual((await groups()).map((group) => group.title), ['Noureon'], 'the group is there as soon as the panel is open');
   const before = (await groups())[0].id;
@@ -315,6 +316,57 @@ test('a tab with nothing on it yet is the one the model goes on in; another page
     await loader.releaseUnused();
     await shop.bringToFront();
   }
+}));
+
+test('a login, a code and a card typed in the panel go into the page; the model and the server see none of it', { timeout: 60_000 }, () => withExtension(async ({ links, context, shop, computer, frame }) => {
+  const box = (words, more) => `<p><label>${words} <input ${more}></label>`;
+  const SITE = {
+    '/': `<title>Sign in</title><form action="/password">${box('Email', 'name="email" type="email" id="user"')}<button>Next</button></form>`,
+    '/password': `<title>Password</title><form action="/code" method="post">${box('Password', 'type="password" id="pass"')}<button>Sign in</button></form>`,
+    '/code': `<title>Code</title><form action="/pay">${box('Code', 'autocomplete="one-time-code" id="code"')}</form>`,
+    '/pay': `<title>Pay</title>${box('Card', 'autocomplete="cc-number" id="number"')}${box('Expires', 'autocomplete="cc-exp" id="exp"')}${box('Security code', 'autocomplete="cc-csc" id="cvc"')}${box('Name', 'autocomplete="cc-name" id="name"')}`
+  };
+  await context.route('https://shop.test/**', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html>${SITE[new URL(route.request().url()).pathname]}` }));
+  await shop.goto('https://shop.test/');
+  const SECRETS = { username: 'ann@example.test', password: 'hunter2-secret', code: '482913', card: { number: '4111 1111 1111 1111', exp: '12/30', cvc: '321', name: 'Ann Lee', line1: 'Main st 1' } };
+  const told = [];
+  const asked = [];
+  const fill = (kind, origin) => frame().evaluate(([what, site, typed]) => window.link.ask('fill', { kind: what, origin: site, ...typed }, 20_000), [kind, origin, kind === 'login' ? { username: SECRETS.username, password: SECRETS.password } : kind === 'code' ? { code: SECRETS.code } : { card: SECRETS.card }]);
+  // (The panel of the page: src/app/ui/sandbox/own-browser-asks.js.)
+  const ask = async (kind, info) => {
+    asked.push(kind);
+    if (kind === 'payment') return { method: 'card' };
+    assert.deepEqual(await fill(kind, 'https://evil.test'), { ok: false }, 'only into the site it was asked for');
+    assert.equal(info.origin, 'https://shop.test');
+    const result = await fill(kind, info.origin);
+    assert.equal(result.ok, true, kind);
+    return kind === 'login' ? { method: 'password', filled: result.filled } : kind === 'code' ? { method: 'code' } : { done: true, filled: result.filled, missing: result.missing };
+  };
+  const logins = { async forFill() { throw new LoginError('none', 'none'); } };
+  const loader = createComputerLoader({ links, device: computer.id, page: null, userId: USER, conversationId: 'c1', language: 'en', logins, ask, emit: (event) => told.push(event) });
+  loader.prewarm();
+  const call = async (name, args = {}) => { const result = await loader.run({ name, args }); const words = typeof result === 'string' ? result : result.content; told.push(words); return words; };
+  const press = async (name) => { const page = await call('browser_snapshot'); return call('browser_click', { ref: Number(new RegExp(`\\[(\\d+)\\] \\w+ "${name}"`).exec(page)?.[1]) }); };
+  assert.match(await call('browser_fill_login'), /no saved login/);
+  assert.match(await call('browser_request_login'), /The user name was typed/);
+  assert.equal(await shop.locator('#user').inputValue(), SECRETS.username);
+  await press('Next');
+  assert.match(await call('browser_request_login'), /The password was typed/);
+  assert.deepEqual(asked, ['login'], 'the page after the one with the user name is not asked about');
+  assert.equal(await shop.locator('#pass').inputValue(), SECRETS.password);
+  await press('Sign in');
+  assert.match(await call('browser_request_code'), /The code was typed/);
+  assert.equal(await shop.locator('#code').inputValue(), SECRETS.code);
+  await call('browser_snapshot');
+  await shop.goto('https://shop.test/pay');
+  assert.match(await call('browser_request_payment'), /The user gave the card/);
+  assert.equal((await shop.locator('#number').inputValue()).replace(/\s/g, ''), '4111111111111111');
+  assert.equal(await shop.locator('#cvc').inputValue(), SECRETS.card.cvc);
+  assert.equal(await shop.locator('#number').evaluate((field) => getComputedStyle(field).webkitTextSecurity), 'none', 'the person sees what they typed');
+  await call('browser_snapshot');
+  assert.doesNotMatch(JSON.stringify(told), /hunter2|482913|4111|"321"/);
+  await loader.releaseUnused();
+  assert.deepEqual(await fill('login', 'https://shop.test'), { ok: false }, 'nothing is filled when no work goes on');
 }));
 
 test('the person ends the work with Cancel in the bar of Chrome; a ticket that is over is asked for again', { timeout: 60_000 }, () => withExtension(async ({ links, worker, computer }) => {

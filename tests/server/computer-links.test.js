@@ -82,7 +82,7 @@ test('a reply that needs no page leaves the browser alone; the steps are a row e
     await loader.run(call);
   }
   assert.deepEqual(rows, ['Looked at “Shop”', 'Clicked “Add”', null, 'Looked at “Shop”'], 'the same thing twice is one row');
-  assert.match(await loader.run({ name: 'browser_fill_login', args: {} }), /not possible/);
+  assert.match(await loader.run({ name: 'browser_lend', args: {} }), /not possible/);
   await loader.releaseUnused();
   assert.deepEqual(sent[0], { type: 'begin', name: 'Noureon', conversation: 'c' });
   assert.deepEqual(sent.at(-1), { type: 'end', mark: 'done' });
@@ -126,7 +126,7 @@ test('a whole reply asked for in the extension: the model works the page, the st
   assert.deepEqual(run.tools, [{ kind: 'memory', key: 'ownLook', title: 'Shop' }]);
   assert.equal(run.browser, undefined, 'no card of the browser of the server');
   assert.match(JSON.stringify(asked[0].messages), /side panel of their own Chrome/);
-  assert.equal(JSON.stringify(asked[0].tools).includes('browser_request_payment'), false);
+  assert.equal(JSON.stringify(asked[0].tools).includes('browser_lend'), false);
   assert.match(JSON.stringify(asked[1].messages), /Pears 30/);
   assert.deepEqual(sent.map((action) => action.type).filter((type) => type !== 'screenshot'), ['begin', 'snapshot', 'end']);
   assert.equal(live.some(({ ev }) => ev?.key === 'ownLook' && ev.label === 'Looked at “Shop”'), true);

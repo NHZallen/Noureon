@@ -241,7 +241,10 @@ html[data-side-panel] .bpanel-site { margin-top: -0.5rem; color: var(--text-seco
 html[data-side-panel] .bpanel-summary { padding: 0; border: 0; background: transparent; color: var(--text-secondary); text-align: center; }
 html[data-side-panel] .bpanel-hint { display: none; }
 html[data-side-panel] .bpanel-row { gap: 0.625rem; margin-top: 0; }
-html[data-side-panel] .bpanel-button { min-width: 0; padding: 0 0.625rem; white-space: nowrap; }
+html[data-side-panel] .bpanel-button { height: 2.75rem; min-width: 0; padding: 0 0.625rem; white-space: nowrap; }
+html[data-side-panel] .bpanel > .bpanel-button { flex: none; }
+html[data-side-panel] .bpanel-head + .bpanel-site { text-align: left; }
+html[data-side-panel] .bpanel-input.is-code { height: 2.75rem; font-size: 1.25rem; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; }
 html[data-side-panel] .bpanel-link { align-self: center; height: auto; padding: 0.125rem 0.625rem; }
 @media (prefers-reduced-motion: reduce) { html[data-side-panel] .bpanel { animation: none; } }
 

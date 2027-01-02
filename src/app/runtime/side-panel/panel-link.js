@@ -1,6 +1,6 @@
 // What the page in the side panel and the extension say to each other (window messages between the two frames; extension/src/panel.js is the other end).
 //   page -> extension   { noureon: 'ticket', server, ticket }     the background page may listen to the server now
-//                       { noureon: 'ask', id, what, args }        'sent' (a message goes off: what it is about), 'over' (its reply is there), 'tabs', 'name', 'show', 'pictures', 'capture', 'selection', 'hold' (extension/src/worker.js)
+//                       { noureon: 'ask', id, what, args }        'sent' (a message goes off: what it is about), 'over' (its reply is there), 'tabs', 'name', 'show', 'pictures', 'capture', 'selection', 'fill', 'hold' (extension/src/worker.js)
 //                       { noureon: 'drawn' }                      the panel can be seen: what covers it while it loads may go
 //   extension -> page   { noureon: 'hello', device, speaks, version }   it is there, and its computer's id; what it can be asked (`NEEDS`)
 //                       { noureon: 'ticket?' }                    its ticket is over
@@ -11,7 +11,7 @@ import { panelHost } from './panel-place.js';
 
 const ASK_MS = 1500;
 // What the page needs the extension to be able to do (`SPEAKS` in extension/src/panel.js). One loaded by hand is not brought up to date by Chrome: the panel says so (ui/side-panel/start-side-panel.js).
-export const NEEDS = 2;
+export const NEEDS = 3;
 const ICON = /^data:image\/(png|jpeg|webp|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,/;
 
 /** A page as the extension tells of it, with nothing in it that is not what it should be. */

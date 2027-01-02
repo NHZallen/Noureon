@@ -1,9 +1,11 @@
 // The background page of the extension: it opens the panel, listens to the server while there is something to listen for (channel.js), does in Chrome what it is told (act.js), and tells the panel what is
 // beside it.
 
+import { runAction } from '../../browser-host/cdp-actions.mjs';
 import { createActor } from './act.js';
 import { captureOf } from './capture.js';
 import { createChannel } from './channel.js';
+import { createFiller } from './filler.js';
 import { createOwnBrowser } from './own-browser.js';
 import { createPictures } from './pictures.js';
 import { createTabScope } from './tab-scope.js';
@@ -15,7 +17,8 @@ const pictures = createPictures({ chrome });
 // Cancel in the bar Chrome shows while a page is worked ends the whole work, not that tab alone. (A tab that was closed, or that the person opened the developer tools on, is only gone.)
 const onDetached = (_tabId, reason) => { if (reason === 'canceled_by_user') void finish({ byUser: true }); };
 const browser = createOwnBrowser({ chrome, scope, onDetached });
-const act = createActor({ chrome, browser, scope });
+const filler = createFiller({ chrome, browser, scope, runAction });
+const act = createActor({ chrome, browser, scope, filler });
 const panels = new Map(); // the ports of the open panels -> their window
 let asked = { tab: null, more: [] }; // what was beside the panel, and added to the message, when the person sent it
 
@@ -50,6 +53,7 @@ async function begin(name, conversation) {
 }
 async function finish({ byUser = false, mark = '' } = {}) {
   if (byUser) await channel.ended();
+  filler.forget();
   await browser.release();
   await scope.end(mark);
   keepLine();
@@ -121,6 +125,8 @@ const ANSWERS = {
     if (tab) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); }
     return Boolean(tab);
   },
+  /** What the person typed in a panel (a login, a code, a card) goes into the page of the work. */
+  fill: (typed) => filler.fill(typed),
   pictures: ({ names = [] }) => pictures.kept(names),
   async capture({ hint }, windowId) { const tab = await tabBeside(windowId); return tab ? captureOf(chrome, tab, hint) : null; },
   /** The person cut this computer off: the work ends, and the server is not listened to until the page gives a new ticket. */

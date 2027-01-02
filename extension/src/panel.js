@@ -8,7 +8,7 @@ document.getElementById('away-text').textContent = words('away');
 again.textContent = words('again');
 
 // What the page may ask of this extension (src/app/runtime/side-panel/panel-link.js, `NEEDS`): one more with every change the page cannot do without.
-const SPEAKS = 2;
+const SPEAKS = 3;
 const LOAD_MS = 20_000;
 let timer = null;
 let heardOf = false;

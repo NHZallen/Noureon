@@ -9,6 +9,9 @@
 //   kind 'card'     { domain, host, path, ticket }  the card goes from the page to the browser host, not here   answer { done: true, filled, missing } | { cancel: true }
 //   kind 'busy'     {}                                                                                  answer { decision: 'stop' | 'wait' | 'skip' }  (the person's one browser is being used in another conversation)
 //   kind 'takeover' { domain, reason }                                                                   answer { decision: 'done' | 'cancel' }  (the person works the browser themselves, then gives it back)
+//
+// In the person's own browser (`own`, server/computers/reply-browser.js) what they type goes from the panel to the extension and into the page on their computer: `origin` says for which site, and the answers say only
+// what was filled: login { method: 'password', filled, saved }, code { filled: true }. A secret in such an answer is not taken.
 
 import { randomUUID } from 'node:crypto';
 import { noop } from '../src/app/runtime/utils/noop.js';
@@ -23,6 +26,8 @@ const text = (value, limit) => String(value ?? '').replace(/\s+/g, ' ').trim().s
 const PAY_METHODS = new Set(['card', 'applepay', 'other']);
 const CARD_FIELDS = new Set(['number', 'exp', 'expMonth', 'expYear', 'cvc', 'name', 'line1', 'line2', 'city', 'state', 'zip', 'country', 'phone', 'email']);
 const fieldNames = (list) => (Array.isArray(list) ? list.filter((name) => CARD_FIELDS.has(name)) : []);
+const LOGIN_FIELDS = new Set(['username', 'password']);
+const ownOf = (info) => (info.own === true ? { own: true, origin: text(info.origin, 300) } : {});
 const KINDS = {
   busy: {
     info: () => ({}),
@@ -34,7 +39,7 @@ const KINDS = {
   },
   card: {
     // The ticket is for this one question (the page uses it once to hand the card to the browser host); the card itself never comes here: only the names of the fields that were filled.
-    info: (info) => ({ domain: text(info.domain, 100), host: text(info.host, 100), path: text(info.path, 100), ticket: text(info.ticket, 100) }),
+    info: (info) => ({ domain: text(info.domain, 100), host: text(info.host, 100), path: text(info.path, 100), ticket: text(info.ticket, 100), ...ownOf(info) }),
     check: (answer) => {
       if (answer?.cancel === true) return { result: { cancel: true }, shown: 'cancel' };
       return answer?.done === true ? { result: { done: true, filled: fieldNames(answer.filled), missing: fieldNames(answer.missing) }, shown: 'done' } : null;
@@ -54,19 +59,24 @@ const KINDS = {
     check: (answer, info) => (answer?.decision === 'confirm' || answer?.decision === 'cancel' || (answer?.decision === 'site' && info?.step) ? { result: { decision: answer.decision }, shown: answer.decision } : null)
   },
   login: {
-    info: (info) => ({ domain: text(info.domain, 100), methods: (Array.isArray(info.methods) ? info.methods : []).filter((method) => LOGIN_METHODS.has(method)).slice(0, 7) }),
-    check: (answer) => {
+    info: (info) => ({ domain: text(info.domain, 100), methods: (Array.isArray(info.methods) ? info.methods : []).filter((method) => LOGIN_METHODS.has(method)).slice(0, 7), ...ownOf(info) }),
+    check: (answer, info) => {
       if (!LOGIN_METHODS.has(answer?.method)) return null;
       if (answer.method !== 'password') return { result: { method: answer.method }, shown: answer.method };
+      if (info.own) {
+        const filled = (Array.isArray(answer.filled) ? answer.filled : []).filter((name) => LOGIN_FIELDS.has(name));
+        return filled.length && !('password' in answer) ? { result: { method: 'password', filled, save: answer.save === true, saved: answer.saved === true }, shown: 'password' } : null;
+      }
       if (typeof answer.username !== 'string' || !answer.username || answer.username.length > 512 || typeof answer.password !== 'string' || !answer.password || answer.password.length > 1024) return null;
       return { result: { method: 'password', username: answer.username, password: answer.password, save: answer.save === true }, shown: 'password' };
     }
   },
   code: {
-    info: (info) => ({ domain: text(info.domain, 100), digits: [4, 6, 8].includes(info.digits) ? info.digits : 6 }),
-    check: (answer) => {
+    info: (info) => ({ domain: text(info.domain, 100), digits: [4, 6, 8].includes(info.digits) ? info.digits : 6, ...ownOf(info) }),
+    check: (answer, info) => {
       if (answer?.method === 'other') return { result: { method: 'other' }, shown: 'other' };
       if (answer?.method === 'resend') return { result: { method: 'resend' }, shown: 'resend' };
+      if (info.own) return answer?.filled === true && !('code' in answer) ? { result: { method: 'code' }, shown: 'code' } : null;
       return typeof answer?.code === 'string' && /^[0-9]{4,8}$/.test(answer.code) ? { result: { method: 'code', code: answer.code }, shown: 'code' } : null;
     }
   }

@@ -150,7 +150,7 @@ const retryable = (error) => ['timeout', 'unreachable'].includes(error?.code) ||
  * `sessions` (server/browser-sessions.js): current(userId), open(userId, { conversationId }), waitReady(id, userId, { onPoll, signal }), action(id, userId, action), close(id, userId).
  * `emit(event)` sends a step event; `signal` is the stop of the reply. `maxActions` 0 is no limit.
  */
-export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, maxDownloadBytes = 25 * 1024 * 1024, autoLook = true, first = false, modes = createBrowserModes(), keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, onOpenTime = noop, taskMaxMs = 7_200_000, warnBeforeMs = 0, tasks = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createBrowserLoader({ sessions, logins = null, ask = null, fillsThere = false, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, maxDownloadBytes = 25 * 1024 * 1024, autoLook = true, first = false, modes = createBrowserModes(), keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, onOpenTime = noop, taskMaxMs = 7_200_000, warnBeforeMs = 0, tasks = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let actions = 0;
   // The person pressed the cross of the card: the browser is closed for this reply, and every call says so (BROWSER_ENDED_BY_USER).
   let userEnded = false;
@@ -720,8 +720,8 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
           if (stopped(way)) return stopped(way);
           if (way.method === 'applepay' || way.method === 'other') return `The user chose ${way.method === 'applepay' ? 'Apple Pay' : 'another way'}. Click the button for it on the page, then call browser_request_handover so the user can finish paying themselves.`;
           if (!origin) return 'This page cannot take a card.';
-          const ticket = await sessions.cardTicket(sessionNow, userId, origin);
-          const card = await ask('card', { domain: lastDomain, host: ticket.host, path: ticket.path, ticket: ticket.ticket });
+          const ticket = fillsThere ? { own: true, origin } : await sessions.cardTicket(sessionNow, userId, origin);
+          const card = await ask('card', { domain: lastDomain, ...ticket });
           if (stopped(card)) return stopped(card);
           if (!card.done) return 'The user did not give a card. Ask them in the conversation what they want.';
           const gaps = card.missing.length ? ` These fields were not found on the page: ${card.missing.join(', ')}. Look at the page; if something is missing, call browser_request_handover so the user can finish it.` : '';
@@ -733,22 +733,22 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
         }
         if (call.name === 'browser_request_code') {
           const digits = [4, 6, 8].includes(args.digits) ? args.digits : 6;
-          const result = await ask('code', { domain: lastDomain, digits });
+          const result = await ask('code', { domain: lastDomain, digits, ...(fillsThere ? { own: true, origin } : {}) });
           if (stopped(result)) return stopped(result);
           if (result.method === 'resend') return 'The user did not get the code. Click the button of the page that sends it again (it may say resend, or send a new code), look at the page, then call browser_request_code again.';
           if (result.method !== 'code') return 'The user chose another way than typing a code. Ask them in the conversation what they want, or call browser_request_handover if they should do it themselves.';
           if (!origin) return 'This page cannot take a code.';
-          await act(sessionNow, { type: 'fill-code', origins: [origin], code: result.code });
+          if (!fillsThere) await act(sessionNow, { type: 'fill-code', origins: [origin], code: result.code });
           return 'The code was typed into the page (you cannot see it). Click the button that sends it, then look at the page.';
         }
         // The user already typed their details for this site in this reply (the first page asked for the user name only): the next page gets them without asking again.
-        const reused = origin ? heldLogin(origin) : null;
-        if (reused) {
-          const again = await act(sessionNow, { type: 'fill-login', origins: [origin], username: reused.username, password: reused.password });
+        const reused = origin && !fillsThere ? heldLogin(origin) : null;
+        if (reused || (origin && fillsThere)) {
+          const again = await act(sessionNow, fillsThere ? { type: 'fill-held' } : { type: 'fill-login', origins: [origin], username: reused.username, password: reused.password });
           if (again.filled?.length) return `${again.filled.includes('password') ? 'The password' : 'The user name'} was typed into the page again from what the user gave a moment ago, so the user was not asked a second time (you cannot see it). ${again.filled.includes('password') ? 'Click the sign-in button, or press Enter, then look at the page.' : 'This page has no password field yet: click the button for the next step, look, and call browser_request_login again for the password.'}`;
         }
         const methods = (Array.isArray(args.methods) ? args.methods : ['password']).filter((m) => ['password', 'google', 'apple', 'passkey', 'sms'].includes(m));
-        const result = await ask('login', { domain: lastDomain, methods: methods.length ? [...new Set([...methods, 'takeover', 'skip'])] : ['password', 'takeover', 'skip'] });
+        const result = await ask('login', { domain: lastDomain, methods: methods.length ? [...new Set([...methods, 'takeover', 'skip'])] : ['password', 'takeover', 'skip'], ...(fillsThere ? { own: true, origin } : {}) });
         if (stopped(result)) { if (!result.other) unsigned.set(lastDomain, 0); return stopped(result); }
         if (result.method === 'skip') return notSignedIn();
         if (result.method === 'takeover') {
@@ -757,14 +757,14 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
         }
         if (result.method !== 'password') return `The user chose to sign in with ${result.method}. Click the button for it on the page, then call browser_request_handover so the user can finish signing in themselves.`;
         if (!origin) return 'This page cannot take a login.';
-        const done = await act(sessionNow, { type: 'fill-login', origins: [origin], username: result.username, password: result.password });
-        holdLogin(origin, { username: result.username, password: result.password });
-        let saved = false;
-        if (result.save && logins) {
+        const done = fillsThere ? result : await act(sessionNow, { type: 'fill-login', origins: [origin], username: result.username, password: result.password });
+        if (!fillsThere) holdLogin(origin, { username: result.username, password: result.password });
+        let saved = result.saved === true;
+        if (result.save && logins && !fillsThere) {
           try { await logins.add(userId, { name: lastDomain || origin, origins: [origin], username: result.username, password: result.password }); saved = true; } catch { /* the sign-in still counts */ }
         }
         const both = done.filled?.includes('username') && done.filled?.includes('password');
-        return `${both ? 'The user name and the password were typed into the page' : done.filled?.includes('password') ? 'The password was typed into the page' : 'The user name was typed into the page; this page has no password field yet: click the button for the next step, look, and call browser_request_login again for the password'} (you cannot see them)${saved ? ' and saved for the next time' : ''}. Click the sign-in button, or press Enter, then look at the page.`;
+        return `${both ? 'The user name and the password were typed into the page' : done.filled?.includes('password') ? 'The password was typed into the page' : 'The user name was typed into the page; this page has no password field yet: click the button for the next step, look, and call browser_request_login again for the password'} (you cannot see them)${saved ? ' and saved for the next time' : result.save ? ' (the login could not be saved: say so to the user at the end)' : ''}. Click the sign-in button, or press Enter, then look at the page.`;
       }
       if (call.name === 'browser_request_confirmation') {
         if (!ask) return 'The user cannot be asked here. Ask them in the conversation instead, and wait for the answer.';
@@ -811,9 +811,10 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
           if (error.code === 'wrong_site') return 'That login is not for the site this page belongs to, so nothing was filled. Check the address of the page.';
           if (error.code === 'unreadable') return 'The saved login cannot be opened any more. Ask the user to save it again in the settings, or to sign in themselves.';
           // No saved login, but the user gave their details a moment ago in this reply (the page before asked for the user name only): they are typed again, without asking.
-          const reused = heldLogin(originOf(here?.url) || '');
-          if (!reused) return 'The user has no saved login for this site. Call browser_request_login to let the user sign in (they pick the way and type the password in a panel you never see). Never ask for a password in the conversation.';
-          const again = await act(sessionId, { type: 'fill-login', origins: [originOf(here?.url)], username: reused.username, password: reused.password });
+          const reused = fillsThere ? null : heldLogin(originOf(here?.url) || '');
+          const held = fillsThere ? await act(sessionId, { type: 'fill-held' }) : null;
+          if (!reused && !held?.filled?.length) return 'The user has no saved login for this site. Call browser_request_login to let the user sign in (they pick the way and type the password in a panel you never see). Never ask for a password in the conversation.';
+          const again = held || await act(sessionId, { type: 'fill-login', origins: [originOf(here?.url)], username: reused.username, password: reused.password });
           return again.filled?.includes('password')
             ? 'Filled the password from what the user gave a moment ago, so the user was not asked again (you cannot see it). Click the sign-in button, or press Enter, then look at the page.'
             : again.filled?.length ? 'Filled the user name from what the user gave a moment ago. This page has no password field yet: click the button for the next step, look at the page, and call browser_fill_login again for the password.' : 'No login field can be seen on this page.';

@@ -54,7 +54,7 @@ test('the tab is added after the tool models, with its words', async () => {
 test('a person with no access sees the invite field; a wrong code is said in plain words, a good one draws the tab again', async () => {
   const { document } = page();
   let allowed = false;
-  const client = fakeClient({ getAccess: async () => ({ ok: true, allowed, admin: false, codes: [] }) });
+  const client = fakeClient({ listLogins: async () => ({ ok: true, logins: [] }), getAccess: async () => ({ ok: true, allowed, admin: false, codes: [] }) });
   mountBrowserAgentSection({ document, text, client });
   await tick();
   const root = document.getElementById('browser-agent-section');
@@ -346,6 +346,16 @@ test('a person who can already use the browser agent is told the code was not us
 test('the five languages have the same words', () => {
   const keys = Object.keys(browserAgentTexts['zh-TW']).sort();
   for (const language of ['en', 'fr', 'ru', 'es']) assert.deepEqual(Object.keys(browserAgentTexts[language]).sort(), keys, language);
+});
+
+test('without the browser of the server, the logins saved in the extension are there to be seen and deleted (there is no login state of a browser to log out of)', async () => {
+  const { document } = page();
+  const client = fakeClient({ getAccess: async () => ({ ok: true, allowed: false, admin: false, codes: [] }), listComputers: async () => ({ ok: true, computers: [{ device: 'd1', name: 'Chrome · Windows', lastUsedAt: new Date().toISOString() }] }) });
+  mountBrowserAgentSection({ document, text, client });
+  await tick();
+  const root = await openAccounts(document);
+  assert.match(root.textContent, /Shop/);
+  assert.deepEqual([...root.querySelectorAll('.ba-menu-item')].map((item) => item.textContent), ['Delete password']);
 });
 
 test('access was taken back: no code to redeem or give away, and what they kept can still be deleted', async () => {

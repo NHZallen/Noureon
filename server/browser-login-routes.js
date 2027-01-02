@@ -4,7 +4,8 @@
 //   DELETE /v1/browser/logins/:id              -> { ok }
 //   GET    /v1/browser/logins/:id/username     -> { username }            (seen without a new confirmation: a user name is not a secret)
 //   POST   /v1/browser/logins/:id/reveal       -> { username, password }   (the page asks only after the three-step confirmation; the answer is never kept in a log)
-// Only the person who owns a login reaches it, and only a person who may use the browser agent. A person whose access was taken back still sees and deletes what they kept, and adds nothing.
+// Only the person who owns a login reaches it. Logins are added by who may use the browser agent, or has connected a computer with the extension (server/computers/store.js); who may not any more still sees and deletes
+// what they kept, and adds nothing.
 import { ERROR_CODES } from './protocol.js';
 import { LoginError } from './browser-logins.js';
 
@@ -26,7 +27,8 @@ export function createBrowserLoginRoutes({ browser, limiter = null }) {
     const problem = (kind, message, extra) => fail({ bad_request: ERROR_CODES.badRequest, rate_limited: ERROR_CODES.rateLimited, not_found: ERROR_CODES.notFound, wrong_phase: ERROR_CODES.wrongPhase }[kind], message, extra);
     const user = await authenticate(request);
     if (limiter && !limiter.take?.(user.id)) problem('rate_limited', 'Too many requests.');
-    if (!(await browser.mayUse(user.id)) && (route.adds || !(await browser.invites?.wasRevoked?.(user.id)))) problem('not_found', 'There is no such browser.');
+    const may = await browser.mayUse(user.id) || (await browser.computerStore?.list(user.id))?.length > 0;
+    if (!may && (route.adds || !(await browser.invites?.wasRevoked?.(user.id) || (await browser.logins.list(user.id)).length))) problem('not_found', 'There is no such browser.');
     const body = route.body ? await readJson(request, route.body) : null;
     try {
       const [status, payload] = await route.run({ user, match: route.re.exec(url.pathname), body });

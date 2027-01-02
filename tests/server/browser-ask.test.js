@@ -144,3 +144,16 @@ test('OK to a question of the page is judged by its words, and by its page when 
   assert.equal(dialogKind('確定嗎？', { subject: 'delete' }), 'delete');
   assert.equal(dialogKind('Are you sure?', { subject: 'payment' }), 'payment');
 });
+
+test('in the person\'s own browser the answers say what was filled; an answer with the secret in it is not taken', async () => {
+  const t = setup();
+  const login = t.asker.ask('login', { domain: 'shop.test', methods: ['password'], own: true, origin: 'https://shop.test' });
+  assert.deepEqual([t.events[0].own, t.events[0].origin], [true, 'https://shop.test']);
+  for (const bad of [{ method: 'password', username: 'ann', password: 'secret' }, { method: 'password', filled: ['password'], password: 'secret' }, { method: 'password', filled: [] }]) assert.deepEqual(t.asker.answer('ask-000001', bad), { answered: false });
+  t.asker.answer('ask-000001', { method: 'password', filled: ['username', 'password', 'other'], save: true, saved: true });
+  assert.deepEqual(await login, { method: 'password', filled: ['username', 'password'], save: true, saved: true });
+  const code = t.asker.ask('code', { domain: 'shop.test', digits: 6, own: true, origin: 'https://shop.test' });
+  assert.deepEqual(t.asker.answer('ask-000001', { code: '123456' }), { answered: false });
+  t.asker.answer('ask-000001', { filled: true });
+  assert.deepEqual(await code, { method: 'code' });
+});

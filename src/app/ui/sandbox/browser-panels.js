@@ -3,6 +3,7 @@
 // once with what the person decided, and the card takes it away when the server says the question is over.
 
 import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
+import { methodIcon } from './browser-panel-icons.js';
 
 const TITLES = { send: 'browserAskTitleSend', payment: 'browserAskTitlePayment', delete: 'browserAskTitleDelete', change: 'browserAskTitleChange', irreversible: 'browserAskTitleIrreversible' };
 
@@ -13,6 +14,15 @@ const make = (document, tag, className, text) => {
   return node;
 };
 
+
+/** One way to choose: its sign and its name. */
+function methodButton(document, method, label, { quiet = false } = {}) {
+  const button = make(document, 'button', `bpanel-method${quiet ? ' is-quiet' : ''}`);
+  button.type = 'button';
+  const sign = methodIcon(document, method);
+  button.append(...(sign ? [sign] : []), make(document, 'span', '', label));
+  return button;
+}
 
 // "Other": under a question with fixed answers, a quiet button opens a box where the person writes what they want instead (Allen, 2026-11-20: they may want to ask the model something). It goes to the
 // model as the person's own words, in place of the choice. `deliver(text)` ends the question.
@@ -120,8 +130,7 @@ function loginPanel({ document, language, info, answer }) {
   let sent = false;
   const finish = (payload) => { if (sent) return; sent = true; root.classList.add('is-sent'); root.querySelectorAll('button, input').forEach((el) => { el.disabled = true; }); answer(payload); };
   for (const method of methods) {
-    const button = make(document, 'button', `bpanel-method${method === 'takeover' || method === 'skip' ? ' is-quiet' : ''}`, t(METHOD_KEYS[method]));
-    button.type = 'button';
+    const button = methodButton(document, method, t(info.own && method === 'takeover' ? 'browserLoginOwn' : METHOD_KEYS[method]), { quiet: method === 'skip' });
     button.addEventListener('click', () => {
       if (method === 'password') { list.hidden = true; other.hidden = true; form.hidden = false; user.input.focus?.(); } else finish({ method });
     });
@@ -159,6 +168,13 @@ function codePanel({ document, language, info, answer }) {
   let value = '';
   const send = make(document, 'button', 'bpanel-button is-primary', t('browserCodeSend'));
   send.type = 'button'; send.disabled = true;
+  // (Beside the person's own browser there is a keyboard: one field, which also takes a code that is pasted.)
+  const typed = info.own ? make(document, 'input', 'bpanel-input is-code') : null;
+  if (typed) {
+    Object.assign(typed, { type: 'text', inputMode: 'numeric', autocomplete: 'off', placeholder: '0'.repeat(digits) });
+    typed.setAttribute('aria-label', t('browserCodeTitle'));
+    typed.addEventListener('input', () => { value = typed.value.replace(/\D/g, '').slice(0, digits); typed.value = value; draw(); });
+  }
   const draw = () => { boxes.forEach((cell, index) => { cell.textContent = value[index] || ''; cell.classList.toggle('is-on', index === value.length); }); send.disabled = value.length !== digits; };
   const push = (digit) => { if (value.length < digits) { value += digit; draw(); } };
   const pop = () => { value = value.slice(0, -1); draw(); };
@@ -188,11 +204,11 @@ function codePanel({ document, language, info, answer }) {
   send.addEventListener('click', () => { if (value.length === digits) finish({ code: value }); });
   other.addEventListener('click', () => finish({ method: 'other' }));
   resend.addEventListener('click', () => { if (!resend.disabled) finish({ method: 'resend' }); });
-  root.addEventListener('keydown', (event) => { if (/^[0-9]$/.test(event.key)) push(event.key); else if (event.key === 'Backspace') pop(); else if (event.key === 'Enter' && value.length === digits) finish({ code: value }); });
+  root.addEventListener('keydown', (event) => { if (typed && event.key !== 'Enter') return; if (/^[0-9]$/.test(event.key)) push(event.key); else if (event.key === 'Backspace') pop(); else if (event.key === 'Enter' && value.length === digits) finish({ code: value }); });
   root.tabIndex = -1;
   draw();
-  root.append(title, site, cells, pad, send, resend, other, note);
-  return { element: root, focus: () => root.focus?.(), destroy: () => { clearInterval(timer); value = ''; root.remove(); } };
+  root.append(title, site, ...(typed ? [typed] : [cells, pad]), send, resend, other, note);
+  return { element: root, focus: () => (typed || root).focus?.(), destroy: () => { clearInterval(timer); value = ''; if (typed) typed.value = ''; root.remove(); } };
 }
 
 // The person works the page themselves (a login only they can do): the card stays, with this under it.
@@ -231,8 +247,7 @@ function paymentPanel({ document, language, info, answer }) {
   const keys = { card: 'browserPayCard', applepay: 'browserPayApple', other: 'browserPayOther' };
   let sent = false;
   for (const method of (info.methods || []).filter((m) => keys[m])) {
-    const button = make(document, 'button', 'bpanel-method', t(keys[method]));
-    button.type = 'button';
+    const button = methodButton(document, method, t(keys[method]));
     button.addEventListener('click', () => { if (sent) return; sent = true; root.classList.add('is-sent'); root.querySelectorAll('button').forEach((el) => { el.disabled = true; }); answer({ method }); });
     list.append(button);
   }
@@ -357,12 +372,19 @@ function busyPanel({ document, language, answer }) {
   return { element: root, finish, focus: () => stop.focus?.(), destroy: () => root.remove() };
 }
 
+// Something is to be typed into the page of the person's own browser, and this page is not the side panel beside it: it is done there.
+function elsewherePanel({ document, language, info }) {
+  const root = make(document, 'div', 'bpanel');
+  root.append(make(document, 'div', 'bpanel-title', sandboxText(language, 'browserOwnElsewhere')), make(document, 'div', 'bpanel-site', info.domain || ''));
+  return { element: root, destroy: () => root.remove() };
+}
+
 const BUILDERS = { busy: busyPanel, confirm: confirmPanel, login: loginPanel, code: codePanel, takeover: takeoverPanel, payment: paymentPanel, card: cardPanel };
 const OPEN_KEYS = { busy: 'browserAskOpenBusy', confirm: 'browserAskOpenConfirm', login: 'browserAskOpenLogin', code: 'browserAskOpenCode', takeover: 'browserAskOpenHand', payment: 'browserPayTitle', card: 'browserCardTitle' };
 
 /** `ask`: the event of the server ({ id, kind, … }). Returns null for a kind this page does not know (the question then waits for the answer of the timeout). */
 export function createAskPanel({ document, language, ask, onAnswer, helpers = null }) {
-  const build = BUILDERS[ask?.kind];
+  const build = ask?.own && !helpers?.fill && ['login', 'code', 'card'].includes(ask.kind) ? elsewherePanel : BUILDERS[ask?.kind];
   if (!build) return null;
   return build({ document, language, info: ask, answer: (payload) => onAnswer?.(ask.id, payload), helpers });
 }

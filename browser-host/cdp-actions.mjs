@@ -703,6 +703,24 @@ async function typeCardFields(cdp, frameSession, of, values, keys, filled, missi
   }
 }
 
+// eslint-disable-next-line no-control-regex
+const clean = (value, limit) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, limit) : '');
+/** The card as it is typed: only these fields, each checked; `null` when what is needed (number, expiry, security code, name) is not there. Nothing of it is ever logged or given back. */
+export function checkCard(input) {
+  const digits = clean(input?.number, 40).replace(/[\s-]/g, '');
+  if (!/^[0-9]{12,19}$/.test(digits)) return null;
+  const exp = clean(input?.exp, 10).replace(/\s/g, '');
+  const match = /^(0?[1-9]|1[0-2])\/?([0-9]{2}|[0-9]{4})$/.exec(exp);
+  if (!match) return null;
+  const cvc = clean(input?.cvc, 6);
+  if (!/^[0-9]{3,4}$/.test(cvc)) return null;
+  const name = clean(input?.name, 80);
+  if (!name) return null;
+  const card = { number: digits, expMonth: match[1].padStart(2, '0'), expYear: match[2].slice(-2), expYear4: match[2].length === 4 ? match[2] : `20${match[2]}`, cvc, name };
+  for (const [key, limit] of [['line1', 120], ['line2', 120], ['city', 80], ['state', 60], ['zip', 20], ['country', 60], ['phone', 30], ['email', 120]]) { const value = clean(input?.[key], limit); if (value) card[key] = value; }
+  return card;
+}
+
 async function fillCard(cdp, action, targetId, sessionId) {
   const allowed = Array.isArray(action.origins) ? action.origins.filter((o) => typeof o === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(o)) : [];
   if (!allowed.length) throw new Error('the card does not say which site it is for');

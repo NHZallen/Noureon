@@ -276,7 +276,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       const origin = login.origins?.[0] || '';
       const hosts = (login.origins || []).map(hostOf).filter(Boolean).join(', ');
       const menu = moreMenu([
-        { id: 'logout', label: text('baLogoutSite'), run: async () => { const r = await client.logoutSite(origin); say(r.ok ? fill(text('baSiteLoggedOut'), { site: hostOf(origin) }) : r.message || text('baError')); } },
+        ...(known.access.allowed || known.access.revoked ? [{ id: 'logout', label: text('baLogoutSite'), run: async () => { const r = await client.logoutSite(origin); say(r.ok ? fill(text('baSiteLoggedOut'), { site: hostOf(origin) }) : r.message || text('baError')); } }] : []),
         { id: 'delete', label: text('baDeletePassword'), danger: true, run: async () => { const r = await client.deleteLogin(login.id); if (r.ok) { marks.delete(login.id); void changed({ logins: { ok: true, logins: logins.filter((entry) => entry.id !== login.id) } }); } else say(r.message || text('baError')); } }
       ], login.id);
       // The row opens the page of the login (its user name, and its password after a new confirmation); the menu at its end keeps its own actions.
@@ -480,8 +480,14 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     const navItem = document.getElementById(NAV_ID);
     if (navItem) navItem.textContent = text('baNav');
     if (!access.ok) root.append(el('p', 'ba-note', text('baError')));
-    else if (!access.allowed && !access.revoked) root.append(...(modes.has(view) ? [modes.page(view)] : [...computersHere(), ...(known.computers?.length && configAccess ? [modes.block()] : []), inviteBlock()]));
-    else {
+    else if (!access.allowed && !access.revoked) {
+      // Without the browser of the server: what belongs to the extension (the computers, the modes, the logins saved in it), and the place for an invite code.
+      const list = logins?.ok ? logins.logins : [];
+      const current = view === 'login' && openLogin ? list.find((entry) => entry.id === openLogin.id) : null;
+      if (view === 'login' && !current) view = 'accounts';
+      root.append(...(modes.has(view) ? [modes.page(view)] : view === 'login' ? [loginPage(current)] : view === 'accounts' ? [accountsPage(list)]
+        : [...computersHere(), ...(known.computers?.length && configAccess ? [modes.block()] : []), ...(known.computers?.length || list.length ? [accountsEntry(list.length)] : []), inviteBlock()]));
+    } else {
       // A code from a link that arrives at a person who can already use the browser agent is not used up.
       if (pendingCode()) { forgetPending(); if (!access.revoked) root.prepend(el('p', 'ba-notice', text('baRedeemAlready'))); }
       // Access was taken back: what they kept is still theirs to see and delete, and there is nothing to redeem or give away.
@@ -508,7 +514,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     const parts = () => Promise.all([client.listLogins(), client.getProfile()]);
     const early = mayLook(known?.access) ? parts() : null;
     const [access, found] = await Promise.all([client.getAccess(), client.listComputers?.()]);
-    const [logins, profile] = mayLook(access) ? await (early || parts()) : [null, null];
+    const [logins, profile] = mayLook(access) ? await (early || parts()) : [access?.ok && client.listLogins ? await client.listLogins() : null, null];
     if (turn !== loading) return;
     const next = { access, logins, profile, computers: found?.ok ? found.computers : known?.computers || [] };
     const same = known && JSON.stringify(known) === JSON.stringify(next);
