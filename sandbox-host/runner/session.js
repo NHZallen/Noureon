@@ -547,7 +547,7 @@ export function createSessionManager({ config, spawn = nodeSpawn, now = Date.now
      * Runs a step: Python code, or (`command`) a command line of a CLI tool. `onProgress` hears what it prints as it runs. Resolves what the
      * step printed, its error and its files.
      */
-    async run(id, { code, command, env, files, timeoutMs }, onProgress = () => {}) {
+    async run(id, { code, command, env, files, secret, timeoutMs }, onProgress = () => {}) {
       const session = get(id);
       return serialized(session, async () => {
         const limit = Math.max(1000, Math.min(Number(timeoutMs) || 60_000, LIMITS.maxRunTimeoutMs));
@@ -558,7 +558,7 @@ export function createSessionManager({ config, spawn = nodeSpawn, now = Date.now
         try {
           const message = command === undefined || command === null
             ? { type: 'run', code: String(code || ''), timeoutMs: limit }
-            : { type: 'command', command: String(command), env: env && typeof env === 'object' ? env : {}, files: Array.isArray(files) ? files : [], timeoutMs: limit };
+            : { type: 'command', command: String(command), env: env && typeof env === 'object' ? env : {}, files: Array.isArray(files) ? files : [], ...(secret === false ? { secret: false } : {}), timeoutMs: limit };
           const result = await request(session, message, { onProgress, timeoutMs: limit });
           const output = collectOutput(session.dirs.output, before, { outputFileCount: LIMITS.outputFileCount, outputFileBytes: config.outputFileBytes, outputTotalBytes: config.outputTotalBytes });
           return { ...result, type: 'result', files: output.files, skippedFiles: output.skipped };

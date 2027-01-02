@@ -912,7 +912,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
               command: (commandLine, options = {}) => guard(async () => {
                 const plain = options.plain === true;
                 await mounting;
-                const result = await real.command(commandLine, { ...options, env: { ...(options.env || {}), ...(plain ? {} : toolCredentials.env) }, files: plain ? [] : toolCredentials.files });
+                // Whether this command carries the person's credentials: only then is it kept apart from what the steps wrote (repl.py). The tools' own settings are not credentials.
+                const secret = !plain && (Object.keys(toolCredentials.env).length > 0 || toolCredentials.files.length > 0);
+                const result = await real.command(commandLine, { ...options, env: { ...(options.env || {}), ...(plain ? {} : toolCredentials.env) }, files: plain ? [] : toolCredentials.files, secret });
                 return plain ? result : scrubResult(result, toolCredentials.secrets);
               }),
               run: (code, options) => guard(async () => { await mounting; return real.run(code, options); }),

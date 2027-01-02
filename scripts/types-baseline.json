@@ -37,7 +37,7 @@
   "server/research.js": 6,
   "server/run-spec.js": 3,
   "server/runs.js": 2,
-  "server/sandbox-client.js": 20,
+  "server/sandbox-client.js": 16,
   "server/search-packet.js": 1,
   "server/security-notices.js": 6,
   "server/share-reports.js": 3,

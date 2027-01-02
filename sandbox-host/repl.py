@@ -344,6 +344,12 @@ def start_network():
         return _net_port
 
 
+def holds_secrets(request):
+    """Whether a command comes with credentials. Files always do. Environment does too, unless the server says it holds none (a tool's own settings, from the
+    catalog): a request that says nothing is taken to hold them."""
+    return bool(request.get("files")) or (bool(request.get("env")) and request.get("secret") is not False)
+
+
 def command_environment(extra, credentialed=False):
     """The environment of a command. One that comes with credentials is run without what the code of a step can write and run: /opt/pip (writable, and
     allowed to run programs) is not on its PATH or its PYTHONPATH (the tools of the Python cache bring their own, read only), and Python does not look in the
@@ -495,12 +501,13 @@ def run_command(request):
     out, err = Sink("stdout", request_id), Sink("stderr", request_id)
     started = time.monotonic()
     error = None
-    # A command that comes with credentials (files or environment) runs alone: what the steps left running is stopped until it is over.
-    frozen = freeze_others() if (request.get("files") or request.get("env")) else set()
+    # A command that comes with credentials runs alone: what the steps left running is stopped until it is over.
+    secret = holds_secrets(request)
+    frozen = freeze_others() if secret else set()
     written = write_command_files(request.get("files"))
     try:
         process = subprocess.Popen(
-            ["/bin/sh", "-c", command], cwd=OUTPUT if os.path.isdir(OUTPUT) else WORK, env=command_environment(request.get("env"), credentialed=bool(request.get("files") or request.get("env"))),
+            ["/bin/sh", "-c", command], cwd=OUTPUT if os.path.isdir(OUTPUT) else WORK, env=command_environment(request.get("env"), credentialed=secret),
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
         )
     except OSError as caught:

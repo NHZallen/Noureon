@@ -5,7 +5,7 @@
 //   POST   /v1/sessions/:id/skills          { skills: [{ name, files: [{ path, data (base64) }] }] } -> { mounted }   (the folders of the skills a reply loaded, read only in /skills; they replace what was there)
 //   POST   /v1/sessions/:id/pip             { tools: [{ id, pip: { package, version, command, commands } }] } -> { cached, failed }   (the Python tools, from the cache of the machine; a script for each command in /opt/cli)
 //   POST   /v1/sessions/:id/net/answer      { askId, decision: 'once' | 'always' | 'deny' }  -> { answered }   (the person's answer to a question about a site, which a running step told in its stream)
-//   POST   /v1/sessions/:id/run             { code, timeoutMs } or { command, env, files, timeoutMs }  -> lines of JSON: { type: 'progress', ... } ... { type: 'result', ... }
+//   POST   /v1/sessions/:id/run             { code, timeoutMs } or { command, env, files, secret, timeoutMs }  -> lines of JSON: { type: 'progress', ... } ... { type: 'result', ... }
 //   POST   /v1/sessions/:id/clear | /stop
 //   DELETE /v1/sessions/:id
 //   GET    /healthz                         (answers without the secret, says nothing about what runs)
@@ -103,7 +103,7 @@ export function createHandler({ manager, config, log = () => {} }) {
         // Lines of JSON as the step goes on: what it prints, then the result.
         response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
         try {
-          const result = await manager.run(id, { code: body.code, command: body.command, env: body.env, files: body.files, timeoutMs: body.timeoutMs }, (progress) => {
+          const result = await manager.run(id, { code: body.code, command: body.command, env: body.env, files: body.files, secret: body.secret, timeoutMs: body.timeoutMs }, (progress) => {
             response.write(`${JSON.stringify(progress)}\n`);
           });
           response.write(`${JSON.stringify(result)}\n`);

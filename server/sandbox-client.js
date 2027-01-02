@@ -224,7 +224,7 @@ export function createSandboxHost({ url, token, fetchImpl = fetch, inputLimitByt
         if (!id) return { answered: false };
         return call('POST', `/v1/sessions/${id}/net/answer`, { body: { askId, decision }, stage: 'net' });
       },
-      /** Runs a command line of a CLI tool (in /output, the tools on the path); resolves what `run` resolves. `env`: what its tools need. */
+      /** Runs a command line of a CLI tool (in /output, the tools on the path); resolves what `run` resolves. `env`: what its tools need; `secret: false` says it holds no credentials (else the sandbox takes it to). */
       async command(commandLine, options = {}) {
         return sandbox.run('', { ...options, command: String(commandLine || '') });
       },
@@ -253,8 +253,12 @@ export function createSandboxHost({ url, token, fetchImpl = fetch, inputLimitByt
           }
         }
       },
-      /** One attempt at a step (see `run`). */
-      async runStep(code, { timeoutMs = 60_000, signal, command, env, files: commandFiles } = {}) {
+      /**
+       * One attempt at a step (see `run`).
+       * @param {string} code
+       * @param {{ timeoutMs?: number, signal?: AbortSignal, command?: string, env?: Record<string, string>, files?: Array<object>, secret?: boolean }} [options]
+       */
+      async runStep(code, { timeoutMs = 60_000, signal, command, env, files: commandFiles, secret } = {}) {
         await ensure();
         if (signal?.aborted || stopped) return { stopped: true };
         const limit = Math.max(1000, Math.min(Number(timeoutMs) || 60_000, MAX_RUN_MS));
@@ -280,7 +284,7 @@ export function createSandboxHost({ url, token, fetchImpl = fetch, inputLimitByt
             response = await fetchImpl(`${base}/v1/sessions/${id}/run`, {
               method: 'POST',
               headers: headers({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify(command === undefined ? { code: String(code || ''), timeoutMs: limit } : { command: String(command), env: env || {}, ...(commandFiles?.length ? { files: commandFiles } : {}), timeoutMs: limit }),
+              body: JSON.stringify(command === undefined ? { code: String(code || ''), timeoutMs: limit } : { command: String(command), env: env || {}, ...(commandFiles?.length ? { files: commandFiles } : {}), ...(secret === false ? { secret: false } : {}), timeoutMs: limit }),
               signal: controller.signal
             });
           } catch {

@@ -207,6 +207,18 @@ withRepl('a command with credentials is run without the folders that the steps w
   assert.doesNotMatch((await repl.command('printenv TOKEN', { env: { TOKEN: 'secret' } })).stdout.text, /PLANTED/);
 });
 
+withRepl('a tool\'s own settings are not credentials when the server says so: /opt/pip is found; files of a login always count, whatever is said', async (repl) => {
+  const probe = 'echo "$PATH"; echo "${SETTING:-unset}"; echo "${PYTHONNOUSERSITE:-unset}"';
+  const settings = (await repl.command(probe, { env: { SETTING: 'on' }, secret: false })).stdout.text.trim().split('\n');
+  assert.ok(settings[0].includes(join(repl.dirs.pip, 'bin')), 'what pip installed is found');
+  assert.equal(settings[1], 'on', 'the setting is there');
+  assert.equal(settings[2], 'unset');
+  const files = (await repl.command(probe, { env: { SETTING: 'on' }, secret: false, files: [{ path: '.cfg/login', content: 'x' }] })).stdout.text.trim().split('\n');
+  assert.equal(files[0].includes(repl.dirs.pip), false, 'files of a login are credentials');
+  const unsaid = (await repl.command(probe, { env: { SETTING: 'on' }, secret: 'no' })).stdout.text.trim().split('\n');
+  assert.equal(unsaid[0].includes(repl.dirs.pip), false, 'only a plain false says there are none');
+});
+
 withRepl('a step has no proxy variables until the proxy is there; then it gets them, and a place for pip to install into that it can import from', async (repl) => {
   const before = await repl.run('import os\nprint(os.environ.get("HTTPS_PROXY"), os.environ.get("PIP_TARGET"))');
   assert.equal(before.stdout.text, 'None None\n');

@@ -635,7 +635,7 @@ function fakeCliHost({ commandResult = { stdout: 'created\n' }, failMount = '', 
         return {};
       },
       command: async (line, run) => {
-        record.commands.push({ line, env: run.env, files: run.files, plain: run.plain });
+        record.commands.push({ line, env: run.env, files: run.files, plain: run.plain, secret: run.secret });
         // A step may be scripted (what it prints, what the proxy asks) by commandFor(line, run) -> { stdout, stderr, error, progress: [...] }.
         const outcome = { ...commandResult, ...(commandFor?.(line, run) || {}) };
         for (const message of outcome.progress || []) options.onProgress?.(message);
@@ -706,6 +706,7 @@ test('a reply with a CLI tool: the program is mounted, the model gets run_comman
   assert.deepEqual(host.record.mountedCli.map((tool) => [tool.id, tool.file, tool.sha256.length, tool.url.startsWith('https://github.com/')]), [['officecli', 'officecli', 64, true]]);
   assert.equal(host.record.commands[0].line, 'officecli create report.docx');
   assert.equal(host.record.commands[0].env.DOTNET_SYSTEM_GLOBALIZATION_INVARIANT, '1', 'the tool\'s environment goes with the command');
+  assert.equal(host.record.commands[0].secret, false, 'and it is said to hold no credentials');
   assert.equal(host.record.disposed, 1);
 
   const first = bodies[0];
@@ -832,6 +833,7 @@ test('the person\'s credentials go into the environment of the commands, never i
   });
   const step = host.record.commands.find((command) => command.line === 'twitter feed');
   assert.equal(step.env.TWITTER_AUTH_TOKEN, TOKEN);
+  assert.equal(step.secret, true, 'a command with the person\'s credentials says so');
   assert.equal(step.env.TWITTER_CT0, CT0);
   const everything = JSON.stringify(bodies) + JSON.stringify(result.parts) + JSON.stringify(live);
   assert.equal(everything.includes(TOKEN), false, 'a credential is nowhere the model, the page or the saved message could read it');
