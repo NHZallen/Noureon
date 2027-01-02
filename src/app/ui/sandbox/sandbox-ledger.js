@@ -111,7 +111,14 @@ export function createSandboxLedger({ document, host, before = null, language = 
     liveConnection = null;
     before?.then((connection) => connection?.stop?.()).catch(() => {});
   };
+  // The person's own browser (the extension): its steps are rows like any other, and only its questions come here.
+  let ownAsks = null;
+  const ownBrowserAsk = (event) => {
+    ownAsks ||= import('./own-browser-asks.js').then(({ createOwnBrowserAsks }) => createOwnBrowserAsks({ document, host: askCardHost(), language, onAnswer: onBrowserAnswer }));
+    ownAsks.then((asks) => asks.handle(event)).catch(() => {});
+  };
   const browserEvent = (event) => {
+    if (event.own) { ownBrowserAsk(event); return; }
     if (event.event === 'ended') stopLive();
     browserCard = (browserCard || import('./browser-card.js').then(({ createBrowserCard }) => createBrowserCard({ document, host: askCardHost(), language, onCancel: () => { stopLive(); onBrowserCancel?.(); }, onAnswer: onBrowserAnswer, enter: true })));
     // The browser is worked by another model beside the talk: the card follows that work from here (its screen, when it is joined already, goes with it).
@@ -492,7 +499,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
       } else if (event.type === 'skill' || event.type === 'memory') {
         // The model loads a skill, or looks up or writes the memory: a row of its own (its own icon), over when the call has its answer.
         // (The row that said the model was writing this very call goes on as its row: one clock for the whole of it.)
-        if (list.current?.draft && list.current.label === event.label) list.current.draft = false; else begin(event.label, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write' }[event.key] || 'skill' });
+        if (list.current?.draft && list.current.label === event.label) list.current.draft = false; else begin(event.label, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write', ownOpen: 'browser', ownAct: 'browser' }[event.key] || 'skill' });
       } else if (event.type === 'connector') {
         // The model uses a connector: a row of its own (the call), and the card that asks when the person set the tool to ask.
         if (event.event === 'call') connectorCall(event);

@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Noureon",
+  "version": "0.1.0",
+  "description": "__MSG_about__",
+  "default_locale": "en",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsR1Y0tvDSDIwRbMBEu10NOJ9hmrMKJmnFdGdP9FZvRUYC6FGWr6UEkB1HJVGREIcScAt0Na8tI+gI7bHJQLTcD8LCftB5gP98h8fAjc2iq0R46srrqBvHi5ArLi3NjUAE77bdjYylukVKygk3QxLw2EjHtJAMkNiuWlk5fAk7xu8NFKN/0hXgBSy/vHqiz4ZzgoZaEwaNiZ/USGzcGKi/xUz+XNj9ayqt/xQ9Kuh9LJB8kW6pprVtX1P2sBJtdP2MXaSfpJ4LbM9CBKFlurVED7pooMSVG6iT23tBvqejHm/oPFhlrOdcgmEIAqi7I+9ny5mLH3dhsSs9NBi3WwIQwIDAQAB",
+  "minimum_chrome_version": "125",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": [
+    "sidePanel",
+    "debugger",
+    "tabs",
+    "tabGroups",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://noureon.com/*",
+    "https://api.noureon.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "action": {
+    "default_title": "Noureon",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  }
+}

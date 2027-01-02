@@ -1,0 +1,11 @@
+{
+  "about": {
+    "message": "在瀏覽器旁邊和 Noureon 聊天，請它幫你操作網頁"
+  },
+  "away": {
+    "message": "無法連線到 Noureon"
+  },
+  "again": {
+    "message": "再試一次"
+  }
+}

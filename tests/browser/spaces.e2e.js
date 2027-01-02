@@ -21,7 +21,7 @@ let browser;
 
 before(async () => {
   assert.ok(existsSync(`${dist}index.html`), 'dist/ is missing: run `npm run build` first');
-  site = await serveDist(dist, { headers: (path) => ({ 'content-security-policy': policyOf(path === '/space-frame.html' ? '/space-frame.html' : '/((?!space-frame\\.html).*)') }) });
+  site = await serveDist(dist, { headers: (path) => ({ 'content-security-policy': policyOf(path === '/space-frame.html' ? '/space-frame.html' : '/((?!space-frame\\.html|panel$).*)') }) });
   browser = await launchBrowser();
 }, { timeout: 60_000 });
 after(async () => {

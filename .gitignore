@@ -26,3 +26,6 @@ gemini-decision-probe-result.json
 browser-host/chromium-seccomp.json
 video-probe-result.json
 picture-decisions.html
+
+# The browser extension as built by scripts/build-extension.mjs
+dist-extension/

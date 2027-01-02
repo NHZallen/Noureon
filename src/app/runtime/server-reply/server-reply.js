@@ -173,6 +173,8 @@ export function createServerReply({
   findLiveRun = async () => null,
   // (conversationId) => { id, message_id, error_code, finished_at } | null: the latest run of this conversation that the server failed
   findFailedRun = async () => null,
+  // () => { id, page? } | null: the computer of the side panel this page is in (runtime/side-panel/panel-link.js)
+  ownComputer = async () => null,
   fetchImpl = (...args) => fetch(...args),
   clientVersion = '',
   now = () => Date.now(),
@@ -300,8 +302,10 @@ export function createServerReply({
     if (translator && translator.provider !== modelInfo?.provider && !translatorKey) return { ok: false, reason: 'no-key', notify: false };
     // The browser: the switch of the conversation is on and there is a model that can work it, the chat's or (`worker`) the one the person chose.
     const { ok: canBrowse, worker: browserModel } = browserReadiness({ config: research || vision ? null : config, chat: modelInfo, getApiKey: getApiKeyForProvider });
-    const browsing = canBrowse && isBrowserOn(conversation.id);
-    const browserKey = browsing && browserModel && browserModel.provider !== modelInfo.provider ? getApiKeyForProvider(browserModel.provider) : '';
+    // (In the side panel of the extension it is the person's own browser, beside the chat: always there, and no switch for it.)
+    const computer = canBrowse ? await ownComputer() : null;
+    const browsing = canBrowse && (Boolean(computer) || isBrowserOn(conversation.id));
+    const browserKey = browsing && !computer && browserModel && browserModel.provider !== modelInfo.provider ? getApiKeyForProvider(browserModel.provider) : '';
     let described;
     try {
       described = await describeRequest(requestParts, { ...requestOptions, conversation, modelInfo, markMemoryUsed: !collect });
@@ -366,7 +370,7 @@ export function createServerReply({
         // The spaces: the model may make small apps for the person (server/spaces/tool.js).
         ...(spaces ? { spaces } : {}),
         // The browser (a temporary switch for the test site; the server decides who may use it).
-        ...(browsing ? { browser: true, browserApart: true, ...(browserModel ? { browserModel: { provider: browserModel.provider, id: getModelApiId(browserModel), info: browserModel } } : {}), browserEffort: config?.browserEffort || 'low', ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
+        ...(computer ? { browser: true, computer } : browsing ? { browser: true, browserApart: true, ...(browserModel ? { browserModel: { provider: browserModel.provider, id: getModelApiId(browserModel), info: browserModel } } : {}), browserEffort: config?.browserEffort || 'low', ...(browserFirst(conversation) ? { browserFirst: true } : {}), ...(config?.browserKeepLogin === false ? { browserKeepLogin: false } : {}) } : {}),
         // The memory of notes: the server gives the model search_memory and memory_write (it reads the notes from the table, checks a write and saves it there).
         ...(memory ? { memory: memoryTools } : {}),
         // The files of the project the model may look into (data/project-files-tool.js): their names, and the text or where the server reads them from the cloud.

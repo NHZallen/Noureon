@@ -103,7 +103,7 @@ export function normalizeSources(sources) {
 
 // The skills the model loaded and the times it looked up or wrote the memory, one row each (kept so that the saved reply shows them as the live step list did).
 const MAX_TOOLS = 20;
-const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking', 'spaceChanging', 'spaceUndoing', 'spaceRemoving'];
+const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking', 'spaceChanging', 'spaceUndoing', 'spaceRemoving', 'ownOpen', 'ownAct'];
 const MAX_MEMORY_ITEMS = 10;
 // Which notes (their ids) and which past conversations (id and day) a memory step gave back, so that the step can be opened: never the words of either.
 const memoryItemsOf = (tool) => {
@@ -132,7 +132,7 @@ export function applyToolEnd(tool, event) {
 export function normalizeTools(tools) {
   const out = [];
   for (const tool of Array.isArray(tools) ? tools : []) {
-    if (tool?.kind === 'memory' && MEMORY_KEYS.includes(tool.key)) out.push({ kind: 'memory', key: tool.key, ...(Number.isInteger(tool.count) && tool.count >= 0 ? { count: Math.min(tool.count, 1000) } : {}), ...memoryItemsOf(tool), ...(tool.key.startsWith('space') ? spaceDetailOf(tool) : {}) });
+    if (tool?.kind === 'memory' && MEMORY_KEYS.includes(tool.key)) out.push({ kind: 'memory', key: tool.key, ...(Number.isInteger(tool.count) && tool.count >= 0 ? { count: Math.min(tool.count, 1000) } : {}), ...memoryItemsOf(tool), ...(tool.key.startsWith('space') ? spaceDetailOf(tool) : {}), ...(tool.key.startsWith('own') && tool.title ? { title: oneLine(tool.title, 80) } : {}) });
     else if (tool?.kind === 'skill') {
       const name = String(tool.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
       if (name && !out.some((entry) => entry.kind === 'skill' && entry.name === name)) out.push({ kind: 'skill', name });
@@ -143,7 +143,7 @@ export function normalizeTools(tools) {
 }
 
 /** The row a step event of a tool leaves in the saved reply ({ kind, name | key }), or null (the event is not one of a skill or the memory). */
-export const toolOfEvent = (event) => (event?.type === 'skill' && event.name ? { kind: 'skill', name: event.name } : event?.type === 'memory' && event.key ? { kind: 'memory', key: event.key } : null);
+export const toolOfEvent = (event) => (event?.type === 'skill' && event.name ? { kind: 'skill', name: event.name } : event?.type === 'memory' && event.key ? { kind: 'memory', key: event.key, ...(event.title ? { title: String(event.title) } : {}) } : null);
 
 // Each search and each page a model opened by itself is a row of the step list that stays: its words (the query, the site) and the numbers of the pages it gave back.
 const MAX_WEB_STEPS = 40;

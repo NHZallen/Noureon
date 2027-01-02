@@ -1596,6 +1596,9 @@ export const skillStepEvent = (language, note) => (note ? { type: 'skill', name:
 /** The row of the step list for a call of any loader: the loader's own (the connectors') or the one of a skill. */
 export const loaderStepEvent = (loader, call, language) => loader.stepEvent?.(call, language) ?? skillStepEvent(language, loader.noteFor(call));
 
+// The steps in the person's own browser (server/computers/reply-browser.js): the key of the row -> its words, with the site (`domain`).
+export const OWN_BROWSER_TEXTS = Object.freeze({ ownOpen: 'browserOpen', ownAct: 'browserAct' });
+
 const SPACE_DONE = Object.freeze({ spaceLooking: 'spaceLooked', spaceWriting: 'spaceWrote', spaceChanging: 'spaceChanged', spaceUndoing: 'spaceUndone', spaceRemoving: 'spaceRemoved' });
 /** The row of a call about a space: what is done, and with what (`title`: the name of the space, what is changed or looked at). `done`: it is over. */
 export const spaceStepLabel = (language, key, { title = '', done = false } = {}) => `${sandboxText(language, done ? SPACE_DONE[key] : key)}${title ? `${{ 'zh-TW': '：', fr: ' : ' }[language] || ': '}${title}` : ''}`;

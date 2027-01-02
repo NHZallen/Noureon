@@ -8,6 +8,7 @@ import { createBrowserSessions } from './browser-sessions.js';
 import { createBrowserLogins } from './browser-logins.js';
 import { createBrowserInvites } from './browser-invites.js';
 import { createBrowserHealth } from './browser-health.js';
+import { createComputerLinks } from './computers/links.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
 export function createBrowserService({ config, db, vault, url, serviceKey, log = noop, fetchImpl = fetch, mailer = null, alertTo = '' }) {
@@ -23,6 +24,8 @@ export function createBrowserService({ config, db, vault, url, serviceKey, log =
   const isAdmin = async (userId) => (browserAdmin(config, { userId }) || (config.admins.size > 0 && browserAdmin(config, { userId, email: await emailOf(userId) })));
   return {
     sessions,
+    // The browsers on people's own computers (the extension).
+    computers: createComputerLinks(),
     logins,
     invites,
     profiles,

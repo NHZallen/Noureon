@@ -57,6 +57,8 @@ export default defineConfig({
   preview: {
     host: '0.0.0.0'
   },
+  // (Not every .html file of the folder is a page of the app: the one of the extension is built by scripts/build-extension.mjs.)
+  optimizeDeps: { entries: ['index.html'] },
   // The worker of the small apps loads its engine as a piece of its own (src/app/ui/apps/room/room-worker.js).
   worker: { format: 'es' },
   build: {

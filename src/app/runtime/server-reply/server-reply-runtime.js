@@ -5,6 +5,7 @@ import { cliText } from '../cli/cli-texts.js';
 import { sandboxText } from '../sandbox/sandbox-texts.js';
 import { registerRunWatcher, registerServerRequest } from '../cli/cli-server-bridge.js';
 import { PRODUCT_VERSION } from '../../../data/version.js';
+import { isSidePanel } from '../side-panel/panel-place.js';
 import { createServerReply, localizeServerError, planServerCouncil, planServerImage, planServerReply } from './server-reply.js';
 import { serverReplyText } from './server-reply-texts.js';
 import { SERVICES, getService } from '../services.js';
@@ -139,7 +140,9 @@ export function createBrowserServerReply({
     await upload();
   };
 
+  const sidePanel = isSidePanel() ? import('../side-panel/panel-start.js').then(({ startPanelLink }) => startPanelLink({ document, request: (...args) => serverReply.request(...args) })) : null;
   const serverReply = createServerReply({
+    ownComputer: async () => (await sidePanel)?.forReply() ?? null,
     getAccessToken,
     getApiKeyForProvider,
     getModelApiId,

@@ -1,0 +1,156 @@
+// The person's own Chrome, spoken to like the browser of the server (design: docs/superpowers/specs/2027-01-02-browser-extension-design.md §4). The actions of browser-host/cdp-actions.mjs talk to a browser
+// over DevTools; here the same calls are answered with what an extension has: `chrome.debugger` for one tab at a time, `chrome.tabs` for the tabs themselves. So how a page is read, clicked and typed into is the
+// same code in both places.
+//
+// Only the tabs of the task are there for the model (`scope`): the one the person was on when they asked, and those the model opened. The others are not listed, read or touched.
+
+import { createPointer } from './pointer.js';
+
+const PROTOCOL = '1.3';
+const NEW_TAB = /^(chrome:\/\/(newtab|new-tab-page(-third-party)?)\/?.*|about:blank)?$/;
+const KEPT_EVENTS = 400;
+const WIDEST = 1440;
+
+export const targetOf = (tabId) => `t${tabId}`;
+export const tabOf = (targetId) => { const found = /^t(\d+)$/.exec(String(targetId || '')); return found ? Number(found[1]) : null; };
+
+/**
+ * `scope` (tab-scope.js) says which tabs belong to the task and which one the model is in. `onDetached(tabId, reason)` hears that Chrome let a tab go: the person pressed Cancel in the bar ("canceled_by_user"),
+ * opened the developer tools on it, or closed it.
+ */
+export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
+  const attached = new Map(); // tab -> the promise of its attachment
+  const frames = new Map(); // the session of a frame of another site -> its tab and what Chrome said of it
+  const listeners = new Set();
+
+  const sourceOf = (sessionId) => {
+    const tabId = tabOf(sessionId);
+    if (tabId !== null) return { tabId };
+    const frame = frames.get(sessionId);
+    if (!frame) throw new Error('that part of the page is gone');
+    return { tabId: frame.tabId, sessionId };
+  };
+  const raw = (source, method, params = {}) => chrome.debugger.sendCommand(source, method, params);
+  const pointer = createPointer({ run: (tabId, method, params) => raw({ tabId }, method, params), isSeen: async (tabId) => (await chrome.tabs.get(tabId)).active });
+  // A picture as large as the window is on the screen, not twice that: a screen with fine dots would make it four times as heavy for the model, with nothing more to be read in it.
+  async function plainSize(source) {
+    const { result } = await raw(source, 'Runtime.evaluate', { expression: 'JSON.stringify([scrollX, scrollY, innerWidth, innerHeight, devicePixelRatio])', returnByValue: true });
+    const [x, y, width, height, dots] = JSON.parse(result.value);
+    return { clip: { x, y, width, height, scale: Math.min(1, WIDEST / width) / dots } };
+  }
+
+  chrome.debugger.onEvent.addListener((source, method, params = {}) => {
+    if (!attached.has(source.tabId)) return;
+    const sessionId = source.sessionId || targetOf(source.tabId);
+    const message = { method, params, sessionId };
+    if (method === 'Target.attachedToTarget') frames.set(params.sessionId, { tabId: source.tabId, message });
+    if (method === 'Target.detachedFromTarget') frames.delete(params.sessionId);
+    if (method === 'Page.windowOpen') scope.pageOpens(source.tabId);
+    for (const listener of listeners) listener(message);
+  });
+  chrome.debugger.onDetach.addListener((source, reason) => {
+    if (source.sessionId) { frames.delete(source.sessionId); return; }
+    if (!attached.delete(source.tabId)) return;
+    pointer.forget(source.tabId);
+    for (const [id, frame] of frames) if (frame.tabId === source.tabId) frames.delete(id);
+    onDetached(source.tabId, reason);
+  });
+
+  async function attach(tabId) {
+    if (!attached.has(tabId)) {
+      const making = (async () => {
+        const tab = await chrome.tabs.get(tabId);
+        // An empty new tab is a page of Chrome, which no extension may reach: it becomes an empty page first.
+        if (tab.url !== 'about:blank' && NEW_TAB.test(tab.url || tab.pendingUrl || '')) await toBlank(tabId);
+        await chrome.debugger.attach({ tabId }, PROTOCOL);
+        // A tab that is not in front draws nothing and many sites then load nothing: told that it is seen, it goes on while the person reads another tab.
+        await raw({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+      })();
+      attached.set(tabId, making);
+      making.catch(() => attached.delete(tabId));
+    }
+    await attached.get(tabId);
+    return targetOf(tabId);
+  }
+  function toBlank(tabId) {
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); chrome.tabs.onUpdated.removeListener(heard); resolve(); };
+      const heard = (id, change, tab) => { if (id === tabId && change.status === 'complete' && tab.url === 'about:blank') done(); };
+      const timer = setTimeout(done, 3000);
+      chrome.tabs.onUpdated.addListener(heard);
+      chrome.tabs.update(tabId, { url: 'about:blank' }).catch(done);
+    });
+  }
+  const infoOf = (tab) => ({
+    targetId: targetOf(tab.id), type: 'page', url: tab.url || tab.pendingUrl || '', title: tab.title || '', attached: attached.has(tab.id),
+    ...(tab.openerTabId && scope.has(tab.openerTabId) ? { openerId: targetOf(tab.openerTabId) } : {})
+  });
+  const inScope = (targetId) => {
+    const tabId = tabOf(targetId);
+    if (tabId === null || !scope.has(tabId)) throw new Error('no such tab');
+    return tabId;
+  };
+
+  // What DevTools answers for the browser as a whole.
+  const BROWSER = {
+    'Target.getTargets': async () => ({ targetInfos: (await scope.tabs()).map(infoOf) }),
+    'Target.createTarget': async ({ url = 'about:blank', background = false }) => ({ targetId: targetOf((await scope.create({ url, background })).id) }),
+    'Target.attachToTarget': async ({ targetId }) => ({ sessionId: await attach(inScope(targetId)) }),
+    'Target.activateTarget': async ({ targetId }) => { await scope.enter(inScope(targetId)); return {}; },
+    'Target.closeTarget': async ({ targetId }) => { await chrome.tabs.remove(inScope(targetId)); return { success: true }; },
+    'Target.detachFromTarget': async () => ({})
+  };
+
+  async function connect({ onDialog = null, onEvent = null } = {}) {
+    const events = [];
+    const send = async (method, params = {}, sessionId = undefined, limitMs = 20_000) => {
+      if (!sessionId) {
+        const own = BROWSER[method];
+        if (!own) throw new Error(`${method}: not possible in the person's own browser`);
+        return own(params);
+      }
+      if (method === 'Input.dispatchMouseEvent') await pointer.mouse(sourceOf(sessionId).tabId, params);
+      if (method === 'Page.captureScreenshot' && !params.clip) params = { ...params, ...await plainSize(sourceOf(sessionId)).catch(() => ({})) };
+      let timer;
+      const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${method} took more than ${limitMs / 1000} s`)), limitMs); });
+      try {
+        const answer = await Promise.race([raw(sourceOf(sessionId), method, params).catch((error) => { throw new Error(`${method}: ${plain(error)}`); }), late]);
+        // A tab stays attached between two actions, so Chrome tells of the frames in it only once: who asks later is told again.
+        if (method === 'Target.setAutoAttach') for (const { message } of frames.values()) if (message.sessionId === sessionId && !events.includes(message)) events.push(message);
+        return answer || {};
+      } finally { clearTimeout(timer); }
+    };
+    const listener = (message) => {
+      if (onEvent?.(message) !== false) { events.push(message); if (events.length > KEPT_EVENTS) events.shift(); }
+      if (message.method === 'Page.javascriptDialogOpening') onDialog?.(message, send);
+    };
+    listeners.add(listener);
+    return {
+      send, events, devtools: null, close: () => listeners.delete(listener),
+      front: async (pages) => pages.find((page) => tabOf(page.targetId) === scope.front) || pages[0]
+    };
+  }
+
+  return {
+    connect,
+    get attached() { return [...attached.keys()]; },
+    /**
+     * Before every look the fields with a secret (a card, a code, a login) are drawn as dots, so that the model never gets them in a picture (browser-host/cdp-actions.mjs). Here the person types in those
+     * fields themselves: when the look is over they are as they were.
+     */
+    async uncover(tabId) {
+      if (!attached.has(tabId)) return;
+      const expression = "document.documentElement.setAttribute('data-nb-reveal', '')";
+      const parts = [{ tabId }, ...[...frames].filter(([, frame]) => frame.tabId === tabId).map(([sessionId]) => ({ tabId, sessionId }))];
+      await Promise.all(parts.map((part) => raw(part, 'Runtime.evaluate', { expression }).catch(() => {})));
+    },
+    /** Lets every tab go: the bar of Chrome disappears. */
+    async release() {
+      const tabs = [...attached.keys()];
+      attached.clear(); frames.clear();
+      await Promise.all(tabs.map(async (tabId) => { await pointer.gone(tabId); await chrome.debugger.detach({ tabId }).catch(() => {}); }));
+    }
+  };
+}
+
+const plain = (error) => { const text = String(error?.message || error); try { return JSON.parse(text).message || text; } catch { return text; } };

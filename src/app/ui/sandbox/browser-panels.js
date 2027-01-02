@@ -187,7 +187,8 @@ function takeoverPanel({ document, language, info, answer, helpers }) {
   const take = make(document, 'button', 'bpanel-button', t('browserHandTake'));
   const done = make(document, 'button', 'bpanel-button is-primary', t('browserHandDone'));
   for (const button of [cancel, take, done]) button.type = 'button';
-  row.append(cancel, take, done);
+  // (In their own browser there is nothing to take over: they do it on the page.)
+  row.append(cancel, ...(info.own ? [] : [take]), done);
   root.append(row);
   let sent = false;
   const finish = (decision) => { if (sent) return; sent = true; root.classList.add('is-sent'); root.querySelectorAll('button').forEach((el) => { el.disabled = true; }); answer({ decision }); };
@@ -195,7 +196,7 @@ function takeoverPanel({ document, language, info, answer, helpers }) {
   take.addEventListener('click', () => helpers?.takeOver?.());
   done.addEventListener('click', () => { finish('done'); helpers?.giveBack?.(); });
   root.append(otherBox({ document, t, deliver: (other) => { if (sent) return; sent = true; root.classList.add('is-sent'); root.querySelectorAll('button, textarea').forEach((el) => { el.disabled = true; }); answer({ other }); } }));
-  return { element: root, below: true, finish, focus: () => take.focus?.(), destroy: () => root.remove() };
+  return { element: root, below: true, finish, focus: () => (info.own ? done : take).focus?.(), destroy: () => root.remove() };
 }
 
 // How to pay: the card (used once), Apple Pay, or another way. The card itself is asked in the next panel.

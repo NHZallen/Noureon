@@ -205,6 +205,11 @@ test('the browser switch of a conversation is a plain true or false, kept for a 
   const off = good();
   assert.equal(validateRunSpec(off).spec.tools.browser, undefined, 'nothing is added when it is off');
   const bad = good();
+  // Asked for in the extension: which computer, and the page beside the panel.
+  const own = structuredClone(on); own.tools.computer = { id: '223E4567-e89b-12d3-a456-426614174001', page: { title: 'Shop', url: 'https://shop.test/', more: 1 } };
+  assert.deepEqual(validateRunSpec(own).spec.tools.computer, { id: '223e4567-e89b-12d3-a456-426614174001', page: { title: 'Shop', url: 'https://shop.test/' } });
+  for (const computer of ['x', { id: 'x' }, { id: own.tools.computer.id, page: { title: 'x' } }]) assert.equal(validateRunSpec({ ...own, tools: { ...own.tools, computer } }).ok, false);
+  assert.equal(validateRunSpec({ ...own, tools: { ...own.tools, browser: false } }).ok, false, 'not without the browser');
   const firstOf = structuredClone(on); firstOf.tools.browserFirst = true;
   assert.equal(validateRunSpec(firstOf).spec.tools.browserFirst, true, 'the message is a task for the browser');
   assert.equal(validateRunSpec(on).spec.tools.browserFirst, undefined);

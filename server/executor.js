@@ -11,7 +11,7 @@ import { createLinkReader } from '../src/data/project-link-read.js';
 import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.js';
 import { insertGroundingMarkers } from '../src/shared/run-record/citation-model.js';
 import { addNumberedSources } from '../src/shared/citations/source-numbering.js';
-import { RUN_STATUS, formatSandboxRunBlock, noteToolEnd, noteWebStep } from '../src/shared/run-record/sandbox-run-block.js';
+import { RUN_STATUS, formatSandboxRunBlock, noteToolEnd, noteWebStep, toolOfEvent } from '../src/shared/run-record/sandbox-run-block.js';
 import { briefingPart, runSearchBriefing } from '../src/app/runtime/sandbox/search-briefing.js';
 import { CLI_PLATFORM, cliInstallCommand, cliPipCommands, getCliTool, isCliReady } from '../src/data/cli-catalog.js';
 import { cliUsage } from '../src/data/cli-usage.js';
@@ -42,6 +42,7 @@ import { categoriesOf } from '../src/app/runtime/memory-notes/categories.js';
 import { createServerTidy } from './memory-tidy.js';
 import { scopedMemory } from './memory-scope.js';
 import { sharedProjectMemory } from './shared-project-memory.js';
+import { createComputerLoader } from './computers/reply-browser.js';
 import { createBrowserDeskLoader, withFirstPage, wordsOf } from './browser-work.js';
 import { createScheduleLoader } from './schedules/tool.js';
 import { createSpaceLoader } from './spaces/tool.js';
@@ -561,7 +562,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // A skill being loaded is a row of the step list the pages show (the other steps of a reply without Python are not).
   const skillEvents = (event) => {
     if (event.type === 'skill' && event.name && !usedTools.some((tool) => tool.kind === 'skill' && tool.name === event.name)) usedTools.push({ kind: 'skill', name: String(event.name).slice(0, 60) });
-    if (event.type === 'memory' && event.key) usedTools.push({ kind: 'memory', key: event.key });
+    if (event.type === 'memory' && event.key) usedTools.push(toolOfEvent(event));
     else noteToolEnd(usedTools, event);
     noteWebStep(usedWeb, event);
     // Every step of the loops goes to the pages watching (the search, the pages it opened, the answer beginning) as well as the skills and the memory: they draw the same step list
@@ -614,14 +615,17 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         if (browserControl) browserControl.answer = browserAsker.answer;
         if (browserControl) browserControl.glance = () => browserLoader?.glance?.() || null;
         const { browserApart, browserFirst } = spec.tools;
-        browserLoader = createBrowserLoader({
+        // Asked for in the extension: the person's own Chrome, not a browser of the server.
+        const { computer } = spec.tools;
+        const makeBrowser = computer ? (options) => createComputerLoader({ ...options, links: browser.computers, device: computer.id, page: computer.page }) : createBrowserLoader;
+        browserLoader = makeBrowser({
           sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: [...parts, ...addedParts], sent: spec.tools.inputs || [], userId, files }),
           onOpenTime,
           tasks: spec.work?.tasks || null,
           emit: (event) => { noteBrowser(event); emitEvent(event); }
         });
         // The page can show the work apart: this model gives it to another one and goes on talking with the person.
-        if (browserApart && browserDesk && !unattended) browserLoader = createBrowserDeskLoader({ desk: browserDesk, lender: browserLoader, first: browserFirst === true, said: wordsOf(spec.request.currentMessage.parts), emit: (event) => { noteBrowser(event); emitEvent(event); } });
+        if (browserApart && browserDesk && !unattended && !computer) browserLoader = createBrowserDeskLoader({ desk: browserDesk, lender: browserLoader, first: browserFirst === true, said: wordsOf(spec.request.currentMessage.parts), emit: (event) => { noteBrowser(event); emitEvent(event); } });
         // The person pressed the cross of the browser card: the browser ends, the reply goes on (the model is told by what its next browser call answers).
         if (browserControl) browserControl.end = () => { const ending = browserLoader.endByUser(); browserAsker.cancelAll(); return ending; };
         // The rows of the steps come from the loader (what the card shows): the record keeps the same ones.

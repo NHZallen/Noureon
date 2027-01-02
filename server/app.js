@@ -23,6 +23,8 @@ import { deviceName } from '../src/app/runtime/security/device-name.js';
 import { createBrowserLiveRoutes } from './browser-live-routes.js';
 import { createBrowserLoginRoutes } from './browser-login-routes.js';
 import { createBrowserAccountRoutes } from './browser-account-routes.js';
+import { openStream } from './computers/stream.js';
+import { createComputerRoutes } from './computers/routes.js';
 import { createScheduleRoutes } from './schedules/routes.js';
 import { createSpaceRoutes } from './spaces/routes.js';
 
@@ -124,6 +126,7 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
   const startedAt = now();
   const browserLive = createBrowserLiveRoutes({ browser, log, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }) });
   const browserAccount = createBrowserAccountRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
+  const computerRoutes = createComputerRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
   const spaceRoutes = createSpaceRoutes({ ...spaceParts, making: (userId) => runs?.spacesBeingMade?.(userId) || [], limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }), calls: createRateLimiter({ limit: 900, windowMs: 60_000, now }), visitors: createRateLimiter({ limit: 120, windowMs: 60_000, now }), addressOf: clientAddress });
   const scheduleRoutes = createScheduleRoutes({ schedules, limiter: createRateLimiter({ limit: 120, windowMs: 60_000, now }), visitors: createRateLimiter({ limit: 60, windowMs: 60_000, now }), addressOf: clientAddress });
   const browserLogins = createBrowserLoginRoutes({ browser, limiter: createRateLimiter({ limit: 30, windowMs: 60_000, now }) });
@@ -184,8 +187,8 @@ export function createApp({ config, fetchImpl = fetch, log = createLogger(), met
       const passing = { url, address: clientAddress(request), origin, corsHeaders: corsHeaders(origin), securityHeaders: SECURITY_HEADERS };
       status = await relay(request, response, passing) || await pictures(request, response, passing);
       if (status) return;
-      const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, raw: (code, headers, bytes) => { status = code; response.writeHead(code, { ...SECURITY_HEADERS, ...corsHeaders(origin), ...headers }); response.end(bytes); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); } };
-      if (await browserLive(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext) || await scheduleRoutes(request, browserContext) || await spaceRoutes(request, browserContext)) return;
+      const browserContext = { url, authenticate, readJson, send: (code, body) => { status = code; send(response, code, body, origin); }, raw: (code, headers, bytes) => { status = code; response.writeHead(code, { ...SECURITY_HEADERS, ...corsHeaders(origin), ...headers }); response.end(bytes); }, fail: (code, message, extra) => { throw new RequestError(code, message, extra); }, stream: () => { status = 200; return openStream(request, response, { ...SECURITY_HEADERS, ...corsHeaders(origin) }); } };
+      if (await browserLive(request, browserContext) || await computerRoutes(request, browserContext) || await browserLogins(request, browserContext) || await browserAccount(request, browserContext) || await scheduleRoutes(request, browserContext) || await spaceRoutes(request, browserContext)) return;
       if (route === 'GET /metricsz' && config.metricsToken) {
         const given = Buffer.from(String(request.headers.authorization || '').replace(/^Bearer\s+/i, ''));
         const expected = Buffer.from(config.metricsToken);

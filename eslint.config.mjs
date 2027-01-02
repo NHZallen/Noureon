@@ -5,7 +5,7 @@ import globals from 'globals';
 
 export default [
   // Other people's code, and what the build writes.
-  { ignores: ['dist/**', 'public/vendor/**', 'public/sandbox/pyodide/**', 'node_modules/**', 'reports/**', '.stryker-tmp/**'] },
+  { ignores: ['dist/**', 'dist-extension/**', 'public/vendor/**', 'public/sandbox/pyodide/**', 'node_modules/**', 'reports/**', '.stryker-tmp/**'] },
   js.configs.recommended,
   {
     files: ['**/*.js', '**/*.mjs'],
@@ -20,5 +20,10 @@ export default [
       'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true, varsIgnorePattern: '^_' }],
       'no-empty': 'off'
     }
+  },
+  {
+    // (`__SITE__` and `__TRY__` are set by scripts/build-extension.mjs; the last name is there only in the build for the tests.)
+    files: ['extension/**/*.js', 'tests/browser/extension.e2e.js'],
+    languageOptions: { globals: { ...globals.webextensions, __SITE__: 'readonly', __TRY__: 'readonly', tryDetached: 'readonly' } }
   }
 ];

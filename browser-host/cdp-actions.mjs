@@ -47,6 +47,8 @@ async function versionOf(devtools) {
   }
 }
 export async function connect(devtools, { onDialog = null, onEvent = null } = {}) {
+  // (Not an address: the person's own Chrome, which the extension reaches through its debugger API — extension/src/own-browser.js. It answers the same calls.)
+  if (typeof devtools?.connect === 'function') return devtools.connect({ onDialog, onEvent });
   const version = await versionOf(devtools);
   const socket = new WebSocket(version.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', () => reject(new Error('could not open the DevTools socket')), { once: true }); });
@@ -116,6 +118,7 @@ export function orderByCreation(pages, newestFirst) {
 }
 
 async function inTabOrder(cdp, pages) {
+  if (cdp.front) return pages;
   try {
     const listed = await (await fetch(`${cdp.devtools}/json/list`)).json();
     return orderByCreation(pages, listed.map((item) => item.id));
@@ -133,6 +136,7 @@ async function stateOfTabs(cdp, pages) {
   }));
 }
 async function frontTab(cdp, all) {
+  if (cdp.front) return cdp.front(all);
   // (A page that loads behind says that it is seen, though it is not: loadBehind.)
   const seen = all.filter((page) => !behind.has(page.targetId));
   const pages = seen.length ? seen : all;
@@ -1148,6 +1152,11 @@ async function perform(action, devtools, onDialog, watched) {
       }
       if (action.op === 'new') {
         // `behind`: the page loads while another one stays in front.
+        if (action.behind === true && action.url && cdp.front) {
+          const { targetId } = await cdp.send('Target.createTarget', { url: checkNavigableUrl(action.url), background: true });
+          await attach(cdp, targetId).catch(() => {});
+          return { ok: true, tabId: targetId, behind: true };
+        }
         if (action.behind === true && action.url && watched) return { ok: true, tabId: await loadBehind(devtools, checkNavigableUrl(action.url)), behind: true };
         const { targetId } = await cdp.send('Target.createTarget', { url: action.url ? checkNavigableUrl(action.url, { allowBlank: true }) : 'about:blank' });
         return { ok: true, tabId: targetId };
@@ -1226,7 +1235,8 @@ async function perform(action, devtools, onDialog, watched) {
   } finally { cdp.close(); }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// (Not awaited at the top: the background page of the extension, which has this file in it, is not loaded when anything is.)
+async function main() {
   let result;
   const startedAt = Date.now();
   // Whatever happens, one line of JSON comes out within 50 s (the host gives up at 60 s and then knows nothing).
@@ -1246,3 +1256,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.exitCode = result.ok ? 0 : 1;
   process.stdout.write(`${JSON.stringify(result)}\n`, () => process.exit());
 }
+if (globalThis.process?.argv?.[1] && import.meta.url === pathToFileURL(process.argv[1]).href) void main();

@@ -308,6 +308,8 @@ function checkSkillsAndConnectors(tools, fail) {
   if (tools.spaces !== undefined && (!isObject(tools.spaces) || !isTimeZone(tools.spaces.timeZone) || (tools.spaces.open !== undefined && !UUID.test(String(tools.spaces.open))))) fail('tools.spaces', 'must have a time zone, and an open space by its id');
   // The browser (server/browser-tools.js): the conversation has it switched on. Whether the person may use it is decided by the server, not by this field.
   if (tools.browser !== undefined && typeof tools.browser !== 'boolean') fail('tools.browser', 'must be true or false');
+  // Asked for in the extension: the browser is the person's own, on this computer (server/computers/), and this is the page they have in front of them.
+  if (tools.computer !== undefined && (!isObject(tools.computer) || tools.browser !== true || !UUID.test(String(tools.computer.id)) || (tools.computer.page !== undefined && (!isObject(tools.computer.page) || !text(tools.computer.page.url, 2000) || typeof tools.computer.page.title !== 'string' || tools.computer.page.title.length > 300)))) fail('tools.computer', 'must have the id of a computer and, if given, the page it shows');
   // The page shows what the model says between its calls among the steps (shared/run-record/narration.js).
   if (tools.narration !== undefined && typeof tools.narration !== 'boolean') fail('tools.narration', 'must be true or false');
   // The message is a task for the browser (the page's judgement): the reply begins with it, not with a web search or code (server/browser-tools.js).
@@ -738,6 +740,7 @@ export function validateRunSpec(input) {
         ...(tools.spaces ? { spaces: { timeZone: tools.spaces.timeZone, ...(tools.spaces.open ? { open: tools.spaces.open, ...(tools.spaces.here === true ? { here: true } : {}) } : {}), ...(tools.spaces.make === true ? { make: true } : {}), ...(tools.spaces.inProject === true ? { inProject: true } : {}) } } : {}),
         ...(tools.schedules ? { schedules: { timeZone: tools.schedules.timeZone, webSearch: tools.schedules.webSearch, advanced: tools.schedules.advanced } } : {}),
         ...(tools.browser === true ? { browser: true } : {}),
+        ...(tools.browser === true && tools.computer ? { computer: { id: tools.computer.id.toLowerCase(), ...(tools.computer.page ? { page: { title: tools.computer.page.title, url: tools.computer.page.url } } : {}) } } : {}),
         ...(tools.browser === true && tools.browserApart === true && tools.browserModel ? { browserModel: { provider: tools.browserModel.provider, id: tools.browserModel.id, info: tools.browserModel.info } } : {}),
         ...(tools.browser === true && tools.browserApart === true ? { browserApart: true } : {}),
         ...(tools.browser === true && tools.browserFirst === true ? { browserFirst: true } : {}),

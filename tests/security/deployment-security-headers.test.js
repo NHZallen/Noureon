@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+
+import { EXTENSION_ORIGINS } from '../../src/app/runtime/side-panel/panel-place.js';
 
 const vercelConfig = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
 
 const getGlobalHeaders = () => {
-  const globalRule = vercelConfig.headers?.find((rule) => rule.source === '/((?!space-frame\\.html).*)');
+  const globalRule = vercelConfig.headers?.find((rule) => rule.source === '/((?!space-frame\\.html|panel$).*)');
   return Object.fromEntries((globalRule?.headers || []).map(({ key, value }) => [key, value]));
 };
 
@@ -27,7 +30,23 @@ test('the shared rule enforces the CSP on every host of the app, and keeps repor
   }
   // The staging host has no rule of its own any more (it used to be the only one that enforced): one policy for the app, the sandbox host has its own.
   assert.equal(vercelConfig.headers.some((rule) => rule.has?.some((condition) => condition.value === 'staging.noureon.com')), false);
-  assert.equal(vercelConfig.headers.filter((entry) => entry.headers.some((header) => header.key === 'Content-Security-Policy' && /^default-src 'self'/.test(header.value))).length, 1);
+  // (The page in the side panel of the extension has the same one, except for who may frame it.)
+  assert.deepEqual(vercelConfig.headers.filter((entry) => entry.headers.some((header) => header.key === 'Content-Security-Policy' && /^default-src 'self'/.test(header.value))).map((entry) => entry.source), ['/((?!space-frame\\.html|panel$).*)', '/panel']);
+});
+
+test('the page of the side panel has every header of the app, and only the extension may frame it', () => {
+  const app = getGlobalHeaders();
+  const panel = Object.fromEntries(vercelConfig.headers.find((rule) => rule.source === '/panel').headers.map(({ key, value }) => [key, value]));
+  const { 'X-Frame-Options': never, ...rest } = app;
+  assert.equal(never, 'DENY');
+  assert.deepEqual(panel, { ...rest, 'Content-Security-Policy': app['Content-Security-Policy'].replace("frame-ancestors 'none'", `frame-ancestors ${EXTENSION_ORIGINS.join(' ')}`) });
+  const general = new RegExp('^/((?!space-frame\\.html|panel$).*)$');
+  assert.equal(general.test('/panel'), false);
+  for (const path of ['/', '/panels', '/panel/x', '/projects']) assert.equal(general.test(path), true, path);
+  // The id of the one that is loaded by hand comes from the key in its manifest.
+  const { key } = JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url), 'utf8'));
+  const id = [...createHash('sha256').update(Buffer.from(key, 'base64')).digest().subarray(0, 16)].map((byte) => String.fromCharCode(97 + (byte >> 4), 97 + (byte & 15))).join('');
+  assert.equal(EXTENSION_ORIGINS.includes(`chrome-extension://${id}`), true);
 });
 
 test('the policy lets the page compile WebAssembly (font embedding) and nothing runs from the page itself', () => {

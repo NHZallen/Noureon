@@ -18,4 +18,6 @@ const findChromium = () => {
   return chromium.executablePath();
 };
 
+export { findChromium };
+
 export const launchBrowser = ({ args = [] } = {}) => chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox', ...args] });

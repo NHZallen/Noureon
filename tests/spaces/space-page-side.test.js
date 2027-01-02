@@ -62,7 +62,7 @@ test('the frame is always a sandbox: by its own policy too, with no way to the n
   assert.equal(of('form-action'), "form-action 'none'");
   assert.match(of('frame-ancestors'), /^frame-ancestors 'self'/);
   // The rule of the app skips it (two policies would both hold), and the app may frame its own site only for this: every other page of it refuses to be framed.
-  const app = vercel.headers.find((entry) => entry.source === '/((?!space-frame\\.html).*)');
+  const app = vercel.headers.find((entry) => entry.source === '/((?!space-frame\\.html|panel$).*)');
   assert.equal(new RegExp(`^${app.source}$`).test('/space-frame.html'), false);
   for (const path of ['/', '/index.html', '/assets/index.js', '/spaces/abc']) assert.equal(new RegExp(`^${app.source}$`).test(path), true, path);
   assert.match(app.headers.find((header) => header.key === 'Content-Security-Policy').value, /frame-src 'self' .*frame-ancestors 'none'|frame-ancestors 'none'.*frame-src 'self' /);

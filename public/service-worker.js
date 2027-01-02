@@ -239,8 +239,8 @@ self.addEventListener('fetch', (event) => {
 
   if (isNetworkOnlyRequest(request, url)) return;
 
-  // (The empty page the spaces run in has a policy of its own, and is no page of the app.)
-  if (request.mode === 'navigate' && (isPublicPageRequest(url) || url.pathname === '/space-frame.html')) return;
+  // (The empty page the spaces run in has a policy of its own, and is no page of the app; so has the page in the side panel of the extension, whose headers must not be kept for the app nor the app's for it.)
+  if (request.mode === 'navigate' && (isPublicPageRequest(url) || ['/space-frame.html', '/panel'].includes(url.pathname))) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstNavigation(event));
