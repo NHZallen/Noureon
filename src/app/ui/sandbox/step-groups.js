@@ -110,8 +110,11 @@ export function createLiveGroups(document, ledger, language) {
   // Where the rows under way are (null: none yet, the rows are still in the list itself).
   let current = null;
 
+  // (A row that is put somewhere else is not a new one: it does not come in again.)
+  const kept = (rows) => { rows.forEach((row) => row.classList.add('is-kept')); return rows; };
   // The rows of a finished stretch become one line, where the first of them stood.
   const close = (holder, rows) => {
+    kept(rows);
     if (rows.length > 1) {
       const place = element(document, 'div');
       holder.insertBefore(place, rows[0]);
@@ -121,10 +124,19 @@ export function createLiveGroups(document, ledger, language) {
   };
 
   return {
+    /** Before anything was said: the rows so far are under way. */
+    begin() {
+      if (current) return;
+      const rows = kept([...ledger.list.children].filter(isRow));
+      current = element(document, 'div', 'step-group-live');
+      ledger.list.append(current);
+      current.append(...rows);
+      ledger.into(current);
+    },
     note(text) {
       const holder = current || ledger.list;
       const rows = [...holder.children].filter(isRow);
-      const thoughts = takeThoughts(rows);
+      const thoughts = kept(takeThoughts(rows));
       thoughts.forEach((row) => row.remove());
       close(holder, rows);
       current = element(document, 'div', 'step-group-live');

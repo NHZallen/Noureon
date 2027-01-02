@@ -4,6 +4,7 @@
 //
 // Only the tabs of the task are there for the model (`scope`): the one the person was on when they asked, and those the model opened. The others are not listed, read or touched.
 
+import { resize } from './pictures.js';
 import { createPointer } from './pointer.js';
 
 const PROTOCOL = '1.3';
@@ -33,11 +34,14 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   };
   const raw = (source, method, params = {}) => chrome.debugger.sendCommand(source, method, params);
   const pointer = createPointer({ run: (tabId, method, params) => raw({ tabId }, method, params), isSeen: async (tabId) => (await chrome.tabs.get(tabId)).active });
-  // A picture as large as the window is on the screen, not twice that: a screen with fine dots would make it four times as heavy for the model, with nothing more to be read in it.
-  async function plainSize(source) {
-    const { result } = await raw(source, 'Runtime.evaluate', { expression: 'JSON.stringify([scrollX, scrollY, innerWidth, innerHeight, devicePixelRatio])', returnByValue: true });
-    const [x, y, width, height, dots] = JSON.parse(result.value);
-    return { clip: { x, y, width, height, scale: Math.min(1, WIDEST / width) / dots } };
+  // A picture as large as the window is on the screen, not twice that: a screen with fine dots would make it four times as heavy for the model, with nothing more to be read in it. It is made smaller here,
+  // after it was taken: asked for smaller (`clip` with a scale), Chrome draws the page itself at that size for a moment, in front of the person (Allen's recording of 2027-01-02, a screen of 125%).
+  async function takePicture(source, params) {
+    const { result } = await raw(source, 'Runtime.evaluate', { expression: 'JSON.stringify([innerWidth, devicePixelRatio])', returnByValue: true }).catch(() => ({ result: {} }));
+    const [width, dots] = JSON.parse(result?.value || '[0,1]');
+    const scale = width ? Math.min(1, WIDEST / width) / dots : 1;
+    const taken = await raw(source, 'Page.captureScreenshot', scale < 0.99 && params.format === 'jpeg' ? { ...params, quality: 92 } : params);
+    return scale < 0.99 ? { ...taken, data: await resize(taken.data, { type: `image/${params.format || 'png'}`, scale, quality: (params.quality || 80) / 100 }) } : taken;
   }
 
   chrome.debugger.onEvent.addListener((source, method, params = {}) => {
@@ -97,7 +101,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     'Target.getTargets': async () => ({ targetInfos: (await scope.tabs()).map(infoOf) }),
     'Target.createTarget': async ({ url = 'about:blank', background = false }) => ({ targetId: targetOf((await scope.create({ url, background })).id) }),
     'Target.attachToTarget': async ({ targetId }) => ({ sessionId: await attach(inScope(targetId)) }),
-    'Target.activateTarget': async ({ targetId }) => { await scope.enter(inScope(targetId)); return {}; },
+    'Target.activateTarget': async ({ targetId }) => { await scope.goTo(inScope(targetId)); return {}; },
     // (Going back from a tab that has no page before it goes to the tab it came from; this one stays for the person. Only `closing` closes.)
     'Target.closeTarget': async ({ targetId }) => { const tabId = inScope(targetId); if (tabId === closing) await chrome.tabs.remove(tabId); return { success: true }; },
     'Target.detachFromTarget': async () => ({})
@@ -112,11 +116,10 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
         return own(params);
       }
       if (method === 'Input.dispatchMouseEvent') await pointer.mouse(sourceOf(sessionId).tabId, params);
-      if (method === 'Page.captureScreenshot' && !params.clip) params = { ...params, ...await plainSize(sourceOf(sessionId)).catch(() => ({})) };
       let timer;
       const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${method} took more than ${limitMs / 1000} s`)), limitMs); });
       try {
-        const answer = await Promise.race([raw(sourceOf(sessionId), method, params).catch((error) => { throw new Error(`${method}: ${plain(error)}`); }), late]);
+        const answer = await Promise.race([(method === 'Page.captureScreenshot' && !params.clip ? takePicture(sourceOf(sessionId), params) : raw(sourceOf(sessionId), method, params)).catch((error) => { throw new Error(`${method}: ${plain(error)}`); }), late]);
         // A tab stays attached between two actions, so Chrome tells of the frames in it only once: who asks later is told again.
         if (method === 'Target.setAutoAttach') for (const { message } of frames.values()) if (message.sessionId === sessionId && !events.includes(message)) events.push(message);
         return answer || {};

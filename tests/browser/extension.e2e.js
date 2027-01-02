@@ -58,23 +58,24 @@ async function withExtension(run) {
   const base = `http://site.localhost:${sitePort}`;
   const folder = await mkdtemp(path.join(os.tmpdir(), 'noureon-extension-'));
   const out = await buildExtension({ site: base, api: apiUrl, out: path.join(folder, 'built'), forTests: true });
-  const context = await chromium.launchPersistentContext(path.join(folder, 'profile'), { executablePath: findChromium(), headless: false, viewport: null, args: ['--headless=new', '--no-sandbox', `--disable-extensions-except=${out}`, `--load-extension=${out}`] });
+  const context = await chromium.launchPersistentContext(path.join(folder, 'profile'), { executablePath: findChromium(), headless: false, viewport: null, args: ['--headless=new', '--no-sandbox', '--force-device-scale-factor=1.25', `--disable-extensions-except=${out}`, `--load-extension=${out}`] });
   try {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
     const shop = context.pages()[0] || await context.newPage();
     await shop.goto(`${base}/shop`);
     const mine = await context.newPage();
     await mine.goto(`${base}/mine`);
-    // (A side panel opens only for a person's press; the same page in a tab behind is the same to everything but the eye.)
-    const panel = await context.newPage();
-    await panel.goto(`chrome-extension://${new URL(worker.url()).host}/panel.html`);
+    // (A side panel opens only for a person's press: here it is a window beside the one it belongs to.)
     await shop.bringToFront();
+    const windowId = await worker.evaluate(async () => (await chrome.windows.getLastFocused({ windowTypes: ['normal'] })).id);
+    const [panel] = await Promise.all([context.waitForEvent('page'), worker.evaluate((id) => { void chrome.windows.create({ url: `panel.html#${id}`, type: 'popup', width: 440, height: 700 }); }, windowId)]);
     const app = panel.frameLocator('#app');
     await app.locator('html').waitFor({ state: 'attached' });
     const frame = () => panel.frames().find((entry) => entry.url().endsWith('/panel'));
     await assert.doesNotReject(panel.waitForFunction(() => document.getElementById('away').hidden));
-    const computer = await frame().evaluate(() => window.link.forReply());
-    await run({ base, links, worker, context, shop, mine, panel, computer, frame });
+    for (let waited = 0; waited < 100 && !(await frame()?.evaluate(() => Boolean(window.link)).catch(() => false)); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    const computer = await frame().evaluate(() => window.link.forReply({ conversationId: 'c1' }));
+    await run({ base, links, worker, context, shop, mine, panel, computer, frame, windowId });
   } finally {
     await context.close();
     await Promise.all([api, site].map((server) => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); }));
@@ -95,7 +96,10 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   assert.match(loader.instruction, /Shop/);
   assert.equal(loader.tools.some((tool) => /login|payment|lend|upload/.test(tool.name)), false);
   const groups = () => worker.evaluate(async () => chrome.tabGroups.query({}));
-  assert.deepEqual(await groups(), [], 'nothing of the browser is touched before the model needs it');
+  assert.deepEqual((await groups()).map((group) => group.title), ['Noureon'], 'the group is there as soon as the panel is open');
+  const before = (await groups())[0].id;
+  // (Everything Chrome is told about a picture: asked for a part of the page or another size, it draws the page so in front of the person for a moment.)
+  await worker.evaluate(() => { const real = chrome.debugger.sendCommand.bind(chrome.debugger); globalThis.pictures = []; chrome.debugger.sendCommand = (to, method, params) => { if (method === 'Page.captureScreenshot') pictures.push(params); return real(to, method, params); }; });
 
   const call = async (name, args = {}) => { loader.stepEvent({ name, args }); const result = await loader.run({ name, args }); return typeof result === 'string' ? result : result.content; };
   const numberOf = (page, name) => Number(new RegExp(`\\[(\\d+)\\] \\w+ "${name}"`).exec(page)?.[1]);
@@ -117,7 +121,7 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   assert.equal(await shop.title(), 'Shop');
 
   // Only the page beside the panel and what the model opens: not the other tab of the person.
-  assert.equal((await groups()).length, 1);
+  assert.deepEqual((await groups()).map((group) => group.id), [before]);
   page = await call('browser_snapshot');
   page = await call('browser_click', { ref: numberOf(page, 'More fruit') });
   assert.match(page, /Plums/);
@@ -136,8 +140,10 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   assert.ok(shots.length >= 3);
   assert.equal(events.some((event) => event.type === 'browser' && event.event !== 'ask' && event.event !== 'answer'), false, 'nothing of a screen or a card is told');
   // The pictures of the steps are on this computer, by the names the message has.
+  const taken = await worker.evaluate(() => pictures);
+  assert.ok(taken.length >= 3 && taken.every((params) => !('clip' in params)), 'the page stays as it is while its picture is taken');
   const pictures = await frame().evaluate((names) => window.link.ask('pictures', { names }), shots.map((event) => event.shot));
-  assert.ok(shots.every((event) => pictures[event.shot].startsWith('data:image/jpeg;base64,')));
+  assert.ok(shots.every((event) => pictures[event.shot].startsWith('data:image/webp;base64,')));
 
   // The chat gets its name, and so does the group. The next message takes the mark back; the same chat goes on in its group, and ❌ says that the person is needed.
   await frame().evaluate(() => window.link.ask('name', { conversation: 'c1', name: 'Fruit' }));
@@ -150,6 +156,43 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   await next.run({ name: 'browser_click', args: { ref: numberOf(then, 'Delete all') } });
   await next.releaseUnused({ through: false });
   assert.deepEqual((await groups()).map((group) => group.title), ['❌ Fruit'], 'one group still');
+}));
+
+test('the group of the tabs: there when the panel opens, one for each chat, and gone with a panel nothing was done in', { timeout: 60_000 }, () => withExtension(async ({ worker, context, shop, mine, panel, frame, windowId }) => {
+  const named = () => worker.evaluate(async () => Promise.all((await chrome.tabGroups.query({})).map(async (group) => [group.title, (await chrome.tabs.query({ groupId: group.id })).map((tab) => tab.title).sort()])));
+  const plain = ([title]) => title.replace(/^[❌✅] /u, '');
+  const groups = async () => (await named()).sort((a, b) => plain(a).localeCompare(plain(b)));
+  const until = async (wanted) => { for (let waited = 0; waited < 40 && JSON.stringify(await groups()) !== JSON.stringify(wanted); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50)); assert.deepEqual(await groups(), wanted); };
+  const send = (id, name) => frame().evaluate(([conversationId, called]) => { window.link.next.nameOf = () => called; return window.link.forReply({ conversationId }); }, [id, name]);
+  const over = (conversation, mark) => frame().evaluate((args) => window.link.ask('over', args), { conversation, mark });
+  await send('c1', 'Fruit');
+  await until([['Fruit', ['Shop']]]);
+  // A reply that needed no page is told of by the panel.
+  await over('c1', 'done');
+  await until([['✅ Fruit', ['Shop']]]);
+  // The next message takes the mark back, also when it is one of another chat; the page it is about goes to the group of that chat.
+  await mine.bringToFront();
+  await send('c1', 'Fruit');
+  await until([['Fruit', ['Mine', 'Shop']]]);
+  await over('c1', 'need');
+  await over('c1', 'done');
+  await until([['❌ Fruit', ['Mine', 'Shop']]]);
+  await send('c2', 'Notes');
+  await until([['Fruit', ['Shop']], ['Notes', ['Mine']]]);
+  await panel.close();
+  await until([['Fruit', ['Shop']], ['Notes', ['Mine']]]);
+  // A panel opened and closed again leaves nothing behind; a group of the person is left alone.
+  const more = await context.newPage();
+  await more.goto(shop.url().replace('/shop', '/more'));
+  const open = async () => (await Promise.all([context.waitForEvent('page'), worker.evaluate((id) => { void chrome.windows.create({ url: `panel.html#${id}`, type: 'popup' }); }, windowId)]))[0];
+  let again = await open();
+  await until([['Fruit', ['Shop']], ['Notes', ['Mine']], ['Noureon', ['More']]]);
+  await again.close();
+  await until([['Fruit', ['Shop']], ['Notes', ['Mine']]]);
+  await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ title: 'More' }); const id = await chrome.tabs.group({ tabIds: [tab.id] }); await chrome.tabGroups.update(id, { title: 'My own' }); });
+  again = await open();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await until([['Fruit', ['Shop']], ['My own', ['More']], ['Notes', ['Mine']]]);
 }));
 
 test('the sites that are off are refused by the extension itself; the other tabs, the page that is worked, and being cut off', { timeout: 60_000 }, () => withExtension(async ({ base, links, worker, mine, shop, computer, frame }) => {

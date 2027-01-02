@@ -1,7 +1,8 @@
 // Small pictures of pages for the panel: the one beside it, the tabs that were in front, and what the page looked like at each step of the work. They stay on this computer, in the storage of the extension:
 // the message in the cloud only has their names. The oldest go when there are too many.
 
-const WIDE = 640;
+// (Large enough to be read when the picture is opened.)
+const WIDE = 1280;
 const SMALL = 200;
 const MOST = 200;
 const LIST = 'pictures';
@@ -15,15 +16,21 @@ export async function pictureOfFront(chrome, windowId, options) {
     }
   }
 }
-async function shrink(blob, width, quality) {
+const shrink = async (blob, width, quality, type = 'image/jpeg') => addressOf(await drawn(blob, (image) => Math.min(1, width / image.width), { type, quality }));
+/** A picture (base64) at another size, as base64. */
+export async function resize(base64, { type, scale, quality }) {
+  const address = await addressOf(await drawn(await (await fetch(`data:${type};base64,${base64}`)).blob(), () => scale, { type, quality }));
+  return address.slice(address.indexOf(',') + 1);
+}
+async function drawn(blob, scaleOf, options) {
   const image = await createImageBitmap(blob);
-  const scale = Math.min(1, width / image.width);
+  const scale = scaleOf(image);
   const canvas = new OffscreenCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
   const context = canvas.getContext('2d');
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
-  return addressOf(await canvas.convertToBlob({ type: 'image/jpeg', quality }));
+  return canvas.convertToBlob(options);
 }
 async function addressOf(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -67,7 +74,7 @@ export function createPictures({ chrome }) {
     keep(mime, base64) {
       const name = crypto.randomUUID();
       writing = writing.then(async () => {
-        const data = await shrink(await (await fetch(`data:${mime};base64,${base64}`)).blob(), WIDE, 0.6);
+        const data = await shrink(await (await fetch(`data:${mime};base64,${base64}`)).blob(), WIDE, 0.72, 'image/webp');
         const { [LIST]: list = [] } = await chrome.storage.local.get(LIST);
         list.push(name);
         const old = list.splice(0, Math.max(0, list.length - MOST));

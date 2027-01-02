@@ -7,6 +7,8 @@ const words = (key) => chrome.i18n.getMessage(key);
 document.getElementById('away-text').textContent = words('away');
 again.textContent = words('again');
 
+// What the page may ask of this extension (src/app/runtime/side-panel/panel-link.js, `NEEDS`): one more with every change the page cannot do without.
+const SPEAKS = 2;
 const LOAD_MS = 20_000;
 let timer = null;
 let heardOf = false;
@@ -47,7 +49,7 @@ window.addEventListener('message', (event) => {
   const message = event.data || {};
   heardOf = true;
   away.hidden = true;
-  if (message.noureon === 'hello?') { say({ noureon: 'hello', device: own }); if (beside) say({ noureon: 'beside', page: beside.page, work: beside.work }); }
+  if (message.noureon === 'hello?') { say({ noureon: 'hello', device: own, speaks: SPEAKS, version: chrome.runtime.getManifest().version }); if (beside) say({ noureon: 'beside', page: beside.page, work: beside.work }); }
   // (The page is the one of the website until its own interface for the panel is there.)
   if (message.noureon === 'drawn') document.body.classList.add('is-drawn');
   if (message.noureon === 'ticket') port.postMessage({ type: 'ticket', server: message.server, ticket: message.ticket });

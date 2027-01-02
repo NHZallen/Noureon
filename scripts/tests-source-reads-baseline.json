@@ -87,7 +87,6 @@
   "tests/streaming-text-frame-queue.test.js": 1,
   "tests/structure/runtime-contracts.test.js": 3,
   "tests/structure/shell-boundaries.test.js": 2,
-  "tests/styles/motion-rules.test.js": 1,
   "tests/submit-input-preparation-lifecycle.test.js": 1,
   "tests/supabase-auth-bridge.test.js": 3,
   "tests/time-distribution-chart-data.test.js": 1,

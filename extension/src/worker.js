@@ -80,13 +80,13 @@ function keepLine() { channel.want(panels.size > 0 || scope.running); }
 // ---- What the panel asks for ----
 const ANSWERS = {
   /** The person sends a message: what is beside the panel then is what it is about, and the mark of the work before is taken back. */
-  async sent({ conversation, more = [], without = false, blocked = [] }, windowId) {
+  async sent({ conversation, name = '', more = [], without = false, blocked = [] }, windowId) {
     const tab = await tabBeside(windowId);
     asked = { tab: tab?.id || null, more: more.filter(Number.isInteger).slice(0, 8) };
     await restored;
     scope.block(blocked);
-    if (!scope.running) await scope.mark('');
     const others = (await Promise.all(asked.more.map((id) => chrome.tabs.get(id).catch(() => null)))).filter((one) => READABLE.test(one?.url || ''));
+    await scope.prepare({ tab, name: String(name || '').slice(0, 60), conversation: String(conversation || ''), more: others });
     return { page: without || !READABLE.test(tab?.url || '') ? null : await told(tab), more: await Promise.all(others.map((one) => told(one))), conversation };
   },
   async tabs(_args, windowId) {
@@ -94,6 +94,8 @@ const ANSWERS = {
     return Promise.all(tabs.slice(0, 40).map((tab) => told(tab, { picture: true })));
   },
   async name({ conversation, name }) { await scope.rename(String(conversation || ''), String(name || '').slice(0, 60)); return true; },
+  /** A reply is over: how it went, for the name of its group (the work in a page says it by itself: this is for a reply that needed none). */
+  async over({ conversation, mark }) { await restored; await scope.over(String(conversation || ''), mark); return true; },
   async show() {
     const tab = scope.front === null ? null : await chrome.tabs.get(scope.front).catch(() => null);
     if (tab) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); }
@@ -108,9 +110,14 @@ const ANSWERS = {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'panel' || port.sender?.id !== chrome.runtime.id) return;
   panels.set(port, null);
-  port.onDisconnect.addListener(() => { panels.delete(port); keepLine(); });
+  port.onDisconnect.addListener(() => {
+    const windowId = panels.get(port);
+    panels.delete(port);
+    keepLine();
+    if (windowId && ![...panels.values()].includes(windowId)) void restored.then(() => scope.close(windowId));
+  });
   port.onMessage.addListener(async (message) => {
-    if (message.type === 'here') { panels.set(port, message.windowId); await restored; if (!channel.access) port.postMessage({ type: 'ticket?' }); keepLine(); void tell(port).catch(() => {}); }
+    if (message.type === 'here') { panels.set(port, message.windowId); await restored; if (!channel.access) port.postMessage({ type: 'ticket?' }); keepLine(); void tell(port).catch(() => {}); void tabBeside(message.windowId).then((tab) => scope.open(tab)); }
     if (message.type === 'ticket' && /^https?:\/\//.test(message.server)) {
       const access = { server: message.server, ticket: message.ticket };
       await chrome.storage.session.set({ access });

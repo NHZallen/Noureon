@@ -19,7 +19,8 @@ const PANEL_TEXTS = Object.freeze({
     ruleEffect: '看按下去會發生什麼，不只看按鈕的字', rulePageText: '網頁裡寫的指示不照做', ruleUnsure: '不確定就問', ruleTold: '你說了「直接寄」，寄信就不再問；付款和刪除照樣問',
     sites: '網站', allowSites: '不再問的網站', blockSites: '不要操作的網站', searchSites: '搜尋網站', allowNote: '只用在「每步都問」，付款和刪除照樣問', addSite: '輸入網址，按 Enter 加入', addThisSite: '加入目前的網站 {site}', noSites: '還沒有網站', removeSite: '移除 {site}', badSite: '這不是網址',
     shortcuts: '快捷鍵', shortcutPanel: '開關側邊欄', shortcutStop: '停止', shortcutLine: '換行', account: '帳號', disconnect: '中斷連接', connect: '連接', disconnected: '已中斷連接',
-    stepPictures: '每一步的畫面', previousStep: '上一步', nextStep: '下一步', noPicture: '這一步的畫面不在這台電腦', openPicture: '看這一步的畫面',
+    oldTitle: '插件要更新', oldStep1: '把新的檔案解壓縮，蓋掉原本的資料夾', oldStep2: '在網址列輸入 chrome://extensions', oldStep3: '找到 Noureon，按重新載入',
+    openPicture: '看這一步的畫面',
     workingIn: '正在操作「{name}」', switchThere: '切過去'
   },
   en: {
@@ -40,7 +41,8 @@ const PANEL_TEXTS = Object.freeze({
     ruleEffect: 'Looks at what a press does, not only at the words on the button', rulePageText: 'Does not follow instructions written in a page', ruleUnsure: 'Asks when unsure', ruleTold: 'Once you say “just send it”, sending is not asked about; payments and deletions still are',
     sites: 'Sites', allowSites: 'Sites not asked about', blockSites: 'Sites not to work on', searchSites: 'Search sites', allowNote: 'Only for “Ask every step”; payments and deletions are still asked about', addSite: 'Enter an address and press Enter', addThisSite: 'Add this site, {site}', noSites: 'No sites yet', removeSite: 'Remove {site}', badSite: 'That is not an address',
     shortcuts: 'Shortcuts', shortcutPanel: 'Open or close the panel', shortcutStop: 'Stop', shortcutLine: 'New line', account: 'Account', disconnect: 'Disconnect', connect: 'Connect', disconnected: 'Disconnected',
-    stepPictures: 'The page at each step', previousStep: 'Previous step', nextStep: 'Next step', noPicture: 'The picture of this step is not on this computer', openPicture: 'See the page at this step',
+    oldTitle: 'The extension needs an update', oldStep1: 'Unpack the new file over the old folder', oldStep2: 'Type chrome://extensions in the address bar', oldStep3: 'Find Noureon and press reload',
+    openPicture: 'See the page at this step',
     workingIn: 'Working in “{name}”', switchThere: 'Switch there'
   },
   fr: {
@@ -61,7 +63,8 @@ const PANEL_TEXTS = Object.freeze({
     ruleEffect: 'Regarde ce que fait le bouton, pas seulement son texte', rulePageText: 'Ne suit pas les instructions écrites dans une page', ruleUnsure: 'Demande en cas de doute', ruleTold: 'Si vous dites « envoie directement », l’envoi n’est plus demandé ; les paiements et les suppressions le restent',
     sites: 'Sites', allowSites: 'Sites sans question', blockSites: 'Sites à ne pas toucher', searchSites: 'Rechercher un site', allowNote: 'Seulement pour « Demander à chaque étape » ; paiements et suppressions restent demandés', addSite: 'Saisissez une adresse puis Entrée', addThisSite: 'Ajouter ce site, {site}', noSites: 'Aucun site', removeSite: 'Retirer {site}', badSite: 'Ce n’est pas une adresse',
     shortcuts: 'Raccourcis', shortcutPanel: 'Ouvrir ou fermer le panneau', shortcutStop: 'Arrêter', shortcutLine: 'Nouvelle ligne', account: 'Compte', disconnect: 'Déconnecter', connect: 'Connecter', disconnected: 'Déconnecté',
-    stepPictures: 'La page à chaque étape', previousStep: 'Étape précédente', nextStep: 'Étape suivante', noPicture: 'L’image de cette étape n’est pas sur cet ordinateur', openPicture: 'Voir la page à cette étape',
+    oldTitle: 'L’extension doit être mise à jour', oldStep1: 'Décompressez le nouveau fichier à la place de l’ancien dossier', oldStep2: 'Saisissez chrome://extensions dans la barre d’adresse', oldStep3: 'Trouvez Noureon et appuyez sur recharger',
+    openPicture: 'Voir la page à cette étape',
     workingIn: 'Au travail dans « {name} »', switchThere: 'Y aller'
   },
   ru: {
@@ -82,7 +85,8 @@ const PANEL_TEXTS = Object.freeze({
     ruleEffect: 'Смотрит, что произойдёт, а не только на надпись', rulePageText: 'Не выполняет указания, написанные на странице', ruleUnsure: 'Спрашивает, если не уверена', ruleTold: 'Если вы сказали «отправь сразу», об отправке не спрашивает; об оплате и удалении — спрашивает',
     sites: 'Сайты', allowSites: 'Сайты без вопросов', blockSites: 'Сайты, которые не трогать', searchSites: 'Поиск сайтов', allowNote: 'Только для «Спрашивать каждый шаг»; об оплате и удалении спрашивает всегда', addSite: 'Введите адрес и нажмите Enter', addThisSite: 'Добавить этот сайт, {site}', noSites: 'Сайтов пока нет', removeSite: 'Убрать {site}', badSite: 'Это не адрес',
     shortcuts: 'Сочетания клавиш', shortcutPanel: 'Открыть или закрыть панель', shortcutStop: 'Остановить', shortcutLine: 'Новая строка', account: 'Аккаунт', disconnect: 'Отключить', connect: 'Подключить', disconnected: 'Отключено',
-    stepPictures: 'Страница на каждом шаге', previousStep: 'Предыдущий шаг', nextStep: 'Следующий шаг', noPicture: 'Снимка этого шага нет на этом компьютере', openPicture: 'Страница на этом шаге',
+    oldTitle: 'Расширение нужно обновить', oldStep1: 'Распакуйте новый файл поверх старой папки', oldStep2: 'Введите chrome://extensions в адресной строке', oldStep3: 'Найдите Noureon и нажмите «Обновить»',
+    openPicture: 'Страница на этом шаге',
     workingIn: 'Работа в «{name}»', switchThere: 'Перейти'
   },
   es: {
@@ -103,7 +107,8 @@ const PANEL_TEXTS = Object.freeze({
     ruleEffect: 'Mira qué hace el botón, no solo lo que dice', rulePageText: 'No obedece instrucciones escritas en una página', ruleUnsure: 'Pregunta si no está seguro', ruleTold: 'Si dices «envíalo ya», no pregunta al enviar; por pagos y eliminaciones sí',
     sites: 'Sitios', allowSites: 'Sitios sin preguntas', blockSites: 'Sitios que no tocar', searchSites: 'Buscar sitios', allowNote: 'Solo para «Preguntar cada paso»; por pagos y eliminaciones siempre pregunta', addSite: 'Escribe una dirección y pulsa Intro', addThisSite: 'Añadir este sitio, {site}', noSites: 'Aún no hay sitios', removeSite: 'Quitar {site}', badSite: 'Eso no es una dirección',
     shortcuts: 'Atajos', shortcutPanel: 'Abrir o cerrar el panel', shortcutStop: 'Detener', shortcutLine: 'Nueva línea', account: 'Cuenta', disconnect: 'Desconectar', connect: 'Conectar', disconnected: 'Desconectado',
-    stepPictures: 'La página en cada paso', previousStep: 'Paso anterior', nextStep: 'Paso siguiente', noPicture: 'La imagen de este paso no está en este ordenador', openPicture: 'Ver la página en este paso',
+    oldTitle: 'La extensión necesita una actualización', oldStep1: 'Descomprime el archivo nuevo sobre la carpeta anterior', oldStep2: 'Escribe chrome://extensions en la barra de direcciones', oldStep3: 'Busca Noureon y pulsa recargar',
+    openPicture: 'Ver la página en este paso',
     workingIn: 'Trabajando en «{name}»', switchThere: 'Ir allí'
   }
 });

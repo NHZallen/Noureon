@@ -183,10 +183,6 @@ html[data-side-panel] .pn-rules .pn-icon svg { width: 1rem; height: 1rem; }
 .pn-bt { flex: none; height: 2.125rem; padding: 0 1rem; border: var(--pn-line); border-radius: 999px; background: transparent; color: var(--text-primary); font: inherit; font-size: 0.875rem; white-space: nowrap; cursor: pointer; }
 .pn-bt:active { transform: scale(0.98); }
 @media (hover: hover) { .pn-bt:hover { background: var(--hover-bg); } }
-.pn-big { display: grid; place-items: center; width: 100%; min-height: 10rem; overflow: hidden; border: var(--pn-line); border-radius: 0.875rem; color: var(--text-tertiary); font-size: 0.875rem; text-align: center; }
-.pn-big img { display: block; width: 100%; }
-.pn-vn { display: flex; align-items: center; gap: 0.625rem; padding: 0.875rem 0 0.375rem; }
-.pn-vn > span { flex: 1; text-align: center; }
 
 /* ---- "@" and "/": the list of the message box is a page over the chat, the box stays under it ---- */
 html[data-side-panel] .cli-menu { position: fixed; top: 0; right: 0; bottom: var(--pn-box, 7rem) !important; left: 0; z-index: 30; max-height: none !important; border: 0; border-radius: 0; background: var(--chat-bg); box-shadow: none; }
@@ -207,17 +203,30 @@ html[data-side-panel] .sandbox-run-summary { font-size: 0.8125rem; }
 /* (Under way the rows themselves say what is being done.) */
 html[data-side-panel] .ledger-row.is-grouped.is-running > .ledger-row-head { display: none; }
 html[data-side-panel] .step-note { font-size: 0.9375rem; }
-html[data-side-panel] .ledger-row.step-group > .ledger-row-head { display: none; }
-html[data-side-panel] .ledger-row.step-group > .step-group-rows { padding: 0; }
-html[data-side-panel] .step-group-live > .ledger-row.is-earlier { display: block; }
-html[data-side-panel] .ledger-row[data-kind^='own-'] { position: relative; }
+html[data-side-panel] .ledger-row[data-kind^='own-']:not(.step-group) { position: relative; }
 html[data-side-panel] .ledger-row[data-kind^='own-'] > .ledger-row-head { min-height: 2.625rem; font-size: 0.875rem; }
 html[data-side-panel] .ledger-row[data-kind^='own-'] > .ledger-row-head .ledger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-side-panel] .ledger-row[data-kind^='own-'] > .ledger-row-head .ledger-time { display: none; }
+html[data-side-panel] .ledger-row.step-group > .step-group-rows { padding-left: 0; }
+html[data-side-panel] #message-list .ledger-row > .ledger-row-head { font-size: 0.875rem; }
+/* (A narrow window: the arrows stand under the picture, not on it.) */
+html[data-side-panel] .pv-turn { top: auto; bottom: 1.25rem; }
+html[data-side-panel] .pv-turn[data-way="back"] { left: calc(50% - 3.125rem); }
+html[data-side-panel] .pv-turn[data-way="on"] { right: calc(50% - 3.125rem); }
+html[data-side-panel] .pv-turn:disabled { visibility: visible; opacity: 0.4; }
 /* The line from one step to the next. */
 html[data-side-panel] .ledger-row[data-kind^='own-']:has(+ .ledger-row[data-kind^='own-'])::before { content: ""; position: absolute; top: 1.95rem; bottom: -0.7rem; left: var(--pn-thread, 0.55rem); width: 1px; background: var(--border-color); }
-.pn-shot { flex: none; width: 3.375rem; height: 2.125rem; margin-left: auto; padding: 0; overflow: hidden; border: var(--pn-line); border-radius: 0.4375rem; background: var(--hover-bg); cursor: pointer; }
+.pn-shot { flex: none; width: 2.875rem; height: 1.8125rem; padding: 0; overflow: hidden; border: var(--pn-line); border-radius: 0.375rem; background: var(--hover-bg); cursor: pointer; }
+.pn-shot.is-own { margin-left: auto; }
 .pn-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+/* The last pictures of the steps a line stands for; open, the steps have their own. */
+.pn-strip { display: inline-flex; flex: none; align-items: center; gap: 0.25rem; margin-left: auto; }
+.pn-more { margin-right: 0.125rem; color: var(--text-secondary); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+html[data-side-panel] :is(.step-group, .sandbox-run-details)[open]:not([data-closing]) > summary > .pn-strip, .ledger-row-head:has(> .pn-strip) > .pn-shot.is-own { display: none; }
+html[data-side-panel] .ledger-row-head:has(> .pn-strip) { align-items: center; min-height: 2.125rem; }
+html[data-side-panel] .ledger-row-head:has(> .pn-strip) > .ledger-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-side-panel] .sandbox-run-summary:has(> .pn-strip) { display: flex; min-height: 2.125rem; }
+html[data-side-panel] .sandbox-run-summary > .pn-strip { order: 1; }
 @media (hover: hover) { .pn-shot:hover { border-color: var(--text-tertiary); } }
 
 /* ---- What it asks ---- */
@@ -230,3 +239,7 @@ html[data-side-panel] .bpanel-row { gap: 0.625rem; margin-top: 0; }
 html[data-side-panel] .bpanel-button { min-width: 0; padding: 0 0.625rem; white-space: nowrap; }
 html[data-side-panel] .bpanel-link { align-self: center; height: auto; padding: 0.125rem 0.625rem; }
 @media (prefers-reduced-motion: reduce) { html[data-side-panel] .bpanel { animation: none; } }
+
+/* ---- The extension is an old one ---- */
+.pn-steps { margin: 0.5rem 0 0; padding-left: 1.5rem; font-size: 0.9375rem; line-height: 1.6; }
+.pn-steps li { padding: 0.25rem 0; }

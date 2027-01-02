@@ -465,9 +465,12 @@ export function createSandboxLedger({ document, host, before = null, language = 
   // call) open it again, and it is then left open until the reply ends: a list that opens and shuts at every step is worse than one that stays open.
   let foldedForAnswer = false;
   let wroteBetween = false;
+  // The work is in the person's own browser (the side panel of the extension): the steps are what is looked at there, and the models say as text what they go on to do. So the list folds only when the words are
+  // more than such a line (`long`): folded at the first word it was gone and back again at every line (Allen's recording of 2027-01-02).
+  let ownWork = false;
   const handle = (event) => {
       if (event.type === 'answer-words') {
-        if (!wroteBetween && line && line.state === 'running' && line.isOpen) {
+        if (!wroteBetween && (!ownWork || event.long) && line && line.state === 'running' && line.isOpen) {
           line.setOpen(false);
           foldedForAnswer = true;
         }
@@ -499,7 +502,13 @@ export function createSandboxLedger({ document, host, before = null, language = 
       } else if (event.type === 'skill' || event.type === 'memory') {
         // The model loads a skill, or looks up or writes the memory: a row of its own (its own icon), over when the call has its answer.
         // (The steps in the person's own browser are to be seen as they are done: the list stands open.)
-        if (OWN_STEP_KINDS[event.key] && line && !line.node.classList.contains('is-grouped')) { line.node.classList.add('is-grouped'); line.setOpen(true); }
+        // Of the steps since the last words the one that runs is seen, as after words.
+        if (OWN_STEP_KINDS[event.key] && !ownWork) {
+          ownWork = true;
+          groups ||= createLiveGroups(document, list, language);
+          groups.begin();
+          if (line && !line.node.classList.contains('is-grouped')) { line.node.classList.add('is-grouped'); line.setOpen(true); }
+        }
         // (The row that said the model was writing this very call goes on as its row: one clock for the whole of it.)
         if (list.current?.draft && list.current.label === event.label) list.current.draft = false; else begin(event.label, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write' }[event.key] || OWN_STEP_KINDS[event.key] || 'skill' });
       } else if (event.type === 'step-shot') {
@@ -522,7 +531,7 @@ export function createSandboxLedger({ document, host, before = null, language = 
         // What the model said before it goes on: the words stand here, and what was done since the words before is one line.
         endCurrent();
         list.foldFinished();
-        const first = !groups;
+        const first = !line?.node.classList.contains('is-grouped');
         groups ||= createLiveGroups(document, list, language);
         groups.note(event.text);
         // The words are to be read, so the list opens (once: a reader who shuts it again is left be).

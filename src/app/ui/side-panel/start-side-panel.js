@@ -14,8 +14,16 @@ import { readBesidePageWith } from '../../runtime/side-panel/beside-page.js';
 import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
 import { panelText } from './panel-texts.js';
 import { MODE_ICONS, createSettingPages } from './setting-pages.js';
-import { createStepPages } from './step-pages.js';
+import { createStepFollower } from './follow-steps.js';
+import { createStepPictures } from './step-pages.js';
 
+/** The extension that is installed is older than the panel: loaded by hand, Chrome does not bring it up to date. */
+const oldPage = ({ document, text }) => ({ body }) => {
+  const steps = make(document, 'ol', 'pn-steps');
+  steps.append(...['oldStep1', 'oldStep2', 'oldStep3'].map((key) => make(document, 'li', '', text(key))));
+  body.append(steps);
+  return { title: text('oldTitle') };
+};
 const PAGE_IDEAS = [['list', 'sumUp'], ['search', 'whatCanDo'], ['globe', 'translate']];
 
 export async function startSidePanel(app) {
@@ -34,6 +42,7 @@ export async function startSidePanel(app) {
   const { chooseModel } = createPickerChoices({ ...app, models: app.models, getConfig: app.configAccess.getConfig, getI18n: () => app.i18n, getModelReasoningConfig, normalizeReasoningEffort, afterPaint: (act) => win.setTimeout(act, 0) });
   const open = () => app.getActiveConversation();
   link.next.mode = (id) => modeOfChat(id, app.configAccess.getConfig());
+  link.next.nameOf = (id) => { const chat = open(); return chat?.id === id && !isNew() ? chat.title || '' : ''; };
   link.next.blocked = () => app.configAccess.getConfig().browserBlock || [];
   const isNew = () => !list.querySelector('.message-item');
   const ctx = {
@@ -70,8 +79,13 @@ export async function startSidePanel(app) {
   };
 
   // ---- The full pages
-  const pages = createPages({ document, root: document.getElementById('app-container') || document.body, text, builders: { ...createChatPages(ctx), add: createAddPage(ctx), ...createSettingPages(ctx), ...createStepPages(ctx) } });
+  const pages = createPages({ document, root: document.getElementById('app-container') || document.body, text, builders: { ...createChatPages(ctx), add: createAddPage(ctx), ...createSettingPages(ctx), old: oldPage(ctx) } });
   ctx.pages = pages;
+  const follower = createStepFollower({ document, win });
+  ctx.stepsChanged = () => follower.changed();
+  createStepPictures(ctx);
+  let toldOld = false;
+  const tellOld = () => { if (!link.old || toldOld) return; toldOld = true; pages.show('old'); };
 
   // ---- The header
   const head = make(document, 'header', 'pn-hd pn-top');
@@ -180,8 +194,20 @@ export async function startSidePanel(app) {
       button.setAttribute('aria-label', text(key));
     }
   }
+  // A reply is over: the group of the tabs says how it went, also when no page was needed. (One the person stopped says nothing.)
+  let replying = '';
+  function tellOver(chat) {
+    const now = app.isReplying() ? chat?.id || '' : '';
+    if (now === replying) return;
+    const was = replying;
+    replying = now;
+    if (!was || app.wasStopped()) return;
+    const last = app.getConversations().find((one) => one.id === was)?.messages?.at(-1);
+    if (last?.role === 'model') void link.ask('over', { conversation: was, mark: last.metadata?.replyNotice ? 'need' : 'done' });
+  }
   function draw() {
     nameButtons();
+    tellOver(open());
     const chat = open();
     const fresh = isNew();
     if (chat?.id !== chatSeen) { chatSeen = chat?.id; link.next.without = false; }
@@ -214,9 +240,10 @@ export async function startSidePanel(app) {
     const id = page ? `${page.tabId} ${page.url}` : '';
     if (id !== besideId) { besideId = id; link.next.without = false; }
     link.next.more = link.next.more.filter((tab) => tab.tabId !== page?.tabId);
+    tellOld();
     refresh();
   });
-  link.onSent(() => { link.next.more = []; link.next.without = false; refresh(); });
+  link.onSent(() => { follower.sent(); link.next.more = []; link.next.without = false; refresh(); });
   addListSources(ctx);
   // Esc stops what is going on (a page or a list that is open takes it first).
   document.addEventListener('keydown', (event) => {

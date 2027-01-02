@@ -110,8 +110,10 @@ export async function openPictures({ pictures, at = 0, language, gifSpeed = '', 
   };
   const tell = () => {
     const one = pictures[now];
-    about.hidden = !one.page;
-    if (one.page) {
+    about.hidden = !one.page && !one.title;
+    site.hidden = !one.page;
+    if (!one.page) about.removeAttribute('href');
+    else {
       about.href = one.page;
       about.setAttribute('aria-label', `${words.openPage}: ${one.from || one.page}`);
       const host = URL.canParse?.(one.page) ? new URL(one.page).hostname : '';

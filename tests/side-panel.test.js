@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPanelLink } from '../src/app/runtime/side-panel/panel-link.js';
+import { NEEDS, createPanelLink } from '../src/app/runtime/side-panel/panel-link.js';
 import { modeOfChat, setModeOfChat } from '../src/app/runtime/side-panel/chat-modes.js';
 import { siteOf, withSite } from '../src/shared/browser/asking.js';
 import { groupChats } from '../src/app/ui/side-panel/chat-pages.js';
@@ -48,12 +48,23 @@ test('the extension gets a ticket when it says hello, and the page beside the pa
   // The tabs that were added go with it (not the page itself a second time), and the mode of the chat; what was added is for one message.
   link.next.mode = (id) => (id === 'c1' ? 'ask' : 'auto');
   link.next.more = [{ tabId: 2 }];
+  link.next.nameOf = () => 'Chat';
   let sent = 0;
   link.onSent(() => { sent += 1; });
   const mail = { tabId: 2, title: 'Mail', url: 'https://mail.test/', readable: true };
   assert.deepEqual(await answer({ page: shop, more: [shop, mail] }), { id: DEVICE, mode: 'ask', page: { title: 'Shop', url: 'https://shop.test/' }, more: [{ title: 'Mail', url: 'https://mail.test/' }] });
-  assert.deepEqual(said.at(-1).args, { conversation: 'c1', more: [2], without: false, blocked: [] });
+  assert.deepEqual(said.at(-1).args, { conversation: 'c1', name: 'Chat', more: [2], without: false, blocked: [] });
   assert.equal(sent, 1);
+});
+
+test('an extension from before the page is known by what it says of itself', () => {
+  const { win, tell } = windowIn();
+  const link = createPanelLink({ win, askTicket: async () => null });
+  assert.equal(link.old, false, 'nothing is said before it was heard of');
+  tell({ noureon: 'hello', device: DEVICE });
+  assert.equal(link.old, true);
+  tell({ noureon: 'hello', device: DEVICE, speaks: NEEDS, version: '0.2.0' });
+  assert.deepEqual([link.old, link.version], [false, '0.2.0']);
 });
 
 test('without a ticket (signed out, or not allowed) there is no computer; signing in gets one', async () => {

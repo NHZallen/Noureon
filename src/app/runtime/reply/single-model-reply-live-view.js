@@ -14,6 +14,9 @@ import { MAX_NOTE_CHARS, createReplyTimeline } from '../../../shared/run-record/
 import { createDrawStage } from '../../ui/sandbox/draw-stage.js';
 import { createFileSkeleton } from '../../ui/files/file-skeleton.js';
 
+// Words longer than this are not one line said between two steps.
+const LINE_CHARS = 140;
+
 /**
  * `serverRun`: the run of the server when it makes the reply (its questions to the person are answered through it). `madeHere`: the server
  * did not take the reply, and its line says so. `getRunStartedAt`: when the reply began (the server's clock for a reply it makes).
@@ -32,6 +35,7 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   let wordsSinceStep = 0;
   // Whether words have come since the last step (the step list was told, once).
   let writing = false;
+  let written = 0;
   // What is said while it thinks: that it thinks, or what about (the server tells it for a reply that makes a space).
   let thinkingLabel = sandboxText(language, 'thinkingLive');
   // Whether any of the answer has arrived (stopping before it leaves the thinking interrupted).
@@ -109,9 +113,12 @@ export function createReplyLiveView({ targetElement, getDocument, getConfig, lan
   // Words written as text are the answer: what a model says between its calls goes in the calls (shared/run-record/narration.js). So the step list folds at the first
   // of them, however short the answer and however long it thought; one that wrote a line between steps all the same is told by the note that follows.
   const wrote = (chunk = '') => {
-    if (frozen || writing || !String(chunk).trim()) return;
+    if (frozen || (!writing && !String(chunk).trim())) return;
+    const before = writing ? written : 0;
+    written = before + String(chunk).length;
+    const long = written > LINE_CHARS && before <= LINE_CHARS;
+    if (!writing || long) liveRun?.event(long ? { type: 'answer-words', long } : { type: 'answer-words' });
     writing = true;
-    liveRun?.event({ type: 'answer-words' });
   };
 
   // Words of the answer arrived: the thinking is over, and (the first time) the "Working" line ends and says how long it took.

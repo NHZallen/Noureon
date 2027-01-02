@@ -88,6 +88,26 @@ test('the panel: the page beside it, its full pages, a message with that page ab
     await app.getByText('Sum up this page').click();
     await app.getByText('Three bowls are cheaper.').waitFor();
     assert.equal(await app.locator('.pn-beside').innerText(), 'Winter sale');
+    // The pictures of the steps: the last three of them at the end of the line that stands for the steps, and a press shows them large, one after the other.
+    const shots = Array.from({ length: 5 }, (_, at) => `00000000-0000-4000-8000-00000000000${at}`);
+    await worker.evaluate(async (names) => {
+      const canvas = new OffscreenCanvas(64, 36);
+      canvas.getContext('2d').fillRect(0, 0, 64, 36);
+      const data = `data:image/webp;base64,${btoa(String.fromCharCode(...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp' })).arrayBuffer())))}`;
+      await chrome.storage.local.set(Object.fromEntries(names.map((name) => [`picture:${name}`, data])));
+    }, shots);
+    await app.locator('.message-item').last().evaluate((item, names) => {
+      item.insertAdjacentHTML('afterbegin', `<details class="sandbox-run-details"><summary class="sandbox-run-summary">Worked</summary><div>${names.map((name, at) => `<div class="ledger-row" data-kind="own-look" data-shot="${name}"><div class="ledger-row-head"><span class="ledger-label">Step ${at + 1}</span></div></div>`).join('')}</div></details>`);
+    }, shots);
+    const strip = app.locator('.sandbox-run-summary .pn-strip');
+    await strip.waitFor();
+    assert.deepEqual([await strip.innerText(), await strip.locator('.pn-shot').count()], ['+2', 3]);
+    await strip.locator('.pn-shot').first().click();
+    await app.locator('.pv-title').getByText('3 / 5 · Step 3').waitFor();
+    await panel.keyboard.press('ArrowRight');
+    await app.locator('.pv-title').getByText('4 / 5 · Step 4').waitFor();
+    await panel.keyboard.press('Escape');
+    await app.locator('.pv').waitFor({ state: 'detached' });
     await title.click();
     assert.match(await sheet.innerText(), /This chat[\s\S]*Delete chat/);
     await panel.keyboard.press('Escape');

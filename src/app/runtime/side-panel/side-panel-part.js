@@ -12,7 +12,10 @@ const TRIES = 40;
 export function startSidePanelPart(app, win = globalThis) {
   keepAllowedSites(app);
   if (isSidePanel(win)) {
-    return import('../../ui/side-panel/start-side-panel.js').then(({ startSidePanel }) => startSidePanel({ ...app, models: MODELS, isReplying: () => replyUnderWay(app.getAbortController()), stopReply: () => app.getAbortController()?.abort() }))
+    // (The controller is taken away when the reply is over: what became of the last one is remembered.)
+    let last = null;
+    const controller = () => { const now = app.getAbortController(); if (now) last = now; return now; };
+    return import('../../ui/side-panel/start-side-panel.js').then(({ startSidePanel }) => startSidePanel({ ...app, models: MODELS, isReplying: () => replyUnderWay(controller()), wasStopped: () => last?.signal?.aborted === true, stopReply: () => app.getAbortController()?.abort() }))
       .catch((error) => console.warn('The interface of the side panel did not start.', error));
   }
   const url = new URL(win.location.href);

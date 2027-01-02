@@ -27,6 +27,7 @@
 .ledger-list { display: flex; flex-direction: column; gap: 0.1rem; }
 
 .ledger-row { animation: ledger-in 0.18s ease; }
+.ledger-row.is-kept { animation: none; }
 
 @keyframes ledger-in {
     from { opacity: 0; transform: translateY(3px); }
