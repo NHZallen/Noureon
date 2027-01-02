@@ -4,7 +4,7 @@
 // keys): the skills' own table is loaded only with the page.
 
 import { MAX_INVOKED_SKILLS, skillIndicatorId } from '../../../data/skill-prompt.js';
-import { skillTitle } from '../../../data/skill-catalog.js';
+import { skillDescription, skillTitle } from '../../../data/skill-catalog.js';
 import { skillIcon, skillMark } from '../../ui/cli/cli-icons.js';
 import { createMentionList } from '../../ui/composer/mention-list.js';
 import { cliText } from '../cli/cli-texts.js';
@@ -61,12 +61,13 @@ export function createSkillMode({ document, messageInput, getConfig, getUiLangua
   const list = createMentionList({
     document, messageInput, id: 'skill-slash-menu', sign: SLASH, mark: '/', header: () => t('slashHeader'),
     find: (query) => {
-      // The skills the person pasted come from the cloud: asked for once, and the list is drawn again when they are here.
-      if (skillStore && !skillStore.loaded) void skillStore.list().then(() => { if (list.isOpen()) list.evaluate(); }).catch(() => {});
+      // The skills the person pasted come from the cloud: asked for when the list opens, and it is drawn again when they are here. (Not at each drawing: without an account of the cloud the answer comes at once
+      // and nothing is ever loaded, and the list was drawn for ever.)
+      if (skillStore && !skillStore.loaded && !list.isOpen()) void skillStore.list().then(() => { if (list.isOpen()) list.evaluate(); }).catch(() => {});
       const all = skills();
       const needle = query.trim().toLowerCase();
       const rows = all.filter((skill) => `${skill.name} ${titleOf(skill)}`.toLowerCase().includes(needle))
-        .map((skill) => ({ key: skill.name, icon: skillMark(skill.name, titleOf(skill), 22), name: titleOf(skill), kind: t('slashLabel'), choose: () => choose(skill.name) }));
+        .map((skill) => ({ key: skill.name, icon: skillMark(skill.name, titleOf(skill), 22), name: titleOf(skill), note: skillDescription(skill, language()), kind: t('slashLabel'), choose: () => choose(skill.name) }));
       if (rows.length) return { rows };
       return { rows, none: all.length ? { text: t('slashNoMatch') } : { text: t('slashEmpty'), link: { icon: skillIcon(16), text: t('slashOpenStore'), open: () => { void openStore('skills'); } } } };
     }

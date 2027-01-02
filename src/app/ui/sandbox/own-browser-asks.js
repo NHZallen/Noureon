@@ -12,7 +12,8 @@ export function createOwnBrowserAsks({ document, host, language, onAnswer }) {
     if (!panel) return;
     open = { id: event.id, panel };
     host.append(panel.element);
-    if (!note) { panel.focus?.(); return; }
+    // (The focus stays where it is: the person may be writing beside it.)
+    if (!note) return;
     const line = document.createElement('div');
     line.className = 'bpanel-error';
     line.setAttribute('role', 'alert');

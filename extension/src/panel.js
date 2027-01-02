@@ -13,6 +13,7 @@ let heardOf = false;
 function load() {
   away.hidden = true;
   heardOf = false;
+  document.body.classList.remove('is-drawn');
   clearTimeout(timer);
   timer = setTimeout(() => { if (!heardOf) away.hidden = false; }, LOAD_MS);
   frame.src = `${__SITE__}/panel`;
@@ -20,19 +21,22 @@ function load() {
 again.addEventListener('click', load);
 
 const say = (message) => frame.contentWindow?.postMessage(message, __SITE__);
-const { id: windowId } = await chrome.windows.getCurrent();
+// (In the tests the panel is a window of its own beside the one it belongs to.)
+const windowId = (__TRY__ && Number(location.hash.slice(1))) || (await chrome.windows.getCurrent()).id;
 const { device } = await chrome.storage.local.get('device');
 const own = device || crypto.randomUUID();
 if (!device) await chrome.storage.local.set({ device: own });
 
 // The background page may be put to sleep by Chrome: the port is opened again then.
 let port = null;
+let beside = null; // what the page was told last, for one that is loaded again
 function open() {
   port = chrome.runtime.connect({ name: 'panel' });
   port.postMessage({ type: 'here', windowId });
   port.onMessage.addListener((message) => {
     if (message.type === 'ticket?') say({ noureon: 'ticket?' });
-    if (message.type === 'page') say({ noureon: 'page', id: message.id, page: message.page });
+    if (message.type === 'told') say({ noureon: 'told', id: message.id, value: message.value });
+    if (message.type === 'beside') { beside = message; say({ noureon: 'beside', page: message.page, work: message.work }); }
   });
   port.onDisconnect.addListener(() => setTimeout(open, 200));
 }
@@ -43,8 +47,10 @@ window.addEventListener('message', (event) => {
   const message = event.data || {};
   heardOf = true;
   away.hidden = true;
-  if (message.noureon === 'hello?') say({ noureon: 'hello', device: own });
+  if (message.noureon === 'hello?') { say({ noureon: 'hello', device: own }); if (beside) say({ noureon: 'beside', page: beside.page, work: beside.work }); }
+  // (The page is the one of the website until its own interface for the panel is there.)
+  if (message.noureon === 'drawn') document.body.classList.add('is-drawn');
   if (message.noureon === 'ticket') port.postMessage({ type: 'ticket', server: message.server, ticket: message.ticket });
-  if (message.noureon === 'page?') port.postMessage({ type: 'page?', id: message.id, windowId });
+  if (message.noureon === 'ask') port.postMessage({ type: 'ask', id: message.id, what: message.what, args: message.args, windowId });
 });
 load();

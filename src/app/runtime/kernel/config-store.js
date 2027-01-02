@@ -63,6 +63,11 @@ export function createRuntimeConfigStore({ defaultModelId } = {}) {
     browserModel: '',
     // How long that model thinks before each step: 'low', 'medium', 'high', or 'chat' (the chat's own depth).
     browserEffort: 'low',
+    // How much the model may do in a browser before it asks ('ask' every step, 'auto' by its rules, 'all' never; paying and deleting are always asked about), and the sites that are not asked about in the
+    // first of them or not worked on at all (runtime/side-panel/chat-modes.js).
+    browserMode: 'auto',
+    browserAllow: [],
+    browserBlock: [],
     // What the person chose for the protection of the keys on their devices, { on, days }, or null before any choice (security/local-key-policy.js); goes to the cloud with the other settings, and each device follows it.
     localKeyProtection: null,
     // The small model that answers the questions put while a message is sent (decisions/decision-models.js); chosen in Settings → Privacy, goes to the cloud with the other settings.

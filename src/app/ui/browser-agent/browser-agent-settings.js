@@ -5,6 +5,7 @@
 import { onSettingsSectionBack } from '../../runtime/settings/settings-section-back.js';
 import { clearPendingInvite, inviteUrl, readPendingInvite } from '../../runtime/browser-agent/browser-invite-link.js';
 import { SERVICES, getService } from '../../runtime/services.js';
+import { createBrowserModePages } from './browser-mode-pages.js';
 
 const SECTION_ID = 'browser-agent-section';
 const NAV_ID = 'browser-agent-section-nav';
@@ -228,30 +229,40 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     return block;
   }
 
+  // A row that opens a page of the tab, and such a page with a way back at the top.
+  const entry = ({ paths, title, note, onPress }) => {
+    const open = el('button', 'ba-row ba-row-link');
+    open.type = 'button';
+    open.setAttribute('aria-label', title);
+    open.addEventListener('click', onPress);
+    const chevron = el('span', 'ba-chevron');
+    chevron.append(icon(document, CHEVRON_RIGHT, 16));
+    open.append(mark(paths), body(title, note), chevron);
+    return open;
+  };
+  const pageOf = (title, ...children) => {
+    const page = el('div', 'ba-page');
+    const back = el('button', 'ba-back');
+    back.type = 'button';
+    back.append(icon(document, CHEVRON_LEFT, 18), el('span', 'ba-back-label', title));
+    back.addEventListener('click', () => goTo('main'));
+    page.append(back, ...children);
+    return page;
+  };
+  const modes = createBrowserModePages({ make: { el, row, body, mark, iconButton, entry, pageOf }, configAccess, saveConfig, language: () => configAccess?.getConfig?.().uiLanguage || 'zh-TW', goTo, repaint: () => paint() });
+
   // The first page only says how many accounts there are and opens the list.
   function accountsEntry(count) {
     const block = el('section', 'ba-sec');
     const card = el('div', 'ba-card');
-    const open = el('button', 'ba-row ba-row-link');
-    open.type = 'button';
-    open.setAttribute('aria-label', text('baSecAccounts'));
-    open.addEventListener('click', () => goTo('accounts'));
-    const chevron = el('span', 'ba-chevron');
-    chevron.append(icon(document, CHEVRON_RIGHT, 16));
-    open.append(mark(ACCOUNTS), body(text('baSecAccounts'), count ? fill(text('baAccountsCount'), { n: String(count) }) : text('baNoLogins')), chevron);
-    card.append(open);
+    card.append(entry({ paths: ACCOUNTS, title: text('baSecAccounts'), note: count ? fill(text('baAccountsCount'), { n: String(count) }) : text('baNoLogins'), onPress: () => goTo('accounts') }));
     block.append(card);
     return block;
   }
 
-  // The list is a page of its own, with a way back at the top.
+  // The list is a page of its own.
   function accountsPage(logins) {
-    const page = el('div', 'ba-page');
-    const back = el('button', 'ba-back');
-    back.type = 'button';
-    back.append(icon(document, CHEVRON_LEFT, 18), el('span', 'ba-back-label', text('baSecAccounts')));
-    back.addEventListener('click', () => goTo('main'));
-    page.append(back);
+    const page = pageOf(text('baSecAccounts'));
     const card = el('div', 'ba-card');
     if (!logins.length) card.append(row(el('span', 'ba-desc', text('baNoLogins'))));
     for (const login of logins) {
@@ -473,8 +484,9 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       if (view === 'login' && !current) view = 'accounts'; // the login is gone (deleted on another device)
       if (view === 'login') root.append(loginPage(current));
       else if (view === 'accounts') root.append(accountsPage(list));
+      else if (modes.has(view)) root.append(modes.page(view));
       else {
-        root.append(...(models && access.allowed ? [modelBlock()] : []), accountsEntry(list.length), stateBlock(profile?.ok ? profile : { exists: false }));
+        root.append(...(models && access.allowed ? [modelBlock()] : []), ...(configAccess && access.allowed ? [modes.block()] : []), accountsEntry(list.length), stateBlock(profile?.ok ? profile : { exists: false }));
         if (access.codes.length) root.append(codesBlock(access.codes));
       }
     }

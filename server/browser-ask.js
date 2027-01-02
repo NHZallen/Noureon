@@ -1,7 +1,8 @@
 // The questions the browser agent puts to the person (design doc §5): a panel in the conversation, in the place of the card of the browser, and the reply waits for the answer (ten minutes,
 // then it counts as a "no"). It is the way of the question about a connector's tool (server/mcp/ask.js): the page that watches the reply shows the panel and sends the answer back. Not the
 // same module: the answers here can hold a secret (a password, a code), which is kept out of every event and log.
-//   kind 'confirm'  { action: 'payment' | 'delete' | 'change' | 'irreversible', domain, summary }     answer { decision: 'confirm' | 'cancel' }
+//   kind 'confirm'  { action: 'payment' | 'delete' | 'send' | 'change' | 'irreversible', domain, summary, question?, details?: [{ label?, text }], step? }     answer { decision: 'confirm' | 'cancel' }, and for
+//                   a step (the mode that asks before every one, browser-modes.js) also 'site': yes, and on this site from now on
 //   kind 'login'    { domain, methods: [...] }                                                           answer { method, username?, password?, save? }
 //   kind 'code'     { domain, digits }                                                                   answer { code } | { method: 'other' } | { method: 'resend' }
 //   kind 'payment'  { domain, methods: ['card', 'applepay', 'other'] }                                  answer { method }
@@ -14,10 +15,10 @@ import { noop } from '../src/app/runtime/utils/noop.js';
 
 export const BROWSER_ASK_WAIT_MS = 10 * 60 * 1000;
 const LOGIN_METHODS = new Set(['password', 'google', 'apple', 'passkey', 'sms', 'takeover', 'skip']); // ('skip': the person does not sign in)
-const CONFIRM_ACTIONS = new Set(['payment', 'delete', 'change', 'irreversible']);
+const CONFIRM_ACTIONS = new Set(['payment', 'delete', 'send', 'change', 'irreversible']);
 const text = (value, limit) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, limit);
 
-// What each kind says in the question and takes as an answer. `check(answer)` returns { result, shown } or null (not an answer to this question): `result` goes to the reply, `shown`
+// What each kind says in the question and takes as an answer. `check(answer, info)` returns { result, shown } or null (not an answer to this question): `result` goes to the reply, `shown`
 // goes into the event that tells the pages the question is over (never a secret).
 const PAY_METHODS = new Set(['card', 'applepay', 'other']);
 const CARD_FIELDS = new Set(['number', 'exp', 'expMonth', 'expYear', 'cvc', 'name', 'line1', 'line2', 'city', 'state', 'zip', 'country', 'phone', 'email']);
@@ -44,8 +45,13 @@ const KINDS = {
     check: (answer) => (answer?.decision === 'done' || answer?.decision === 'cancel' ? { result: { decision: answer.decision }, shown: answer.decision } : null)
   },
   confirm: {
-    info: (info) => ({ action: CONFIRM_ACTIONS.has(info.action) ? info.action : 'irreversible', domain: text(info.domain, 100), summary: text(info.summary, 400) }),
-    check: (answer) => (answer?.decision === 'confirm' || answer?.decision === 'cancel' ? { result: { decision: answer.decision }, shown: answer.decision } : null)
+    info: (info) => ({
+      action: CONFIRM_ACTIONS.has(info.action) ? info.action : 'irreversible', domain: text(info.domain, 100), summary: text(info.summary, 400),
+      ...(text(info.question, 120) ? { question: text(info.question, 120) } : {}),
+      ...(Array.isArray(info.details) && info.details.length ? { details: info.details.slice(0, 8).map((line) => ({ ...(text(line?.label, 40) ? { label: text(line.label, 40) } : {}), text: String(line?.text ?? '').trim().slice(0, 600) })).filter((line) => line.text) } : {}),
+      ...(info.step === true ? { step: true } : {})
+    }),
+    check: (answer, info) => (answer?.decision === 'confirm' || answer?.decision === 'cancel' || (answer?.decision === 'site' && info?.step) ? { result: { decision: answer.decision }, shown: answer.decision } : null)
   },
   login: {
     info: (info) => ({ domain: text(info.domain, 100), methods: (Array.isArray(info.methods) ? info.methods : []).filter((method) => LOGIN_METHODS.has(method)).slice(0, 7) }),
@@ -90,7 +96,7 @@ export function createBrowserAsk({ emit, signal = null, waitMs = BROWSER_ASK_WAI
           resolve(value);
         };
         timer = setTimeout(() => finish({ result: { timeout: true }, shown: 'timeout' }), waitMs);
-        pending.set(id, { kind, finish });
+        pending.set(id, { kind, info: shownInfo, finish });
         if (signal?.aborted) { onAbort(); return; }
         signal?.addEventListener?.('abort', onAbort, { once: true });
         emit({ type: 'browser', event: 'ask', id, kind, waitMs, ...shownInfo });
@@ -108,7 +114,7 @@ export function createBrowserAsk({ emit, signal = null, waitMs = BROWSER_ASK_WAI
       if (!entry) return { answered: false };
       // "Other": the person wrote something instead of choosing (a card is never asked in words). It goes to the model as their own words.
       const other = entry.kind !== 'card' && typeof answer?.other === 'string' ? text(answer.other, 500) : '';
-      const checked = other ? { result: { other }, shown: 'other' } : KINDS[entry.kind].check(answer);
+      const checked = other ? { result: { other }, shown: 'other' } : KINDS[entry.kind].check(answer, entry.info);
       if (!checked) return { answered: false };
       entry.finish(checked);
       return { answered: true };

@@ -20,7 +20,6 @@ export function createComputerRoutes({ browser, limiter = null, beatMs = BEAT_MS
     if (route === 'POST ticket') {
       const user = await authenticate(request);
       if (limiter && !limiter.take(user.id)) fail(ERROR_CODES.rateLimited, 'Too many requests.');
-      if (!(await browser.mayUse(user.id))) fail(ERROR_CODES.notFound, 'There is no such address.');
       const { device } = await readJson(request, 1024);
       if (!DEVICE.test(String(device))) fail(ERROR_CODES.badRequest, 'That is not a computer.');
       send(200, links.admit(user.id, String(device).toLowerCase()));

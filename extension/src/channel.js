@@ -59,6 +59,7 @@ export function createChannel({ fetchImpl = (...args) => fetch(...args), onActio
   return {
     get access() { return access; },
     use(given) { const same = access?.ticket === given.ticket; access = given; if (!same) hangUp?.(); start(); },
+    drop() { access = null; hangUp?.(); },
     want(on) { wanted = on; if (on) start(); else hangUp?.(); },
     /** The person ended the work themselves. */
     ended: () => (access ? post('end', {}).catch(() => {}) : undefined)

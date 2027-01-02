@@ -5,6 +5,7 @@
 
 import { sandboxText } from '../src/app/runtime/sandbox/sandbox-texts.js';
 import { toolResult } from '../src/data/tool-result.js';
+import { modeFields } from './browser-modes.js';
 import { getModelReasoningConfig, modelSupportsVision } from '../src/app/runtime/shell/model-registry.js';
 import { formatSandboxRunBlock, liftSandboxRunBlock } from '../src/shared/run-record/sandbox-run-block.js';
 import { MAX_PLAN_TASKS, MAX_TASK_CHARS } from './browser-plan.js';
@@ -195,7 +196,7 @@ export function workSpecOf({ chat, order, resultMessageId, messageId, runId, now
       ...(generation ? { generation } : {}),
       ...depth
     },
-    tools: { webSearch: 'off', searchProvider: tools.searchProvider, searchDepth: tools.searchDepth, advanced: false, browser: true, ...(tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}), ...(tools.browserEffort ? { browserEffort: tools.browserEffort } : {}), ...(tools.inputs ? { inputs: tools.inputs } : {}) },
+    tools: { webSearch: 'off', searchProvider: tools.searchProvider, searchDepth: tools.searchDepth, advanced: false, browser: true, ...(tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}), ...(tools.browserEffort ? { browserEffort: tools.browserEffort } : {}), ...modeFields(tools), ...(tools.inputs ? { inputs: tools.inputs } : {}) },
     work: {
       ...order,
       messageId,

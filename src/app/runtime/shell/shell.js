@@ -47,6 +47,7 @@ import { loadSharingVendor } from '/src/app/vendors/sharing-vendor.js';
 import { i18n } from '/src/data/i18n.js';
 import { OFFICIAL_ASTRAS } from '/src/data/astras-data.js';
 import { PRODUCT_VERSION as productVersion } from '/src/data/version.js';
+import { startSidePanelPart } from '../side-panel/side-panel-part.js';
 import { markPicturesPending } from '../../ui/files/picture-loading.js';
 
 // The start of the chat page after signing in, and the height of the message field: made at the end of this module with the start of
@@ -203,15 +204,15 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
         function getApiKeyForProvider(provider) {
             return sensitiveConfigStore.getApiKey(provider);
         }
-        // The round picture of the account (the left menu, the User tab): the Google photo, the one the person chose, or the first letter.
+        // The round picture of the account (the left menu, the User tab).
         import('/src/app/ui/user-avatar/user-avatar.js').then(({ startUserAvatar }) => startUserAvatar({ document, getLanguage: () => runtimeConfigAccess.getConfig().uiLanguage, showNotification: (...args) => showNotification(...args) })).catch((error) => console.warn('The picture of the account did not start.', error));
-        // The memory of notes (the new memory, used only when the settings choose it).
+        // The memory of notes (used only when the settings choose it).
         import('/src/app/runtime/memory-store/start-notes-memory.js').then(({ startNotesMemory }) => startNotesMemory({ document, configAccess: runtimeConfigAccess, dataStore: runtimeAppDataStore, getActiveConversation, getApiKeyForProvider, i18n })).catch((error) => console.warn('The memory of notes did not start.', error));
-        // The projects (the folders of the workspace): the entry of the left menu, the page of the projects and of one project; loaded after the page.
+        // The projects (the folders of the workspace): the entry of the left menu and their pages; loaded after the page.
         import('/src/app/runtime/projects/start-projects.js').then(({ startProjects }) => startProjects({ document, configAccess: runtimeConfigAccess, dataStore: runtimeAppDataStore, i18n, getDefaultFolder, saveAppData: (...args) => saveAppData(...args), renderSidebar: () => renderSidebar(), showNotification: (...args) => showNotification(...args), deleteFolderFromCloud: (...args) => deleteFolderFromCloud(...args), deferConversationFolderSync: (id) => getService(SERVICES.cloudSync)?.deferConversationFolderSync?.([id]), startNewChat: (...args) => startNewChat(...args), loadChat: (...args) => loadChat(...args), archiveChat: (...args) => archiveChat(...args), deleteChat: (...args) => deleteChat(...args), getCurrentConversationId: () => conversationStateAccess.getCurrentConversationId(), getMessageInput: () => ALL_ELEMENTS.messageInput, submitChatForm: () => submitChatForm() })).catch((error) => console.warn('The projects did not start.', error));
         // Sharing a conversation (the dialog, the card of the settings, the tags, the warning before a delete); loaded after the page.
         import('/src/app/runtime/share/start-shares.js').then(({ startShares }) => startShares({ document, configAccess: runtimeConfigAccess, dataStore: runtimeAppDataStore, i18n, saveAppData: (...args) => saveAppData(...args), showNotification: (...args) => showNotification(...args), showCustomConfirm: (...args) => showCustomConfirm(...args), renderSidebar: () => renderSidebar(), openConversation: (id) => loadChat(id) })).catch((error) => console.warn('Sharing did not start.', error));
-        // The usage rings of the providers (OpenCode Go, OpenRouter) above the Extensions entry; each only with its key; loaded after the page.
+        // The usage rings of the providers above the Extensions entry; loaded after the page.
         import('/src/app/ui/provider-quota/start-quota.js').then(({ startProviderQuota }) => startProviderQuota({ document, getApiKeyForProvider, getLanguage: () => runtimeConfigAccess.getConfig().uiLanguage })).catch((error) => console.warn('The usage rings did not start.', error));
         // The rail, the keyboard shortcuts and the browser agent row of the ＋ menu (ui/desktop/); loaded after the page.
         import('/src/app/ui/desktop/start-desktop.js').then(({ startDesktop }) => startDesktop({ document, configAccess: runtimeConfigAccess, saveConfig: () => saveConfig(), i18n, toggleSidebar: (...args) => toggleSidebar(...args), getActiveConversation: () => getActiveConversation(), normalizeConversationModel, showNotification: (...a) => showNotification(...a) })).catch((error) => console.warn('The desktop interface did not start.', error));
@@ -886,7 +887,7 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
         });
 
         // The start of the page: the chat page once signed in (app-bootstrap-lifecycle.js), the sign-in page and loading (startup-lifecycle.js).
-        appBootstrapLifecycle = createAppBootstrapLifecycle({
+        const pageParts = {
             window, document, elements: ALL_ELEMENTS, loadArchiveVendor, loadSharingVendor, BlobCtor: Blob,
             getCurrentUser, getConfig, getConversations: () => liveConversationsBridge.getConversations(),
             getFolders: () => runtimeAppDataStore.getFolders(), getAstras: () => runtimeAppDataStore.getAstras(),
@@ -908,7 +909,10 @@ const sanitizeTrustedHTML = createTrustedHtmlSanitizer({ sanitizer: DOMPurify })
             isMobileSettingsViewport, openSettingsMobileSection, i18n,
             randomUUID: () => crypto.randomUUID(), random: () => Math.random(), scheduleTimeout: setTimeout,
             clearScheduledTimeout: clearTimeout, scheduleAnimationFrame: requestAnimationFrame, logger: console
-        });
+        };
+        appBootstrapLifecycle = createAppBootstrapLifecycle(pageParts);
+        // The browser extension's side panel (ui/side-panel/).
+        void startSidePanelPart({ ...pageParts, configAccess: runtimeConfigAccess, saveConfig, deleteChat, togglePinChat, showRenameModal, renderSidebar, updateApiKeyWarningBadge, showCustomDialog, getApiKeyForProvider });
         startupLifecycle = createStartupLifecycle({
             window, document, globalObject: globalThis, elements: ALL_ELEMENTS,
             getConfig, setCurrentUser: session.setCurrentUser,

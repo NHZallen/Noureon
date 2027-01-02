@@ -23,9 +23,13 @@ export function createActor({ chrome, browser, scope }) {
   return async function act(action) {
     if (!ALLOWED.has(action?.type) || (action.type === 'tabs' && !TAB_OPS.has(action.op))) return { ok: false, error: 'not possible in the browser of the person' };
     if (!scope.running) return { ok: false, error: 'the task is over', code: 'gone' };
+    // (The server refuses these as well; here it holds whoever asks.)
+    const at = action.type === 'navigate' ? action.url : action.type === 'tabs' || action.type === 'back' ? '' : (await chrome.tabs.get(tabOf(action.tabId) ?? scope.front).catch(() => null))?.url;
+    if (at && scope.isBlocked(at)) return { ok: false, error: 'the user does not want this site to be worked on' };
     // A tab the person had open is theirs: the model does not close it.
     if (action.type === 'tabs' && action.op === 'close' && !scope.isOwn(Number(String(action.tabId || '').slice(1)))) return { ok: false, error: 'this tab was opened by the user, so it stays open' };
     if (['click', 'press', 'type'].includes(action.type)) scope.clicked();
+    if (action.type === 'tabs' && action.op === 'close') browser.closing = tabOf(action.tabId);
     const looks = action.type === 'snapshot' || action.type === 'screenshot';
     if (looks) looking += 1;
     let timer;

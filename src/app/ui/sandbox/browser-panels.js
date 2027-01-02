@@ -4,7 +4,7 @@
 
 import { sandboxText } from '../../runtime/sandbox/sandbox-texts.js';
 
-const TITLES = { payment: 'browserAskTitlePayment', delete: 'browserAskTitleDelete', change: 'browserAskTitleChange', irreversible: 'browserAskTitleIrreversible' };
+const TITLES = { send: 'browserAskTitleSend', payment: 'browserAskTitlePayment', delete: 'browserAskTitleDelete', change: 'browserAskTitleChange', irreversible: 'browserAskTitleIrreversible' };
 
 const make = (document, tag, className, text) => {
   const node = document.createElement(tag);
@@ -39,24 +39,43 @@ function confirmPanel({ document, language, info, answer }) {
   const t = (key, values) => sandboxText(language, key, values);
   const root = make(document, 'div', 'bpanel');
   root.setAttribute('role', 'group');
-  const title = make(document, 'div', 'bpanel-title', t(TITLES[info.action] || TITLES.irreversible));
-  const site = make(document, 'div', 'bpanel-site', info.domain ? t('browserAskSite', { domain: info.domain }) : '');
+  const title = make(document, 'div', 'bpanel-title', info.question || t(TITLES[info.action] || TITLES.irreversible));
+  const site = make(document, 'div', 'bpanel-site', info.own ? info.domain : info.domain ? t('browserAskSite', { domain: info.domain }) : '');
   site.hidden = !info.domain;
   const summary = make(document, 'div', 'bpanel-summary', info.summary || '');
   summary.hidden = !info.summary;
+  // What it is about, line by line: to whom, the things, the sum.
+  const details = make(document, 'div', 'bpanel-details');
+  for (const line of info.details || []) {
+    const entry = make(document, 'div', line.text.length > 60 || line.text.includes('\n') ? 'is-long' : '');
+    if (line.label) entry.append(make(document, 'span', 'bpanel-detail-label', line.label));
+    entry.append(make(document, 'span', '', line.text));
+    details.append(entry);
+  }
+  details.hidden = !details.childNodes.length;
   const row = make(document, 'div', 'bpanel-row');
-  const cancel = make(document, 'button', 'bpanel-button', t('browserAskCancel'));
+  // Before every step (the mode that asks each time): this once, or on this site from now on; "no" is the quiet one under them.
+  const cancel = make(document, 'button', info.step ? 'bpanel-link' : 'bpanel-button', t(info.step ? 'browserStepNo' : 'browserAskCancel'));
   cancel.type = 'button';
   const danger = info.action === 'delete';
-  const confirm = make(document, 'button', `bpanel-button is-primary${danger ? ' is-danger' : ''}`, t(danger ? 'browserAskConfirmDelete' : 'browserAskConfirm'));
+  const confirm = make(document, 'button', `bpanel-button is-primary${danger ? ' is-danger' : ''}`, t(info.step ? 'browserStepOnce' : danger ? 'browserAskConfirmDelete' : 'browserAskConfirm'));
   confirm.type = 'button';
-  row.append(cancel, confirm);
+  const always = info.step ? make(document, 'button', 'bpanel-button', t('browserStepSite')) : null;
+  if (always) always.type = 'button';
+  row.append(always || cancel, confirm);
   const hint = make(document, 'div', 'bpanel-hint', t('browserAskWait'));
-  root.append(title, site, summary, row, hint);
+  root.append(title, site, summary, details, row, ...(always ? [cancel] : []), hint);
   let sent = false;
-  const send = (decision) => { if (sent) return; sent = true; root.classList.add('is-sent'); cancel.disabled = true; confirm.disabled = true; answer({ decision }); };
+  const send = (decision) => { if (sent) return; sent = true; root.classList.add('is-sent'); root.querySelectorAll('button').forEach((button) => { button.disabled = true; }); answer({ decision }); };
   cancel.addEventListener('click', () => send('cancel'));
   confirm.addEventListener('click', () => send('confirm'));
+  always?.addEventListener('click', () => {
+    if (sent) return;
+    // (The settings take the site into their list: runtime/side-panel/site-lists.js.)
+    document.dispatchEvent(new document.defaultView.CustomEvent('noureon:browser-site-allowed', { detail: { site: info.domain } }));
+    send('site');
+  });
+  if (always) return { element: root, focus: () => confirm.focus?.(), destroy: () => root.remove() };
   root.append(otherBox({ document, t, deliver: (other) => { if (sent) return; sent = true; root.classList.add('is-sent'); cancel.disabled = true; confirm.disabled = true; answer({ other }); } }));
   return { element: root, focus: () => cancel.focus?.(), destroy: () => root.remove() };
 }
@@ -181,7 +200,9 @@ function takeoverPanel({ document, language, info, answer, helpers }) {
   const t = (key, values) => sandboxText(language, key, values);
   const root = make(document, 'div', 'bpanel is-inline');
   root.setAttribute('role', 'group');
-  root.append(make(document, 'div', 'bpanel-title', t('browserHandTitle')), make(document, 'div', 'bpanel-summary', info.reason || t('browserHandBody')));
+  // (In their own browser the reason is the question itself: "Sign in to …", done on the page.)
+  if (info.own) root.append(make(document, 'div', 'bpanel-title', info.reason || t('browserHandTitle')), make(document, 'div', 'bpanel-site', info.domain || ''), make(document, 'div', 'bpanel-summary', t('browserOwnHandNote')));
+  else root.append(make(document, 'div', 'bpanel-title', t('browserHandTitle')), make(document, 'div', 'bpanel-summary', info.reason || t('browserHandBody')));
   const row = make(document, 'div', 'bpanel-row');
   const cancel = make(document, 'button', 'bpanel-button', t('browserHandCancel'));
   const take = make(document, 'button', 'bpanel-button', t('browserHandTake'));

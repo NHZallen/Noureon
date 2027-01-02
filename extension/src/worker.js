@@ -1,35 +1,59 @@
-// The background page of the extension: it opens the panel, listens to the server while there is something to listen for (channel.js) and does in Chrome what it is told (act.js).
+// The background page of the extension: it opens the panel, listens to the server while there is something to listen for (channel.js), does in Chrome what it is told (act.js), and tells the panel what is
+// beside it.
 
 import { createActor } from './act.js';
+import { captureOf } from './capture.js';
 import { createChannel } from './channel.js';
 import { createOwnBrowser } from './own-browser.js';
+import { createPictures } from './pictures.js';
 import { createTabScope } from './tab-scope.js';
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
 const scope = createTabScope({ chrome });
+const pictures = createPictures({ chrome });
 // Cancel in the bar Chrome shows while a page is worked ends the whole work, not that tab alone. (A tab that was closed, or that the person opened the developer tools on, is only gone.)
 const onDetached = (_tabId, reason) => { if (reason === 'canceled_by_user') void finish({ byUser: true }); };
 const browser = createOwnBrowser({ chrome, scope, onDetached });
 const act = createActor({ chrome, browser, scope });
 const panels = new Map(); // the ports of the open panels -> their window
-let asked = null; // the tab that was beside the panel when the person sent the message
+let asked = { tab: null, more: [] }; // what was beside the panel, and added to the message, when the person sent it
 
+const READABLE = /^https?:\/\/(?!chromewebstore\.google\.com|chrome\.google\.com\/webstore)/;
 const tabBeside = async (windowId) => (await chrome.tabs.query({ active: true, ...(windowId ? { windowId } : { lastFocusedWindow: true }) }))[0] || null;
+const told = async (tab, { picture = false } = {}) => (tab ? {
+  tabId: tab.id, title: tab.title || '', url: tab.url || '', readable: READABLE.test(tab.url || ''), icon: await pictures.icon(tab.url), ...(picture ? { picture: await pictures.ofTab(tab) } : {})
+} : null);
 
-async function begin(name) {
+// ---- What the panel is told of by itself: the page beside it, and the page that is worked (the person may be looking at another one) ----
+async function tell(port) {
+  const tab = await tabBeside(panels.get(port));
+  const work = scope.running ? await chrome.tabs.get(scope.front).catch(() => null) : null;
+  const message = { type: 'beside', page: await told(tab, { picture: true }), work: work ? { ...await told(work), away: work.id !== tab?.id } : null };
+  if (panels.has(port)) port.postMessage(message);
+}
+let telling = null;
+const tellAll = () => { telling ||= setTimeout(() => { telling = null; for (const port of panels.keys()) void tell(port).catch(() => {}); }, 120); };
+chrome.tabs.onActivated.addListener(tellAll);
+chrome.tabs.onUpdated.addListener((_id, change, tab) => { if (tab.active && (change.status === 'complete' || change.title || change.url)) tellAll(); });
+chrome.tabs.onRemoved.addListener((id) => { pictures.forget(id); tellAll(); });
+
+// ---- The work of a message ----
+async function begin(name, conversation) {
   if (scope.running) await finish();
-  const tab = (asked && await chrome.tabs.get(asked).catch(() => null)) || await tabBeside([...panels.values()].at(-1));
+  const tab = (asked.tab && await chrome.tabs.get(asked.tab).catch(() => null)) || await tabBeside([...panels.values()].at(-1));
   if (!tab) return { ok: false, error: 'there is no window' };
-  await scope.begin({ tab, name });
+  await scope.begin({ tab, name, conversation, more: (await Promise.all(asked.more.map((id) => chrome.tabs.get(id).catch(() => null)))).filter((one) => one && READABLE.test(one.url || '')) });
   keepLine();
+  tellAll();
   return { ok: true };
 }
-async function finish({ byUser = false } = {}) {
+async function finish({ byUser = false, mark = '' } = {}) {
   if (byUser) await channel.ended();
   await browser.release();
-  await scope.end();
+  await scope.end(mark);
   keepLine();
+  tellAll();
   return { ok: true };
 }
 
@@ -37,9 +61,15 @@ const restored = Promise.all([scope.restore(), chrome.storage.session.get('acces
 const channel = createChannel({
   onAction: async (action) => {
     await restored;
-    if (action.type === 'begin') return begin(String(action.name || 'Noureon').slice(0, 40));
-    if (action.type === 'end') return finish();
-    return act(action);
+    if (action.type === 'begin') return begin(String(action.name || 'Noureon').slice(0, 60), String(action.conversation || ''));
+    if (action.type === 'end') return finish({ mark: action.mark });
+    if (action.type === 'mark') { await scope.mark(action.mark); return { ok: true }; }
+    const before = scope.front;
+    const result = await act(action);
+    if (scope.front !== before) tellAll();
+    // The picture of a look is kept here for the step it belongs to.
+    if (action.type === 'screenshot' && result.ok) result.picture = pictures.keep(result.mime, result.base64);
+    return result;
   },
   onTicketOver: () => { void chrome.storage.session.remove('access'); for (const port of panels.keys()) port.postMessage({ type: 'ticket?' }); },
   // (A call of Chrome's own counts as work; waiting for the server does not.)
@@ -47,21 +77,48 @@ const channel = createChannel({
 });
 function keepLine() { channel.want(panels.size > 0 || scope.running); }
 
+// ---- What the panel asks for ----
+const ANSWERS = {
+  /** The person sends a message: what is beside the panel then is what it is about, and the mark of the work before is taken back. */
+  async sent({ conversation, more = [], without = false, blocked = [] }, windowId) {
+    const tab = await tabBeside(windowId);
+    asked = { tab: tab?.id || null, more: more.filter(Number.isInteger).slice(0, 8) };
+    await restored;
+    scope.block(blocked);
+    if (!scope.running) await scope.mark('');
+    const others = (await Promise.all(asked.more.map((id) => chrome.tabs.get(id).catch(() => null)))).filter((one) => READABLE.test(one?.url || ''));
+    return { page: without || !READABLE.test(tab?.url || '') ? null : await told(tab), more: await Promise.all(others.map((one) => told(one))), conversation };
+  },
+  async tabs(_args, windowId) {
+    const tabs = (await chrome.tabs.query(windowId ? { windowId } : { lastFocusedWindow: true })).filter((tab) => READABLE.test(tab.url || ''));
+    return Promise.all(tabs.slice(0, 40).map((tab) => told(tab, { picture: true })));
+  },
+  async name({ conversation, name }) { await scope.rename(String(conversation || ''), String(name || '').slice(0, 60)); return true; },
+  async show() {
+    const tab = scope.front === null ? null : await chrome.tabs.get(scope.front).catch(() => null);
+    if (tab) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); }
+    return Boolean(tab);
+  },
+  pictures: ({ names = [] }) => pictures.kept(names),
+  async capture({ hint }, windowId) { const tab = await tabBeside(windowId); return tab ? captureOf(chrome, tab, hint) : null; },
+  /** The person cut this computer off: the work ends, and the server is not listened to until the page gives a new ticket. */
+  async hold() { if (scope.running) await finish({ byUser: true }); channel.drop(); await chrome.storage.session.remove('access'); return true; }
+};
+
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'panel' || port.sender?.id !== chrome.runtime.id) return;
   panels.set(port, null);
   port.onDisconnect.addListener(() => { panels.delete(port); keepLine(); });
   port.onMessage.addListener(async (message) => {
-    if (message.type === 'here') { panels.set(port, message.windowId); await restored; if (!channel.access) port.postMessage({ type: 'ticket?' }); keepLine(); }
+    if (message.type === 'here') { panels.set(port, message.windowId); await restored; if (!channel.access) port.postMessage({ type: 'ticket?' }); keepLine(); void tell(port).catch(() => {}); }
     if (message.type === 'ticket' && /^https?:\/\//.test(message.server)) {
       const access = { server: message.server, ticket: message.ticket };
       await chrome.storage.session.set({ access });
       channel.use(access);
     }
-    if (message.type === 'page?') {
-      const tab = await tabBeside(message.windowId);
-      asked = tab?.id || null;
-      port.postMessage({ type: 'page', id: message.id, page: tab?.url ? { title: tab.title || '', url: tab.url } : null });
+    if (message.type === 'ask' && Object.hasOwn(ANSWERS, message.what)) {
+      const value = await Promise.resolve(ANSWERS[message.what](message.args || {}, message.windowId)).catch(() => null);
+      port.postMessage({ type: 'told', id: message.id, value });
     }
   });
 });

@@ -82,7 +82,7 @@ async function withExtension(run) {
   }
 }
 
-test('a reply asked for in the panel works in the page beside it, in the browser of the person', { timeout: 60_000 }, () => withExtension(async ({ base, links, worker, context, shop, computer }) => {
+test('a reply asked for in the panel works in the page beside it, in the browser of the person', { timeout: 60_000 }, () => withExtension(async ({ base, links, worker, context, shop, computer, frame }) => {
   assert.match(computer.id, /^[0-9a-f-]{36}$/);
   assert.deepEqual(computer.page, { title: 'Shop', url: `${base}/shop` });
   const events = [];
@@ -97,7 +97,7 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   const groups = () => worker.evaluate(async () => chrome.tabGroups.query({}));
   assert.deepEqual(await groups(), [], 'nothing of the browser is touched before the model needs it');
 
-  const call = async (name, args = {}) => { const result = await loader.run({ name, args }); return typeof result === 'string' ? result : result.content; };
+  const call = async (name, args = {}) => { loader.stepEvent({ name, args }); const result = await loader.run({ name, args }); return typeof result === 'string' ? result : result.content; };
   const numberOf = (page, name) => Number(new RegExp(`\\[(\\d+)\\] \\w+ "${name}"`).exec(page)?.[1]);
   let page = await call('browser_snapshot');
   assert.match(page, /Fruit/);
@@ -128,10 +128,64 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   assert.match(await call('browser_open', { url: `${base}/more?again` }), /Plums/);
   assert.equal(await shop.title(), 'Shop', 'the page of the person is never taken away');
 
+  // The work is done: the tabs stay, and so does their group, which says how it went.
   await loader.releaseUnused();
-  assert.deepEqual(await groups(), []);
+  assert.deepEqual((await groups()).map((group) => group.title), ['✅ Noureon']);
   assert.equal(context.pages().some((entry) => entry.url().endsWith('/more?again')), true, 'the tabs stay');
-  assert.deepEqual(events.map((event) => [event.event, event.own]), [['ask', true]].filter(() => events.length), 'nothing of a screen or a card is told');
+  const shots = events.filter((event) => event.type === 'step-shot');
+  assert.ok(shots.length >= 3);
+  assert.equal(events.some((event) => event.type === 'browser' && event.event !== 'ask' && event.event !== 'answer'), false, 'nothing of a screen or a card is told');
+  // The pictures of the steps are on this computer, by the names the message has.
+  const pictures = await frame().evaluate((names) => window.link.ask('pictures', { names }), shots.map((event) => event.shot));
+  assert.ok(shots.every((event) => pictures[event.shot].startsWith('data:image/jpeg;base64,')));
+
+  // The chat gets its name, and so does the group. The next message takes the mark back; the same chat goes on in its group, and ❌ says that the person is needed.
+  await frame().evaluate(() => window.link.ask('name', { conversation: 'c1', name: 'Fruit' }));
+  assert.deepEqual((await groups()).map((group) => group.title), ['✅ Fruit']);
+  await frame().evaluate(() => window.link.forReply({ conversationId: 'c1' }));
+  assert.deepEqual((await groups()).map((group) => group.title), ['Fruit']);
+  const next = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', name: 'Fruit', language: 'en', emit() {}, ask: async () => { assert.deepEqual((await groups()).map((group) => group.title), ['❌ Fruit']); return { timeout: true }; } });
+  next.prewarm();
+  const then = (await next.run({ name: 'browser_snapshot', args: {} })).content;
+  await next.run({ name: 'browser_click', args: { ref: numberOf(then, 'Delete all') } });
+  await next.releaseUnused({ through: false });
+  assert.deepEqual((await groups()).map((group) => group.title), ['❌ Fruit'], 'one group still');
+}));
+
+test('the sites that are off are refused by the extension itself; the other tabs, the page that is worked, and being cut off', { timeout: 60_000 }, () => withExtension(async ({ base, links, worker, mine, shop, computer, frame }) => {
+  const host = new URL(base).hostname;
+  const tabs = await frame().evaluate(() => window.link.tabs());
+  assert.deepEqual(tabs.map((tab) => tab.title).sort(), ['Mine', 'Shop']);
+  await frame().evaluate((site) => { window.link.next.blocked = () => [site]; return window.link.forReply(); }, host);
+  const own = links.of(USER, computer.id);
+  await own.call({ type: 'begin', name: 'Noureon', conversation: 'c2' });
+  await assert.rejects(own.call({ type: 'snapshot' }), /does not want this site/);
+  await assert.rejects(own.call({ type: 'navigate', url: `${base}/more` }), /does not want this site/);
+  await frame().evaluate(() => { window.link.next.blocked = () => []; return window.link.forReply(); });
+  assert.match((await own.call({ type: 'snapshot', inOrder: true })).content, /Fruit/);
+  // The person looks at something else meanwhile: the panel knows which page is worked.
+  await mine.bringToFront();
+  await frame().waitForFunction(() => window.link.beside.work?.away === true);
+  assert.equal(await frame().evaluate(() => window.link.beside.page.title), 'Mine');
+  await frame().evaluate(() => window.link.ask('show'));
+  await frame().waitForFunction(() => window.link.beside.page.title === 'Shop' && window.link.beside.work?.away === false);
+  // A part of the page, cut out by hand.
+  const taking = frame().evaluate(() => window.link.ask('capture', { hint: 'Drag' }, 20_000));
+  await shop.waitForSelector('noureon-capture', { state: 'attached' });
+  await shop.mouse.move(20, 20);
+  await shop.mouse.down();
+  await shop.mouse.move(220, 120, { steps: 4 });
+  await shop.mouse.up();
+  const taken = await taking;
+  assert.match(taken.picture, /^data:image\/png;base64,/);
+  const size = await shop.evaluate(async (src) => { const image = new Image(); image.src = src; await image.decode(); return [image.width / devicePixelRatio, image.height / devicePixelRatio]; }, taken.picture);
+  assert.deepEqual(size, [200, 100]);
+  // Cut off: the work is over, and the server has nobody to ask any more.
+  await frame().evaluate(() => window.link.hold(true));
+  for (let waited = 0; waited < 60 && links.isJoined(USER, computer.id); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(links.isJoined(USER, computer.id), false);
+  assert.equal(await frame().evaluate(() => window.link.forReply()), null);
+  assert.equal(await worker.evaluate(() => tryScope.running), false);
 }));
 
 test('the person ends the work with Cancel in the bar of Chrome; a ticket that is over is asked for again', { timeout: 60_000 }, () => withExtension(async ({ links, worker, computer }) => {

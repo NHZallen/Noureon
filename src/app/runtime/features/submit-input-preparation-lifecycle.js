@@ -14,6 +14,7 @@ import { videoRefusal } from '../messages/video-gate.js';
 import { replySteering } from './reply-steering.js';
 import { filesOfParts } from '../messages/files-of-parts.js';
 import { promoteSharedView } from '../share/share-ref.js';
+import { besidePageOf } from '../side-panel/beside-page.js';
 
 export function createSubmitInputPreparationLifecycle({
   elements,
@@ -148,7 +149,8 @@ export function createSubmitInputPreparationLifecycle({
     const decisionsPromise = Promise.resolve(isImageConversation(conversation) ? null : requestDecisions({ conversation, userMessage, uploadedFiles, signal: abortController.signal })).catch(() => null);
     beginFirstSubmit();
     // (An id from the start: the message is known by it wherever it is, also when another one comes before it.)
-    const userMessageObject = { id: globalThis.crypto.randomUUID(), role: 'user', parts: userParts, createdAt: new Date().toISOString(), ...(responseUsesCouncil ? { metadata: { councilTurn: { mode: conversation.council?.mode === 'deliberation' ? 'deliberation' : 'consensus' } } } : {}) };
+    const beside = besidePageOf();
+    const userMessageObject = { id: globalThis.crypto.randomUUID(), role: 'user', parts: userParts, createdAt: new Date().toISOString(), ...(responseUsesCouncil || beside ? { metadata: { ...beside, ...(responseUsesCouncil ? { councilTurn: { mode: conversation.council?.mode === 'deliberation' ? 'deliberation' : 'consensus' } } : {}) } } : {}) };
     const userMessageDiv = addMessageToUI(userMessageObject, conversation.messages.length, true);
     requestFrame(() => {
       sendAnchor.anchorTo(userMessageDiv);

@@ -12,8 +12,12 @@ const ADD_ONS = Object.freeze([
 export const isOffered = (button) => Boolean(button) && button.style.display !== 'none';
 export const labelOf = (button) => button?.querySelector('.composer-menu-label, .composer-menu-copy > span:first-child')?.textContent?.trim() || button?.textContent?.trim() || '';
 
+// (In the side panel of the extension there is no council, and the browser is the person's own, always there.)
+const NOT_IN_PANEL = new Set(['modelCouncil', 'browserAgent']);
+const inPanel = (document) => document.documentElement?.dataset?.sidePanel !== undefined;
+
 /** The ones that can be used now: [{ button, icon, label, on }] (`icon`: a name of composer-tool-icons.js). */
 export const addOnsOf = (document) => ADD_ONS
   .map(([id, icon]) => ({ button: document.getElementById(id), icon }))
-  .filter(({ button }) => isOffered(button))
+  .filter(({ button, icon }) => isOffered(button) && !(inPanel(document) && NOT_IN_PANEL.has(icon)))
   .map(({ button, icon }) => ({ button, icon, label: labelOf(button), on: button.classList.contains('is-active') }));

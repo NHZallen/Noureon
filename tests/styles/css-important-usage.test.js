@@ -71,6 +71,10 @@ const documentedImportantUsage = {
     max: 7,
     category: 'required: mobile override'
   },
+  'src/styles/side-panel.css': {
+    max: 21,
+    category: 'required: mobile override'
+  },
   'src/styles/modals.css': {
     max: 11,
     category: 'required: regression override / legacy compatibility'

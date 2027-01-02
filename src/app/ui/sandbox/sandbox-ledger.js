@@ -4,7 +4,7 @@
 // (pictures as thumbnails), then the files being finished. Fed by the events
 // runSandboxReply reports.
 
-import { sandboxText, skippedFileText } from '../../runtime/sandbox/sandbox-texts.js';
+import { OWN_STEP_KINDS, sandboxText, skippedFileText } from '../../runtime/sandbox/sandbox-texts.js';
 import { createLedger, formatElapsed } from '../ledger/ledger.js';
 import { createCodeCard } from './run-code-card.js';
 import { createCredentialAskCards } from './credential-ask-card.js';
@@ -498,8 +498,14 @@ export function createSandboxLedger({ document, host, before = null, language = 
         }
       } else if (event.type === 'skill' || event.type === 'memory') {
         // The model loads a skill, or looks up or writes the memory: a row of its own (its own icon), over when the call has its answer.
+        // (The steps in the person's own browser are to be seen as they are done: the list stands open.)
+        if (OWN_STEP_KINDS[event.key] && line && !line.node.classList.contains('is-grouped')) { line.node.classList.add('is-grouped'); line.setOpen(true); }
         // (The row that said the model was writing this very call goes on as its row: one clock for the whole of it.)
-        if (list.current?.draft && list.current.label === event.label) list.current.draft = false; else begin(event.label, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write', ownOpen: 'browser', ownAct: 'browser' }[event.key] || 'skill' });
+        if (list.current?.draft && list.current.label === event.label) list.current.draft = false; else begin(event.label, { kind: { memorySearching: 'memory-recall', memoryReviewing: 'memory-review', memoryWriting: 'memory-write' }[event.key] || OWN_STEP_KINDS[event.key] || 'skill' });
+      } else if (event.type === 'step-shot') {
+        // What the person's own page looked like after the step: the name of the picture, which the side panel of their computer has (ui/side-panel/step-pages.js).
+        const row = list.current?.node;
+        if (row?.dataset.kind?.startsWith('own-') && /^[0-9a-f-]{36}$/.test(event.shot)) row.dataset.shot = event.shot;
       } else if (event.type === 'connector') {
         // The model uses a connector: a row of its own (the call), and the card that asks when the person set the tool to ask.
         if (event.event === 'call') connectorCall(event);

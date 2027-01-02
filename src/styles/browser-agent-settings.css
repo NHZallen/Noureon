@@ -47,6 +47,9 @@
 #settings-modal .ba .ba-switch[aria-checked='true']::after { transform: translateX(1.25rem); }
 
 #settings-modal .ba .ba-select { flex: none; max-width: 45%; height: 2.25rem; padding: 0 0.6rem; border: 1px solid var(--border-color); border-radius: 0.6rem; background-color: var(--input-field-bg); font: inherit; font-size: 0.9375rem; color: var(--text-primary); }
+#settings-modal .ba .ba-site-input { flex: 1; min-width: 0; height: 2.25rem; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 0.9375rem; color: var(--text-primary); }
+#settings-modal .ba .ba-site-input::placeholder { color: var(--text-tertiary); }
+#settings-modal .ba .ba-site-input[aria-invalid] { color: var(--state-danger); }
 #settings-modal .ba .ba-select:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: 1px; }
 
 #settings-modal .ba-more-wrap { position: relative; flex: none; }
@@ -63,6 +66,7 @@
 
 /* The first page opens the list of the accounts (a row that is a button with a chevron); the list is a page of its own with a way back at its top. */
 /* The row fills its card, so its hover ground has the card's round corners (less the card's line of 1px); without them it stood out at the corners. */
+#settings-modal .ba .ba-row + .ba-row-link { border-top: 1px solid var(--border-color); border-radius: 0; }
 #settings-modal .ba .ba-row-link { border-radius: calc(0.9rem - 1px); }
 #settings-modal .ba-row-link { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 @media (hover: hover) { #settings-modal .ba-row-link:hover { background: var(--hover-bg); } }

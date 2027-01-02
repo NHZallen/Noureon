@@ -194,6 +194,10 @@
     {
       "path": "src/app/share-page/schedule-share-texts.js",
       "table": "SCHEDULE_SHARE_TEXTS"
+    },
+    {
+      "path": "src/app/ui/side-panel/panel-texts.js",
+      "table": "PANEL_TEXTS"
     }
   ]
 }

@@ -3,6 +3,11 @@ import { USER_READY_EVENT } from '../features/user-ready.js';
 import { DEFAULT_SERVER_API_URL } from '../server-reply/server-url.js';
 import { createPanelLink } from './panel-link.js';
 
+let give = null;
+const given = new Promise((resolve) => { give = resolve; });
+/** The link, for the interface of the panel (ui/side-panel/). */
+export const getPanelLink = () => given;
+
 /** `request(method, path, { body })` is the page's own line to the server, with the login of the person. */
 export function startPanelLink({ document, request }) {
   const link = createPanelLink({
@@ -12,5 +17,6 @@ export function startPanelLink({ document, request }) {
     }
   });
   document.addEventListener(USER_READY_EVENT, () => link.signedIn());
+  give(link);
   return link;
 }

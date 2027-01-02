@@ -14,6 +14,8 @@ import { MAX_LISTED_SKILLS, listedSkills } from '../src/data/skill-tool.js';
 import { IMAGE_PERMISSIONS } from '../src/data/tool-models.js';
 import { VISUAL_REPLIES } from '../src/shared/apps/visual-replies.js';
 import { isTimeZone } from '../src/shared/schedule/recurrence.js';
+import { BROWSER_MODES, MAX_SITES } from '../src/shared/browser/asking.js';
+import { modeFields } from './browser-modes.js';
 import { LANGUAGES, LIMITS, PROTOCOL_VERSION } from './protocol.js';
 import { custom, integer, listOf, literal, object, optional, reportTo, string } from '../src/app/runtime/utils/schema.js';
 
@@ -50,6 +52,8 @@ function checkModelOf(model, path, fail) {
   return reportTo(MODEL_OF, model, path, fail);
 }
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max;
+
+const pageOf = ({ title, url }) => ({ title, url });
 
 // The files of the project the model may look into (docs/superpowers/specs/2026-10-31-projects-design.md, §16): at most 20, each with a name and either its text or where it is kept
 // (the hash is the name of the file in the person's cloud storage; the server checks that it is the person's own when it reads it).
@@ -309,7 +313,11 @@ function checkSkillsAndConnectors(tools, fail) {
   // The browser (server/browser-tools.js): the conversation has it switched on. Whether the person may use it is decided by the server, not by this field.
   if (tools.browser !== undefined && typeof tools.browser !== 'boolean') fail('tools.browser', 'must be true or false');
   // Asked for in the extension: the browser is the person's own, on this computer (server/computers/), and this is the page they have in front of them.
-  if (tools.computer !== undefined && (!isObject(tools.computer) || tools.browser !== true || !UUID.test(String(tools.computer.id)) || (tools.computer.page !== undefined && (!isObject(tools.computer.page) || !text(tools.computer.page.url, 2000) || typeof tools.computer.page.title !== 'string' || tools.computer.page.title.length > 300)))) fail('tools.computer', 'must have the id of a computer and, if given, the page it shows');
+  const isPage = (page) => isObject(page) && text(page.url, 2000) && typeof page.title === 'string' && page.title.length <= 300;
+  if (tools.computer !== undefined && (!isObject(tools.computer) || tools.browser !== true || !UUID.test(String(tools.computer.id)) || (tools.computer.page !== undefined && !isPage(tools.computer.page)) || (tools.computer.more !== undefined && (!Array.isArray(tools.computer.more) || tools.computer.more.length > 8 || !tools.computer.more.every(isPage))))) fail('tools.computer', 'must have the id of a computer and, if given, the page it shows and the tabs that were added');
+  // How much the model may do in the browser before the person is asked, and the sites of the settings that are not asked about or not worked on (server/browser-modes.js).
+  if (tools.browserMode !== undefined && !BROWSER_MODES.includes(tools.browserMode)) fail('tools.browserMode', `must be one of ${BROWSER_MODES.join(', ')}`);
+  for (const field of ['browserAllow', 'browserBlock']) if (tools[field] !== undefined && (!Array.isArray(tools[field]) || tools[field].length > MAX_SITES || !tools[field].every((site) => text(site, 120)))) fail(`tools.${field}`, 'must be a list of sites');
   // The page shows what the model says between its calls among the steps (shared/run-record/narration.js).
   if (tools.narration !== undefined && typeof tools.narration !== 'boolean') fail('tools.narration', 'must be true or false');
   // The message is a task for the browser (the page's judgement): the reply begins with it, not with a web search or code (server/browser-tools.js).
@@ -479,6 +487,7 @@ function validateCouncilSpec(input) {
         ...(tools.browser === true ? { browser: true } : {}),
         ...(tools.browser === true && tools.browserFirst === true ? { browserFirst: true } : {}),
         ...(tools.browser === true && tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}),
+        ...(tools.browser === true ? modeFields(tools) : {}),
         ...(projectFileEntries(tools.projectFiles)?.length || tools.projectFiles?.media?.length ? { projectFiles: normalizeProjectFiles(tools.projectFiles) } : {}),
         ...(synthesisTools ? { synthesis: synthesisTools } : {})
       },
@@ -740,11 +749,12 @@ export function validateRunSpec(input) {
         ...(tools.spaces ? { spaces: { timeZone: tools.spaces.timeZone, ...(tools.spaces.open ? { open: tools.spaces.open, ...(tools.spaces.here === true ? { here: true } : {}) } : {}), ...(tools.spaces.make === true ? { make: true } : {}), ...(tools.spaces.inProject === true ? { inProject: true } : {}) } } : {}),
         ...(tools.schedules ? { schedules: { timeZone: tools.schedules.timeZone, webSearch: tools.schedules.webSearch, advanced: tools.schedules.advanced } } : {}),
         ...(tools.browser === true ? { browser: true } : {}),
-        ...(tools.browser === true && tools.computer ? { computer: { id: tools.computer.id.toLowerCase(), ...(tools.computer.page ? { page: { title: tools.computer.page.title, url: tools.computer.page.url } } : {}) } } : {}),
+        ...(tools.browser === true && tools.computer ? { computer: { id: tools.computer.id.toLowerCase(), ...(tools.computer.page ? { page: pageOf(tools.computer.page) } : {}), ...(tools.computer.more?.length ? { more: tools.computer.more.map(pageOf) } : {}) } } : {}),
         ...(tools.browser === true && tools.browserApart === true && tools.browserModel ? { browserModel: { provider: tools.browserModel.provider, id: tools.browserModel.id, info: tools.browserModel.info } } : {}),
         ...(tools.browser === true && tools.browserApart === true ? { browserApart: true } : {}),
         ...(tools.browser === true && tools.browserFirst === true ? { browserFirst: true } : {}),
         ...(tools.browser === true && tools.browserKeepLogin === false ? { browserKeepLogin: false } : {}),
+        ...(tools.browser === true ? modeFields(tools) : {}),
         ...(tools.browser === true && tools.browserApart === true && ['low', 'medium', 'high', 'chat'].includes(tools.browserEffort) ? { browserEffort: tools.browserEffort } : {}),
         ...(projectFileEntries(tools.projectFiles)?.length || tools.projectFiles?.media?.length ? { projectFiles: normalizeProjectFiles(tools.projectFiles) } : {}),
         ...(isObject(tools.memory) ? { memory: { canWrite: tools.memory.canWrite === true, ...(text(tools.memory.scope, 80) ? { scope: tools.memory.scope } : {}), ...(text(tools.memory.project, 80) ? { project: tools.memory.project } : {}), ...(tools.memory.sharedProject ? { sharedProject: String(tools.memory.sharedProject).toLowerCase() } : {}), ...(tools.memory.curator === true ? { curator: true } : {}), ...(tools.memory.history === true ? { history: true } : {}), ...(isObject(tools.memory.vector) ? { vector: { provider: tools.memory.vector.provider } } : {}), messages: tools.memory.messages.map((message) => ({ id: message.id, text: message.text, ...(message.at ? { at: message.at } : {}) })) } } : {}),

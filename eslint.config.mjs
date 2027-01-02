@@ -22,8 +22,8 @@ export default [
     }
   },
   {
-    // (`__SITE__` and `__TRY__` are set by scripts/build-extension.mjs; the last name is there only in the build for the tests.)
-    files: ['extension/**/*.js', 'tests/browser/extension.e2e.js'],
-    languageOptions: { globals: { ...globals.webextensions, __SITE__: 'readonly', __TRY__: 'readonly', tryDetached: 'readonly' } }
+    // (`__SITE__` and `__TRY__` are set by scripts/build-extension.mjs; the last two are there only in the build for the tests.)
+    files: ['extension/**/*.js', 'tests/browser/extension.e2e.js', 'tests/browser/side-panel.e2e.js'],
+    languageOptions: { globals: { ...globals.webextensions, __SITE__: 'readonly', __TRY__: 'readonly', tryDetached: 'readonly', tryScope: 'readonly' } }
   }
 ];

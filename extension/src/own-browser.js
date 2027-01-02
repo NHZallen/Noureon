@@ -22,6 +22,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   const attached = new Map(); // tab -> the promise of its attachment
   const frames = new Map(); // the session of a frame of another site -> its tab and what Chrome said of it
   const listeners = new Set();
+  let closing = null;
 
   const sourceOf = (sessionId) => {
     const tabId = tabOf(sessionId);
@@ -97,7 +98,8 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     'Target.createTarget': async ({ url = 'about:blank', background = false }) => ({ targetId: targetOf((await scope.create({ url, background })).id) }),
     'Target.attachToTarget': async ({ targetId }) => ({ sessionId: await attach(inScope(targetId)) }),
     'Target.activateTarget': async ({ targetId }) => { await scope.enter(inScope(targetId)); return {}; },
-    'Target.closeTarget': async ({ targetId }) => { await chrome.tabs.remove(inScope(targetId)); return { success: true }; },
+    // (Going back from a tab that has no page before it goes to the tab it came from; this one stays for the person. Only `closing` closes.)
+    'Target.closeTarget': async ({ targetId }) => { const tabId = inScope(targetId); if (tabId === closing) await chrome.tabs.remove(tabId); return { success: true }; },
     'Target.detachFromTarget': async () => ({})
   };
 
@@ -133,6 +135,8 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
 
   return {
     connect,
+    /** The one tab that may be closed now (null: none). */
+    set closing(tabId) { closing = tabId; },
     get attached() { return [...attached.keys()]; },
     /**
      * Before every look the fields with a secret (a card, a code, a login) are drawn as dots, so that the model never gets them in a picture (browser-host/cdp-actions.mjs). Here the person types in those

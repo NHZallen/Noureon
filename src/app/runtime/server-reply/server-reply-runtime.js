@@ -142,7 +142,8 @@ export function createBrowserServerReply({
 
   const sidePanel = isSidePanel() ? import('../side-panel/panel-start.js').then(({ startPanelLink }) => startPanelLink({ document, request: (...args) => serverReply.request(...args) })) : null;
   const serverReply = createServerReply({
-    ownComputer: async () => (await sidePanel)?.forReply() ?? null,
+    ownComputer: async (asked) => (await sidePanel)?.forReply(asked) ?? null,
+    inSidePanel: Boolean(sidePanel),
     getAccessToken,
     getApiKeyForProvider,
     getModelApiId,

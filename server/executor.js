@@ -11,7 +11,8 @@ import { createLinkReader } from '../src/data/project-link-read.js';
 import { NOURAS_REQUEST_PURPOSE } from '../src/app/runtime/nouras/nouras-policy.js';
 import { insertGroundingMarkers } from '../src/shared/run-record/citation-model.js';
 import { addNumberedSources } from '../src/shared/citations/source-numbering.js';
-import { RUN_STATUS, formatSandboxRunBlock, noteToolEnd, noteWebStep, toolOfEvent } from '../src/shared/run-record/sandbox-run-block.js';
+import { createBrowserModes } from './browser-modes.js';
+import { RUN_STATUS, formatSandboxRunBlock, noteStepShot, noteToolEnd, noteWebStep, toolOfEvent } from '../src/shared/run-record/sandbox-run-block.js';
 import { briefingPart, runSearchBriefing } from '../src/app/runtime/sandbox/search-briefing.js';
 import { CLI_PLATFORM, cliInstallCommand, cliPipCommands, getCliTool, isCliReady } from '../src/data/cli-catalog.js';
 import { cliUsage } from '../src/data/cli-usage.js';
@@ -173,6 +174,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   // The browser is worked by another model in a run of its own (browser-work.js): the id of it, and what it had done when this reply ended before it.
   let browserRun = '';
   const noteBrowser = (event) => {
+    if (event?.type === 'step-shot') noteStepShot(usedTools, event);
     if (event?.type !== 'browser') return;
     if (event.event === 'call' && browserTrace.length < 80) browserTrace.push({ action: String(event.action || '').slice(0, 20), domain: String(event.domain || '').slice(0, 120), label: String(event.label || '').slice(0, 160) });
     if (event.event === 'apart') browserRun = String(event.run || '');
@@ -392,7 +394,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   const wantsConnectors = Boolean(connectors && spec.tools.connectors === true && mode !== 'grounding' && userId);
   const wantsBrowser = Boolean(browser && spec.tools.browser === true && mode !== 'grounding' && userId);
   const connectorsRead = wantsConnectors ? begin(() => connectors.forRun(userId)) : null;
-  const browserAllowed = wantsBrowser ? begin(() => browser.mayUse(userId)) : null;
+  // (The person's own browser, in the extension, is everybody's who is signed in: nothing of ours runs for it.)
+  const browserAllowed = wantsBrowser ? begin(() => (spec.tools.computer ? true : browser.mayUse(userId))) : null;
   // The memory of notes: the notes are read from the table now (not from the page), and an accepted write goes straight into it. Not with Gemini's own search (it refuses the tools beside it).
   let memoryLoader = null;
   const afterSteps = [];
@@ -617,8 +620,9 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         const { browserApart, browserFirst } = spec.tools;
         // Asked for in the extension: the person's own Chrome, not a browser of the server.
         const { computer } = spec.tools;
-        const makeBrowser = computer ? (options) => createComputerLoader({ ...options, links: browser.computers, device: computer.id, page: computer.page }) : createBrowserLoader;
+        const makeBrowser = computer ? (options) => createComputerLoader({ ...options, links: browser.computers, device: computer.id, page: computer.page, more: computer.more }) : createBrowserLoader;
         browserLoader = makeBrowser({
+          modes: createBrowserModes({ mode: spec.tools.browserMode, allow: spec.tools.browserAllow, block: spec.tools.browserBlock }),
           sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: [...parts, ...addedParts], sent: spec.tools.inputs || [], userId, files }),
           onOpenTime,
           tasks: spec.work?.tasks || null,
@@ -677,6 +681,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     return notice ? { ...result, notice } : result;
   };
   const noAnswer = () => new ReplyError(finishKind ? noticeText(language, finishKind) : 'The model gave no answer.', 'provider_error');
+  let through = false; // the reply was written to its end
   try {
     // The page's own steps for the files, documents and addresses of the message, made here (document-prep.js): the pages watching are told which step it is.
     if (spec.documents) {
@@ -999,6 +1004,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
       onMark('model_asked', now() - startedAt);
       if (!signal?.aborted) await streamWithSkills(begin);
     }
+    through = true;
   } catch (error) {
     // A stop keeps what was written; anything else is the reply's failure.
     if (error instanceof ReplyError && error.code === ERROR_CODES.sandboxUnavailable) throw error;
@@ -1013,7 +1019,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
   } finally {
     browserLent = browserLoader?.leaveToUser?.() || '';
     // A stopped reply does not wait for these (a connector that is slow to close, a browser that was still starting): they are let go in the background, and the person's stop is done at once.
-    const letGo = Promise.all([closeConnectors(), browserLoader?.releaseUnused?.().catch(() => {})]);
+    const letGo = Promise.all([closeConnectors(), browserLoader?.releaseUnused?.({ through }).catch(() => {})]);
     if (signal?.aborted) void letGo.catch(() => {});
     else await letGo;
   }

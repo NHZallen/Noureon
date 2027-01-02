@@ -10,6 +10,9 @@ const TALL = 352;
 const TALL_ON_PHONE = 270;
 const LEAST = 96;
 
+/** In the side panel of the extension (ui/side-panel/list-pages.js) the list is a page with a title and a cross, in groups by kind, and has more rows: { title(mark), closing() → { icon, label }, rows(mark, query) }. */
+export const listExtras = { title: null, closing: null, rows: null };
+
 /**
  * A row with `on` carries a tick. `sign`: what opens it, matched against the text before the caret (its second group is what was typed after the sign); `mark`: the sign itself. `find(query)` gives { rows: [{ key, icon, name, kind, choose }], none: {
  * text, link: { icon, text, open } } } (`icon`: markup of ours), or null where there is no list. `header()`: the line at the top.
@@ -88,6 +91,7 @@ export function createMentionList({ document, messageInput, id, sign, mark, head
       event.stopPropagation();
       const index = rowOf(event);
       if (index >= 0) choose(state.rows[index]);
+      else if (event.target.closest?.('[data-mention-close]')) close();
       else if (event.target.closest?.('[data-mention-link]')) {
         const { link } = state || {};
         close();
@@ -122,7 +126,9 @@ export function createMentionList({ document, messageInput, id, sign, mark, head
   document.addEventListener('noureon:box-moved', fit);
 
   const show = (mention) => {
-    const found = find(mention.query);
+    let found = find(mention.query);
+    const more = listExtras.rows?.(mark, mention.query) || [];
+    if (more.length) found = { rows: [...more, ...(found?.rows || [])] };
     if (!found) {
       close();
       return;
@@ -133,9 +139,12 @@ export function createMentionList({ document, messageInput, id, sign, mark, head
     const marked = state?.mention.query === mention.query ? state.rows[state.active]?.key : null;
     const { rows, none } = found;
     state = { mention, rows, active: Math.max(0, rows.findIndex((row) => row.key === marked)), link: none?.link };
-    const lines = rows.map((row) => html`<button type="button" class="cli-menu-item" role="option" data-mention="${row.key}"><span class="cli-menu-icon">${raw(row.icon)}</span><span class="cli-menu-name">${row.name}${row.on ? html`<span class="cli-menu-on">✓</span>` : ''}</span><span class="cli-menu-kind">${row.kind}</span></button>`);
+    const grouped = (row, at) => (listExtras.title && row.kind !== rows[at - 1]?.kind ? html`<div class="cli-menu-group">${row.kind}</div>` : '');
+    const lines = rows.map((row, at) => html`${grouped(row, at)}<button type="button" class="cli-menu-item" role="option" data-mention="${row.key}"><span class="cli-menu-icon">${raw(row.icon)}</span><span class="cli-menu-name">${row.name}${row.on ? html`<span class="cli-menu-on">✓</span>` : ''}${listExtras.title && row.note ? html`<span class="cli-menu-note">${row.note}</span>` : ''}</span><span class="cli-menu-kind">${row.kind}</span></button>`);
     const empty = none ? html`<div class="cli-menu-empty">${none.text}</div>${none.link ? html`<button type="button" class="cli-menu-store" data-mention-link>${raw(none.link.icon)}<span>${none.link.text}</span></button>` : ''}` : '';
-    element.innerHTML = String(html`<div class="cli-menu-list">${mention.query ? '' : html`<div class="cli-menu-header">${header()}</div>`}${lines}${empty}</div>`);
+    const closing = listExtras.closing?.();
+    const head = closing ? html`<div class="pn-hd"><button type="button" class="pn-ib" data-mention-close aria-label="${closing.label}"><span class="pn-icon">${raw(closing.icon)}</span></button><div class="pn-t">${listExtras.title(mark)}</div><span></span></div>` : '';
+    element.innerHTML = String(html`${head}<div class="cli-menu-list">${mention.query ? '' : html`<div class="cli-menu-header">${header()}</div>`}${lines}${empty}</div>`);
     element.hidden = false;
     // Above the box (and above what is attached to it), as wide as it.
     const wrapper = messageInput.closest('.input-wrapper');
@@ -168,6 +177,7 @@ export function createMentionList({ document, messageInput, id, sign, mark, head
     }
   };
   document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('noureon:list-changed', () => { if (state) evaluate(); });
   messageInput.addEventListener('input', evaluate);
   messageInput.addEventListener('keyup', (event) => {
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) evaluate();

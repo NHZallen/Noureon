@@ -8,6 +8,7 @@ import { normalizeSkillIds, normalizeSkillStamps } from '../../../data/skill-set
 import { normalizeSettingsStamps } from '../../../data/settings-merge.js';
 import { normalizeCouncilGroups, normalizeRecentModelIds } from '../../../shared/model-picker/model-groups.js';
 import { normalizeSearchProvider } from './search-provider.js';
+import { modeOf, sitesOf } from '../../../shared/browser/asking.js';
 import { normalizeLocalKeyPolicy } from '../security/local-key-policy.js';
 import { normalizeDecisionModel } from '../decisions/decision-models.js';
 import { normalizeVisualReplies } from '../../../shared/apps/visual-replies.js';
@@ -207,6 +208,8 @@ export function normalizeLoadedLegacyConfig({
   normalizedConfig.visualReplies = normalizeVisualReplies(normalizedConfig.visualReplies);
   normalizedConfig.browserKeepLogin = normalizedConfig.browserKeepLogin !== false;
   normalizedConfig.browserEffort = ['low', 'medium', 'high', 'chat'].includes(normalizedConfig.browserEffort) ? normalizedConfig.browserEffort : 'low';
+  normalizedConfig.browserMode = modeOf(normalizedConfig.browserMode);
+  for (const key of ['browserAllow', 'browserBlock']) normalizedConfig[key] = sitesOf(normalizedConfig[key]);
   normalizedConfig.browserModel = typeof normalizedConfig.browserModel === 'string' ? normalizedConfig.browserModel.slice(0, 200) : '';
   normalizedConfig.localKeyProtection = normalizeLocalKeyPolicy(normalizedConfig.localKeyProtection);
   normalizedConfig.decisionModel = normalizeDecisionModel(normalizedConfig.decisionModel);

@@ -25,7 +25,8 @@ export async function buildExtension({ site = 'https://noureon.com', api = 'http
   await cp(path.join(root, 'extension/static'), out, { recursive: true });
   const manifest = JSON.parse(await readFile(path.join(root, 'extension/manifest.json'), 'utf8'));
   // The site it shows (with its cookies) and the server it listens to.
-  manifest.host_permissions = [...new Set([origin, new URL(api).origin])].map((address) => `${address.replace(/:\d+$/, '')}/*`);
+  // (Every other site: only for the small picture of the page beside the panel. What is read and done goes through the debugger.)
+  manifest.host_permissions = [...new Set([origin, new URL(api).origin])].map((address) => `${address.replace(/:\d+$/, '')}/*`).concat('<all_urls>');
   if (name) manifest.name = name;
   await writeFile(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   return out;

@@ -103,7 +103,10 @@ export function normalizeSources(sources) {
 
 // The skills the model loaded and the times it looked up or wrote the memory, one row each (kept so that the saved reply shows them as the live step list did).
 const MAX_TOOLS = 20;
-const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking', 'spaceChanging', 'spaceUndoing', 'spaceRemoving', 'ownOpen', 'ownAct'];
+const SHOT = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking', 'spaceChanging', 'spaceUndoing', 'spaceRemoving', 'ownOpen', 'ownAct', 'ownLook', 'ownClick', 'ownType', 'ownPress'];
+// (The work in the person's own browser is a row for each step: more of them than of the others.)
+const MAX_OWN_STEPS = 80;
 const MAX_MEMORY_ITEMS = 10;
 // Which notes (their ids) and which past conversations (id and day) a memory step gave back, so that the step can be opened: never the words of either.
 const memoryItemsOf = (tool) => {
@@ -132,14 +135,19 @@ export function applyToolEnd(tool, event) {
 export function normalizeTools(tools) {
   const out = [];
   for (const tool of Array.isArray(tools) ? tools : []) {
-    if (tool?.kind === 'memory' && MEMORY_KEYS.includes(tool.key)) out.push({ kind: 'memory', key: tool.key, ...(Number.isInteger(tool.count) && tool.count >= 0 ? { count: Math.min(tool.count, 1000) } : {}), ...memoryItemsOf(tool), ...(tool.key.startsWith('space') ? spaceDetailOf(tool) : {}), ...(tool.key.startsWith('own') && tool.title ? { title: oneLine(tool.title, 80) } : {}) });
+    if (tool?.kind === 'memory' && MEMORY_KEYS.includes(tool.key)) out.push({ kind: 'memory', key: tool.key, ...(Number.isInteger(tool.count) && tool.count >= 0 ? { count: Math.min(tool.count, 1000) } : {}), ...memoryItemsOf(tool), ...(tool.key.startsWith('space') ? spaceDetailOf(tool) : {}), ...(tool.key.startsWith('own') && tool.title ? { title: oneLine(tool.title, 80) } : {}), ...(tool.key.startsWith('own') && SHOT.test(tool.shot) ? { shot: tool.shot } : {}) });
     else if (tool?.kind === 'skill') {
       const name = String(tool.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
       if (name && !out.some((entry) => entry.kind === 'skill' && entry.name === name)) out.push({ kind: 'skill', name });
     }
-    if (out.length >= MAX_TOOLS) break;
+    if (out.length >= (out.at(-1)?.key?.startsWith('own') ? MAX_OWN_STEPS : MAX_TOOLS)) break;
   }
   return out;
+}
+/** The name of the picture of the last step in the person's own browser (`step-shot` event), put on its row. */
+export function noteStepShot(tools, event) {
+  const last = tools.findLast((tool) => tool.key?.startsWith('own'));
+  if (last && SHOT.test(event?.shot)) last.shot = event.shot;
 }
 
 /** The row a step event of a tool leaves in the saved reply ({ kind, name | key }), or null (the event is not one of a skill or the memory). */

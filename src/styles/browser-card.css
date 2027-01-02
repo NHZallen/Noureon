@@ -79,6 +79,15 @@
 .bpanel-title { font-size: 1.0625rem; font-weight: 500; color: var(--text-primary); }
 .bpanel-site { font-size: 0.8125rem; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bpanel-summary { padding: 0.6rem 0.75rem; border: 1px solid var(--border-color); border-radius: 0.75rem; background: var(--modal-bg); color: var(--text-primary); font-size: 0.8125rem; line-height: 1.55; overflow-wrap: anywhere; }
+/* What a question is about, line by line. */
+.bpanel-details { overflow: hidden; border: 1px solid var(--border-color); border-radius: 0.8125rem; background: var(--modal-bg); font-size: 0.875rem; }
+.bpanel-details[hidden] { display: none; }
+.bpanel-details > div { display: flex; gap: 0.625rem; padding: 0.5rem 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
+.bpanel-details > div + div { border-top: 1px solid var(--border-color); }
+.bpanel-details > div > span:last-child:not(:first-child) { margin-left: auto; text-align: right; }
+.bpanel-details > .is-long { display: block; max-height: 14rem; overflow-y: auto; white-space: pre-line; }
+.bpanel-details > .is-long > span:nth-child(n) { display: block; margin-left: 0; text-align: left; }
+.bpanel-detail-label { flex: none; color: var(--text-secondary); }
 .bpanel-row { display: flex; gap: 0.6rem; margin-top: 0.4rem; }
 .bpanel-button { flex: 1; height: 2.5rem; padding: 0 1rem; border: 1px solid var(--border-color); border-radius: 999px; background: transparent; color: var(--text-primary); font: inherit; font-size: 0.875rem; font-weight: 400; cursor: pointer; }
 .bpanel-button.is-primary { background: var(--gpt-primary-action-bg); border-color: var(--gpt-primary-action-bg); color: var(--gpt-primary-action-text); }
