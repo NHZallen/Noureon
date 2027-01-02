@@ -69,6 +69,7 @@
 | `extension/src/tab-scope.js` | 哪些分頁屬於這個任務 |
 | `extension/src/act.js` | 一個動作；不在清單裡的動作一律拒絕 |
 | `extension/src/pointer.js` | 頁面上的游標 |
+| `server/computers/in-sight.js` | 看得到的地方做：插件裡的瀏覽器一開始工作，就不准用伺服器在背後讀網頁（`open_page`、`find_in_page`）；已經在某個網站上時，同站的網址第一次會被擋，要模型點頁面上的連結（使用者給的網址、首頁、第二次再要都放行；有次數上限） |
 | `extension/src/hands.js` | 看得到的操作：游標走到東西上再按、先點欄位再打字、頁面用滑的（只在使用者自己的 Chrome；雲端瀏覽器照原本的速度） |
 | `extension/src/foreign-frames.js` | 其他插件插進頁面的小視窗（密碼管理員等）：模型操作時先移開，做完或輪到使用者時放回去 |
 | `extension/src/panel.js`、`extension/static/` | 側邊欄、圖示、五種語言的名稱與說明 |

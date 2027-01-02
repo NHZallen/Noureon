@@ -1042,6 +1042,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, fills
     /** Where the browser is, for the model that talks while another one works it: { url, title, text, visited }, or null before the first look. */
     /** What the last look called a thing, and the page: for the words of a step (server/computers/reply-browser.js). */
     nameOf: (ref) => oneLine(lastElements.get(ref)?.name, 60),
+    get pageUrl() { return seen?.url || ''; },
     get pageTitle() { return oneLine(seen?.title, 60); },
     glance: () => (seen ? { ...seen, visited: visited.slice(0, -1) } : null),
     /** The work list as it stands (the record keeps it with the reply). */

@@ -177,7 +177,7 @@ test('while the person is asked the group says so, and not any more once they an
   assert.deepEqual(sent.filter((action) => action.type === 'click').length, 1);
 });
 
-const askingReply = async ({ calls, onAsk }) => {
+const askingReply = async ({ calls, onAsk = null, research = false }) => {
   const links = createComputerLinks({ rejoinMs: 20 });
   const { ticket } = links.admit('ann', DEVICE);
   const look = { ok: true, url: 'https://shop.test/a', title: 'Shop', content: 'Sign in', elements: [], scroll: { y: 0, height: 600, view: 600 }, text: 'Sign in' };
@@ -186,14 +186,15 @@ const askingReply = async ({ calls, onAsk }) => {
   const control = {};
   const events = [];
   const asked = [];
+  const elsewhere = [];
   await executeReply({
     spec: {
       protocol: 4, clientVersion: '20.10.0', conversationId: '123e4567-e89b-12d3-a456-426614174000', assistantMessageId: DEVICE, sequence: 1,
       model: { provider: 'openrouter', id: 'test/model', info: { id: 'openrouter-test', apiId: 'test/model', name: 'Test model', provider: 'openrouter' } },
       request: { history: [], currentMessage: { parts: [{ text: 'Sign me in' }] }, systemInstruction: '', language: 'en' },
-      tools: { webSearch: 'off', searchProvider: 'tavily', advanced: false, browser: true, computer: { id: DEVICE, page: { title: 'Shop', url: 'https://shop.test/a' } } }
+      tools: { webSearch: research ? 'research' : 'off', searchProvider: 'tavily', advanced: false, browser: true, computer: { id: DEVICE, page: { title: 'Shop', url: 'https://shop.test/a' } } }
     },
-    secrets: { providerKey: 'sk-test' },
+    secrets: { providerKey: 'sk-test', searchKeys: { tavily: 'tvly-test' } },
     userId: 'ann',
     browser: { computers: links, mayUse: async () => true, maxActions: 0, sessions: {}, logins: null },
     browserControl: control,
@@ -202,7 +203,8 @@ const askingReply = async ({ calls, onAsk }) => {
       events.push(ev);
       if (ev.event === 'ask') setImmediate(() => onAsk(ev, { control, links, ticket }));
     },
-    fetchImpl: async (_url, options) => {
+    fetchImpl: async (url, options) => {
+      if (!/openrouter/.test(String(url))) { elsewhere.push(String(url)); return new Response('{}', { status: 500 }); }
       asked.push(options.body);
       const [name, args] = calls.shift() || [];
       return name
@@ -210,7 +212,7 @@ const askingReply = async ({ calls, onAsk }) => {
         : sse({ choices: [{ delta: { content: 'Done.' } }] });
     }
   });
-  return { events, sent, asked };
+  return { events, sent, asked, elsewhere };
 };
 
 test('every question of a reply asked for in the extension says it is about the person\'s own browser, and the group of the tabs waits with it', async () => {
@@ -231,4 +233,14 @@ test('the person ends the work in their Chrome while they are asked something: t
   });
   assert.deepEqual(events.map((event) => `${event.event} ${event.kind} ${event.decision || ''}`), ['ask takeover ', 'answer takeover cancel']);
   assert.match(asked.at(-1), /The user ended the browser themselves/);
+});
+
+test('while the browser of the person is at work no page is read behind their back: the model is sent to click it', async () => {
+  const { asked, elsewhere, sent } = await askingReply({ research: true, calls: [['browser_snapshot', {}], ['open_page', { url: 'https://news.test/a' }], ['browser_open', { url: 'https://shop.test/pears' }], ['browser_click', { ref: 7 }]] });
+  assert.match(asked[0], /open_page/);
+  assert.match(asked[2], /what you read is read there, where they can follow it/);
+  assert.match(asked[3], /you are on this site already/);
+  assert.deepEqual(elsewhere, []);
+  assert.equal(sent.some((action) => action.type === 'navigate'), false);
+  assert.equal(asked.length, 5);
 });
