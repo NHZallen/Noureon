@@ -96,6 +96,10 @@ const TEXTS = Object.freeze({
     ownTypePlain: '輸入文字',
     ownPress: '按 {name}',
     ownPressPlain: '按一個鍵',
+    ownDownload: '下載「{name}」',
+    ownDownloadPlain: '下載檔案',
+    ownUpload: '放入檔案「{name}」',
+    ownUploadPlain: '放入檔案',
     browserAskSite: '網站：{domain}',
     browserAskCancel: '取消',
     browserAskConfirm: '確認',
@@ -429,6 +433,10 @@ const TEXTS = Object.freeze({
     ownTypePlain: 'Typed',
     ownPress: 'Pressed {name}',
     ownPressPlain: 'Pressed a key',
+    ownDownload: 'Downloaded “{name}”',
+    ownDownloadPlain: 'Downloaded a file',
+    ownUpload: 'Attached “{name}”',
+    ownUploadPlain: 'Attached a file',
     browserAskSite: 'Site: {domain}',
     browserAskCancel: 'Cancel',
     browserAskConfirm: 'Confirm',
@@ -762,6 +770,10 @@ const TEXTS = Object.freeze({
     ownTypePlain: 'Écrit',
     ownPress: 'Appuyé sur {name}',
     ownPressPlain: 'Appuyé sur une touche',
+    ownDownload: 'Téléchargé « {name} »',
+    ownDownloadPlain: 'Fichier téléchargé',
+    ownUpload: 'Joint « {name} »',
+    ownUploadPlain: 'Fichier joint',
     browserAskSite: 'Site : {domain}',
     browserAskCancel: 'Annuler',
     browserAskConfirm: 'Confirmer',
@@ -1095,6 +1107,10 @@ const TEXTS = Object.freeze({
     ownTypePlain: 'Ввод текста',
     ownPress: 'Клавиша {name}',
     ownPressPlain: 'Нажатие клавиши',
+    ownDownload: 'Скачано «{name}»',
+    ownDownloadPlain: 'Файл скачан',
+    ownUpload: 'Приложено «{name}»',
+    ownUploadPlain: 'Файл приложен',
     browserAskSite: 'Сайт: {domain}',
     browserAskCancel: 'Отмена',
     browserAskConfirm: 'Подтвердить',
@@ -1428,6 +1444,10 @@ const TEXTS = Object.freeze({
     ownTypePlain: 'Escribió',
     ownPress: 'Pulsó {name}',
     ownPressPlain: 'Pulsó una tecla',
+    ownDownload: 'Descargó «{name}»',
+    ownDownloadPlain: 'Descargó un archivo',
+    ownUpload: 'Adjuntó «{name}»',
+    ownUploadPlain: 'Adjuntó un archivo',
     browserAskSite: 'Sitio: {domain}',
     browserAskCancel: 'Cancelar',
     browserAskConfirm: 'Confirmar',
@@ -1687,7 +1707,7 @@ export const skillStepEvent = (language, note) => (note ? { type: 'skill', name:
 export const loaderStepEvent = (loader, call, language) => loader.stepEvent?.(call, language) ?? skillStepEvent(language, loader.noteFor(call));
 
 // The steps in the person's own browser (server/computers/reply-browser.js): the key of the row -> the kind of the row (its icon). `ownAct`: the one row a stretch of work had at first.
-export const OWN_STEP_KINDS = Object.freeze({ ownOpen: 'own-open', ownLook: 'own-look', ownClick: 'own-click', ownType: 'own-type', ownPress: 'own-type', ownAct: 'browser' });
+export const OWN_STEP_KINDS = Object.freeze({ ownOpen: 'own-open', ownLook: 'own-look', ownClick: 'own-click', ownType: 'own-type', ownPress: 'own-type', ownDownload: 'own-download', ownUpload: 'own-upload', ownAct: 'browser' });
 /** The words of such a step, with what it is about (the site, the page, the name of the thing). */
 export const ownStepLabel = (language, key, title = '') => (key === 'ownOpen' || key === 'ownAct' ? sandboxText(language, key === 'ownOpen' ? 'browserOpen' : 'browserAct', { domain: title || '…' }) : sandboxText(language, title ? key : `${key}Plain`, { name: title }));
 

@@ -85,6 +85,16 @@ test('the panel: the page beside it, its full pages, a message with that page ab
     await panel.keyboard.press('Escape');
     await panel.keyboard.press('Backspace');
 
+    // What is marked on the page is taken along when the person comes over to the panel; taken out, it stays out.
+    await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('h1')));
+    const comeOver = () => app.locator('body').evaluate(() => window.dispatchEvent(new Event('focus')));
+    await comeOver();
+    await app.locator('#quote-inquiry-text').getByText('Bowls').waitFor();
+    await app.locator('.quote-inquiry-remove').click();
+    await comeOver();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(await app.locator('#quote-inquiry-bar').isVisible(), false);
+
     await app.getByText('Sum up this page').click();
     await app.getByText('Three bowls are cheaper.').waitFor();
     assert.equal(await app.locator('.pn-beside').innerText(), 'Winter sale');

@@ -83,23 +83,41 @@ test('without a ticket (signed out, or not allowed) there is no computer; signin
   assert.equal(said.filter((message) => message.noureon === 'ticket').length, 2, 'the server was started anew: another one');
 });
 
-test('a computer that was cut off is not used until it is connected again', async () => {
+test('a computer is used only after the person connected it, and no more once it was cut off', async () => {
   const { win, said, tell } = windowIn();
-  const link = createPanelLink({ win, askTicket: async () => ({ server: 'https://api.test', ticket: 'T' }) });
-  tell({ noureon: 'hello', device: DEVICE });
+  let connected = false;
+  const link = createPanelLink({ win, askTicket: async (_device, { connect }) => { connected ||= connect; return connected ? { server: 'https://api.test', ticket: 'T' } : { connect: true }; }, cutOff: async (device) => { assert.equal(device, DEVICE); connected = false; } });
+  const seen = [];
+  link.watch(() => { seen.push(link.held); });
+  const tickets = () => said.filter((message) => message.noureon === 'ticket').length;
+  tell({ noureon: 'hello', device: DEVICE, speaks: NEEDS });
   await settle();
+  assert.deepEqual([link.held, tickets(), seen.at(-1)], [true, 0, true], 'the panel asks the person first');
+  assert.equal(await link.forReply(), null, 'the chat goes on without the computer');
+  assert.equal(await link.hold(false), true);
+  assert.deepEqual([link.held, tickets(), seen.at(-1)], [false, 1, false]);
   const going = link.hold(true);
   await settle();
   assert.equal(said.at(-1).what, 'hold');
   tell({ noureon: 'told', id: said.at(-1).id, value: true });
   await going;
   assert.equal(link.held, true);
-  tell({ noureon: 'ticket?' });
-  assert.equal(await link.forReply(), null);
-  assert.equal(said.filter((message) => message.noureon === 'ticket').length, 1);
-  assert.equal(createPanelLink({ win, askTicket: async () => null }).held, true, 'also after the panel was closed');
+  // Cut off from another device: the extension says that its ticket is over, and the server wants the person again.
   await link.hold(false);
-  assert.equal(said.filter((message) => message.noureon === 'ticket').length, 2);
+  connected = false;
+  tell({ noureon: 'ticket?' });
+  await settle();
+  assert.deepEqual([link.held, tickets()], [true, 2]);
+});
+
+test('what was marked on a page goes to whoever asked for it', () => {
+  const { win, tell } = windowIn();
+  const link = createPanelLink({ win, askTicket: async () => null });
+  const heard = [];
+  link.onQuote((quote) => heard.push(quote));
+  tell({ noureon: 'quote', quote: { text: '' } });
+  tell({ noureon: 'quote', quote: { text: 'Seven days', title: 'Shop', url: 'https://shop.test/' } });
+  assert.deepEqual(heard.map(({ text }) => text), ['Seven days']);
 });
 
 test('what the extension tells of a page is taken only as what it should be', () => {

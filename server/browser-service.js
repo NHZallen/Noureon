@@ -9,6 +9,7 @@ import { createBrowserLogins } from './browser-logins.js';
 import { createBrowserInvites } from './browser-invites.js';
 import { createBrowserHealth } from './browser-health.js';
 import { createComputerLinks } from './computers/links.js';
+import { createComputerStore } from './computers/store.js';
 import { noop } from '../src/app/runtime/utils/noop.js';
 
 export function createBrowserService({ config, db, vault, url, serviceKey, log = noop, fetchImpl = fetch, mailer = null, alertTo = '' }) {
@@ -26,6 +27,7 @@ export function createBrowserService({ config, db, vault, url, serviceKey, log =
     sessions,
     // The browsers on people's own computers (the extension).
     computers: createComputerLinks(),
+    computerStore: createComputerStore({ db }),
     logins,
     invites,
     profiles,

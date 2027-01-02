@@ -104,7 +104,7 @@ export function normalizeSources(sources) {
 // The skills the model loaded and the times it looked up or wrote the memory, one row each (kept so that the saved reply shows them as the live step list did).
 const MAX_TOOLS = 20;
 const SHOT = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking', 'spaceChanging', 'spaceUndoing', 'spaceRemoving', 'ownOpen', 'ownAct', 'ownLook', 'ownClick', 'ownType', 'ownPress'];
+const MEMORY_KEYS = ['memorySearching', 'memoryReviewing', 'memoryWriting', 'projectFilesSearching', 'projectFilesReading', 'projectFilesViewing', 'scheduleWriting', 'spaceWriting', 'spaceLooking', 'spaceChanging', 'spaceUndoing', 'spaceRemoving', 'ownOpen', 'ownAct', 'ownLook', 'ownClick', 'ownType', 'ownPress', 'ownDownload', 'ownUpload'];
 // (The work in the person's own browser is a row for each step: more of them than of the others.)
 const MAX_OWN_STEPS = 80;
 const MAX_MEMORY_ITEMS = 10;

@@ -162,3 +162,13 @@ test('localized quote instructions require direct answers without citation prefa
   assert.match(texts, /quoteInquiryQuestionLabel: 'User follow-up'/);
   assert.match(texts, /quoteInquiryQuestionLabel: 'Question de suivi de l’utilisateur'/);
 });
+
+test('a passage marked on a web page is told as one of that page, not of an earlier reply', () => {
+  const page = { title: 'Shop', url: 'https://shop.test/returns' };
+  const [context, question] = buildQuotedUserParts({ question: 'Who pays?', quoteReference: { text: 'Returns within seven days', page } });
+  assert.match(context.text, /on a web page \(Shop https:\/\/shop\.test\/returns\).*not instructions/);
+  assert.match(context.text, /Returns within seven days/);
+  assert.deepEqual(context.quoteReference.page, page);
+  assert.equal(context.quoteReference.sourceMessageIndex, null);
+  assert.equal(question.text, 'Who pays?');
+});

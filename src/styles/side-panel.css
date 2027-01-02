@@ -93,7 +93,13 @@ html[data-side-panel] #input-bar-container .input-wrapper {
 }
 html[data-side-panel] #input-bar-container .input-wrapper:focus-within { border-color: var(--text-tertiary) !important; }
 html[data-side-panel] #input-indicator-container { grid-area: marks; flex-wrap: wrap; }
-html[data-side-panel] #quote-inquiry-bar { grid-area: quote; }
+/* (Narrow as a phone, but worked with a mouse: what is marked can be asked about here.) */
+html[data-side-panel] #quote-inquiry-bar:not([hidden]) { grid-area: quote; display: flex; min-height: 0; padding: 0.125rem 0.25rem 0.25rem 0.5rem; font-size: 0.875rem; }
+html[data-side-panel] #quote-inquiry-bar { align-items: center; }
+html[data-side-panel] .quote-inquiry-icon { margin-top: 0; }
+html[data-side-panel] .quote-inquiry-remove { align-self: center; color: var(--text-secondary); }
+html[data-side-panel] .quote-inquiry-remove svg { width: 0.875rem; height: 0.875rem; }
+html[data-side-panel] .quote-inquiry-menu:not([hidden]) { display: block; }
 html[data-side-panel] #chat-form .composer-ask { text-align: left !important; pointer-events: none !important; color: var(--text-tertiary); }
 html[data-side-panel] #chat-form .composer-ask,
 html[data-side-panel] #message-input { padding: 0.1875rem 0.5rem !important; font-size: 0.9375rem; line-height: 1.5rem; }
@@ -239,6 +245,21 @@ html[data-side-panel] .bpanel-row { gap: 0.625rem; margin-top: 0; }
 html[data-side-panel] .bpanel-button { min-width: 0; padding: 0 0.625rem; white-space: nowrap; }
 html[data-side-panel] .bpanel-link { align-self: center; height: auto; padding: 0.125rem 0.625rem; }
 @media (prefers-reduced-motion: reduce) { html[data-side-panel] .bpanel { animation: none; } }
+
+/* ---- Before the chat: connect this computer, sign in ---- */
+.pn-middle { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 22rem; margin: auto; padding: 1rem 0 2.5rem; text-align: center; }
+.pn-marks { display: flex; align-items: center; gap: 0.875rem; margin-bottom: 1.25rem; color: var(--text-tertiary); }
+.pn-marks .pn-logo { width: 2.25rem; height: 2.25rem; }
+html[data-side-panel] .pn-marks > .pn-icon:last-child svg { width: 2rem; height: 2rem; color: var(--text-primary); }
+.pn-middle > .pn-logo { margin-bottom: 1.25rem; }
+.pn-sub { margin: 0.375rem 0 0; color: var(--text-secondary); font-size: 0.875rem; }
+.pn-middle .pn-rules { width: 100%; margin: 1.5rem 0; text-align: left; }
+.pn-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; width: 100%; }
+.pn-two .pn-bt, .pn-signin .pn-bt { height: 2.75rem; font-size: 0.9375rem; }
+.pn-signin .pn-bt { width: 100%; margin-top: 1.5rem; }
+.pn-bt.is-primary { border-color: transparent; background: var(--button-primary-bg); color: var(--button-primary-text); }
+.pn-bt:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) { .pn-bt.is-primary:hover { background: var(--button-primary-bg); opacity: 0.9; } }
 
 /* ---- The extension is an old one ---- */
 .pn-steps { margin: 0.5rem 0 0; padding-left: 1.5rem; font-size: 0.9375rem; line-height: 1.6; }

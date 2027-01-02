@@ -1,5 +1,7 @@
 // The routes of the extension (links.js).
-//   POST /v1/computer/ticket   { device }          signed in (the page in the panel of the extension) -> { ticket, expiresAt }
+//   POST /v1/computer/ticket   { device, name?, connect? }   signed in (the page in the panel of the extension) -> { ticket, expiresAt }, or { connect: true } when the person has to press "connect" on it first
+//   GET  /v1/computer/list                          signed in -> { computers: [{ device, name, lastUsedAt }] } (store.js)
+//   POST /v1/computer/disconnect { device }         signed in, from any device: what it does ends at once, and it needs "connect" again -> { ok }
 //   GET  /v1/computer/actions                       with the ticket: a stream of { id, action }, as server-sent events
 //   POST /v1/computer/answer   { id, result }       with the ticket -> { ok, taken }
 //   POST /v1/computer/end                           with the ticket: the person ended the work -> { ok }
@@ -7,22 +9,32 @@
 import { ERROR_CODES } from '../protocol.js';
 
 export const DEVICE = /^[0-9a-f-]{36}$/i;
-// A picture of a page and its words.
-const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
+// A picture of a page and its words, or a file the person wanted out of a page (reply-browser.js, `MAX_FILE`).
+const MAX_ANSWER_BYTES = 15 * 1024 * 1024;
 const BEAT_MS = 15_000;
 const ticketOf = (request) => /^Computer ([\w-]{20,100})$/.exec(String(request.headers.authorization || ''))?.[1] || '';
 
 export function createComputerRoutes({ browser, limiter = null, beatMs = BEAT_MS }) {
   const links = browser?.computers;
+  const store = browser?.computerStore;
   return async function handle(request, { url, authenticate, readJson, send, fail, stream }) {
     if (!links || !url.pathname.startsWith('/v1/computer/')) return false;
     const route = `${request.method} ${url.pathname.slice('/v1/computer/'.length)}`;
-    if (route === 'POST ticket') {
+    if (['POST ticket', 'GET list', 'POST disconnect'].includes(route)) {
       const user = await authenticate(request);
       if (limiter && !limiter.take(user.id)) fail(ERROR_CODES.rateLimited, 'Too many requests.');
-      const { device } = await readJson(request, 1024);
-      if (!DEVICE.test(String(device))) fail(ERROR_CODES.badRequest, 'That is not a computer.');
-      send(200, links.admit(user.id, String(device).toLowerCase()));
+      if (route === 'GET list') { send(200, { computers: await store.list(user.id) }); return true; }
+      const asked = await readJson(request, 1024);
+      const device = String(asked.device).toLowerCase();
+      if (!DEVICE.test(device)) fail(ERROR_CODES.badRequest, 'That is not a computer.');
+      if (route === 'POST disconnect') {
+        await store.disconnect(user.id, device);
+        links.drop(user.id, device);
+        send(200, { ok: true });
+        return true;
+      }
+      const may = await store.admit(user.id, device, { name: asked.name, connect: asked.connect === true });
+      send(200, may ? links.admit(user.id, device) : { connect: true });
       return true;
     }
     const ticket = ticketOf(request);

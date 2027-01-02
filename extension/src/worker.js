@@ -71,11 +71,25 @@ const channel = createChannel({
     if (action.type === 'screenshot' && result.ok) result.picture = pictures.keep(result.mime, result.base64);
     return result;
   },
-  onTicketOver: () => { void chrome.storage.session.remove('access'); for (const port of panels.keys()) port.postMessage({ type: 'ticket?' }); },
+  onTicketOver: () => { if (scope.running) void finish(); void chrome.storage.session.remove('access'); for (const port of panels.keys()) port.postMessage({ type: 'ticket?' }); },
   // (A call of Chrome's own counts as work; waiting for the server does not.)
   stayAwake: () => { void chrome.runtime.getPlatformInfo(); }
 });
 function keepLine() { channel.want(panels.size > 0 || scope.running); }
+
+// ---- What the person marked on a page: asked about with the right button (the panel opens), or taken along when they go over to the panel ----
+const QUOTE_CHARS = 4000;
+const quoteOf = (text, tab) => ({ text: String(text || '').trim().slice(0, QUOTE_CHARS), title: tab?.title || '', url: tab?.url || '' });
+chrome.runtime.onInstalled.addListener(() => { chrome.contextMenus.create({ id: 'ask', title: chrome.i18n.getMessage('ask'), contexts: ['selection'] }, () => { void chrome.runtime.lastError; }); });
+let quoted = null; // { windowId, quote }: for a panel that is still opening
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== 'ask' || !tab) return;
+  // (Only the press itself may open the panel: nothing is waited for before.)
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+  const quote = quoteOf(info.selectionText, tab);
+  const port = [...panels].find(([, windowId]) => windowId === tab.windowId)?.[0];
+  if (port) port.postMessage({ type: 'quote', quote }); else quoted = { windowId: tab.windowId, quote };
+});
 
 // ---- What the panel asks for ----
 const ANSWERS = {
@@ -92,6 +106,12 @@ const ANSWERS = {
   async tabs(_args, windowId) {
     const tabs = (await chrome.tabs.query(windowId ? { windowId } : { lastFocusedWindow: true })).filter((tab) => READABLE.test(tab.url || ''));
     return Promise.all(tabs.slice(0, 40).map((tab) => told(tab, { picture: true })));
+  },
+  async selection(_args, windowId) {
+    const tab = await tabBeside(windowId);
+    if (!tab || !READABLE.test(tab.url || '') || scope.isBlocked(tab.url)) return null;
+    const found = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => String(getSelection() || '') }).catch(() => []);
+    return quoteOf(found.map((one) => one?.result).find((text) => text?.trim()), tab);
   },
   async name({ conversation, name }) { await scope.rename(String(conversation || ''), String(name || '').slice(0, 60)); return true; },
   /** A reply is over: how it went, for the name of its group (the work in a page says it by itself: this is for a reply that needed none). */
@@ -117,7 +137,7 @@ chrome.runtime.onConnect.addListener((port) => {
     if (windowId && ![...panels.values()].includes(windowId)) void restored.then(() => scope.close(windowId));
   });
   port.onMessage.addListener(async (message) => {
-    if (message.type === 'here') { panels.set(port, message.windowId); await restored; if (!channel.access) port.postMessage({ type: 'ticket?' }); keepLine(); void tell(port).catch(() => {}); void tabBeside(message.windowId).then((tab) => scope.open(tab)); }
+    if (message.type === 'here') { panels.set(port, message.windowId); await restored; if (!channel.access) port.postMessage({ type: 'ticket?' }); keepLine(); void tell(port).catch(() => {}); void tabBeside(message.windowId).then((tab) => scope.open(tab)); if (quoted?.windowId === message.windowId) { port.postMessage({ type: 'quote', quote: quoted.quote }); quoted = null; } }
     if (message.type === 'ticket' && /^https?:\/\//.test(message.server)) {
       const access = { server: message.server, ticket: message.ticket };
       await chrome.storage.session.set({ access });

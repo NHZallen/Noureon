@@ -14,22 +14,35 @@ import { loadConfig } from '../../server/config.js';
 import { createLogger } from '../../server/log.js';
 import { createComputerLinks } from '../../server/computers/links.js';
 import { createComputerLoader } from '../../server/computers/reply-browser.js';
+import { createComputerStore } from '../../server/computers/store.js';
 import { findChromium } from '../helpers/browser/launch.js';
 
 const USER = '123e4567-e89b-12d3-a456-426614174000';
 const TOKEN = 'good-token-good-token-good-token';
 const SHOP = `<title>Shop</title><h1>Fruit</h1><p><button onclick="document.getElementById('cart').textContent='In the cart: ' + (event.isTrusted ? 'pears' : 'nothing')">Add pears</button> <span id="cart"></span>
 <p><label>Your name <input></label><p><label>Card <input autocomplete="cc-number" value="4111222233334444" id="card"></label><p><button onclick="document.title='deleted'">Delete all</button><p><a href="/more" target="_blank">More fruit</a><div style="height:2000px"></div>`;
-const PAGES = { '/shop': SHOP, '/more': '<title>More</title><h1>Plums</h1><p>3 left', '/mine': '<title>Mine</title><p>Something private' };
+const FORM = '<title>Form</title><h1>Send a file</h1><p><label>Your file <input type="file" id="file" onchange="this.files[0].text().then((text) => { document.getElementById(\'got\').textContent = this.files[0].name + \': \' + text; })"></label> <span id="got"></span><p><a href="/report.csv">Get the report</a>';
+const PAGES = { '/form': FORM, '/shop': SHOP, '/more': '<title>More</title><h1>Plums</h1><p>3 left', '/mine': '<title>Mine</title><p>Something private' };
 
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
 const html = (response, body) => { response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); response.end(`<!doctype html><meta charset="utf-8">${body}`); };
+
+// The table of the computers, in memory.
+function computersTable() {
+  const rows = [];
+  const holds = (row, filters) => Object.entries(filters).every(([column, condition]) => (condition === 'is.null' ? row[column] == null : `eq.${row[column]}` === condition));
+  return {
+    async select(_table, { filters }) { return rows.filter((row) => holds(row, filters)).map((row) => ({ ...row })); },
+    async upsert(_table, values) { const row = rows.find((one) => one.device === values.device); if (row) Object.assign(row, values); else rows.push({ name: '', disconnected_at: null, ...values }); },
+    async remove() {}
+  };
+}
 
 async function withExtension(run) {
   const links = createComputerLinks({ rejoinMs: 3000 });
   const config = loadConfig({ SUPABASE_URL: 'https://project.supabase.example', SUPABASE_ANON_KEY: 'anon', SOURCE_COMMIT: 'abc123' });
   const fetchImpl = async (_url, options) => (options.headers.Authorization === `Bearer ${TOKEN}` ? new Response(JSON.stringify({ id: USER }), { status: 200 }) : new Response('{}', { status: 401 }));
-  const api = createServer(createApp({ config, fetchImpl, log: createLogger(() => {}), browser: { computers: links, mayUse: async () => true } }));
+  const api = createServer(createApp({ config, fetchImpl, log: createLogger(() => {}), browser: { computers: links, computerStore: createComputerStore({ db: computersTable() }), mayUse: async () => true } }));
   const apiPort = await listen(api);
   // The site: a page in the panel that does what the app does there, with the same modules.
   let apiUrl = '';
@@ -38,15 +51,22 @@ async function withExtension(run) {
     if (pathname === '/panel') {
       return html(response, `<title>Panel</title><script type="module">
         import { createPanelLink } from '/src/app/runtime/side-panel/panel-link.js';
-        window.link = createPanelLink({ askTicket: async (device) => {
-          const answer = await fetch('/ticket', { method: 'POST', body: JSON.stringify({ device }) });
-          return answer.ok ? { server: '${apiUrl}', ticket: (await answer.json()).ticket } : null;
-        } });</script>`);
+        const ask = (what, body) => fetch('/computer/' + what, { method: body ? 'POST' : 'GET', ...(body ? { body: JSON.stringify(body) } : {}) }).then((answer) => answer.json());
+        window.ask = ask;
+        window.quotes = [];
+        window.link = createPanelLink({
+          askTicket: async (device, { connect }) => { const given = await ask('ticket', { device, connect, name: 'Chrome · Test' }); return given.ticket ? { server: '${apiUrl}', ticket: given.ticket } : given; },
+          cutOff: (device) => ask('disconnect', { device })
+        });
+        window.link.onQuote((quote) => window.quotes.push(quote));
+        window.link.drawn();</script>`);
     }
-    if (pathname === '/ticket') {
+    if (pathname === '/report.csv') { response.writeHead(200, { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="report.csv"' }); return response.end('bowl,1280\n杯,520'); }
+    // (The page's own line to the server, with the login of the person.)
+    if (pathname.startsWith('/computer/')) {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
-      const answer = await fetch(`${apiUrl}/v1/computer/ticket`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: Buffer.concat(chunks) });
+      const answer = await fetch(`${apiUrl}/v1${pathname}`, { method: request.method, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, ...(request.method === 'POST' ? { body: Buffer.concat(chunks) } : {}) });
       response.writeHead(answer.status, { 'Content-Type': 'application/json' });
       return response.end(await answer.text());
     }
@@ -74,6 +94,10 @@ async function withExtension(run) {
     const frame = () => panel.frames().find((entry) => entry.url().endsWith('/panel'));
     await assert.doesNotReject(panel.waitForFunction(() => document.getElementById('away').hidden));
     for (let waited = 0; waited < 100 && !(await frame()?.evaluate(() => Boolean(window.link)).catch(() => false)); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    // The person connects this computer: before that there is none.
+    await frame().waitForFunction(() => window.link.held);
+    assert.equal(await frame().evaluate(() => window.link.forReply()), null);
+    await frame().evaluate(() => window.link.hold(false));
     const computer = await frame().evaluate(() => window.link.forReply({ conversationId: 'c1' }));
     await run({ base, links, worker, context, shop, mine, panel, computer, frame, windowId });
   } finally {
@@ -94,7 +118,7 @@ test('a reply asked for in the panel works in the page beside it, in the browser
   });
   loader.prewarm();
   assert.match(loader.instruction, /Shop/);
-  assert.equal(loader.tools.some((tool) => /login|payment|lend|upload/.test(tool.name)), false);
+  assert.equal(loader.tools.some((tool) => /login|payment|lend/.test(tool.name)), false);
   const groups = () => worker.evaluate(async () => chrome.tabGroups.query({}));
   assert.deepEqual((await groups()).map((group) => group.title), ['Noureon'], 'the group is there as soon as the panel is open');
   const before = (await groups())[0].id;
@@ -229,6 +253,46 @@ test('the sites that are off are refused by the extension itself; the other tabs
   assert.equal(links.isJoined(USER, computer.id), false);
   assert.equal(await frame().evaluate(() => window.link.forReply()), null);
   assert.equal(await worker.evaluate(() => tryScope.running), false);
+}));
+
+test('files go into a page and come out of it, what is marked on a page is asked about, and a computer is cut off from elsewhere', { timeout: 60_000 }, () => withExtension(async ({ base, links, worker, shop, computer, frame }) => {
+  await shop.goto(`${base}/form`);
+  const kept = [];
+  const files = { async save({ bytes, mimeType }) { kept.push([mimeType, Buffer.from(bytes).toString('utf8')]); return 'marker'; } };
+  const events = [];
+  const loader = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', language: 'en', files, inputFiles: () => [{ name: 'notes.txt', size: 5, type: 'text/plain', bytes: async () => Buffer.from('hello') }], emit: (event) => events.push(event), ask: async () => ({ decision: 'confirm' }) });
+  loader.prewarm();
+  const call = async (name, args = {}) => { const step = loader.stepEvent({ name, args }); const result = await loader.run({ name, args }); return [typeof result === 'string' ? result : result.content, step]; };
+  const numberOf = (page, name) => Number(new RegExp(`\\[(\\d+)\\] [^"]*"${name}`).exec(page)?.[1]);
+  let [page] = await call('browser_snapshot');
+  const [put, step] = await call('browser_upload', { ref: numberOf(page, 'Your file'), file: 'notes.txt' });
+  assert.match(put, /Put the file/);
+  assert.deepEqual([step.key, step.title], ['ownUpload', 'notes.txt']);
+  await shop.waitForFunction(() => document.getElementById('got').textContent === 'notes.txt: hello');
+  [page] = await call('browser_snapshot');
+  assert.match((await call('browser_download', { ref: numberOf(page, 'Get the report') }))[0], /Downloaded "report.csv"/);
+  const before = (await worker.evaluate(() => chrome.tabs.query({}))).length;
+  assert.match((await call('browser_download', { url: `${base}/report.csv` }))[0], /Downloaded "report.csv"/);
+  assert.deepEqual(kept, [['text/csv', 'bowl,1280\n杯,520'], ['text/csv', 'bowl,1280\n杯,520']]);
+  assert.equal(loader.files.length, 2, 'the files go with the answer');
+  assert.equal((await worker.evaluate(() => chrome.tabs.query({}))).length, before, 'no empty tab is left');
+  assert.equal(new URL(shop.url()).pathname, '/form');
+
+  await shop.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('h1')); getSelection().removeAllRanges(); getSelection().addRange(range); });
+  assert.deepEqual(await frame().evaluate(() => window.link.ask('selection')), { text: 'Send a file', title: 'Form', url: `${base}/form` });
+  const [tab] = await worker.evaluate(() => chrome.tabs.query({ title: 'Form' }));
+  await worker.evaluate((one) => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'ask', selectionText: 'Send a file' }, one), tab);
+  await frame().waitForFunction(() => window.quotes.length === 1);
+
+  // The settings on any device: the computer is in the list, and cut off there it does nothing more until the person connects it again on it.
+  assert.deepEqual((await frame().evaluate(() => window.ask('list'))).computers.map(({ device, name }) => [device, name]), [[computer.id, 'Chrome · Test']]);
+  await frame().evaluate((device) => window.ask('disconnect', { device }), computer.id);
+  await frame().waitForFunction(() => window.link.held);
+  assert.match((await call('browser_snapshot'))[0], /not connected/);
+  for (let waited = 0; waited < 60 && await worker.evaluate(() => tryScope.running); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(await worker.evaluate(() => tryScope.running), false);
+  assert.deepEqual((await frame().evaluate(() => window.ask('list'))).computers, []);
+  await loader.releaseUnused();
 }));
 
 test('the person ends the work with Cancel in the bar of Chrome; a ticket that is over is asked for again', { timeout: 60_000 }, () => withExtension(async ({ links, worker, computer }) => {

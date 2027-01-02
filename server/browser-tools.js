@@ -150,7 +150,7 @@ const retryable = (error) => ['timeout', 'unreachable'].includes(error?.code) ||
  * `sessions` (server/browser-sessions.js): current(userId), open(userId, { conversationId }), waitReady(id, userId, { onPoll, signal }), action(id, userId, action), close(id, userId).
  * `emit(event)` sends a step event; `signal` is the stop of the reply. `maxActions` 0 is no limit.
  */
-export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, autoLook = true, first = false, modes = createBrowserModes(), keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, onOpenTime = noop, taskMaxMs = 7_200_000, warnBeforeMs = 0, tasks = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createBrowserLoader({ sessions, logins = null, ask = null, files = null, userId, conversationId, language = 'zh-TW', signal = null, emit = noop, maxActions = 0, maxDownloadBytes = 25 * 1024 * 1024, autoLook = true, first = false, modes = createBrowserModes(), keepLogin = true, inputFiles = null, waitForSpaceMs = 120_000, readFileMs = 30_000, waitForOtherMs = 35 * 60_000, holdWaitMs = 10 * 60_000, frameWaitMs = 7_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsed = null, onOpenTime = noop, taskMaxMs = 7_200_000, warnBeforeMs = 0, tasks = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let actions = 0;
   // The person pressed the cross of the card: the browser is closed for this reply, and every call says so (BROWSER_ENDED_BY_USER).
   let userEnded = false;
@@ -863,7 +863,7 @@ export function createBrowserLoader({ sessions, logins = null, ask = null, files
       if (call.name === 'browser_download') {
         if (!files) return 'Files cannot be kept here. Tell the user the browser cannot download now.';
         if (!Number.isInteger(args.ref) && !args.url) return 'Say which thing to download: its number (ref) or the address (url).';
-        const got = await act(sessionId, { type: 'download', ...(Number.isInteger(args.ref) ? { ref: args.ref } : { url: String(args.url) }), maxBytes: 25 * 1024 * 1024 });
+        const got = await act(sessionId, { type: 'download', ...(Number.isInteger(args.ref) ? { ref: args.ref } : { url: String(args.url) }), maxBytes: maxDownloadBytes });
         // A file that can run on the person's computer is asked about first; the others are kept.
         if (EXECUTABLE_FILE.test(got.name) && ask) {
           const answer = modes.needsNoAnswer('irreversible') ? 'confirm' : await confirm('irreversible', sandboxText(language, 'browserConfirmKeep', { name: oneLine(got.name, 80) }));

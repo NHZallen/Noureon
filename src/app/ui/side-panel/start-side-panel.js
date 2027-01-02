@@ -14,16 +14,11 @@ import { readBesidePageWith } from '../../runtime/side-panel/beside-page.js';
 import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
 import { panelText } from './panel-texts.js';
 import { MODE_ICONS, createSettingPages } from './setting-pages.js';
+import { computerName } from '../../runtime/side-panel/computer-name.js';
+import { createEntryPages } from './entry-pages.js';
 import { createStepFollower } from './follow-steps.js';
 import { createStepPictures } from './step-pages.js';
 
-/** The extension that is installed is older than the panel: loaded by hand, Chrome does not bring it up to date. */
-const oldPage = ({ document, text }) => ({ body }) => {
-  const steps = make(document, 'ol', 'pn-steps');
-  steps.append(...['oldStep1', 'oldStep2', 'oldStep3'].map((key) => make(document, 'li', '', text(key))));
-  body.append(steps);
-  return { title: text('oldTitle') };
-};
 const PAGE_IDEAS = [['list', 'sumUp'], ['search', 'whatCanDo'], ['globe', 'translate']];
 
 export async function startSidePanel(app) {
@@ -70,22 +65,21 @@ export async function startSidePanel(app) {
       chooser.dispatchEvent(new win.Event('change', { bubbles: true }));
       ctx.focus();
     },
-    computerName() {
-      const agent = win.navigator.userAgentData;
-      const brand = agent?.brands?.map((one) => one.brand).find((name) => !/Not|Chromium/i.test(name)) || 'Chrome';
-      return [brand.replace('Google ', '').replace('Microsoft ', ''), agent?.platform].filter(Boolean).join(' · ');
-    },
+    computerName: () => computerName(win),
     refresh: () => refresh()
   };
 
   // ---- The full pages
-  const pages = createPages({ document, root: document.getElementById('app-container') || document.body, text, builders: { ...createChatPages(ctx), add: createAddPage(ctx), ...createSettingPages(ctx), old: oldPage(ctx) } });
+  const entry = createEntryPages(ctx);
+  entry.watchSignIn();
+  const pages = createPages({ document, root: document.getElementById('app-container') || document.body, text, builders: { ...createChatPages(ctx), add: createAddPage(ctx), ...createSettingPages(ctx), connect: entry.connect, old: entry.old } });
   ctx.pages = pages;
   const follower = createStepFollower({ document, win });
   ctx.stepsChanged = () => follower.changed();
   createStepPictures(ctx);
-  let toldOld = false;
-  const tellOld = () => { if (!link.old || toldOld) return; toldOld = true; pages.show('old'); };
+  // (Each once: the person may put it away and only talk.)
+  const told = new Set();
+  const tellOnce = (name, now) => { if (now && !told.has(name)) { told.add(name); pages.show(name); } else if (!now) told.delete(name); };
 
   // ---- The header
   const head = make(document, 'header', 'pn-hd pn-top');
@@ -240,8 +234,20 @@ export async function startSidePanel(app) {
     const id = page ? `${page.tabId} ${page.url}` : '';
     if (id !== besideId) { besideId = id; link.next.without = false; }
     link.next.more = link.next.more.filter((tab) => tab.tabId !== page?.tabId);
-    tellOld();
+    tellOnce('connect', link.held);
+    tellOnce('old', link.old);
     refresh();
+  });
+  // What is marked on the page beside the panel is asked about: with the right button there, or by coming over to the panel. (The same words are offered once: taken out, they stay out.)
+  const quote = (detail) => document.dispatchEvent(new win.CustomEvent('noureon:page-quote', { detail }));
+  link.onQuote((marked) => { quote(marked); ctx.focus(); });
+  let offered = '';
+  win.addEventListener('focus', async () => {
+    if (link.held || running()) return;
+    const marked = await link.ask('selection');
+    if (!marked || marked.text === offered) return;
+    offered = marked.text;
+    quote(marked.text ? { ...marked, found: true } : null);
   });
   link.onSent(() => { follower.sent(); link.next.more = []; link.next.without = false; refresh(); });
   addListSources(ctx);

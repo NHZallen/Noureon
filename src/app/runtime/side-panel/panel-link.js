@@ -1,18 +1,17 @@
 // What the page in the side panel and the extension say to each other (window messages between the two frames; extension/src/panel.js is the other end).
 //   page -> extension   { noureon: 'ticket', server, ticket }     the background page may listen to the server now
-//                       { noureon: 'ask', id, what, args }        'sent' (a message goes off: what it is about), 'over' (its reply is there), 'tabs', 'name', 'show', 'pictures', 'capture', 'hold' (extension/src/worker.js)
+//                       { noureon: 'ask', id, what, args }        'sent' (a message goes off: what it is about), 'over' (its reply is there), 'tabs', 'name', 'show', 'pictures', 'capture', 'selection', 'hold' (extension/src/worker.js)
 //                       { noureon: 'drawn' }                      the panel can be seen: what covers it while it loads may go
 //   extension -> page   { noureon: 'hello', device, speaks, version }   it is there, and its computer's id; what it can be asked (`NEEDS`)
 //                       { noureon: 'ticket?' }                    its ticket is over
 //                       { noureon: 'told', id, value }            the answer to `ask`
+//                       { noureon: 'quote', quote }               a part of a page the person wants to ask about: { text, title, url }
 //                       { noureon: 'beside', page, work }         the page beside the panel, and the one that is being worked: { tabId, title, url, readable, icon, picture? }
 import { panelHost } from './panel-place.js';
 
 const ASK_MS = 1500;
 // What the page needs the extension to be able to do (`SPEAKS` in extension/src/panel.js). One loaded by hand is not brought up to date by Chrome: the panel says so (ui/side-panel/start-side-panel.js).
 export const NEEDS = 2;
-// The person cut this computer off (the settings of the panel): remembered here, until they connect it again.
-const HELD = 'noureon-panel-held';
 const ICON = /^data:image\/(png|jpeg|webp|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,/;
 
 /** A page as the extension tells of it, with nothing in it that is not what it should be. */
@@ -21,14 +20,17 @@ const pageOf = (page) => (page && typeof page.url === 'string' ? {
   icon: ICON.test(page.icon) ? page.icon : '', picture: ICON.test(page.picture) ? page.picture : '', away: page.away === true
 } : null);
 
-/** `askTicket(device)` gets a ticket from the server: { ticket, server }, or null (signed out). */
-export function createPanelLink({ win = globalThis, askTicket }) {
+/**
+ * `askTicket(device, { connect })` gets a ticket from the server: { ticket, server }, { connect: true } (this computer has to be connected first: it never was, or it was cut off, here or from another device) or
+ * null (signed out). `connect`: the person pressed the button. `cutOff(device)` tells the server that it is cut off.
+ */
+export function createPanelLink({ win = globalThis, askTicket, cutOff = async () => {} }) {
   const host = panelHost(win);
   const waiting = new Map();
   const watchers = new Set();
   const senders = new Set();
-  const store = (() => { try { return win.localStorage; } catch { return null; } })();
-  let held = store?.getItem(HELD) === '1';
+  const quoters = new Set();
+  let held = false; // this computer is not connected
   let device = '';
   let version = '';
   let old = false;
@@ -42,14 +44,18 @@ export function createPanelLink({ win = globalThis, askTicket }) {
   const next = { more: [], without: false, mode: null, blocked: null, nameOf: null };
   const say = (message) => win.parent.postMessage(message, host);
 
-  const admit = () => {
-    if (!device || held) return Promise.resolve(false);
+  const tell = () => { for (const watch of watchers) watch(beside); };
+  const admit = ({ connect = false } = {}) => {
+    if (!device || (held && !connect)) return Promise.resolve(false);
     asking ||= (async () => {
+      const before = held;
       try {
-        const given = await askTicket(device);
-        admitted = Boolean(given);
-        if (given) say({ noureon: 'ticket', ...given });
+        const given = await askTicket(device, { connect });
+        admitted = Boolean(given?.ticket);
+        held = given?.connect === true;
+        if (admitted) say({ noureon: 'ticket', server: given.server, ticket: given.ticket });
       } catch { admitted = false; } finally { asking = null; }
+      if (held !== before) tell();
       return admitted;
     })();
     return asking;
@@ -62,13 +68,14 @@ export function createPanelLink({ win = globalThis, askTicket }) {
       version = String(message.version || '').slice(0, 20);
       old = !(Number(message.speaks) >= NEEDS);
       void admit();
-      for (const watch of watchers) watch(beside);
+      tell();
     }
+    if (message.noureon === 'quote' && message.quote?.text) for (const heard of quoters) heard(message.quote);
     if (message.noureon === 'ticket?') { admitted = false; void admit(); }
     if (message.noureon === 'told') { waiting.get(message.id)?.(message.value ?? null); waiting.delete(message.id); }
     if (message.noureon === 'beside') {
       beside = { page: pageOf(message.page), work: pageOf(message.work) };
-      for (const watch of watchers) watch(beside);
+      tell();
     }
   };
   win.addEventListener('message', heard);
@@ -92,12 +99,16 @@ export function createPanelLink({ win = globalThis, askTicket }) {
     get version() { return version; },
     /** Cuts this computer off (`on`), or connects it again. */
     async hold(on) {
-      held = on;
-      try { if (on) store?.setItem(HELD, '1'); else store?.removeItem(HELD); } catch { /* for this time only */ }
+      if (!on) return admit({ connect: true });
+      await cutOff(device);
+      held = true;
       admitted = false;
-      if (on) await ask('hold'); else await admit();
-      for (const watch of watchers) watch(beside);
+      await ask('hold');
+      tell();
+      return true;
     },
+    /** `heard({ text, title, url })`: the person asked about a part of a page with the right button. */
+    onQuote: (heard) => { quoters.add(heard); },
     drawn: () => say({ noureon: 'drawn' }),
     /** `heard()` when a message went off with what was added to it. */
     onSent: (heard) => { senders.add(heard); },

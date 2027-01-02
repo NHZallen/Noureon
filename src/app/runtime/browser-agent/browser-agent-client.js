@@ -64,6 +64,18 @@ export async function deleteProfile() {
   return result.ok ? { ok: true } : failure(result);
 }
 
+/** The computers connected with the browser extension: { ok, computers: [{ device, name, lastUsedAt }] }. */
+export async function listComputers() {
+  const result = await serverRequest('GET', '/v1/computer/list');
+  return result.ok ? { ok: true, computers: Array.isArray(result.data?.computers) ? result.data.computers : [] } : failure(result);
+}
+
+/** Cuts a computer off: what is done on it ends at once, and it has to be connected again there. */
+export async function disconnectComputer(device) {
+  const result = await serverRequest('POST', '/v1/computer/disconnect', json({ device }));
+  return result.ok ? { ok: true } : failure(result);
+}
+
 /** For the people in charge only (the page of the admin): stops every browser, or makes codes that belong to nobody. */
 export async function stopAllBrowsers() {
   const result = await serverRequest('POST', '/v1/browser/admin/stop-all');

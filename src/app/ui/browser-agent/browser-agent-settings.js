@@ -6,6 +6,7 @@ import { onSettingsSectionBack } from '../../runtime/settings/settings-section-b
 import { clearPendingInvite, inviteUrl, readPendingInvite } from '../../runtime/browser-agent/browser-invite-link.js';
 import { SERVICES, getService } from '../../runtime/services.js';
 import { createBrowserModePages } from './browser-mode-pages.js';
+import { computersBlock } from './computers-block.js';
 
 const SECTION_ID = 'browser-agent-section';
 const NAV_ID = 'browser-agent-section-nav';
@@ -251,6 +252,12 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
   };
   const modes = createBrowserModePages({ make: { el, row, body, mark, iconButton, entry, pageOf }, configAccess, saveConfig, language: () => configAccess?.getConfig?.().uiLanguage || 'zh-TW', goTo, repaint: () => paint() });
 
+  // The computers of the extension, also for who may not use the browser of the server.
+  const computersHere = () => (known.computers?.length ? [computersBlock({
+    make: { el, row, body, mark, secTitle, twice, when }, computers: known.computers, language: configAccess?.getConfig?.().uiLanguage || 'zh-TW',
+    onCut: async (device) => { const r = await client.disconnectComputer(device); if (r.ok) await changed({ computers: known.computers.filter((one) => one.device !== device) }); else say(r.message || text('baError')); }
+  })] : []);
+
   // The first page only says how many accounts there are and opens the list.
   function accountsEntry(count) {
     const block = el('section', 'ba-sec');
@@ -473,7 +480,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     const navItem = document.getElementById(NAV_ID);
     if (navItem) navItem.textContent = text('baNav');
     if (!access.ok) root.append(el('p', 'ba-note', text('baError')));
-    else if (!access.allowed && !access.revoked) root.append(inviteBlock());
+    else if (!access.allowed && !access.revoked) root.append(...(modes.has(view) ? [modes.page(view)] : [...computersHere(), ...(known.computers?.length && configAccess ? [modes.block()] : []), inviteBlock()]));
     else {
       // A code from a link that arrives at a person who can already use the browser agent is not used up.
       if (pendingCode()) { forgetPending(); if (!access.revoked) root.prepend(el('p', 'ba-notice', text('baRedeemAlready'))); }
@@ -486,7 +493,7 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
       else if (view === 'accounts') root.append(accountsPage(list));
       else if (modes.has(view)) root.append(modes.page(view));
       else {
-        root.append(...(models && access.allowed ? [modelBlock()] : []), ...(configAccess && access.allowed ? [modes.block()] : []), accountsEntry(list.length), stateBlock(profile?.ok ? profile : { exists: false }));
+        root.append(...computersHere(), ...(models && access.allowed ? [modelBlock()] : []), ...(configAccess && access.allowed ? [modes.block()] : []), accountsEntry(list.length), stateBlock(profile?.ok ? profile : { exists: false }));
         if (access.codes.length) root.append(codesBlock(access.codes));
       }
     }
@@ -500,10 +507,10 @@ export function mountBrowserAgentSection({ document, text, client, configAccess 
     // Someone who was let in before is asked about everything in one go; the others have nothing to list (the server answers "not found").
     const parts = () => Promise.all([client.listLogins(), client.getProfile()]);
     const early = mayLook(known?.access) ? parts() : null;
-    const access = await client.getAccess();
+    const [access, found] = await Promise.all([client.getAccess(), client.listComputers?.()]);
     const [logins, profile] = mayLook(access) ? await (early || parts()) : [null, null];
     if (turn !== loading) return;
-    const next = { access, logins, profile };
+    const next = { access, logins, profile, computers: found?.ok ? found.computers : known?.computers || [] };
     const same = known && JSON.stringify(known) === JSON.stringify(next);
     known = next;
     if (!same) paint();

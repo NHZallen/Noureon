@@ -7,5 +7,8 @@
   },
   "again": {
     "message": "再試一次"
+  },
+  "ask": {
+    "message": "問 Noureon"
   }
 }

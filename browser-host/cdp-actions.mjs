@@ -842,10 +842,12 @@ async function downloadFile(cdp, action, targetId, sessionId) {
     if (tooLarge) throw new Error(`the file is larger than ${Math.round(limit / 1024 / 1024)} MB`);
     if (!found) throw new Error('the page did not send a file');
     const body = await cdp.send('Fetch.getResponseBody', { requestId: found.requestId }, sessionId, 40_000);
-    const raw = body.base64Encoded ? Buffer.from(body.body, 'base64') : Buffer.from(body.body, 'utf8');
+    // (Without `Buffer`: this also runs in the extension.)
+    const base64 = body.base64Encoded ? body.body.replace(/\s/g, '') : btoa(Array.from(new TextEncoder().encode(body.body), (byte) => String.fromCharCode(byte)).join(''));
+    const size = base64 ? base64.length * 0.75 - (/=*$/.exec(base64)[0].length) : 0;
     await cdp.send('Fetch.failRequest', { requestId: found.requestId, errorReason: 'Aborted' }, sessionId).catch(() => {});
-    if (raw.length > limit) throw new Error(`the file is larger than ${Math.round(limit / 1024 / 1024)} MB`);
-    return { ok: true, tabId: targetId, name: downloadName(found.headers, found.url), mime: headerOf(found.headers, 'content-type').split(';')[0].trim().toLowerCase() || 'application/octet-stream', size: raw.length, base64: raw.toString('base64') };
+    if (size > limit) throw new Error(`the file is larger than ${Math.round(limit / 1024 / 1024)} MB`);
+    return { ok: true, tabId: targetId, name: downloadName(found.headers, found.url), mime: headerOf(found.headers, 'content-type').split(';')[0].trim().toLowerCase() || 'application/octet-stream', size, base64 };
   } finally {
     await cdp.send('Fetch.disable', {}, sessionId).catch(() => {});
   }
