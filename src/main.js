@@ -25,6 +25,7 @@ import { resolveStartupIdentity, settleStartupSession } from './app/auth/startup
 import { ensureLanguage, setStartupLanguage } from './app/i18n/language-packs.js';
 import { detectSystemLanguage, readLastUiLanguage, readLoginLanguage } from './app/runtime/features/login-language.js';
 import { isPasswordRecoveryRoute } from './app/auth/password-recovery-route.js';
+import { panelLoginDevice } from './app/auth/panel-login-route.js';
 import { handShareToApp, isAdminRoute, isShareRoute } from './app/share-page/share-route.js';
 import { sharedTaskCodeOf } from './app/ui/schedule/schedule-path.js';
 import { sharedSpaceCodeOf } from './app/ui/spaces/space-events.js';
@@ -75,6 +76,15 @@ async function bootstrap() {
       STARTUP_MARKS.PASSWORD_RECOVERY_INTERACTIVE,
       STARTUP_MEASURES.TO_PASSWORD_RECOVERY_INTERACTIVE
     );
+    return;
+  }
+
+  // The sign-in of the browser extension, in a tab of its own (before anything of the app, which would take the answer of Google for its own).
+  const signsInFor = panelLoginDevice(window);
+  if (signsInFor) {
+    await import('./styles/password-recovery.css');
+    const { initializePanelLoginPage } = await import('./app/auth/panel-login-page.js');
+    await initializePanelLoginPage({ window, document, device: signsInFor });
     return;
   }
 

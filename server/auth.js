@@ -22,6 +22,17 @@ function personOf(body) {
   return Object.freeze({ id, email });
 }
 
+// The ways of signing in that a person does themselves, as the sign-in service names them in a token (`amr`). A renewed token keeps the time of the sign-in.
+const SIGN_INS = new Set(['password', 'oauth', 'otp', 'magiclink', 'sso/saml', 'web3', 'passkey', 'totp']);
+/** When the person of a token signed in (ms, 0 when it does not say), and in which session. Only for a token that was checked already: nothing is checked here. */
+export function signInOf(token) {
+  let claims = null;
+  try { claims = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8')); } catch { /* not a token of ours */ }
+  const times = (Array.isArray(claims?.amr) ? claims.amr : []).filter((one) => SIGN_INS.has(one?.method) && Number.isFinite(one.timestamp)).map((one) => one.timestamp * 1000);
+  const session = typeof claims?.session_id === 'string' && /^[0-9a-f-]{36}$/i.test(claims.session_id) ? claims.session_id.toLowerCase() : '';
+  return { at: Math.max(0, ...times), session };
+}
+
 const keep = (map, key, value) => {
   if (map.size >= MAX_CACHE) map.delete(map.keys().next().value);
   map.set(key, value);

@@ -332,6 +332,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/panel-login",
+      "destination": "/index.html"
+    },
+    {
       "source": "/cli",
       "destination": "/index.html"
     },

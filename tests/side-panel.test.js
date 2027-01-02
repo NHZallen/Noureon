@@ -83,27 +83,30 @@ test('without a ticket (signed out, or not allowed) there is no computer; signin
   assert.equal(said.filter((message) => message.noureon === 'ticket').length, 2, 'the server was started anew: another one');
 });
 
-test('a computer is used only after the person connected it, and no more once it was cut off', async () => {
+test('a computer is used only after the person signed in to the extension, and no more once it was cut off', async () => {
   const { win, said, tell } = windowIn();
   let connected = false;
-  const link = createPanelLink({ win, askTicket: async (_device, { connect }) => { connected ||= connect; return connected ? { server: 'https://api.test', ticket: 'T' } : { connect: true }; }, cutOff: async (device) => { assert.equal(device, DEVICE); connected = false; } });
+  const link = createPanelLink({ win, askTicket: async () => { return connected ? { server: 'https://api.test', ticket: 'T' } : { connect: true }; }, cutOff: async (device) => { assert.equal(device, DEVICE); connected = false; } });
   const seen = [];
   link.watch(() => { seen.push(link.held); });
   const tickets = () => said.filter((message) => message.noureon === 'ticket').length;
   tell({ noureon: 'hello', device: DEVICE, speaks: NEEDS });
   await settle();
-  assert.deepEqual([link.held, tickets(), seen.at(-1)], [true, 0, true], 'the panel asks the person first');
+  assert.deepEqual([link.held, tickets(), seen.at(-1)], [true, 0, true], 'the person signs in first');
   assert.equal(await link.forReply(), null, 'the chat goes on without the computer');
-  assert.equal(await link.hold(false), true);
+  await link.answered;
+  connected = true;
+  assert.equal(await link.again(), true);
   assert.deepEqual([link.held, tickets(), seen.at(-1)], [false, 1, false]);
-  const going = link.hold(true);
+  const going = link.disconnect();
   await settle();
   assert.equal(said.at(-1).what, 'hold');
   tell({ noureon: 'told', id: said.at(-1).id, value: true });
   await going;
   assert.equal(link.held, true);
   // Cut off from another device: the extension says that its ticket is over, and the server wants the person again.
-  await link.hold(false);
+  connected = true;
+  await link.again();
   connected = false;
   tell({ noureon: 'ticket?' });
   await settle();

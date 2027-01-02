@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test';
 
 import { createDatabase } from '../helpers/database/supabase-database.js';
 
-// The table of the computers connected with the browser extension (supabase/migrations/20270102100000_computers.sql), with the real SQL.
+// The table of the computers connected with the browser extension (supabase/migrations/20270102100000_computers.sql, 20270102120000_computers_login.sql), with the real SQL.
 
 let database;
 before(async () => { database = await createDatabase(); }, { timeout: 120_000 });

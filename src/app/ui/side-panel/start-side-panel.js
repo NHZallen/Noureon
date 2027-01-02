@@ -71,9 +71,9 @@ export async function startSidePanel(app) {
 
   // ---- The full pages
   const entry = createEntryPages(ctx);
-  entry.watchSignIn();
-  const pages = createPages({ document, root: document.getElementById('app-container') || document.body, text, builders: { ...createChatPages(ctx), add: createAddPage(ctx), ...createSettingPages(ctx), connect: entry.connect, old: entry.old } });
+  const pages = createPages({ document, root: document.getElementById('app-container') || document.body, text, builders: { ...createChatPages(ctx), add: createAddPage(ctx), ...createSettingPages(ctx), old: entry.old } });
   ctx.pages = pages;
+  entry.watchSignIn();
   const follower = createStepFollower({ document, win });
   ctx.stepsChanged = () => follower.changed();
   createStepPictures(ctx);
@@ -234,7 +234,7 @@ export async function startSidePanel(app) {
     const id = page ? `${page.tabId} ${page.url}` : '';
     if (id !== besideId) { besideId = id; link.next.without = false; }
     link.next.more = link.next.more.filter((tab) => tab.tabId !== page?.tabId);
-    tellOnce('connect', link.held);
+    if (link.held) pages.close();
     tellOnce('old', link.old);
     refresh();
   });
@@ -258,6 +258,8 @@ export async function startSidePanel(app) {
     app.stopReply();
   });
   draw();
+  // (Nothing of the chats is seen before it is known whether the person has to sign in.)
+  await Promise.race([link.answered, new Promise((resolve) => { win.setTimeout(resolve, 4000); })]);
   link.drawn();
   if (document.querySelector('#app-container.visible')) ctx.focus();
   return ctx;

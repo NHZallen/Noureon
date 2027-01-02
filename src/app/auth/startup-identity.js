@@ -26,14 +26,14 @@ async function readSessionWithTimeout(auth, {
 // supabase-js asks for a new token when less than this is left of the one it has.
 const TOKEN_MARGIN_MS = 90_000;
 
-/** The session of this account that the browser keeps (supabase-js writes it as `sb-<project>-auth-token`), or null. */
+/** The session that the browser keeps (supabase-js writes it as `sb-<project>-auth-token`) of this account, or of whoever is signed in when no name is given; or null. */
 export function keptSessionOf(username, storage = globalThis.localStorage) {
   try {
     for (let index = 0; index < storage.length; index += 1) {
       const key = storage.key(index);
       if (!/^sb-.+-auth-token$/.test(key || '')) continue;
       const session = JSON.parse(storage.getItem(key));
-      if (session?.user?.id && session.refresh_token && session.access_token && `${CLOUD_USER_PREFIX}${session.user.id}` === username) return session;
+      if (session?.user?.id && session.refresh_token && session.access_token && (!username || `${CLOUD_USER_PREFIX}${session.user.id}` === username)) return session;
     }
   } catch {
     // Not readable: the session is asked for the ordinary way.

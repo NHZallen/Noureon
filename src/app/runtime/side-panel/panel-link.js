@@ -21,8 +21,8 @@ const pageOf = (page) => (page && typeof page.url === 'string' ? {
 } : null);
 
 /**
- * `askTicket(device, { connect })` gets a ticket from the server: { ticket, server }, { connect: true } (this computer has to be connected first: it never was, or it was cut off, here or from another device) or
- * null (signed out). `connect`: the person pressed the button. `cutOff(device)` tells the server that it is cut off.
+ * `askTicket(device)` gets a ticket from the server: { ticket, server }, { connect: true } (the person has to sign in to the extension on this computer first: they never did, it was cut off, here or from another
+ * device, or the website was signed out meanwhile) or null (signed out). `cutOff(device)` tells the server that it is cut off.
  */
 export function createPanelLink({ win = globalThis, askTicket, cutOff = async () => {} }) {
   const host = panelHost(win);
@@ -30,7 +30,9 @@ export function createPanelLink({ win = globalThis, askTicket, cutOff = async ()
   const watchers = new Set();
   const senders = new Set();
   const quoters = new Set();
-  let held = false; // this computer is not connected
+  let held = false; // the person has to sign in to the extension first
+  let first = null;
+  const answered = new Promise((resolve) => { first = resolve; });
   let device = '';
   let version = '';
   let old = false;
@@ -45,17 +47,18 @@ export function createPanelLink({ win = globalThis, askTicket, cutOff = async ()
   const say = (message) => win.parent.postMessage(message, host);
 
   const tell = () => { for (const watch of watchers) watch(beside); };
-  const admit = ({ connect = false } = {}) => {
-    if (!device || (held && !connect)) return Promise.resolve(false);
+  const admit = ({ again = false } = {}) => {
+    if (!device || (held && !again)) return Promise.resolve(false);
     asking ||= (async () => {
       const before = held;
       try {
-        const given = await askTicket(device, { connect });
+        const given = await askTicket(device);
         admitted = Boolean(given?.ticket);
         held = given?.connect === true;
         if (admitted) say({ noureon: 'ticket', server: given.server, ticket: given.ticket });
       } catch { admitted = false; } finally { asking = null; }
       if (held !== before) tell();
+      first();
       return admitted;
     })();
     return asking;
@@ -97,15 +100,18 @@ export function createPanelLink({ win = globalThis, askTicket, cutOff = async ()
     /** Whether the extension is one from before this page (it has to be loaded again by hand), and which version it is. */
     get old() { return old; },
     get version() { return version; },
-    /** Cuts this computer off (`on`), or connects it again. */
-    async hold(on) {
-      if (!on) return admit({ connect: true });
+    get device() { return device; },
+    /** Settled once the server said for the first time whether the person has to sign in here. */
+    answered,
+    /** The person signed in to the extension, in a tab: whether this computer may be worked now. */
+    again: () => admit({ again: true }),
+    /** Cuts this computer off: the person signs in again before it is worked. */
+    async disconnect() {
       await cutOff(device);
       held = true;
       admitted = false;
       await ask('hold');
       tell();
-      return true;
     },
     /** `heard({ text, title, url })`: the person asked about a part of a page with the right button. */
     onQuote: (heard) => { quoters.add(heard); },

@@ -89,9 +89,9 @@ export function createSettingPages(ctx) {
   function prefs({ body, pages }) {
     const inner = (name) => () => pages.show(name, { over: true });
     const keys = SHORTCUTS.map(([key, press]) => row(document, { title: text(key), end: [make(document, 'kbd', '', press)] }));
-    const button = make(document, 'button', 'pn-bt', text(link.held ? 'connect' : 'disconnect'));
+    const button = make(document, 'button', 'pn-bt', text('disconnect'));
     button.type = 'button';
-    button.addEventListener('click', async () => { await link.hold(!link.held); pages.again(); });
+    button.addEventListener('click', () => { button.disabled = true; void link.disconnect().finally(() => { button.disabled = false; }); });
     body.append(
       label(document, text('modeNew')), choices(document, options(), modeOf(config().browserMode), (value) => { change({ browserMode: value }); ctx.refresh(); }),
       label(document, text('sites')), card(document, [
@@ -99,7 +99,7 @@ export function createSettingPages(ctx) {
         row(document, { lead: 'off', title: text('blockSites'), end: count(sitesOf('browserBlock').length), onPress: inner('block') })
       ]),
       label(document, text('shortcuts')), card(document, keys),
-      label(document, text('account')), card(document, [row(document, { lead: 'screen', title: ctx.computerName(), note: link.held ? text('disconnected') : '', end: [button] })])
+      label(document, text('account')), card(document, [row(document, { lead: 'screen', title: ctx.computerName(), end: [button] })])
     );
     return { title: text('settings') };
   }

@@ -18,7 +18,8 @@ import { createComputerStore } from '../../server/computers/store.js';
 import { findChromium } from '../helpers/browser/launch.js';
 
 const USER = '123e4567-e89b-12d3-a456-426614174000';
-const TOKEN = 'good-token-good-token-good-token';
+// (The token of somebody who signed in just now; the server asks the sign-in service whether it is genuine, `fetchImpl`.)
+const TOKEN = `good.${Buffer.from(JSON.stringify({ session_id: '11111111-1111-4111-8111-111111111111', amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] })).toString('base64url')}.token`;
 const SHOP = `<title>Shop</title><h1>Fruit</h1><p><button onclick="document.getElementById('cart').textContent='In the cart: ' + (event.isTrusted ? 'pears' : 'nothing')">Add pears</button> <span id="cart"></span>
 <p><label>Your name <input></label><p><label>Card <input autocomplete="cc-number" value="4111222233334444" id="card"></label><p><button onclick="document.title='deleted'">Delete all</button><p><a href="/more" target="_blank">More fruit</a><div style="height:2000px"></div>`;
 const FORM = '<title>Form</title><h1>Send a file</h1><p><label>Your file <input type="file" id="file" onchange="this.files[0].text().then((text) => { document.getElementById(\'got\').textContent = this.files[0].name + \': \' + text; })"></label> <span id="got"></span><p><a href="/report.csv">Get the report</a>';
@@ -55,7 +56,7 @@ async function withExtension(run) {
         window.ask = ask;
         window.quotes = [];
         window.link = createPanelLink({
-          askTicket: async (device, { connect }) => { const given = await ask('ticket', { device, connect, name: 'Chrome · Test' }); return given.ticket ? { server: '${apiUrl}', ticket: given.ticket } : given; },
+          askTicket: async (device) => { const given = await ask('ticket', { device, name: 'Chrome · Test' }); return given.ticket ? { server: '${apiUrl}', ticket: given.ticket } : given; },
           cutOff: (device) => ask('disconnect', { device })
         });
         window.link.onQuote((quote) => window.quotes.push(quote));
@@ -94,10 +95,10 @@ async function withExtension(run) {
     const frame = () => panel.frames().find((entry) => entry.url().endsWith('/panel'));
     await assert.doesNotReject(panel.waitForFunction(() => document.getElementById('away').hidden));
     for (let waited = 0; waited < 100 && !(await frame()?.evaluate(() => Boolean(window.link)).catch(() => false)); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
-    // The person connects this computer: before that there is none.
+    // The person signs in to the extension (auth/panel-login-page.js): before that there is no computer.
     await frame().waitForFunction(() => window.link.held);
     assert.equal(await frame().evaluate(() => window.link.forReply()), null);
-    await frame().evaluate(() => window.link.hold(false));
+    await frame().evaluate(async () => { await window.ask('connect', { device: window.link.device, name: 'Chrome · Test' }); await window.link.again(); });
     const computer = await frame().evaluate(() => window.link.forReply({ conversationId: 'c1' }));
     await run({ base, links, worker, context, shop, mine, panel, computer, frame, windowId });
   } finally {
@@ -248,7 +249,7 @@ test('the sites that are off are refused by the extension itself; the other tabs
   const size = await shop.evaluate(async (src) => { const image = new Image(); image.src = src; await image.decode(); return [image.width / devicePixelRatio, image.height / devicePixelRatio]; }, taken.picture);
   assert.deepEqual(size, [200, 100]);
   // Cut off: the work is over, and the server has nobody to ask any more.
-  await frame().evaluate(() => window.link.hold(true));
+  await frame().evaluate(() => window.link.disconnect());
   for (let waited = 0; waited < 60 && links.isJoined(USER, computer.id); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(links.isJoined(USER, computer.id), false);
   assert.equal(await frame().evaluate(() => window.link.forReply()), null);
