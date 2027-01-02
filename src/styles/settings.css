@@ -152,7 +152,8 @@ button:active:not(:disabled),
     min-height: 2.65rem;
     border: 1px solid var(--gpt-border) !important;
     border-radius: 0.85rem !important;
-    background: var(--gpt-surface) !important;
+    /* (Only the colour: the arrow of a select is a picture of its ground, select-arrow.css.) */
+    background-color: var(--gpt-surface) !important;
     color: var(--text-primary) !important;
     box-shadow: none !important;
 }

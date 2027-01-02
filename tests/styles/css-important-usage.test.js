@@ -14,6 +14,11 @@ const allowedCategories = new Set([
 ]);
 
 const documentedImportantUsage = {
+  // (Every field sets its own ground and padding: the arrow of a select stays over them.)
+  'src/styles/select-arrow.css': {
+    max: 5,
+    category: 'required: regression override / legacy compatibility'
+  },
   // (The rules of a page for every input give it a height, a ground and a border of a field.)
   'src/styles/checkbox.css': {
     max: 11,

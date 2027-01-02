@@ -191,6 +191,7 @@ async function bootstrap() {
   watchSourceIcons(document);
   installPressFeedback(document);
   installSelectBlur(document);
+  void import('./styles/select-arrow.css').catch(() => {});
   installIconTooltips(document);
   recordBootstrapMilestone(
     STARTUP_MARKS.RUNTIME_INTERACTIVE,

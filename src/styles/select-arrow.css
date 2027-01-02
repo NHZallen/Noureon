@@ -1,0 +1,17 @@
+/* important-audit: required: regression override / legacy compatibility - every field has a ground and a padding of its own, some by force (settings.css), which would take the arrow away or put the words under it. */
+
+/* The arrow of every select is ours, a little in from the edge: the one a browser draws sits right at the border, whatever the padding of the field is (Allen's picture, 2027-01-02).
+   It is two short lines, each a stripe across a small square, side by side: a picture could not take the colour of the theme. The one in a panel of an answer has an arrow of its own already
+   (ui/apps/answer-apps.css). No select is on the first screen: this sheet comes after the page (main.js). */
+select:not([multiple], .aa-input) {
+    --arm: 0.3125rem;
+    --stripe: transparent calc(50% - 1.1px), var(--text-secondary) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1.1px);
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 2.5rem !important;
+    background-image: linear-gradient(45deg, var(--stripe)), linear-gradient(-45deg, var(--stripe)) !important;
+    background-position: right calc(1rem + var(--arm)) center, right 1rem center !important;
+    background-size: var(--arm) var(--arm) !important;
+    background-repeat: no-repeat !important;
+    text-overflow: ellipsis;
+}
