@@ -49,6 +49,9 @@ html.cs-open { overflow: hidden; }
 .cs-category-marks { display: flex; justify-content: center; align-items: center; width: 2.9rem; }
 .cs-category-mark { width: 1.5rem; height: 1.5rem; border-radius: 0.45rem; background: var(--chat-bg); border: 1px solid var(--border-color); }
 .cs-category-mark + .cs-category-mark { margin-left: -0.65rem; }
+/* A tool's mark is a holder around its picture (or the terminal glyph). */
+span.cs-category-mark { display: inline-grid; place-items: center; overflow: hidden; }
+span.cs-category-mark img { width: 100%; height: 100%; object-fit: contain; }
 .cs-category-who { display: block; margin-top: 0.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 0.88rem; }
 .cs-category-back { display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.9rem; padding: 0.3rem 0.3rem; border: 0; background: none; font: inherit; color: var(--text-primary); cursor: pointer; }
 .cs-category-back svg { transform: rotate(180deg); color: inherit; }

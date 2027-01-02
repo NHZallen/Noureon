@@ -8,6 +8,8 @@ import { createCliMode } from '../../src/app/runtime/cli/cli-mode.js';
 import { getCliSelection } from '../../src/app/runtime/cli/cli-bridge.js';
 import { closeCliStore, openCliStore } from '../../src/app/ui/cli/cli-store.js';
 import { chipCloseButton } from '../../src/app/runtime/features/composer-chip.js';
+import { loadCliWords } from '../../src/app/ui/cli/cli-words.js';
+import { CLI_CATEGORIES, OFFICIAL_CLI_CATALOG } from '../../src/data/cli-catalog.js';
 import { OFFICIAL_SKILL_CATALOG } from '../../src/data/skill-catalog.js';
 
 // The page of the skills is tried empty here (its "coming soon" page); the official skills of the app are looked at in skill-creator.test.js.
@@ -165,10 +167,19 @@ test('the store: tools to add, the ones coming, tabs, search, the menu of an add
   assert.equal(openCliStore({ kind: 'cli', document: t.document, getConfig: () => config, getLanguage: () => 'en' }), store, 'once');
   assert.equal(root.querySelector('.cs-title span').textContent, 'Extensions');
   assert.equal(root.querySelector('.cs-note').hidden, true, 'no word about the account when there is one');
-  const names = () => [...root.querySelectorAll('.cs-row .cs-name-text')].map((node) => node.textContent);
-  assert.deepEqual(names(), ['OfficeCLI', 'FFmpeg', 'yt-dlp', 'twitter-cli', 'rdt-cli', 'csvkit', 'Pandoc', 'SoX'], 'the ones that can be added first');
+  const names = () => [...root.querySelectorAll('.cs-row:not(.cs-category) .cs-name-text')].map((node) => node.textContent);
+  assert.deepEqual([...root.querySelectorAll('.cs-section-title')].map((node) => node.textContent), ['Popular', 'Categories']);
+  assert.deepEqual(names(), ['OfficeCLI', 'FFmpeg', 'yt-dlp', 'Pandoc'], 'the front page: a few that many use, then the groups');
   assert.equal(root.querySelectorAll('.cs-soon').length, 0, 'nothing in the store is waiting any more');
-  assert.equal(root.querySelectorAll('.cs-add').length, 8);
+  assert.equal(root.querySelectorAll('.cs-add').length, 4);
+  // A group opens its own list, and the way back is there.
+  const documents = root.querySelector('.cs-category[data-category="documents"]');
+  assert.equal(documents.querySelector('.cs-name-text').textContent, 'Documents and PDF');
+  assert.equal(documents.querySelector('.cs-connect').textContent, String(OFFICIAL_CLI_CATALOG.filter((tool) => tool.category === 'documents').length));
+  documents.click();
+  assert.deepEqual(names(), OFFICIAL_CLI_CATALOG.filter((tool) => tool.category === 'documents').map((tool) => tool.name));
+  root.querySelector('.cs-category-back').click();
+  assert.equal(root.querySelectorAll('.cs-category').length, CLI_CATEGORIES.length);
   assert.ok([...root.querySelectorAll('.cs-badge')].every((badge) => badge.textContent === 'Official'));
 
   root.querySelector('.cs-row[data-cli-id="ffmpeg"] .cs-add').click();
@@ -177,14 +188,14 @@ test('the store: tools to add, the ones coming, tabs, search, the menu of an add
   assert.equal(t.log.saved, 1, 'saved');
   assert.equal(t.log.changed, 1, 'the composer is told');
   assert.match(t.log.notices.at(-1)[0], /Added “FFmpeg”/);
-  assert.equal(root.querySelector('.cs-section-title').textContent, 'My CLI tools');
   assert.equal(root.querySelector('.cs-row[data-cli-id="ffmpeg"] .cs-added').textContent, 'Added');
 
   // search
   const input = root.querySelector('.cs-search-input');
+  await loadCliWords('en');
   input.value = 'word';
   input.dispatchEvent(new t.window.Event('input', { bubbles: true }));
-  assert.deepEqual(names(), ['OfficeCLI', 'Pandoc'], 'the words of a tool are searched too');
+  assert.ok(names().includes('OfficeCLI') && names().includes('Pandoc'), 'the words of a tool are searched too');
   input.value = 'zzzz';
   input.dispatchEvent(new t.window.Event('input', { bubbles: true }));
   assert.match(root.textContent, /No CLI tools match your search/);

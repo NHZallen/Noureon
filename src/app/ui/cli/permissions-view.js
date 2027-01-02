@@ -3,7 +3,8 @@
 // ask, refuse), and the secure credentials (add, show, replace, delete). Black and white, in the manner of the permission pages of Claude and ChatGPT.
 // Everything is saved at once (not with the Save button of the settings), like the privacy tab.
 
-import { cliCredentialInfo, cliDescription } from '../../../data/cli-catalog.js';
+import { cliCredentialInfo } from '../../../data/cli-catalog.js';
+import { cliDescription, cliWords, loadCliWords } from './cli-words.js';
 import { listNetSites, normalizeNetHost, normalizeNetRules, NET_DEFAULT_ALLOW } from '../../../data/cli-net.js';
 import { enabledCliTools, canModelUseCli, setCliModelUse } from '../../runtime/cli/cli-state.js';
 import { getNetMode, netRuleFor, removeNetSite, setNetMode, setNetRule } from '../../runtime/cli/net-state.js';
@@ -202,7 +203,9 @@ export function renderPermissionsView({ document, root, getLanguage, getConfig, 
       });
       row.append(mark, text, toggle);
       list.append(row);
-      row.title = cliDescription(tool, getLanguage());
+      row.title = cliDescription(cliWords(getLanguage()), tool);
+      // The words arrive a moment later the first time.
+      if (!cliWords(getLanguage())) void loadCliWords(getLanguage()).then((words) => { row.title = cliDescription(words, tool); });
     }
     watchToolIcons(list, 24);
     root.append(list);

@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CLI_DOWNLOAD_HOSTS, OFFICIAL_CLI_CATALOG, cliDescription, getCliTool, isCliReady, normalizeCliIds, normalizeCliVersions, validateCliManifest } from '../../src/data/cli-catalog.js';
+import { existsSync, readFileSync } from 'node:fs';
+
+import { CLI_CATEGORIES, CLI_DOWNLOAD_HOSTS, OFFICIAL_CLI_CATALOG, getCliTool, isCliReady, normalizeCliIds, normalizeCliVersions, validateCliManifest } from '../../src/data/cli-catalog.js';
+import { CLI_USAGE, cliUsage } from '../../src/data/cli-usage.js';
+import { cliDescription, loadCliWords } from '../../src/app/ui/cli/cli-words.js';
 import { CLI_TEXTS, cliText } from '../../src/app/runtime/cli/cli-texts.js';
 
 test('the store has the official tools, each a well formed manifest, and the ones still waiting for something are not usable yet', () => {
-  assert.deepEqual(OFFICIAL_CLI_CATALOG.map((tool) => tool.id), ['officecli', 'ffmpeg', 'yt-dlp', 'twitter-cli', 'rdt-cli', 'csvkit', 'pandoc', 'sox']);
+  const ids = OFFICIAL_CLI_CATALOG.map((tool) => tool.id);
+  assert.deepEqual(ids.slice(0, 8), ['officecli', 'ffmpeg', 'yt-dlp', 'twitter-cli', 'rdt-cli', 'csvkit', 'pandoc', 'sox']);
+  assert.equal(new Set(ids).size, ids.length, 'no id twice');
+  assert.equal(ids.length, 46);
+  for (const tool of OFFICIAL_CLI_CATALOG) assert.ok(CLI_CATEGORIES.includes(tool.category), `${tool.id} has a group`);
   for (const tool of OFFICIAL_CLI_CATALOG) assert.deepEqual(validateCliManifest(tool), [], tool.id);
-  assert.deepEqual(OFFICIAL_CLI_CATALOG.filter(isCliReady).map((tool) => tool.id), ['officecli', 'ffmpeg', 'yt-dlp', 'twitter-cli', 'rdt-cli', 'csvkit', 'pandoc', 'sox'], 'everything in the store works now');
+  assert.equal(OFFICIAL_CLI_CATALOG.filter(isCliReady).length, ids.length, 'everything in the store works now');
   for (const tool of OFFICIAL_CLI_CATALOG.filter((entry) => !isCliReady(entry))) assert.ok(tool.needs.length > 0, `${tool.id} says what it waits for`);
   assert.equal(getCliTool('twitter-cli').kind, 'pip');
   assert.equal(getCliTool('nothing'), null);
@@ -45,7 +53,7 @@ test('Pandoc is taken out of an archive: the archive is pinned as a whole and th
   assert.ok(problems(undefined).length === 0, 'a plain file has no archive');
   assert.ok(problems(null).includes('artifact archive format'));
 
-  assert.match(pandoc.usage, /--pdf-engine=xelatex -V CJKmainfont="Noto Sans TC"/, 'the model is told how to make a PDF with Chinese text (LaTeX is in the image)');
+  assert.match(cliUsage('pandoc'), /--pdf-engine=xelatex -V CJKmainfont="Noto Sans TC"/, 'the model is told how to make a PDF with Chinese text (LaTeX is in the image)');
 
   const sox = getCliTool('sox');
   assert.equal(sox.kind, 'image');
@@ -62,8 +70,6 @@ test('a manifest is refused for what is wrong with it', () => {
   assert.ok(problems({ id: 'Bad Id' }).includes('id'));
   assert.ok(problems({ kind: 'script' }).includes('kind'));
   assert.ok(problems({ status: 'maybe' }).includes('status'));
-  assert.ok(problems({ description: { en: 'only English' } }).some((problem) => /five languages/.test(problem)));
-  assert.ok(problems({ usage: '' }).some((problem) => /usage/.test(problem)));
   assert.ok(problems({ env: { lower: 'x' } }).some((problem) => /env/.test(problem)));
   assert.ok(validateCliManifest({ ...OFFICIAL_CLI_CATALOG[3], pip: { package: '', version: '1', command: 'x' } }).some((problem) => /pip/.test(problem)));
   assert.deepEqual(validateCliManifest(null), ['not an object']);
@@ -90,7 +96,29 @@ test('the words of the CLI tools are in all five languages with the same keys; t
   assert.deepEqual(['en', 'fr', 'ru', 'es'].map((language) => cliText(language, 'entry')), ['Extensions', 'Extensions', 'Расширения', 'Extensiones']);
   assert.equal(cliText('en', 'added_notice', { name: 'FFmpeg' }), 'Added “FFmpeg”. Type @ to use it');
   assert.equal(cliText('xx', 'back'), 'Back', 'English for a language it does not have');
-  for (const tool of OFFICIAL_CLI_CATALOG) assert.ok(cliDescription(tool, 'ru').length > 10);
+});
+
+test('every tool has its words in the five languages and its instructions for the model; a tool that has a picture of its own has the file', async () => {
+  const ids = OFFICIAL_CLI_CATALOG.map((tool) => tool.id).sort();
+  for (const language of ['zh-TW', 'en', 'fr', 'ru', 'es']) {
+    const words = await loadCliWords(language);
+    assert.deepEqual(Object.keys(words).sort(), ids, language);
+    for (const tool of OFFICIAL_CLI_CATALOG) assert.ok(cliDescription(words, tool).length > 5, `${language} ${tool.id}`);
+  }
+  assert.deepEqual(Object.keys(CLI_USAGE).sort(), ids);
+  for (const id of ids) assert.ok(cliUsage(id).trim().length > 20 && cliUsage(id).length <= 8000, id);
+  assert.equal(cliUsage('nothing'), '');
+  for (const tool of OFFICIAL_CLI_CATALOG.filter((entry) => entry.icon?.startsWith('/'))) assert.ok(existsSync(new URL(`../../public${tool.icon}`, import.meta.url)), tool.icon);
+});
+
+test('a program of the image is in the image the Dockerfile builds, and a Python tool is pinned', () => {
+  const dockerfile = readFileSync(new URL('../../sandbox-host/Dockerfile', import.meta.url), 'utf8');
+  // The command of each image tool, by the line of the Dockerfile that brings it.
+  const brought = { tesseract: 'tesseract-ocr', pdftotext: 'poppler-utils', gs: 'ghostscript', 'ebook-convert': 'calibre', qpdf: 'qpdf', convert: 'imagemagick', exiftool: 'libimage-exiftool-perl', 'heif-convert': 'libheif-examples', rembg: 'rembg_cli.py', aria2c: 'aria2', jq: 'jq', duckdb: '/usr/local/bin/duckdb', yq: '/usr/local/bin/yq', dot: 'graphviz', gnuplot: 'gnuplot-nox', d2: '/usr/local/bin/d2', rg: 'ripgrep', shellcheck: 'shellcheck', trivy: '/usr/local/bin/trivy', hugo: '/usr/local/bin/hugo', glab: '/usr/local/bin/glab', supabase: 'supabase@', prettier: 'prettier@', sox: 'sox' };
+  for (const tool of OFFICIAL_CLI_CATALOG.filter((entry) => entry.kind === 'image')) {
+    assert.ok(brought[tool.image.command], `${tool.id}: say which line brings ${tool.image.command}`);
+    assert.ok(dockerfile.includes(brought[tool.image.command]), `${tool.id}: ${brought[tool.image.command]} is not in the Dockerfile`);
+  }
 });
 
 test('a tool may carry its project logo: from an allowed host over https, or none (the terminal glyph is used)', () => {
@@ -104,7 +132,7 @@ test('a tool may carry its project logo: from an allowed host over https, or non
 });
 
 test('OfficeCLI is told that a slide\'s title is made with the slide, not written in a text box (else the outline says "(untitled)")', () => {
-  const usage = getCliTool('officecli').usage;
+  const usage = cliUsage('officecli');
   assert.match(usage, /officecli add slides\.pptx \/ --type slide --prop title=/);
   assert.match(usage, /A title written in a text box or shape is not a title/);
   assert.match(usage, /officecli view slides\.pptx outline/);

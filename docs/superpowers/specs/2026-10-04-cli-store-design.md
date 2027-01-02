@@ -288,3 +288,15 @@
 **修正（2026-12-26，Allen 的錄影）**
 - 清單出現時有約 0.15 秒被頂端列蓋住，看起來像閃兩下：鍵盤移動時訊息框整塊是自己一層，落在頂端列（z-index 11）下面。清單開著時把訊息框提到 12；也拿掉淡入淡出，打字出現的東西直接出現。
 - 打了 `@` 或 `/` 之後收鍵盤再打開，清單不回來：清單只在打字、按一下（`click`）和方向鍵時重新判斷，而 iPhone 拿到焦點時欄位會先被移開（`keyboard-lift.js`），`click` 靠不住。改在拿到焦點、游標位置改變時也重新判斷。
+
+## 18. 一次加 38 個命令工具（NOU-298，2027-01-02）
+
+Allen 勾了 40 個。Inkscape 拿掉；bilibili-cli 沒放（它依賴的 `bilibili-api-python` 在 PyPI 上的新版沒有宣告依賴，宣告了依賴的舊版要一個只有原始碼版的 `qrcode_terminal`，主機只裝現成的包）。加上原本 8 個，共 46 個。
+
+- **映像檔裡的（kind `image`，23 個）**：Debian 套件（Tesseract、Poppler、Ghostscript、Calibre、qpdf、ImageMagick、ExifTool、libheif、aria2、Graphviz、gnuplot、jq、ripgrep、ShellCheck）、npm（Prettier、Supabase CLI）、從原作者自己的 Docker 映像檔取出的單一程式（yq、D2、Trivy、Hugo、DuckDB、glab，用 digest 釘住）、rembg（套件加上自己寫的 `rembg_cli.py`；它自己的指令會拖進一整套網頁介面；模型 u2net 建映像檔時由套件抓並驗 checksum）。映像檔大約多 2.4 GB。
+- **Python（kind `pip`，15 個）**：WeasyPrint、gifsicle、YouTube 字幕、gallery-dl、gdown、Streamlink、HTTPie、Instaloader、spotDL、sqlite-utils、Ruff、uv、ast-grep、Semgrep、yamllint。版本釘住，用主機原本的 pip 快取裝。
+- **為什麼不是 GitHub 上的單一執行檔**：寫這批的環境抓不到那些下載、算不出雜湊值，改用原作者在 Docker Hub、PyPI、npm 的版本。
+- **實測**（用正式沙盒的限制：唯讀、沒有網路、一般使用者、`/tmp` `/work` 不能執行）：映像檔裡的程式每個跑一次真的輸入；Python 工具用主機的安裝器裝好再執行。抓到並修掉：Semgrep 需要 `pysemgrep` 也在 PATH 上；WeasyPrint 的 HTML 沒有 charset 中文會亂碼；uv 的環境要放在 `/opt/pip`。**沒測到**：rembg 的模型（這台抓不到 GitHub）、需要網路或帳號的實際下載與登入（主機上的 `smoke-test.sh` 和真實使用）。
+- **目錄拆開**：`cli-catalog.js` 只留清單（頁面和伺服器共用）；各語言說明在 `src/data/cli-words/`，開商城才載入；給模型的用法在 `src/data/cli-usage.js`（只有伺服器讀）。
+- **版面**：跟連接器一樣，「熱門」加六個分類。
+- **Trivy** 只能掃金鑰和設定錯誤，漏洞資料庫放不下。

@@ -1,6 +1,7 @@
 // The official CLI tools ("命令工具"): the ones the owner puts in the CLI store (docs/superpowers/specs/2026-10-04-cli-store-design.md).
-// A tool is a manifest: what it is called, who made it, where its program comes from (with the hash the file must have), what the
-// model is told about using it. The page shows the names and descriptions; the server fetches the program and puts it in a sandbox.
+// A tool is a manifest: what it is called, who made it and where its program comes from (with the hash the file must have). What the
+// page says about it (the description) is in data/cli-words/<language>.js, and what the model is told about using it in data/cli-usage.js
+// (the server's). The server fetches the program and puts it in a sandbox.
 // Both sides read this one list, so it may not use the browser (the server reaches it: scripts/server-shared-modules.json).
 
 export const CLI_PLATFORM = 'linux-x64';
@@ -26,95 +27,49 @@ const KINDS = Object.freeze(['binary', 'pip', 'image']);
 const STATUSES = Object.freeze(['ready', 'soon']);
 const ID = /^[a-z][a-z0-9-]{1,39}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-const LANGUAGES = Object.freeze(['zh-TW', 'en', 'fr', 'ru', 'es']);
 /** What a secure credential is, so the person is asked for the right thing (a token, a cookie or a password) and not "a password" for everything. */
 export const CREDENTIAL_TYPES = Object.freeze(['token', 'cookie', 'password']);
 
 // What the server can make a login file of (see server/cli-credentials.js).
 const CREDENTIAL_FILE_FORMATS = Object.freeze(['rdt-cookies']);
 
-export const OFFICECLI_USAGE = `officecli reads, creates and edits Word (.docx), Excel (.xlsx) and PowerPoint (.pptx) files. No Office is installed; it is one program.
-Work in /output (files there are given to the user) and read the user's files from /input (read only: copy a file to /output before changing it).
-Start with \`officecli help\`; \`officecli help docx\`, \`officecli help xlsx\`, \`officecli help pptx\` list the elements and \`officecli help docx paragraph\` shows the properties of one. When unsure about a property or a value, run help instead of guessing. Add --json for structured output.
+/**
+ * One tool of the store (the fields that some do not have are optional).
+ * @typedef {object} CliTool
+ * @property {string} id
+ * @property {string} name
+ * @property {string} kind
+ * @property {string} status
+ * @property {string} [version]
+ * @property {string} [icon]
+ * @property {string} [author]
+ * @property {string} [license]
+ * @property {string} [homepage]
+ * @property {string} [category]
+ * @property {readonly string[]} [needs]
+ * @property {Readonly<Record<string, any>>} [artifacts]
+ * @property {{ command: string }} [image]
+ * @property {{ package: string, version: string, command: string, commands?: readonly string[] }} [pip]
+ * @property {Readonly<Record<string, string>>} [env]
+ * @property {readonly { env: string, label: string, type: string, site: string }[]} [credentials]
+ * @property {readonly { path: string, format: string, from: string }[]} [credentialFiles]
+ */
 
-Create and read:
-  officecli create report.docx            (type from the extension: .docx .xlsx .pptx)
-  officecli view report.docx outline|stats|issues|text|annotated|html
-  officecli get report.docx '/body/p[3]' --depth 2 --json
-  officecli query report.docx 'paragraph[style=Heading1]'
-  officecli validate report.docx
+// The groups of the store, in the order they are shown (their words are in the page's texts, `category_<id>`).
+export const CLI_CATEGORIES = Object.freeze(['documents', 'media', 'data', 'dev', 'web', 'social']);
 
-Change (paths use a stable id such as /body/p[@paraId=1A2B3C4D] when one is given; prefer those over positions):
-  officecli add report.docx /body --type paragraph --prop text="Summary" --prop style=Heading1
-  officecli add slides.pptx / --type slide --prop title="Q4 report"
-  officecli add slides.pptx '/slide[1]' --type shape --prop text="Revenue +25%" --prop x=2cm --prop y=5cm --prop size=24
-  Every slide gets a real title, made with the slide: --prop title="..." (add --prop layout="Title and Content" --prop text="..." for a body placeholder). A title written in a text box or shape is not a title: PowerPoint's outline, thumbnails and navigation then show the slide as "(untitled)" (check with: officecli view slides.pptx outline). Use shapes and text boxes only for the other elements of a slide.
-  officecli set data.xlsx /Sheet1/A1 --prop value="Name" --prop bold=true
-  officecli set report.docx '/body/p[@paraId=1A2B3C4D]' --prop text="New text"
-  officecli remove report.docx '/body/p[@paraId=1A2B3C4D]'
+// The tools that have a picture of their own in public/cli/ (the others show the terminal glyph).
+const PICTURED = new Set(['ast-grep', 'calibre', 'duckdb', 'exiftool', 'ghostscript', 'glab', 'gnuplot', 'graphviz', 'httpie', 'hugo', 'imagemagick', 'jq', 'poppler', 'prettier', 'ruff', 'semgrep', 'shellcheck', 'streamlink', 'supabase-cli', 'trivy', 'uv', 'weasyprint']);
 
-Every command saves the file. After a series of commands, \`officecli validate <file>\` and \`officecli view <file> issues\` find problems to fix. Design it as a professional would: a clear hierarchy, one restrained palette, consistent spacing.`;
-
-const FFMPEG_USAGE = `ffmpeg converts, trims, joins and re-encodes audio and video (a static build: the program is one file; there is no ffprobe).
-Read the user's files from /input (read only) and write every result to /output. Always name an output file, add -y to overwrite and -hide_banner -loglevel error to keep the output short.
-A step may run for at most about two minutes (give timeout_seconds up to 120): work on short clips, a lower resolution or a fast preset (-preset veryfast) for long files, and say so when a file is too long.
-Leave only the finished file in /output (no intermediate files), and keep it under 50 MB: a larger file is not delivered, so lower the resolution or the bitrate (-crf 28, -vf scale=-2:480) when the result would be bigger.
-
-  Convert / compress video:   ffmpeg -y -i /input/in.mov -c:v libx264 -crf 23 -preset veryfast -c:a aac /output/out.mp4
-  Audio only:                 ffmpeg -y -i /input/in.mp4 -vn -c:a libmp3lame -q:a 2 /output/audio.mp3
-  Trim without re-encoding:   ffmpeg -y -ss 00:00:10 -to 00:00:30 -i /input/in.mp4 -c copy /output/clip.mp4
-  Resize:                     ffmpeg -y -i /input/in.mp4 -vf scale=-2:720 /output/small.mp4
-  Frames / thumbnails:        ffmpeg -y -i /input/in.mp4 -vf fps=1 /output/frame_%03d.png      (one frame: -frames:v 1)
-  GIF:                        ffmpeg -y -i /input/in.mp4 -vf "fps=12,scale=480:-1" /output/out.gif
-  Join files of the same kind: put "file '/input/a.mp4'" lines in /output/list.txt, then ffmpeg -y -f concat -safe 0 -i /output/list.txt -c copy /output/joined.mp4
-  What a file holds:          ffmpeg -hide_banner -i /input/in.mp4 2>&1   (it lists the streams, then complains that there is no output: that is expected)`;
-
-const YTDLP_USAGE = `yt-dlp downloads video and audio from many sites (it is run as a Python program and reaches the sites through the network that the person allows).
-Deliver ONE finished file and leave nothing else in /output: ask for MP4 straight away, keep scratch files in /work (-P "temp:/work"), and delete anything else it left in /output (a .webm or .m4a source, .part files, subtitles that were not asked for) with rm before you answer.
-  Video (MP4):         yt-dlp -P "temp:/work" -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b" --merge-output-format mp4 -o "/output/%(title).80B.%(ext)s" "URL"
-                       (joining a separate video and audio needs the ffmpeg tool; when it is not among the tools, use a single-file format: -f "b[ext=mp4]/b")
-  Audio as mp3:        yt-dlp -P "temp:/work" -x --audio-format mp3 -o "/output/%(title).80B.%(ext)s" "URL"     (the conversion needs the ffmpeg tool)
-  A limit on quality:  -f "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720]"
-  Only one video:      add --no-playlist. Subtitles only: --write-subs --sub-langs "en.*,zh.*" --skip-download
-  What exists:         yt-dlp -F "URL"      Information only: yt-dlp -J --no-playlist "URL"
-Mind the time of a step (at most about two minutes: give timeout_seconds up to 120) and the size: a file larger than 50 MB is not delivered to the user, so for anything long choose a lower quality (720p or 480p) or only the audio, and say so.`;
-
-const TWITTER_USAGE = `twitter reads and writes on X (Twitter) with the person's own login (the credentials are in the environment as TWITTER_AUTH_TOKEN and TWITTER_CT0). Add --json for structured output and --max N to limit how many.
-  twitter feed [-t following]        the home timeline         twitter bookmarks
-  twitter search "query" -t Latest --max 30 [--from handle --lang en --since 2026-01-01]
-  twitter tweet <id or url>          a tweet with its replies  twitter user <handle>   twitter user-posts <handle> --max 20
-  twitter followers <handle>         twitter following <handle>
-  Writing (only when the person asked for it): twitter post "text" [--image file], twitter reply <id> "text", twitter like <id>, twitter retweet <id>, twitter bookmark <id>, twitter follow <handle>.
-Known problem (X's redesign, Aug 2026): "twitter search" fails with HTTP 404 and the warning "Failed to init ClientTransaction ... 'group'". Do not retry it; tell the person search is not working at the moment and offer user-posts, tweet or user instead.`;
-
-const RDT_USAGE = `rdt reads and writes on Reddit with the person's own login. Add --json (or --yaml) for structured output and --compact to save space.
-  rdt feed [--subs-only]      rdt popular      rdt all      rdt sub <name> [-s top -t week]      rdt sub-info <name>
-  rdt search "query" [-r subreddit -s top -t year]      rdt read <post id> [--expand-more]      rdt show <number from the last list>
-  rdt user <name>      rdt user-posts <name>      rdt user-comments <name>
-  Writing (only when the person asked for it): rdt upvote <n>, rdt save <n>, rdt subscribe <name>, rdt comment ...`;
-
-const CSVKIT_USAGE = `csvkit is a set of command line tools for CSV files (it is already installed). Read the user's files from /input and write results to /output.
-  csvstat /input/data.csv                 the type, range and most common values of each column
-  csvcut -c name,price /input/data.csv    pick columns (csvcut -n lists them)      csvgrep -c city -m Taipei /input/data.csv    filter rows
-  csvsort -c price -r /input/data.csv     sort                                     csvjoin -c id a.csv b.csv    join on a column
-  csvsql --query "select city, count(*) from data group by city" /input/data.csv     run SQL on a file
-  in2csv /input/book.xlsx > /output/book.csv    convert Excel or JSON to CSV       csvjson /input/data.csv > /output/data.json    CSV to JSON
-Redirect results into /output; use csvlook to print a small table as text.`;
-
-const PANDOC_USAGE = `pandoc converts documents between many formats (Markdown, Word, HTML, LaTeX, EPUB, PDF, ...).
-  pandoc /input/in.docx -t markdown -o /output/out.md       pandoc /input/in.md -o /output/out.docx
-  pandoc /input/in.md -s -o /output/out.html                 pandoc /input/in.md --toc -o /output/out.epub
-  pandoc --list-input-formats / --list-output-formats list what it can read and write.
-PDF: LaTeX is installed (XeLaTeX), so pandoc can write a PDF. Always name the engine and a font for Chinese, Japanese and Korean, else the text is lost:
-  pandoc /input/in.md -o /output/out.pdf --pdf-engine=xelatex -V CJKmainfont="Noto Sans TC" -V geometry:margin=2.5cm [--toc] [-N]
-  Fonts that exist: Noto Sans TC, Noto Serif TC, Noto Sans SC, Noto Sans JP, Noto Sans KR (CJKmainfont), Inter (mainfont). Without any CJK text leave -V CJKmainfont out.
-A PDF takes a while (give timeout_seconds 120). If it fails, read the last lines of the error (a missing LaTeX package, a character the font does not have) and try again or make a Word or HTML file instead.`;
-
-const SOX_USAGE = `sox is the Swiss army knife of sound: it converts, trims, mixes and applies effects to audio files.
-  sox /input/in.wav /output/out.mp3        sox /input/in.wav /output/short.wav trim 0 30        sox /input/in.wav /output/loud.wav gain -n -3
-  sox /input/a.wav /input/b.wav /output/joined.wav       sox --i /input/in.wav (what a file holds)       sox /input/in.wav -n stat (levels)`;
+// A tool that is a program of the sandbox's image, and one that is a Python package: what they share is filled in here.
+const shared = (id, name, category, version, author, license, homepage, extra) => ({
+  id, name, ...(PICTURED.has(id) ? { icon: `/cli/${id}.png` } : {}), status: 'ready', version, author, license, homepage, category, env: Object.freeze({}), ...extra
+});
+const inImage = (id, name, category, version, author, license, homepage, command, extra = {}) => /** @type {CliTool} */ (Object.freeze({ ...shared(id, name, category, version, author, license, homepage, extra), kind: 'image', image: Object.freeze({ command }) }));
+const fromPip = (id, name, category, version, author, license, homepage, pip, extra = {}) => /** @type {CliTool} */ (Object.freeze({ ...shared(id, name, category, version, author, license, homepage, extra), kind: 'pip', pip }));
 
 /** The tools of the store. Frozen: nothing changes them while the program runs. */
+/** @type {readonly CliTool[]} */
 export const OFFICIAL_CLI_CATALOG = Object.freeze([
   Object.freeze({
     id: 'officecli',
@@ -127,13 +82,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'Apache-2.0',
     homepage: 'https://github.com/iOfficeAI/OfficeCLI',
     category: 'documents',
-    description: Object.freeze({
-      'zh-TW': '建立、讀取與修改 Word、Excel、PowerPoint 檔案，不需要安裝 Office。',
-      en: 'Create, read and edit Word, Excel and PowerPoint files without Office installed.',
-      fr: 'Créer, lire et modifier des fichiers Word, Excel et PowerPoint sans Office.',
-      ru: 'Создание, чтение и редактирование файлов Word, Excel и PowerPoint без установленного Office.',
-      es: 'Crea, lee y edita archivos de Word, Excel y PowerPoint sin tener Office instalado.'
-    }),
     artifacts: Object.freeze({
       [CLI_PLATFORM]: Object.freeze({
         url: 'https://github.com/iOfficeAI/OfficeCLI/releases/download/v1.0.153/officecli-linux-x64',
@@ -148,8 +96,7 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1',
       OFFICECLI_SKIP_UPDATE: '1',
       OFFICECLI_NO_AUTO_RESIDENT: '1'
-    }),
-    usage: OFFICECLI_USAGE
+    })
   }),
   Object.freeze({
     id: 'ffmpeg',
@@ -164,13 +111,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'GPL-3.0-or-later',
     homepage: 'https://github.com/FFmpeg/FFmpeg',
     category: 'media',
-    description: Object.freeze({
-      'zh-TW': '轉換、剪輯、合併與壓縮影片和音訊，也能擷取畫面與製作 GIF。',
-      en: 'Convert, trim, join and compress video and audio; grab frames and make GIFs.',
-      fr: 'Convertir, couper, assembler et compresser vidéo et audio ; extraire des images et créer des GIF.',
-      ru: 'Конвертация, обрезка, склейка и сжатие видео и аудио; извлечение кадров и создание GIF.',
-      es: 'Convierte, recorta, une y comprime vídeo y audio; extrae fotogramas y crea GIF.'
-    }),
     artifacts: Object.freeze({
       [CLI_PLATFORM]: Object.freeze({
         url: 'https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64',
@@ -179,15 +119,7 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
         file: 'ffmpeg'
       })
     }),
-    note: Object.freeze({
-      'zh-TW': '每一步最長約兩分鐘。',
-      en: 'Each step can take about two minutes at most.',
-      fr: 'Chaque étape dure au plus deux minutes environ.',
-      ru: 'Каждый шаг длится не дольше примерно двух минут.',
-      es: 'Cada paso dura como máximo unos dos minutos.'
-    }),
-    env: Object.freeze({}),
-    usage: FFMPEG_USAGE
+    env: Object.freeze({})
   }),
   Object.freeze({
     id: 'yt-dlp',
@@ -201,13 +133,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'Unlicense',
     homepage: 'https://github.com/yt-dlp/yt-dlp',
     category: 'media',
-    description: Object.freeze({
-      'zh-TW': '從上千個網站下載影片與音訊，可選畫質、字幕與格式。',
-      en: 'Download video and audio from thousands of sites, with a choice of quality, subtitles and format.',
-      fr: 'Télécharger des vidéos et de l’audio depuis des milliers de sites, avec choix de la qualité, des sous-titres et du format.',
-      ru: 'Загрузка видео и аудио с тысяч сайтов с выбором качества, субтитров и формата.',
-      es: 'Descarga vídeo y audio de miles de sitios, con elección de calidad, subtítulos y formato.'
-    }),
     // The program that is one Python file (it runs with the sandbox's Python; the one-file program for Linux unpacks itself into a folder
     // where the sandbox allows no programs to run).
     artifacts: Object.freeze({
@@ -218,15 +143,7 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
         file: 'yt-dlp'
       })
     }),
-    note: Object.freeze({
-      'zh-TW': '請遵守各網站的使用條款與著作權。',
-      en: 'Follow the terms and the copyright of each site.',
-      fr: 'Respectez les conditions et le droit d’auteur de chaque site.',
-      ru: 'Соблюдайте условия и авторские права каждого сайта.',
-      es: 'Respeta las condiciones y los derechos de autor de cada sitio.'
-    }),
-    env: Object.freeze({}),
-    usage: YTDLP_USAGE
+    env: Object.freeze({})
   }),
   Object.freeze({
     id: 'twitter-cli',
@@ -240,24 +157,9 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'Apache-2.0',
     homepage: 'https://github.com/public-clis/twitter-cli',
     category: 'social',
-    description: Object.freeze({
-      'zh-TW': '用你自己的帳號讀取 X（Twitter）的時間軸、搜尋、書籤與使用者，也能發文。',
-      en: 'Read X (Twitter) timelines, search, bookmarks and users with your own account, and post.',
-      fr: 'Lire les fils, la recherche, les signets et les profils de X (Twitter) avec votre compte, et publier.',
-      ru: 'Чтение лент, поиска, закладок и профилей X (Twitter) с вашим аккаунтом, а также публикация.',
-      es: 'Lee líneas de tiempo, búsquedas, marcadores y usuarios de X (Twitter) con tu cuenta, y publica.'
-    }),
     pip: Object.freeze({ package: 'twitter-cli', version: '0.8.5', command: 'twitter' }),
     credentials: Object.freeze([Object.freeze({ env: 'TWITTER_AUTH_TOKEN', label: 'auth_token', type: 'token', site: 'x.com' }), Object.freeze({ env: 'TWITTER_CT0', label: 'ct0', type: 'cookie', site: 'x.com' })]),
-    note: Object.freeze({
-      'zh-TW': '需要 x.com 的登入憑證。X 不允許自動化存取，帳號可能被限制；搜尋目前常失敗。',
-      en: 'Needs your sign-in from x.com. X does not allow automated access and may restrict the account; search often fails at the moment.',
-      fr: 'Nécessite votre connexion à x.com. X n’autorise pas l’accès automatisé et peut restreindre le compte ; la recherche échoue souvent en ce moment.',
-      ru: 'Нужны данные входа x.com. X не разрешает автоматический доступ и может ограничить аккаунт; поиск сейчас часто не работает.',
-      es: 'Necesita tu acceso de x.com. X no permite el acceso automatizado y puede restringir la cuenta; la búsqueda falla a menudo por ahora.'
-    }),
-    env: Object.freeze({}),
-    usage: TWITTER_USAGE
+    env: Object.freeze({})
   }),
   Object.freeze({
     id: 'rdt-cli',
@@ -273,25 +175,10 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'Apache-2.0',
     homepage: 'https://github.com/public-clis/rdt-cli',
     category: 'social',
-    description: Object.freeze({
-      'zh-TW': '瀏覽 Reddit 的版面、貼文與留言、搜尋、查看使用者，也能投票與收藏。',
-      en: 'Browse Reddit feeds, posts and comments, search, look up users, vote and save.',
-      fr: 'Parcourir les fils, publications et commentaires de Reddit, rechercher, consulter des profils, voter et enregistrer.',
-      ru: 'Просмотр лент, постов и комментариев Reddit, поиск, профили пользователей, голосование и сохранение.',
-      es: 'Explora feeds, publicaciones y comentarios de Reddit, busca, consulta usuarios, vota y guarda.'
-    }),
     pip: Object.freeze({ package: 'rdt-cli', version: '0.4.1', command: 'rdt' }),
     credentials: Object.freeze([Object.freeze({ env: 'REDDIT_SESSION', label: 'reddit_session', type: 'cookie', site: 'reddit.com' })]),
     credentialFiles: Object.freeze([Object.freeze({ path: '.config/rdt-cli/credential.json', format: 'rdt-cookies', from: 'REDDIT_SESSION' })]),
-    note: Object.freeze({
-      'zh-TW': '需要 reddit.com 的登入憑證。請遵守 Reddit 的使用條款。',
-      en: 'Needs your sign-in from reddit.com. Follow the terms of Reddit.',
-      fr: 'Nécessite votre connexion à reddit.com. Respectez les conditions de Reddit.',
-      ru: 'Нужны данные входа reddit.com. Соблюдайте условия Reddit.',
-      es: 'Necesita tu acceso de reddit.com. Respeta las condiciones de Reddit.'
-    }),
-    env: Object.freeze({}),
-    usage: RDT_USAGE
+    env: Object.freeze({})
   }),
   Object.freeze({
     id: 'csvkit',
@@ -306,17 +193,9 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'MIT',
     homepage: 'https://github.com/wireservice/csvkit',
     category: 'data',
-    description: Object.freeze({
-      'zh-TW': '處理 CSV 的一組工具：看欄位統計、挑欄位、篩選、排序、合併，還能用 SQL 查詢與轉成 JSON。',
-      en: 'A set of tools for CSV files: column statistics, pick columns, filter, sort, join, run SQL and convert to JSON.',
-      fr: 'Un ensemble d’outils pour les fichiers CSV : statistiques par colonne, sélection, filtre, tri, jointure, SQL et conversion en JSON.',
-      ru: 'Набор инструментов для CSV: статистика по столбцам, выбор, фильтрация, сортировка, объединение, SQL и преобразование в JSON.',
-      es: 'Un conjunto de herramientas para archivos CSV: estadísticas por columna, selección, filtros, orden, uniones, SQL y conversión a JSON.'
-    }),
     pip: Object.freeze({ package: 'csvkit', version: '2.2.0', command: 'csvstat', commands: Object.freeze(['csvstat', 'csvcut', 'csvgrep', 'csvsort', 'csvjoin', 'csvsql', 'csvjson', 'csvlook', 'csvclean', 'csvformat', 'csvstack', 'csvpy', 'in2csv', 'sql2csv']) }),
     credentials: Object.freeze([]),
-    env: Object.freeze({}),
-    usage: CSVKIT_USAGE
+    env: Object.freeze({})
   }),
   Object.freeze({
     id: 'pandoc',
@@ -328,13 +207,6 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'GPL-2.0-or-later',
     homepage: 'https://github.com/jgm/pandoc',
     category: 'documents',
-    description: Object.freeze({
-      'zh-TW': '在 Markdown、Word、HTML、LaTeX、EPUB 等文件格式之間互相轉換。',
-      en: 'Convert documents between Markdown, Word, HTML, LaTeX, EPUB and many other formats.',
-      fr: 'Convertir des documents entre Markdown, Word, HTML, LaTeX, EPUB et bien d’autres formats.',
-      ru: 'Преобразование документов между Markdown, Word, HTML, LaTeX, EPUB и другими форматами.',
-      es: 'Convierte documentos entre Markdown, Word, HTML, LaTeX, EPUB y muchos otros formatos.'
-    }),
     artifacts: Object.freeze({
       [CLI_PLATFORM]: Object.freeze({
         url: 'https://github.com/jgm/pandoc/releases/download/3.12/pandoc-3.12-linux-amd64.tar.gz',
@@ -345,8 +217,7 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
         archive: Object.freeze({ format: 'tar.gz', member: 'pandoc-3.12/bin/pandoc', size: 165299760 })
       })
     }),
-    env: Object.freeze({}),
-    usage: PANDOC_USAGE
+    env: Object.freeze({})
   }),
   Object.freeze({
     id: 'sox',
@@ -360,26 +231,50 @@ export const OFFICIAL_CLI_CATALOG = Object.freeze([
     license: 'GPL-2.0-or-later',
     homepage: 'https://sourceforge.net/projects/sox/',
     category: 'media',
-    description: Object.freeze({
-      'zh-TW': '音訊處理工具：轉換格式、剪裁、混音與套用各種效果。',
-      en: 'Audio processing: convert formats, trim, mix and apply effects.',
-      fr: 'Traitement audio : conversion de formats, découpe, mixage et effets.',
-      ru: 'Обработка звука: преобразование форматов, обрезка, микширование и эффекты.',
-      es: 'Procesamiento de audio: convierte formatos, recorta, mezcla y aplica efectos.'
-    }),
-    env: Object.freeze({}),
-    usage: SOX_USAGE
-  })
+    env: Object.freeze({})
+  }),
+  // The tools added with NOU-298.
+  inImage('tesseract', 'Tesseract', 'documents', '5.3.0', 'Tesseract contributors', 'Apache-2.0', 'https://github.com/tesseract-ocr/tesseract', 'tesseract'),
+  inImage('poppler', 'Poppler', 'documents', '22.12.0', 'Poppler developers', 'GPL-2.0-or-later', 'https://poppler.freedesktop.org/', 'pdftotext'),
+  inImage('ghostscript', 'Ghostscript', 'documents', '10.0.0', 'Artifex', 'AGPL-3.0-or-later', 'https://www.ghostscript.com/', 'gs'),
+  inImage('calibre', 'Calibre', 'documents', '6.13.0', 'Kovid Goyal', 'GPL-3.0-only', 'https://calibre-ebook.com/', 'ebook-convert', { env: Object.freeze({ QT_QPA_PLATFORM: 'offscreen', QTWEBENGINE_CHROMIUM_FLAGS: '--no-sandbox' }) }),
+  inImage('qpdf', 'qpdf', 'documents', '11.3.0', 'Jay Berkenbilt', 'Apache-2.0', 'https://qpdf.sourceforge.io/', 'qpdf'),
+  fromPip('weasyprint', 'WeasyPrint', 'documents', '70.0', 'CourtBouillon', 'BSD-3-Clause', 'https://weasyprint.org/', Object.freeze({ package: 'weasyprint', version: '70.0', command: 'weasyprint' })),
+  inImage('imagemagick', 'ImageMagick', 'media', '6.9.11-60', 'ImageMagick Studio', 'ImageMagick', 'https://imagemagick.org/', 'convert'),
+  inImage('exiftool', 'ExifTool', 'media', '12.57', 'Phil Harvey', 'Artistic-1.0-Perl OR GPL-1.0-or-later', 'https://exiftool.org/', 'exiftool'),
+  inImage('libheif', 'libheif', 'media', '1.15.1', 'struktur AG', 'LGPL-3.0-or-later', 'https://github.com/strukturag/libheif', 'heif-convert'),
+  inImage('rembg', 'rembg', 'media', '2.0.91', 'Daniel Gatis', 'MIT', 'https://github.com/danielgatis/rembg', 'rembg'),
+  fromPip('gifsicle', 'gifsicle', 'media', '1.96.4', 'Eddie Kohler', 'GPL-2.0-only', 'https://www.lcdf.org/gifsicle/', Object.freeze({ package: 'gifsicle-bin', version: '1.96.4', command: 'gifsicle' })),
+  fromPip('youtube-transcript', 'YouTube Transcript', 'media', '1.2.6', 'Jonas Depoix', 'MIT', 'https://github.com/jdepoix/youtube-transcript-api', Object.freeze({ package: 'youtube-transcript-api', version: '1.2.6', command: 'youtube_transcript_api' }), { needs: Object.freeze(['network']) }),
+  fromPip('gallery-dl', 'gallery-dl', 'web', '1.32.22', 'Mike Fährmann', 'GPL-2.0-only', 'https://github.com/mikf/gallery-dl', Object.freeze({ package: 'gallery-dl', version: '1.32.22', command: 'gallery-dl' }), { needs: Object.freeze(['network']) }),
+  fromPip('streamlink', 'Streamlink', 'web', '8.6.3', 'Streamlink contributors', 'BSD-2-Clause', 'https://streamlink.github.io/', Object.freeze({ package: 'streamlink', version: '8.6.3', command: 'streamlink' }), { needs: Object.freeze(['network']) }),
+  fromPip('spotdl', 'spotDL', 'web', '4.6.0', 'spotDL contributors', 'MIT', 'https://github.com/spotDL/spotify-downloader', Object.freeze({ package: 'spotdl', version: '4.6.0', command: 'spotdl' }), { needs: Object.freeze(['network']) }),
+  fromPip('gdown', 'gdown', 'web', '7.0.0', 'Kentaro Wada', 'MIT', 'https://github.com/wkentaro/gdown', Object.freeze({ package: 'gdown', version: '7.0.0', command: 'gdown' }), { needs: Object.freeze(['network']) }),
+  fromPip('httpie', 'HTTPie', 'web', '3.2.4', 'HTTPie', 'BSD-3-Clause', 'https://httpie.io/', Object.freeze({ package: 'httpie', version: '3.2.4', command: 'http', commands: Object.freeze(['http', 'https', 'httpie']) }), { needs: Object.freeze(['network']) }),
+  inImage('aria2', 'aria2', 'web', '1.36.0', 'Tatsuhiro Tsujikawa', 'GPL-2.0-or-later', 'https://aria2.github.io/', 'aria2c', { needs: Object.freeze(['network']) }),
+  fromPip('instaloader', 'Instaloader', 'social', '4.16.1', 'Instaloader contributors', 'MIT', 'https://instaloader.github.io/', Object.freeze({ package: 'instaloader', version: '4.16.1', command: 'instaloader' }), { needs: Object.freeze(['network']) }),
+  inImage('jq', 'jq', 'data', '1.6', 'jq developers', 'MIT', 'https://jqlang.org/', 'jq'),
+  inImage('duckdb', 'DuckDB', 'data', '2.0.1', 'DuckDB Foundation', 'MIT', 'https://duckdb.org/', 'duckdb'),
+  inImage('yq', 'yq', 'data', '4.55.1', 'Mike Farah', 'MIT', 'https://github.com/mikefarah/yq', 'yq'),
+  fromPip('sqlite-utils', 'sqlite-utils', 'data', '4.4', 'Simon Willison', 'Apache-2.0', 'https://sqlite-utils.datasette.io/', Object.freeze({ package: 'sqlite-utils', version: '4.4', command: 'sqlite-utils' })),
+  inImage('graphviz', 'Graphviz', 'data', '2.42.2', 'Graphviz authors', 'EPL-1.0', 'https://graphviz.org/', 'dot'),
+  inImage('gnuplot', 'gnuplot', 'data', '5.4.4', 'gnuplot team', 'gnuplot', 'http://www.gnuplot.info/', 'gnuplot'),
+  inImage('d2', 'D2', 'data', '0.10.1', 'Terrastruct', 'MPL-2.0', 'https://d2lang.com/', 'd2'),
+  inImage('ripgrep', 'ripgrep', 'dev', '13.0.0', 'Andrew Gallant', 'Unlicense OR MIT', 'https://github.com/BurntSushi/ripgrep', 'rg'),
+  fromPip('ruff', 'Ruff', 'dev', '0.17.8', 'Astral', 'MIT', 'https://docs.astral.sh/ruff/', Object.freeze({ package: 'ruff', version: '0.17.8', command: 'ruff' })),
+  inImage('shellcheck', 'ShellCheck', 'dev', '0.9.0', 'Vidar Holen', 'GPL-3.0-or-later', 'https://www.shellcheck.net/', 'shellcheck'),
+  inImage('trivy', 'Trivy', 'dev', '0.77.0', 'Aqua Security', 'Apache-2.0', 'https://trivy.dev/', 'trivy', { env: Object.freeze({ TRIVY_DISABLE_TELEMETRY: 'true' }) }),
+  fromPip('uv', 'uv', 'dev', '0.14.0', 'Astral', 'MIT OR Apache-2.0', 'https://docs.astral.sh/uv/', Object.freeze({ package: 'uv', version: '0.14.0', command: 'uv', commands: Object.freeze(['uv', 'uvx']) }), { needs: Object.freeze(['network']), env: Object.freeze({ UV_PYTHON_DOWNLOADS: 'never', UV_LINK_MODE: 'copy', UV_CACHE_DIR: '/opt/pip/uv-cache', UV_TOOL_DIR: '/opt/pip/uv-tools' }) }),
+  inImage('hugo', 'Hugo', 'dev', '0.172.0', 'Hugo authors', 'Apache-2.0', 'https://gohugo.io/', 'hugo'),
+  inImage('glab', 'GitLab CLI', 'dev', '1.140.0', 'GitLab', 'MIT', 'https://gitlab.com/gitlab-org/cli', 'glab', { needs: Object.freeze(['network', 'credentials']), env: Object.freeze({ GLAB_SEND_TELEMETRY: '0', GLAB_CHECK_UPDATE: '0' }), credentials: Object.freeze([Object.freeze({ env: 'GITLAB_TOKEN', label: 'access token', type: 'token', site: 'gitlab.com' })]) }),
+  fromPip('ast-grep', 'ast-grep', 'dev', '0.51.4', 'Herrington Darkholme', 'MIT', 'https://ast-grep.github.io/', Object.freeze({ package: 'ast-grep-cli', version: '0.51.4', command: 'ast-grep' })),
+  fromPip('semgrep', 'Semgrep', 'dev', '1.190.0', 'Semgrep', 'LGPL-2.1-or-later', 'https://semgrep.dev/', Object.freeze({ package: 'semgrep', version: '1.190.0', command: 'semgrep', commands: Object.freeze(['semgrep', 'pysemgrep']) }), { needs: Object.freeze(['network']), env: Object.freeze({ SEMGREP_SEND_METRICS: 'off', SEMGREP_ENABLE_VERSION_CHECK: '0' }) }),
+  fromPip('yamllint', 'yamllint', 'dev', '1.38.0', 'Adrien Vergé', 'GPL-3.0-or-later', 'https://github.com/adrienverge/yamllint', Object.freeze({ package: 'yamllint', version: '1.38.0', command: 'yamllint' })),
+  inImage('supabase-cli', 'Supabase CLI', 'dev', '3.6.0', 'Supabase', 'MIT', 'https://github.com/supabase/cli', 'supabase', { needs: Object.freeze(['network', 'credentials']), env: Object.freeze({ SUPABASE_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }), credentials: Object.freeze([Object.freeze({ env: 'SUPABASE_ACCESS_TOKEN', label: 'access token', type: 'token', site: 'supabase.com' })]) }),
+  inImage('prettier', 'Prettier', 'dev', '3.10.3', 'Prettier', 'MIT', 'https://prettier.io/', 'prettier')
 ]);
 
 export const getCliTool = (id) => OFFICIAL_CLI_CATALOG.find((tool) => tool.id === id) || null;
-
-/** The longer explanation of a tool (what it does, what it needs, what to keep in mind), in a language (else English). */
-/** What the open row says: the description, and the one thing to know before using it (`note`), when there is one. */
-export const cliDetails = (tool, language) => [cliDescription(tool, language), tool?.note?.[language] || tool?.note?.en || ''].filter(Boolean).join(language === 'zh-TW' ? '' : ' ');
-
-/** The words of a tool in a language (its own language, else English). */
-export const cliDescription = (tool, language) => String(tool?.description?.[language] || tool?.description?.en || '');
 
 /**
  * Whether a manifest is well formed. Returns a list of problems (empty when it is fine); the tests run the whole catalog through it,
@@ -391,7 +286,8 @@ export function validateCliManifest(tool) {
   if (!ID.test(String(tool.id || ''))) problems.push('id');
   if (!String(tool.name || '').trim()) problems.push('name');
   if (!KINDS.includes(tool.kind)) problems.push('kind');
-  if (tool.icon !== undefined) {
+  // A picture the site serves itself (public/cli/), or one of a project's owner on GitHub.
+  if (tool.icon !== undefined && !/^\/cli\/[a-z0-9-]+\.png$/.test(String(tool.icon))) {
     let iconHost = '';
     try {
       const url = new URL(tool.icon);
@@ -402,8 +298,6 @@ export function validateCliManifest(tool) {
   if (!STATUSES.includes(tool.status)) problems.push('status');
   // A tool that is only listed may leave its version out until its program is set.
   if (!(tool.status === 'soon' && !tool.version) && !/^\d+(?:\.\d+){0,3}(?:[-+][\w.]+)?$/.test(String(tool.version || ''))) problems.push('version');
-  if (!tool.description || !LANGUAGES.every((language) => String(tool.description[language] || '').trim())) problems.push('description in the five languages');
-  if (tool.note && !LANGUAGES.every((language) => String(tool.note[language] || '').trim())) problems.push('note in the five languages');
   if (tool.kind === 'binary' && (tool.status === 'ready' || tool.artifacts)) {
     const artifact = tool.artifacts?.[CLI_PLATFORM];
     if (!artifact) problems.push(`artifact for ${CLI_PLATFORM}`);
@@ -430,7 +324,6 @@ export function validateCliManifest(tool) {
     const pip = tool.pip;
     if (!pip || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/.test(String(pip.package || '')) || !/^\d+(?:\.\d+){0,3}$/.test(String(pip.version || '')) || !/^[A-Za-z0-9._-]{1,60}$/.test(String(pip.command || ''))) problems.push('pip package, version and command');
   }
-  if (!String(tool.usage || '').trim() || String(tool.usage).length > 8000) problems.push('usage (1 to 8000 characters)');
   for (const [key, value] of Object.entries(tool.env || {})) {
     if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(key) || typeof value !== 'string' || value.length > 200) problems.push(`env ${key}`);
   }

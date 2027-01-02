@@ -14,6 +14,7 @@ import { addNumberedSources } from '../src/shared/citations/source-numbering.js'
 import { RUN_STATUS, formatSandboxRunBlock, noteToolEnd, noteWebStep } from '../src/shared/run-record/sandbox-run-block.js';
 import { briefingPart, runSearchBriefing } from '../src/app/runtime/sandbox/search-briefing.js';
 import { CLI_PLATFORM, cliInstallCommand, cliPipCommands, getCliTool, isCliReady } from '../src/data/cli-catalog.js';
+import { cliUsage } from '../src/data/cli-usage.js';
 import { effectiveNetPolicy } from '../src/data/cli-net.js';
 import { createSkillLoader } from '../src/data/skill-tool.js';
 import { createPanelLoader } from '../src/shared/apps/panel-tool.js';
@@ -926,7 +927,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
             id: tool.id,
             name: tool.name,
             version: tool.version,
-            usage: tool.usage,
+            usage: cliUsage(tool.id),
             // Whether the person chose it for this message with "@" (else the model may use it by itself, when it is clearly needed).
             chosen: chosenIds.has(tool.id),
             env: tool.env || {},

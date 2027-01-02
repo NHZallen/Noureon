@@ -5,7 +5,8 @@
 // follows the directories of ChatGPT (Apps) and Claude (Connectors): one row for each, the action on the right, black and white.
 // A tool is added by a record in the settings (nothing is downloaded: the server fetches the program when a message first uses it).
 
-import { OFFICIAL_CLI_CATALOG, cliDescription, cliDetails, isCliReady } from '../../../data/cli-catalog.js';
+import { CLI_CATEGORIES, OFFICIAL_CLI_CATALOG, getCliTool, isCliReady } from '../../../data/cli-catalog.js';
+import { cliDescription, cliDetails, cliWords, loadCliWords } from './cli-words.js';
 import { OFFICIAL_SKILL_CATALOG, skillDescription, skillTitle } from '../../../data/skill-catalog.js';
 import { addCli, canModelUseCli, isCliEnabled, removeCli, setCliModelUse } from '../../runtime/cli/cli-state.js';
 import { cliText } from '../../runtime/cli/cli-texts.js';
@@ -27,6 +28,7 @@ const ICONS = {
   plus: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   more: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>',
+  next: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
 };
 
@@ -49,6 +51,9 @@ let current = null;
 
 export const closeCliStore = () => current?.close();
 
+// The front page's first rows.
+const FEATURED_TOOLS = Object.freeze(['officecli', 'ffmpeg', 'yt-dlp', 'pandoc']);
+
 /**
  * Opens the page (once; opened again it only turns to `kind`). Returns { close, element, setKind }. `kind` is the part to show ('skills', the
  * first, or 'cli'); when the page is opened by its address the address says which. `onChange` is told when the tools the person has changed.
@@ -66,7 +71,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
   // Each part keeps its own tab and its own search while the page is open.
   const state = {
     kind: addressKind || (STORE_KINDS.includes(kind) ? kind : DEFAULT_STORE_KIND),
-    views: { skills: { tab: 'all', query: '' }, cli: { tab: 'all', query: '' }, connectors: { tab: 'all', query: '', category: '' } },
+    views: { skills: { tab: 'all', query: '' }, cli: { tab: 'all', query: '', category: '' }, connectors: { tab: 'all', query: '', category: '' } },
     expanded: new Set(),
     // The files of skills with files that are open for reading: 'skill-name/path' -> { status: 'loading' | 'ready' | 'failed', text?, cut? }.
     openFiles: new Map(),
@@ -77,6 +82,9 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
     menuFor: null
   };
   const view = () => state.views[state.kind];
+  // Where the person was on the front page of the tools, for the way back from a group.
+  let frontScroll = 0;
+  const words = () => cliWords(getLanguage());
 
   const root = make(document, 'div', 'cs');
   watchToolIcons(root, 22);
@@ -309,7 +317,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
   // ----- drawing
   const matches = (tool) => {
     const needle = view().query.trim().toLowerCase();
-    return !needle || `${tool.name} ${tool.id} ${tool.author} ${cliDescription(tool, getLanguage())}`.toLowerCase().includes(needle);
+    return !needle || `${tool.name} ${tool.id} ${tool.author} ${cliDescription(words(), tool)}`.toLowerCase().includes(needle);
   };
 
   const row = (tool) => {
@@ -340,7 +348,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
     name.append(make(document, 'span', 'cs-name-text', tool.name), make(document, 'span', 'cs-badge', t('official')));
     // Open, the text below says it in full: the line of the list is not repeated.
     // The line of the list is there while the details are closed; open, the explanation below says it and the line folds away (the style).
-    const desc = make(document, 'span', 'cs-desc', cliDescription(tool, getLanguage()));
+    const desc = make(document, 'span', 'cs-desc', cliDescription(words(), tool));
     text.append(name, desc);
     text.addEventListener('click', () => toggleDetails(tool.id));
     const action = make(document, 'div', 'cs-action');
@@ -366,7 +374,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
     main.append(mark, text, action);
     const parts = () => {
       const nodes = [];
-      const about = cliDetails(tool, getLanguage());
+      const about = cliDetails(words(), tool, getLanguage());
       if (about) nodes.push(make(document, 'p', 'cs-about', about));
       const facts = make(document, 'dl', 'cs-details');
       const entries = [[t('author'), tool.author], [t('license'), tool.license], [t('version'), tool.version]].filter(([, value]) => value);
@@ -462,7 +470,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
         tab.setAttribute('role', 'tab');
         tab.addEventListener('click', () => {
           // "All" pressed again goes back to the front page of the connectors.
-          if (state.kind === 'connectors' && view().tab === id) view().category = '';
+          if (state.kind !== 'skills' && view().tab === id) view().category = '';
           view().tab = id;
           closeMenu();
           draw();
@@ -771,18 +779,77 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
       list.replaceChildren(...connectorsPart.draw(view(), { showMine: () => { view().tab = 'mine'; draw(); } }));
       return;
     }
+    drawTools();
+  };
+
+  // ----- the command tools: like the connectors, "All" opens as a front page (a few that many use, then the groups with how many each has); a group opens its own
+  // list, and a search looks through all of them. "Mine" is the ones the person added.
+  const drawTools = () => {
+    if (!words()) void loadCliWords(getLanguage()).then((table) => { if (table && root.isConnected && state.kind === 'cli') draw(); });
     const config = getConfig();
-    const mine = OFFICIAL_CLI_CATALOG.filter((tool) => isCliEnabled(config, tool.id) && matches(tool));
-    // The tools that can be added come first, the ones that are coming after them.
-    const official = OFFICIAL_CLI_CATALOG.filter((tool) => !isCliEnabled(config, tool.id) && matches(tool)).sort((a, b) => Number(isCliReady(b)) - Number(isCliReady(a)));
-    const parts = [];
-    if (view().tab !== 'all' || mine.length) parts.push(section(t('sectionMine'), mine.map((tool) => row(tool))) || make(document, 'div', 'cs-empty', view().query ? t('noResults') : t('noneMine')));
-    if (view().tab === 'all') {
-      const box = section(t('sectionOfficial'), official.map((tool) => row(tool)));
-      if (box) parts.push(box);
-      if (!mine.length && !official.length) parts.push(make(document, 'div', 'cs-empty', t('noResults')));
+    const found = OFFICIAL_CLI_CATALOG.filter((tool) => matches(tool));
+    const rows = (tools) => tools.map((tool) => row(tool));
+    const inCategory = (category) => found.filter((tool) => tool.category === category);
+    if (view().tab === 'mine') {
+      const mine = found.filter((tool) => isCliEnabled(config, tool.id));
+      list.replaceChildren(section(t('sectionMine'), rows(mine)) || make(document, 'div', 'cs-empty', view().query ? t('noResults') : t('noneMine')));
+      return;
     }
-    list.replaceChildren(...parts.filter(Boolean));
+    if (view().query.trim()) {
+      const groups = CLI_CATEGORIES.filter((category) => inCategory(category).length).map((category) => section(t(`category_${category}`), rows(inCategory(category))));
+      list.replaceChildren(...(groups.length ? groups : [make(document, 'div', 'cs-empty', t('noResults'))]));
+      return;
+    }
+    if (CLI_CATEGORIES.includes(view().category)) {
+      const back = make(document, 'button', 'cs-category-back');
+      back.type = 'button';
+      back.innerHTML = ICONS.next;
+      back.append(make(document, 'span', '', t('allCategories')));
+      back.addEventListener('click', () => {
+        view().category = '';
+        draw();
+        body.scrollTop = frontScroll;
+      });
+      list.replaceChildren(back, section(t(`category_${view().category}`), rows(inCategory(view().category))));
+      return;
+    }
+    const featured = FEATURED_TOOLS.map((id) => getCliTool(id)).filter(Boolean);
+    const groups = CLI_CATEGORIES.filter((category) => inCategory(category).length).map((category) => categoryRow(category, inCategory(category)));
+    list.replaceChildren(section(t('featured'), rows(featured)), section(t('categories'), groups));
+  };
+
+  /** One group on the front page: three of its marks, its name, who is in it and how many. */
+  const categoryRow = (category, members) => {
+    const element = make(document, 'button', 'cs-row cs-category');
+    element.type = 'button';
+    element.dataset.category = category;
+    const markBox = make(document, 'span', 'cs-category-marks');
+    markBox.setAttribute('aria-hidden', 'true');
+    // The tools with a picture first: three marks that tell the group apart.
+    for (const tool of [...members].sort((a, b) => Number(Boolean(b.icon)) - Number(Boolean(a.icon))).slice(0, 3)) {
+      const holder = make(document, 'span', 'cs-category-mark');
+      holder.innerHTML = toolIconMarkup(tool, 24);
+      markBox.append(holder);
+    }
+    const text = make(document, 'span', 'cs-text');
+    const name = make(document, 'span', 'cs-name');
+    name.append(make(document, 'span', 'cs-name-text', t(`category_${category}`)));
+    text.append(name, make(document, 'span', 'cs-category-who', members.slice(0, 3).map((tool) => tool.name).join(t('listJoin'))));
+    const count = make(document, 'span', 'cs-connect', String(members.length));
+    const chevron = make(document, 'span', 'cs-connect-arrow');
+    chevron.innerHTML = ICONS.next;
+    count.append(chevron);
+    const main = make(document, 'span', 'cs-row-main');
+    main.append(markBox, text, count);
+    element.append(main);
+    // A group opens at the top of the page (the search and the tabs stay in sight).
+    element.addEventListener('click', () => {
+      frontScroll = body.scrollTop;
+      view().category = category;
+      draw();
+      body.scrollTop = 0;
+    });
+    return element;
   };
 
   // ----- closing

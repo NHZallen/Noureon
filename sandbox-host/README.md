@@ -53,6 +53,8 @@ The proxy (`runner/net-proxy.js`) opens only ports 80 and 443; decides by the ru
 
 A step may also be given `files` (a login file a tool needs, written under `/work` with mode 600 for the time of the command only) and values of up to 4096 characters in `env`. Python packages a tool installs go to `/opt/pip` (a tmpfs that may run programs, `SANDBOX_PIP_SIZE`, default 512m); it is on the `PATH` and `PYTHONPATH` of commands.
 
+The programs of the command tools that are part of the image (NOU-298: Debian packages, two npm packages, single programs copied out of their makers' images by digest, and `rembg` with its model) make it about 2.4 GB larger, so a machine needs room for about 6 GB of image. Programs copied out of an image are pinned by digest in the `Dockerfile`; to update one, change the tag and the digest together.
+
 After updating this folder on the machine the image has to be rebuilt (it gained node, npm, git, curl, and later `file` and SoX): `git pull && sh sandbox-host/install.sh && sh sandbox-host/smoke-test.sh`.
 
 ## Steps and commands are kept apart (18.3.2)

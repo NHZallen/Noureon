@@ -74,7 +74,6 @@
   "src/app/runtime/transcription/transcript-parts.js": 1,
   "src/app/ui/files/office-text/office-reader.js": 5,
   "src/app/ui/files/office-text/xlsx-text.js": 1,
-  "src/data/cli-catalog.js": 1,
   "src/data/cli-net.js": 2,
   "src/data/memory-consolidate.js": 3,
   "src/data/memory-curator.js": 5,

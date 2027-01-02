@@ -179,7 +179,8 @@ Noureon has no built-in analytics, advertising tracking or cross-site tracking s
 - Supabase: account verification, database and file storage (for cloud sync and server-side running).
 - Cloudflare: the Turnstile bot check.
 - Google Gemini, OpenRouter, NVIDIA, OpenCode Go, Tavily, TinyFish: the model and search providers you set up.
-- GitHub: downloads and icons of command tools, and the source code.
+- GitHub: downloads and icons of some command tools, and the source code.
+- PyPI: downloads of the Python packages of some command tools.
 - Google: signing in with a Google account, and the Google Drive file picker in projects (scripts from apis.google.com and accounts.google.com).
 - Hugging Face: the Whisper speech models that your browser downloads when you use Whisper for speech to text.
 - The services you connect or add as connectors (such as Google, Notion and GitHub; the full list is in Extensions → Connectors), when you connect or add them (each has its own terms and privacy policy).
