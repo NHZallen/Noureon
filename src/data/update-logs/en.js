@@ -2,6 +2,14 @@
 // Every version that has notes is here (those before 18.0.0 in older/en.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/en.js');
 export default {
+  "20.10.0": [
+    "<strong>Noureon 20.10.0 Release Notes</strong>",
+    "This release adds many more services to connect and command tools to use in Extensions.",
+    "<strong>Main changes</strong>",
+    "<ul><li><strong>97 connectors:</strong> 84 new services, grouped into office, notes, design, development, data, customers and marketing, payments, and daily life. 9 of them work without signing in, such as Excalidraw, CoinGecko and trivago.</li><li><strong>46 CLI tools:</strong> 38 new ones, which can read text in pictures and scans, work on PDFs and e-books, remove picture backgrounds, query large data files, draw architecture diagrams and check code.</li><li><strong>Easier to find:</strong> connectors and CLI tools now show popular ones first, then categories to browse.</li><li><strong>Icons below replies:</strong> branching has a new icon; copy, branch and sources are now black (white in the dark theme).</li></ul>",
+    "<strong>Compatibility</strong>",
+    "<ul><li>A connector is used only after you connect it, and most need an account with that service; the features and plans you can use are decided by each service.</li><li>When a connector is used, the content it needs is sent to that service.</li><li>A CLI tool has to be added from the store before it can be used.</li></ul>"
+  ],
   "20.9.2": [
     "<strong>Noureon 20.9.2 Release Notes</strong>",
     "This release makes the browser agent easier to control while it works, and fixes a large blank area below replies on iPhone.",

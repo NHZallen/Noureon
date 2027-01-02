@@ -2,6 +2,14 @@
 // Every version that has notes is here (those before 18.0.0 in older/es.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/es.js');
 export default {
+  "20.10.0": [
+    "<strong>Notas de la versión Noureon 20.10.0</strong>",
+    "Esta versión añade en Extensiones muchos más servicios para conectar y herramientas de línea de comandos.",
+    "<strong>Cambios principales</strong>",
+    "<ul><li><strong>97 conectores:</strong> 84 servicios nuevos, agrupados en oficina, notas, diseño, desarrollo, datos, clientes y marketing, pagos y día a día. 9 de ellos funcionan sin iniciar sesión, como Excalidraw, CoinGecko y trivago.</li><li><strong>46 herramientas CLI:</strong> 38 nuevas, que pueden leer el texto de imágenes y documentos escaneados, trabajar con PDF y libros electrónicos, quitar el fondo de una imagen, consultar archivos de datos grandes, dibujar diagramas de arquitectura y revisar código.</li><li><strong>Más fáciles de encontrar:</strong> los conectores y las herramientas CLI muestran primero los más populares y luego categorías para explorar.</li><li><strong>Iconos bajo las respuestas:</strong> nuevo icono para crear una rama; copiar, rama y fuentes ahora son negros (blancos en el tema oscuro).</li></ul>",
+    "<strong>Compatibilidad</strong>",
+    "<ul><li>Un conector solo se usa después de conectarlo, y la mayoría necesita una cuenta en ese servicio; las funciones y los planes disponibles los decide cada servicio.</li><li>Cuando se usa un conector, el contenido necesario se envía a ese servicio.</li><li>Una herramienta CLI debe añadirse desde la tienda antes de poder usarla.</li></ul>"
+  ],
   "20.9.2": [
     "<strong>Notas de la versión Noureon 20.9.2</strong>",
     "Esta versión hace que el agente del navegador sea más fácil de controlar mientras trabaja y corrige un gran espacio en blanco bajo las respuestas en iPhone.",

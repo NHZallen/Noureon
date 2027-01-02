@@ -2,6 +2,14 @@
 // Every version that has notes is here (those before 18.0.0 in older/fr.js), with the same number of strings and the same HTML tags in the same order as the original (tests/update-logs-translations.test.js).
 export const older = () => import('./older/fr.js');
 export default {
+  "20.10.0": [
+    "<strong>Notes de version de Noureon 20.10.0</strong>",
+    "Cette version ajoute dans Extensions beaucoup plus de services à connecter et d'outils en ligne de commande.",
+    "<strong>Principaux changements</strong>",
+    "<ul><li><strong>97 connecteurs :</strong> 84 nouveaux services, classés en bureau, notes, design, développement, données, clients et marketing, paiements et vie quotidienne. 9 d'entre eux fonctionnent sans connexion à un compte, par exemple Excalidraw, CoinGecko et trivago.</li><li><strong>46 outils CLI :</strong> 38 nouveaux, qui savent lire le texte des images et des documents numérisés, traiter les PDF et les livres numériques, supprimer l'arrière-plan d'une image, interroger de gros fichiers de données, dessiner des schémas d'architecture et vérifier du code.</li><li><strong>Plus faciles à trouver :</strong> les connecteurs et les outils CLI présentent d'abord les plus populaires, puis des catégories à parcourir.</li><li><strong>Icônes sous les réponses :</strong> nouvelle icône pour créer une branche ; copier, brancher et sources sont désormais en noir (en blanc en thème sombre).</li></ul>",
+    "<strong>Compatibilité</strong>",
+    "<ul><li>Un connecteur n'est utilisé qu'après que vous l'avez connecté, et la plupart exigent un compte auprès du service ; les fonctions et les offres disponibles dépendent de chaque service.</li><li>Quand un connecteur est utilisé, le contenu nécessaire est envoyé à ce service.</li><li>Un outil CLI doit être ajouté depuis la boutique avant de pouvoir être utilisé.</li></ul>"
+  ],
   "20.9.2": [
     "<strong>Notes de version de Noureon 20.9.2</strong>",
     "Cette version rend l'agent navigateur plus facile à maîtriser pendant qu'il travaille et corrige un grand vide sous les réponses sur iPhone.",

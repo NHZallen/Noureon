@@ -2,6 +2,18 @@
 // content 為 zh-TW 的 HTML 字串（JSON 轉義、雙引號），目前不隨介面語言切換。
 export const updateLogEntries = [
   {
+    version: "20.10.0",
+    date: "2027-01-02",
+    content: [
+      "<strong>Noureon 20.10.0 發布說明</strong>",
+      "本版本讓「擴充」多了很多可以連接的服務和命令工具。",
+      "<strong>主要變更</strong>",
+      "<ul><li><strong>連接器增加到 97 個：</strong>新增 84 個服務，分成辦公、筆記、設計、開發、資料、客戶與行銷、金流、生活等類。其中 9 個不用登入就能用，例如 Excalidraw、CoinGecko 和 trivago。</li><li><strong>命令工具增加到 46 個：</strong>新增 38 個，可以辨識圖片與掃描檔裡的文字、處理 PDF 與電子書、去掉圖片背景、查詢大型資料檔、畫架構圖，以及檢查程式碼。</li><li><strong>比較好找：</strong>連接器與命令工具改成先看熱門項目，再按分類瀏覽。</li><li><strong>回覆下面的圖示：</strong>分支換成新圖示；複製、分支與來源改成黑色（深色模式是白色）。</li></ul>",
+      "<strong>相容性</strong>",
+      "<ul><li>連接器要自己連上才會使用，多數需要該服務的帳號；能用哪些功能與方案，由各服務決定。</li><li>使用連接器時，需要的內容會送到那個服務。</li><li>命令工具要先在商城裡加入才能使用。</li></ul>"
+    ]
+  },
+  {
     version: "20.9.2",
     date: "2027-01-02",
     content: [
