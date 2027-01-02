@@ -102,7 +102,9 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
   async function metadataOf(connector) {
     const kept = metadataKept.get(connector.id);
     if (kept && now() - kept.at < METADATA_KEEP_MS) return kept.metadata;
-    const metadata = connector.oauth ? staticMetadata(connector.oauth) : await discover(connector.endpoint, { fetchImpl });
+    const found = connector.oauth ? staticMetadata(connector.oauth) : await discover(connector.endpoint, { fetchImpl });
+    // A service whose login refuses the `resource` field (RFC 8707) is not sent it, at the login or for a token.
+    const metadata = connector.noResource ? { ...found, resource: '' } : found;
     metadataKept.set(connector.id, { at: now(), metadata });
     return metadata;
   }
@@ -121,6 +123,7 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
     preregistered: config.preregistered || {},
     identity: config.identity || {},
     prefer: connector.registration === 'dcr' ? 'dcr' : '',
+    scopes: loginScopes(connector, 'readwrite'),
     clientStore: config.clientStore || null,
     fetchImpl
   });
@@ -133,10 +136,27 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
   const waitlistSent = new Map();
   const waitlistLimiter = createRateLimiter({ limit: WAITLIST_PER_HOUR, windowMs: 60 * 60 * 1000, now });
 
+  /** Connects a service that asks for no login: the row is the person's "I added this", and the list of tools is asked for at once. */
+  async function connectOpen(userId, connectorId) {
+    const row = await getRow(userId, connectorId);
+    await saveRow(userId, connectorId, {
+      status: 'connected', mode: 'readwrite', envelope: null, key_version: null, scope: null, state_hash: null, pending_envelope: null, pending_key_version: null, pending_at: null,
+      last_error: null, tools: [], changed: [], tools_checked_at: null, created_at: row?.created_at || new Date(now()).toISOString()
+    });
+    try {
+      await refreshTools(userId, connectorId, { first: true });
+    } catch (error) {
+      log('connector_tools_failed', { connector: connectorId, code: error?.code || error?.name || 'error', ...(error?.detail ? { detail: error.detail } : {}) });
+    }
+    return { connected: true };
+  }
+
   /** Begins a login: the address to send the person to. `mode`: 'readonly' or 'readwrite'. `email`: the account's address (for the connectors that are not open to everyone). */
   async function startLogin(userId, connectorId, mode, { email = '' } = {}) {
     const connector = connectorOf(connectorId);
     if (!mayConnect(connector, { email, userId })) throw new ConnectorError('not_allowed', 'This connector is not open to your account yet.');
+    // A service that asks for no login is connected at once: there is no page to send the person to, and no token to keep.
+    if (connector.login === 'none') return connectOpen(userId, connectorId);
     const kind = mode === 'readonly' && connector.scopes.readonly ? 'readonly' : 'readwrite';
     let metadata;
     let client;
@@ -230,6 +250,11 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
   /** The access token of a connection, refreshed when it is about to end (one refresh at a time). `force`: the service said it is no good. */
   async function accessToken(userId, connectorId, { force = false } = {}) {
     const connector = connectorOf(connectorId);
+    if (connector.login === 'none') {
+      const row = await getRow(userId, connectorId, 'status');
+      if (row?.status !== 'connected') throw new ConnectorError('not_connected', 'This connector is not connected.');
+      return '';
+    }
     const load = async () => {
       // (Asked for before every request to the service, and the list of tools in this row is hundreds of kilobytes: only what the token needs.)
       const row = await getRow(userId, connectorId, 'connector_id,status,envelope,key_version');
@@ -297,7 +322,7 @@ export function createConnectorService({ db, vault, fetchImpl = fetch, now = Dat
       listed = await client.listTools();
     } catch (error) {
       if (error instanceof ConnectorError) throw error;
-      if (error instanceof McpError && error.code === 'unauthorized') {
+      if (error instanceof McpError && error.code === 'unauthorized' && connector.login !== 'none') {
         await saveRow(userId, connectorId, { status: 'needs_login', last_error: 'expired' });
         throw new ConnectorError('login_needed', 'The login has ended: log in again.');
       }

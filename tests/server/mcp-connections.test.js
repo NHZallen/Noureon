@@ -398,3 +398,51 @@ test('the store of registered clients seals the secret, gives it back, and treat
   const other = createDbClientStore(db, createKeyVault([{ version: 1, key: randomBytes(32).toString('base64') }]));
   assert.equal(await other.get('supabase|https://api.supabase.example|https://api.noureon.com/mcp/callback'), null);
 });
+
+test('a service that asks for no login is connected at once: no page to go to, no token kept or sent, and its tools are listed', async () => {
+  const db = fakeDb();
+  const vault = createKeyVault([{ version: 1, key: randomBytes(32).toString('base64') }]);
+  const headers = [];
+  const fetchImpl = async (url, options = {}) => {
+    headers.push(options.headers || {});
+    if (options.method === 'DELETE') return new Response('', { status: 204 });
+    const body = JSON.parse(options.body);
+    if (body.id === undefined) return new Response('', { status: 202 });
+    const result = body.method === 'initialize' ? { protocolVersion: '2025-06-18' } : { tools: [{ name: 'search_hotels', description: 'Searches hotels', inputSchema: { type: 'object' } }] };
+    return json({ jsonrpc: '2.0', id: body.id, result });
+  };
+  const service = createConnectorService({ db, vault, fetchImpl, config: { redirectUri: REDIRECT, cimdUrl: CIMD } });
+  assert.deepEqual(await service.startLogin(USER, 'trivago', 'readwrite'), { connected: true });
+  const row = db.rows.find((entry) => entry.__table === 'user_mcp_connections');
+  assert.equal(row.status, 'connected');
+  assert.equal(row.envelope, null);
+  assert.ok(headers.length && headers.every((entry) => !entry.authorization), 'no Authorization header');
+  const summary = (await service.list(USER)).find((entry) => entry.id === 'trivago');
+  assert.equal(summary.status, 'connected');
+  assert.deepEqual(summary.tools.map((tool) => tool.name), ['search_hotels']);
+  const disconnected = await service.disconnect(USER, 'trivago');
+  assert.equal((await service.list(USER)).find((entry) => entry.id === 'trivago').status, 'none', JSON.stringify(disconnected));
+});
+
+test('a service whose login refuses the resource field is not sent it, at the login or for a token', async () => {
+  const db = fakeDb();
+  const vault = createKeyVault([{ version: 1, key: randomBytes(32).toString('base64') }]);
+  const tokenForms = [];
+  const fetchImpl = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('.well-known/oauth-protected-resource')) return json({ resource: 'https://mcp.semgrep.ai', authorization_servers: ['https://login.semgrep.example'] });
+    if (target === 'https://login.semgrep.example/.well-known/oauth-authorization-server') return json({ issuer: 'https://login.semgrep.example', authorization_endpoint: 'https://login.semgrep.example/authorize', token_endpoint: 'https://login.semgrep.example/token', registration_endpoint: 'https://login.semgrep.example/register', code_challenge_methods_supported: ['S256'] });
+    if (target.endsWith('/register')) return json({ client_id: 'sg-client' }, 201);
+    if (target.endsWith('/token')) {
+      tokenForms.push(Object.fromEntries(new URLSearchParams(String(options.body))));
+      return json({ access_token: 'AT1', refresh_token: 'RT1', expires_in: 3600, token_type: 'Bearer' });
+    }
+    return new Response('no', { status: 404 });
+  };
+  const service = createConnectorService({ db, vault, fetchImpl, config: { redirectUri: REDIRECT, cimdUrl: CIMD } });
+  const { url } = await service.startLogin(USER, 'semgrep', 'readwrite');
+  assert.equal(new URL(url).searchParams.has('resource'), false);
+  await service.completeLogin({ state: new URL(url).searchParams.get('state'), code: 'c' });
+  assert.equal(tokenForms.length, 1);
+  assert.equal('resource' in tokenForms[0], false);
+});

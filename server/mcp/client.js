@@ -1,6 +1,6 @@
 // A client of an MCP server over Streamable HTTP (docs/superpowers/specs/2026-10-10-mcp-connectors-design.md, §5.4): it introduces itself (`initialize`), lists the tools and calls one. The
 // requests are plain POSTs of JSON-RPC; the answer is JSON or a stream of server-sent events, and either is read until the answer to the request is there.
-// The token goes only in the Authorization header, to the service's own address. What comes back is the service's word: it is never trusted (see
+// The token goes only in the Authorization header, to the service's own address (a service that asks for no login is sent none). What comes back is the service's word: it is never trusted (see
 // server/mcp/tool-loader.js), and its size is kept in bounds here.
 
 export const PROTOCOL_VERSION = '2025-06-18';
@@ -103,7 +103,7 @@ export function createMcpClient({ endpoint, getToken, onUnauthorized = async () 
     const headers = {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
-      authorization: `Bearer ${token}`,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(sessionId ? { 'mcp-session-id': sessionId } : {}),
       ...(initialized ? { 'mcp-protocol-version': protocolVersion } : {})
     };
@@ -233,7 +233,7 @@ export function createMcpClient({ endpoint, getToken, onUnauthorized = async () 
       if (!sessionId) return;
       try {
         const token = await getToken();
-        await fetchImpl(endpoint, { method: 'DELETE', headers: { authorization: `Bearer ${token}`, 'mcp-session-id': sessionId }, redirect: 'error', signal: AbortSignal.timeout(5000) });
+        await fetchImpl(endpoint, { method: 'DELETE', headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'mcp-session-id': sessionId }, redirect: 'error', signal: AbortSignal.timeout(5000) });
       } catch {
         // Not needed.
       }

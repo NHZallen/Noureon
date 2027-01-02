@@ -345,3 +345,20 @@ owner 在測試站實測：Supabase、Hugging Face、Miro、Canva 四個都連�
 ### 16.8 更正：Canva App 不用發布，其他使用者也能連（2026-10-11）
 
 前面（§16.5、§16.6、18.8.0 的更新說明、目錄的註解、`server/README.md`）寫過「App 還是草稿時只有 App 團隊的成員能登入」，那是我的推測，**不對**：owner 實測，Canva App 不發布（草稿）其他使用者也能連線。這些文字已改掉。發布（填開發者資料、上架資訊、安全資訊、測試說明）只在想上架到 Canva 應用程式市集時才需要，而且開發者資料裡的名稱、電子郵件、電話、地址上架後會公開，所以 owner 決定不發布；這一輪不需要再做任何事。
+
+## 17. 一次加 84 個（NOU-298，2027-01-02）
+
+Allen 從清單勾選，清單從十三個變成九十七個。
+
+**查證做法**：對每個要登入的服務，用和正式站相同的回呼位址（`https://api.noureon.com/mcp/callback`）跑一次 `server/mcp/oauth.js`，看能不能走到登入頁。87 個裡 61 個到得了登入頁；Raindrop、Gamma、Vimeo、Intercom、Meta 廣告、Square、Alpha Vantage、Semrush、Brevo、Xero、Lovable 不收 Noureon，沒放；Airtable、WordPress.com、GitLab、Zendesk、PayPal、Indeed、PagerDuty、Heroku、Datadog 擋自動請求、查不出來，照放，要真帳號試；New Relic 沒有結論，沒放。
+
+**三種新的情況**：
+- 免登入（`login: 'none'`）：Excalidraw、CoinGecko、GoDaddy、trivago、Audible、AllTrails、Instacart、Kiwi、lastminute。按「加入」就是一筆 `connected`、沒有憑證，不送 `Authorization`。
+- 登入端不收 `resource`（`noResource`）：Semgrep。
+- 註冊時要照對方公布的方式帶密鑰與 scope（`resolveClient` 多試一次）：Gong。
+
+**目錄拆兩半**：伺服器和頁面共用的 `connector-catalog.js` 只留清單（名稱、分類、網址、scope、工具讀寫）；說明、注意事項、三個範例在 `src/data/connector-words/<語言>.js`，打開連接器頁才載入那一個語言。新的標誌放在 `public/connectors/`。
+
+**版面**（Allen 選 B）：首頁是「熱門」四個加「分類」八列（三個標誌、名稱、數量）；點進分類是那一類的清單，返回回到原本捲到的位置；搜尋找全部。
+
+**還沒做**：沒有任何一個新的連接器用真帳號走完登入和工具呼叫。工具讀寫靠名稱判斷（`toolKind`）。

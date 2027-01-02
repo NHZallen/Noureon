@@ -352,3 +352,20 @@ test('a token is revoked when the service has an address for it, and never throw
   assert.equal(await revokeToken({ metadata: {}, client: { clientId: 'cid' }, token: 'RT', fetchImpl: network.fetchImpl }), false, 'no address: nothing is sent');
   assert.equal(await revokeToken({ metadata, client: { clientId: 'cid' }, token: 'RT', fetchImpl: async () => { throw new Error('down'); } }), false);
 });
+
+test('a service that takes no client without a secret, or wants the scopes said at registration, gets one more try with the way it announces and the scopes', async () => {
+  const dcr = { registrationEndpoint: 'https://auth.example.com/register', issuer: 'https://auth.example.com', cimd: false, authMethods: ['client_secret_basic', 'client_secret_post'] };
+  const bodies = [];
+  const strict = async (url, options = {}) => {
+    const body = JSON.parse(options.body);
+    bodies.push(body);
+    return body.token_endpoint_auth_method === 'client_secret_basic' && body.scope === 'mcp:read mcp:write'
+      ? json({ client_id: 'issued', client_secret: 'made', token_endpoint_auth_method: 'client_secret_basic' }, 201)
+      : json({ error: 'invalid_client_metadata' }, 400);
+  };
+  const client = await resolveClient({ connectorId: 'g', metadata: dcr, redirectUri: 'https://api.noureon.com/mcp/callback', cimdUrl: '', scopes: ['mcp:read', 'mcp:write'], fetchImpl: strict });
+  assert.equal(client.clientId, 'issued');
+  assert.equal(client.clientSecret, 'made');
+  assert.equal(bodies.at(-1).token_endpoint_auth_method, 'client_secret_basic');
+  assert.equal(bodies[0].token_endpoint_auth_method, 'none', 'the ordinary way is tried first');
+});

@@ -11,9 +11,10 @@ export async function listConnectors() {
   return result.ok ? { ok: true, connectors: Array.isArray(result.data?.connectors) ? result.data.connectors : [] } : failure(result);
 }
 
-/** Begins a login: { ok, url } (the page goes to `url`, the service's login). `mode`: 'readonly' or 'readwrite'. */
+/** Begins a login: { ok, url } (the page goes to `url`, the service's login), or { ok, connected } for a service that asks for none. `mode`: 'readonly' or 'readwrite'. */
 export async function startConnector(id, mode) {
   const result = await serverRequest('POST', `/v1/connectors/${encodeURIComponent(id)}/connect`, { body: JSON.stringify({ mode: mode === 'readonly' ? 'readonly' : 'readwrite' }) });
+  if (result.ok && result.data?.connected === true) return { ok: true, connected: true };
   return result.ok && typeof result.data?.url === 'string' ? { ok: true, url: result.data.url } : failure(result);
 }
 

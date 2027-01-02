@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { Window } from 'happy-dom';
@@ -8,7 +8,8 @@ import { registerServerRequest } from '../../src/app/runtime/cli/cli-server-brid
 import { CONNECTOR_TEXTS, connectorText } from '../../src/app/runtime/connector/connector-texts.js';
 import { createConnectorAskCards, argumentSummary } from '../../src/app/ui/sandbox/connector-ask-card.js';
 import { createConnectorsPart } from '../../src/app/ui/cli/connectors-part.js';
-import { CONNECTORS } from '../../src/data/connector-catalog.js';
+import { connectorWords, loadConnectorWords } from '../../src/app/ui/cli/connector-words.js';
+import { CONNECTORS, CONNECTOR_CATEGORIES } from '../../src/data/connector-catalog.js';
 import { createConnectorAnswerHandler } from '../../src/app/runtime/connector/connector-answer.js';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -54,27 +55,78 @@ function setup({ account = true, connections = [LINEAR], language = 'zh-TW', fai
   let part = null;
   const draw = () => host.replaceChildren(...part.draw(view, { showMine: () => { view.tab = 'mine'; draw(); } }));
   part = createConnectorsPart({ document, win: fakeWin, t: (key, values) => connectorText(language, key, values), getLanguage: () => language, getAccountReady: () => account, redraw: draw, showNotification: (text, kind) => notices.push([text, kind]) });
-  return { window, document, host, part, view, draw, calls, notices, assigned, replaced, data, listeners };
+  return { language, window, document, host, part, view, draw, calls, notices, assigned, replaced, data, listeners };
 }
-const settle = async (t) => { t.draw(); await flush(); await flush(); };
+const settle = async (t) => { await loadConnectorWords(t.language); t.draw(); await flush(); await flush(); };
+/** The list opens as a front page: the rows of a group are seen after the group is opened. */
+const openGroup = (t, category) => { t.view.category = category; t.draw(); };
 /** Under Mine the permissions are folded at first: the person unfolds them. */
 const unfold = (t) => { for (const head of t.host.querySelectorAll('.cs-conn > .cs-fold:not(.is-open) > .cs-fold-head')) head.click(); };
 const names = (t, selector) => [...t.host.querySelectorAll(selector)].map((node) => node.textContent);
 
-test('the list: the connectors are in their groups, each with its words, "Connected" or "Connect", and a search finds one', async () => {
+test('the list opens as a front page: a few that many use, then the groups with how many each has; a group opens its own list, and a search looks through all of them', async () => {
   const t = setup();
   await settle(t);
-  assert.deepEqual(names(t, '.cs-section-title'), ['辦公與日常', '筆記與專案', '設計與白板', '開發', '金融']);
-  assert.deepEqual(names(t, '.cs-name-text'), ['Google', 'Pally', 'Notion', 'Linear', 'Miro', 'Canva', 'Context7', 'Upstash', 'Vercel', 'GitHub', 'Supabase', 'Hugging Face', 'ether.fi']);
+  assert.deepEqual(names(t, '.cs-section-title'), ['熱門', '分類']);
+  assert.deepEqual(names(t, '.cs-connector .cs-name-text'), ['Google', 'Notion', 'GitHub', 'Dropbox']);
+  assert.equal(t.host.querySelectorAll('.cs-category').length, CONNECTOR_CATEGORIES.length);
+  const notes = t.host.querySelector('.cs-category[data-category="notes"]');
+  assert.equal(notes.querySelector('.cs-name-text').textContent, '筆記與任務');
+  assert.match(notes.querySelector('.cs-category-who').textContent, /Notion、Linear、/);
+  assert.equal(notes.querySelector('.cs-connect').textContent, String(CONNECTORS.filter((entry) => entry.category === 'notes').length));
+  assert.equal(notes.querySelectorAll('.cs-category-mark').length, 3);
+  notes.click();
+  assert.deepEqual(names(t, '.cs-section-title'), ['筆記與任務']);
+  assert.deepEqual(names(t, '.cs-connector .cs-name-text'), CONNECTORS.filter((entry) => entry.category === 'notes').map((entry) => entry.name));
   assert.equal(t.host.querySelector('[data-connector-id="linear"] .cs-conn-status').textContent, '已連線');
   assert.match(t.host.querySelector('[data-connector-id="notion"] .cs-connect').textContent, /連線/);
+  t.host.querySelector('.cs-category-back').click();
+  assert.deepEqual(names(t, '.cs-section-title'), ['熱門', '分類']);
   assert.equal(t.calls.filter(([method, path]) => path === '/v1/connectors' && method === 'GET').length, 1, 'read once, not at every drawing');
   t.view.query = 'notion';
   t.draw();
-  assert.deepEqual(names(t, '.cs-name-text'), ['Notion']);
+  assert.deepEqual(names(t, '.cs-connector .cs-name-text'), ['Notion']);
+  assert.equal(t.host.querySelectorAll('.cs-category').length, 0, 'a search lists connectors, not groups');
   t.view.query = 'zzz';
   t.draw();
   assert.equal(t.host.querySelector('.cs-empty').textContent, '找不到符合的連接器。');
+});
+
+test('a connector that asks for no login is added, with no page to go to', async () => {
+  const t = setup({ connections: [] });
+  await settle(t);
+  registerServerRequest(async (method, path, options = {}) => {
+    t.calls.push([method, path, options.body ? JSON.parse(options.body) : null]);
+    return method === 'GET' ? { ok: true, status: 200, data: { connectors: [] } } : { ok: true, status: 200, data: { connected: true } };
+  });
+  openGroup(t, 'design');
+  const row = () => t.host.querySelector('[data-connector-id="excalidraw"]');
+  assert.equal(row().querySelector('.cs-connect').textContent.trim(), '加入');
+  row().querySelector('.cs-action').click();
+  const sheet = t.host.querySelector('.cs-dialog');
+  assert.match(sheet.textContent, /不用登入/);
+  assert.equal(sheet.querySelector('.cs-seg'), null);
+  assert.equal(sheet.querySelector('.cs-button-primary').textContent, '加入');
+  sheet.querySelector('.cs-button-primary').click();
+  await flush();
+  await flush();
+  assert.equal(t.host.querySelector('.cs-dialog'), null);
+  assert.deepEqual(t.assigned, [], 'no login page to go to');
+  assert.deepEqual(t.notices.at(-1), ['已連線：Excalidraw', 'success']);
+});
+
+test('every connector has words in the five languages, and a picture that is in the site', async () => {
+  for (const language of ['zh-TW', 'en', 'fr', 'ru', 'es']) {
+    const words = await loadConnectorWords(language);
+    assert.equal(connectorWords(language), words);
+    assert.deepEqual(Object.keys(words).sort(), CONNECTORS.map((entry) => entry.id).sort(), language);
+    for (const [id, entry] of Object.entries(words)) {
+      assert.ok(entry.description.trim(), `${language} ${id} description`);
+      assert.equal(entry.examples.length, 3, `${language} ${id} examples`);
+      for (const example of entry.examples) assert.ok(example.trim(), `${language} ${id} example`);
+    }
+  }
+  for (const connector of CONNECTORS.filter((entry) => entry.icon.startsWith('/'))) assert.ok(existsSync(new URL(`../../public${connector.icon}`, import.meta.url)), connector.icon);
 });
 
 test('every word is in the five languages, the same keys in each', () => {
@@ -100,6 +152,7 @@ test('without an account there is nothing to list (the page says why), and a con
 test('connecting: the sheet says what happens, a service with a read-only login lets the person choose it, and the whole page goes to the service', async () => {
   const t = setup({ connections: [] });
   await settle(t);
+  openGroup(t, 'notes');
   t.host.querySelector('[data-connector-id="linear"] .cs-action').click();
   const sheet = t.host.querySelector('.cs-dialog');
   assert.ok(sheet, 'the sheet opens inside the page');
@@ -142,6 +195,7 @@ test('a login that is refused says why, in the code and the status the service g
   const t = setup({ connections: [] });
   await settle(t);
   registerServerRequest(async (method) => (method === 'GET' ? { ok: true, status: 200, data: { connectors: [] } } : { ok: false, status: 400, code: 'bad_request', data: { error: { code: 'bad_request', message: 'x', reason: 'failed', detail: 'registration_refused 403' } } }));
+  openGroup(t, 'dev');
   t.host.querySelector('[data-connector-id="upstash"] .cs-action').click();
   t.host.querySelector('.cs-dialog .cs-button-primary').click();
   await flush();
@@ -396,6 +450,7 @@ test('the questions to the person are in the conversation under the line of the 
 test('the sheet that begins a login can always be closed, and the button is put back when the person comes back from the service with the back button', async () => {
   const t = setup({ connections: [] });
   await settle(t);
+  openGroup(t, 'notes');
   t.host.querySelector('[data-connector-id="linear"] .cs-action').click();
   const go = t.host.querySelector('.cs-dialog .cs-button-primary');
   go.click();
@@ -415,6 +470,7 @@ test('the sheet that begins a login can always be closed, and the button is put 
 test('in the list every connector opens where it is, with words about what it can do and requests to try; the page does not turn to Mine, and the right side still connects', async () => {
   const t = setup();
   await settle(t);
+  openGroup(t, 'notes');
   const linear = () => t.host.querySelector('[data-connector-id="linear"]');
   assert.equal(linear().classList.contains('is-open'), false);
   linear().querySelector('.cs-text').click();
@@ -454,6 +510,7 @@ test('in the list every connector opens where it is, with words about what it ca
 test('a connection that needs a login: the right side opens the sheet to log in again, the words open from the left', async () => {
   const t = setup({ connections: [{ ...LINEAR, status: 'needs_login' }] });
   await settle(t);
+  openGroup(t, 'notes');
   const row = () => t.host.querySelector('[data-connector-id="linear"]');
   row().querySelector('.cs-text').click();
   assert.equal(row().classList.contains('is-open'), true);
@@ -511,7 +568,7 @@ test('the picture of a connector is its logo, and its first letter takes its pla
   assert.equal(mark.querySelector('img'), null);
   assert.equal(mark.textContent, 'L');
   assert.equal(connectorMark(document, { name: 'Zed' }).textContent, 'Z');
-  for (const connector of CONNECTORS.filter((entry) => entry.icon)) assert.match(connector.icon, /^https:\/\/github\.com\/[A-Za-z0-9-]+\.png\?size=\d+$|^https:\/\/pally\.com\/favicon\.ico$/, connector.id);
+  for (const connector of CONNECTORS.filter((entry) => entry.icon)) assert.match(connector.icon, /^https:\/\/github\.com\/[A-Za-z0-9-]+\.png\?size=\d+$|^https:\/\/pally\.com\/favicon\.ico$|^\/connectors\/[a-z0-9]+\.png$/, connector.id);
 });
 
 test('ether.fi is registered as a client of its own first (the address of our metadata document was refused as invalid_client)', () => {

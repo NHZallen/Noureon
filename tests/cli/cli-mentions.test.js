@@ -187,7 +187,7 @@ test('a logo of a connector that cannot be loaded gives way to the plug, that of
 });
 
 test('every connector has a picture of its own, and the model is told which ones were chosen', async () => {
-  for (const connector of CONNECTORS) assert.match(connector.icon || '', /^https:\/\//, connector.id);
+  for (const connector of CONNECTORS) assert.match(connector.icon || '', /^(https:\/\/|\/connectors\/)/, connector.id);
   const chip = (id) => ({ type: 'mode', indicatorId: `connector-indicator-${id}`, label: id });
   assert.equal(await chosenConnectorsInstruction([{ text: 'hi' }]), '');
   assert.equal(await chosenConnectorsInstruction([{ text: 'hi', displaySegments: [chip('no-such-one')] }]), '');

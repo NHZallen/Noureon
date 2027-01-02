@@ -66,7 +66,7 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
   // Each part keeps its own tab and its own search while the page is open.
   const state = {
     kind: addressKind || (STORE_KINDS.includes(kind) ? kind : DEFAULT_STORE_KIND),
-    views: { skills: { tab: 'all', query: '' }, cli: { tab: 'all', query: '' }, connectors: { tab: 'all', query: '' } },
+    views: { skills: { tab: 'all', query: '' }, cli: { tab: 'all', query: '' }, connectors: { tab: 'all', query: '', category: '' } },
     expanded: new Set(),
     // The files of skills with files that are open for reading: 'skill-name/path' -> { status: 'loading' | 'ready' | 'failed', text?, cut? }.
     openFiles: new Map(),
@@ -461,6 +461,8 @@ export function openCliStore({ document = globalThis.document, kind = DEFAULT_ST
         tab.dataset.tab = id;
         tab.setAttribute('role', 'tab');
         tab.addEventListener('click', () => {
+          // "All" pressed again goes back to the front page of the connectors.
+          if (state.kind === 'connectors' && view().tab === id) view().category = '';
           view().tab = id;
           closeMenu();
           draw();

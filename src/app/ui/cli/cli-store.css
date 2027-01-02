@@ -44,6 +44,14 @@ html.cs-open { overflow: hidden; }
 .cs-row-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; }
 .cs-row + .cs-row::before { content: ""; position: absolute; left: 4.1rem; right: 0.5rem; top: 0; border-top: 1px solid var(--border-color); }
 .cs-row:hover { background: color-mix(in srgb, var(--text-primary) 5%, transparent); }
+/* The front page of the connectors: a group is a row that is a button, with three of its marks laid over one another. */
+.cs-category { display: block; width: 100%; border: 0; background: none; font: inherit; color: var(--text-primary); text-align: left; cursor: pointer; }
+.cs-category-marks { display: flex; justify-content: center; align-items: center; width: 2.9rem; }
+.cs-category-mark { width: 1.5rem; height: 1.5rem; border-radius: 0.45rem; background: var(--chat-bg); border: 1px solid var(--border-color); }
+.cs-category-mark + .cs-category-mark { margin-left: -0.65rem; }
+.cs-category-who { display: block; margin-top: 0.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 0.88rem; }
+.cs-category-back { display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.9rem; padding: 0.3rem 0.3rem; border: 0; background: none; font: inherit; color: var(--text-primary); cursor: pointer; }
+.cs-category-back svg { transform: rotate(180deg); color: inherit; }
 .cs-row:hover::before, .cs-row:hover + .cs-row::before { border-color: transparent; }
 .cs-mark { width: 2.9rem; height: 2.9rem; display: grid; place-items: center; border: 1px solid var(--border-color); border-radius: 0.85rem; background: var(--chat-bg); }
 .cs-text { display: block; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -100,6 +108,7 @@ html.cs-open { overflow: hidden; }
   .cs-row-main { gap: 0.7rem; }
   .cs-row + .cs-row::before { left: 3.6rem; right: 0.2rem; }
   .cs-mark { width: 2.6rem; height: 2.6rem; border-radius: 0.8rem; }
+  .cs-category-marks { width: 2.6rem; }
   .cs-added { display: none; }
   .cs-soon { padding: 0.25rem 0.6rem; font-size: 0.78rem; }
   .cs-menu.is-sheet { left: 0; right: 0; bottom: 0; top: auto; min-width: 0; padding: 0.6rem 0.6rem calc(0.8rem + var(--safe-bottom, 0px)); border: 0; border-radius: 1.5rem 1.5rem 0 0; box-shadow: var(--shadow-up); }

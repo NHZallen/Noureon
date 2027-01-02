@@ -1,18 +1,22 @@
-// The connectors part (連接器) of the Extensions page (docs/superpowers/specs/2026-10-10-mcp-connectors-design.md; the look is set C of the owner's choice): the list is grouped
-// (notes and projects, development), each row with the connector's mark, its words and, at the right, "Connected" or "Connect ›". Choosing a connector that is not
+// The connectors part (連接器) of the Extensions page (docs/superpowers/specs/2026-10-10-mcp-connectors-design.md; the look is set C of the owner's choice). With a hundred of
+// them the list opens as a front page (layout B of the owner's choice, NOU-298): a few that many people use, then the groups with how many each has; a group opens its own list,
+// and a search looks through all of them. Each row has the connector's mark, its words and, at the right, "Connected" or "Connect ›". Choosing a connector that is not
 // connected opens a sheet that says what will happen (and, where the service allows it, lets the person choose a read-only login), then the whole page goes to the
 // service's login (not a pop-up: a phone blocks them) and comes back to /connectors. A connected connector is shown under Mine: its access, and its tools in two
 // groups, reading and writing, each with one setting for the group (allow, ask, refuse) and a list that sets each tool apart. Whatever the person sets stands.
 // Everything a service says (a tool's description) is put in as text, never as markup.
 
-import { CONNECTORS, CONNECTOR_CATEGORIES, connectorDescription, connectorDetails, connectorExamples, defaultLoginMode, getConnector, hasReadonlyLogin } from '../../../data/connector-catalog.js';
+import { CONNECTORS, CONNECTOR_CATEGORIES, defaultLoginMode, getConnector, hasReadonlyLogin } from '../../../data/connector-catalog.js';
 import { connectorMark } from './connector-mark.js';
+import { connectorDescription, connectorDetails, connectorExamples, connectorWords, loadConnectorWords } from './connector-words.js';
 import { disconnectConnector, listConnectors, refreshConnector, requestWaitlist, saveToolStates, startConnector } from '../../runtime/connector/connectors-client.js';
 
 const WAITLIST_EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 const STATES = Object.freeze(['allow', 'ask', 'deny']);
 const STATE_KEYS = Object.freeze({ allow: 'connectorStateAllow', ask: 'connectorStateAsk', deny: 'connectorStateDeny' });
 const DEFAULT_STATE = Object.freeze({ read: 'allow', write: 'ask' });
+// The front page's first rows: the ones most people have an account with.
+const FEATURED = Object.freeze(['google', 'notion', 'github', 'dropbox']);
 const CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
 /**
@@ -28,7 +32,8 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
   };
   // What the server says: { status: 'idle' | 'loading' | 'ready' | 'failed', byId: Map(id -> { id, status, mode, tools, error }) }.
   // `openMine`: the permissions of a connection the person opened under Mine (folded at first); `openPerms`: the ones opened in the settings (folded at first); `expanded`: the rows of the list opened in place.
-  const state = { status: 'idle', byId: new Map(), openGroups: new Set(), openMine: new Set(), openPerms: new Set(), expanded: new Set(), confirming: null, sheet: null, asked: new Set(), asking: new Set(), waitlistEmail: new Map() };
+  const words = () => connectorWords(getLanguage());
+  const state = { status: 'idle', byId: new Map(), openGroups: new Set(), openMine: new Set(), openPerms: new Set(), expanded: new Set(), frontScroll: 0, confirming: null, sheet: null, asked: new Set(), asking: new Set(), waitlistEmail: new Map() };
   const connectionOf = (id) => state.byId.get(id) || { id, status: 'none', mode: getConnector(id) ? defaultLoginMode(getConnector(id)) : 'readwrite', tools: [], error: '', access: 'open' };
 
   const load = async () => {
@@ -115,17 +120,21 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
     const body = make('div', 'cs-dialog-body');
     const failure = make('p', 'cs-dialog-error');
     failure.hidden = true;
-    const go = make('button', 'cs-button cs-button-primary', t('connectorSheetGo'));
+    const goLabel = () => t(connector.login === 'none' ? 'connectorAdd' : 'connectorSheetGo');
+    const go = make('button', 'cs-button cs-button-primary', goLabel());
     go.type = 'button';
     const cancel = make('button', 'cs-button', t('connectorCancel'));
     cancel.type = 'button';
     const drawBody = () => {
-      const nodes = [make('h2', 'cs-dialog-title', t('connectorSheetTitle', { name: connector.name })), make('p', 'cs-dialog-text', connectorDescription(connector, getLanguage()))];
-      if (hasReadonlyLogin(connector)) {
+      const nodes = [make('h2', 'cs-dialog-title', t('connectorSheetTitle', { name: connector.name })), make('p', 'cs-dialog-text', connectorDescription(words(), connector))];
+      // A service that asks for no login has nothing to choose and nothing to go to.
+      const open = connector.login === 'none';
+      if (open) nodes.push(make('p', 'cs-dialog-note', t('connectorOpenNote', { name: connector.name })));
+      else if (hasReadonlyLogin(connector)) {
         nodes.push(make('strong', 'cs-dialog-label', t('connectorScopeTitle')));
         nodes.push(segmented([['readonly', t('connectorScopeReadonly')], ['readwrite', t('connectorScopeReadwrite')]], chosen, (value) => { chosen = value; drawBody(); }));
       } else nodes.push(make('p', 'cs-dialog-note', t('connectorScopeFixed')));
-      nodes.push(make('p', 'cs-dialog-note', switching ? t('connectorScopeSwitch') : t('connectorSheetNote', { name: connector.name })));
+      if (!open) nodes.push(make('p', 'cs-dialog-note', switching ? t('connectorScopeSwitch') : t('connectorSheetNote', { name: connector.name })));
       nodes.push(make('p', 'cs-dialog-note', t('connectorSheetPrivacy')));
       body.replaceChildren(...nodes);
     };
@@ -140,15 +149,23 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
     // cannot be pressed). It is put back, and "Cancel" is never disabled, so the sheet can always be closed.
     const reset = () => {
       go.disabled = false;
-      go.textContent = t('connectorSheetGo');
+      go.textContent = goLabel();
     };
     win.addEventListener?.('pageshow', reset);
     leavePageshow = () => win.removeEventListener?.('pageshow', reset);
     go.addEventListener('click', async () => {
       go.disabled = true;
-      go.textContent = t('connectorSheetBusy');
+      go.textContent = t(connector.login === 'none' ? 'connectorAdding' : 'connectorSheetBusy');
       failure.hidden = true;
       const result = await startConnector(connector.id, chosen);
+      if (result.ok && result.connected) {
+        // Connected at once (no login): the list is read again.
+        closeSheet();
+        showNotification(t('connectorConnected_notice', { name: connector.name }), 'success');
+        state.status = 'idle';
+        redraw();
+        return;
+      }
       if (result.ok) {
         // The whole page goes to the service (a pop-up would be blocked on a phone) and comes back to /connectors.
         win.location.assign(result.url);
@@ -369,7 +386,7 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
     text.type = 'button';
     const name = make('span', 'cs-name');
     name.append(make('span', 'cs-name-text', connector.name));
-    text.append(name, make('span', 'cs-desc', connectorDescription(connector, getLanguage())));
+    text.append(name, make('span', 'cs-desc', connectorDescription(words(), connector)));
     const action = make('div', 'cs-action');
     // A service that has not yet approved Noureon (Vercel): it is said so, and no login begins.
     const pending = Boolean(connector.pending) && !connected;
@@ -380,7 +397,7 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
       const needs = connection.status === 'needs_login';
       action.append(make('span', `cs-conn-status${needs ? ' is-warning' : ''}`, t(needs ? 'connectorNeedsLogin' : 'connectorConnected')));
     } else {
-      const connect = make('span', 'cs-connect', t('connectorConnect'));
+      const connect = make('span', 'cs-connect', t(connector.login === 'none' ? 'connectorAdd' : 'connectorConnect'));
       const chevron = make('span', 'cs-connect-arrow');
       chevron.innerHTML = CHEVRON;
       connect.append(chevron);
@@ -393,8 +410,8 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
     const inner = make('div', 'cs-more-inner');
     more.append(inner);
     const fill = () => {
-      const nodes = [make('p', 'cs-about', connectorDetails(connector, getLanguage()))];
-      const examples = connectorExamples(connector, getLanguage());
+      const nodes = [make('p', 'cs-about', connectorDetails(words(), connector, getLanguage()))];
+      const examples = connectorExamples(words(), connector);
       if (examples.length) {
         const box = make('div', 'cs-examples');
         box.append(make('h3', 'cs-examples-title', t('connectorExamplesTitle')));
@@ -455,15 +472,16 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
 
   const matches = (connector, query) => {
     const needle = query.trim().toLowerCase();
-    return !needle || `${connector.name} ${connector.id} ${connectorDescription(connector, getLanguage())}`.toLowerCase().includes(needle);
+    return !needle || `${connector.name} ${connector.id} ${connectorDescription(words(), connector)}`.toLowerCase().includes(needle);
   };
 
   /** The nodes of the list for the tab and the search of the view: `view` is { tab, query }; `showMine()` turns the page to the tab Mine. */
   const draw = (view, { showMine = () => {} } = {}) => {
     if (state.status === 'idle') void load();
+    if (!words()) void loadConnectorWords(getLanguage()).then((table) => { if (table) redraw(); });
     // Without an account the page's note says so (connectors need one), and there is nothing to list.
     if (!getAccountReady()) return [];
-    if (state.status === 'loading' || state.status === 'idle') return [make('div', 'cs-empty glint-words', t('connectorLoading'))];
+    if (state.status === 'loading' || state.status === 'idle' || (state.status === 'ready' && !words())) return [make('div', 'cs-empty glint-words', t('connectorLoading'))];
     if (state.status === 'failed') {
       const box = make('div', 'cs-empty');
       box.append(make('p', '', t('connectorLoadFailed')));
@@ -478,15 +496,64 @@ export function createConnectorsPart({ document, win, t, getLanguage, getAccount
       const mine = found.filter((connector) => connectionOf(connector.id).status !== 'none');
       return mine.length ? mine.map((connector) => card(connector)) : [make('div', 'cs-empty', view.query ? t('connectorNoResults') : t('connectorNoneMine'))];
     }
-    const nodes = [];
-    for (const category of CONNECTOR_CATEGORIES) {
-      const rows = found.filter((connector) => connector.category === category).map((connector) => row(connector, { onShowMine: showMine }));
-      if (!rows.length) continue;
+    const rowsOf = (list) => list.map((connector) => row(connector, { onShowMine: showMine }));
+    const section = (title, rows) => {
       const box = make('section', 'cs-section');
-      box.append(make('h2', 'cs-section-title', t(`connectorCategory_${category}`)), ...rows);
-      nodes.push(box);
+      box.append(make('h2', 'cs-section-title', title), ...rows);
+      return box;
+    };
+    const inCategory = (category) => found.filter((connector) => connector.category === category);
+    // A search looks through all of them, group by group, whatever group was open.
+    if (view.query.trim()) {
+      const nodes = CONNECTOR_CATEGORIES.filter((category) => inCategory(category).length).map((category) => section(t(`connectorCategory_${category}`), rowsOf(inCategory(category))));
+      return nodes.length ? nodes : [make('div', 'cs-empty', t('connectorNoResults'))];
     }
-    return nodes.length ? nodes : [make('div', 'cs-empty', t('connectorNoResults'))];
+    if (CONNECTOR_CATEGORIES.includes(view.category)) {
+      const back = make('button', 'cs-category-back');
+      back.type = 'button';
+      back.innerHTML = CHEVRON;
+      back.append(make('span', '', t('connectorAllCategories')));
+      back.addEventListener('click', () => {
+        const scroller = back.closest('.cs-body');
+        view.category = '';
+        redraw();
+        if (scroller) scroller.scrollTop = state.frontScroll;
+      });
+      return [back, section(t(`connectorCategory_${view.category}`), rowsOf(inCategory(view.category)))];
+    }
+    const featured = FEATURED.map((id) => getConnector(id)).filter(Boolean);
+    const groups = CONNECTOR_CATEGORIES.filter((category) => inCategory(category).length).map((category) => categoryRow(category, inCategory(category), view));
+    return [section(t('connectorFeatured'), rowsOf(featured)), section(t('connectorCategories'), groups)];
+  };
+
+  /** One group on the front page: three of its marks, its name, who is in it and how many. */
+  const categoryRow = (category, members, view) => {
+    const element = make('button', 'cs-row cs-category');
+    element.type = 'button';
+    element.dataset.category = category;
+    const marks = make('span', 'cs-category-marks');
+    marks.setAttribute('aria-hidden', 'true');
+    for (const connector of members.slice(0, 3)) marks.append(connectorMark(document, connector, { size: 24, className: 'cs-category-mark' }));
+    const text = make('span', 'cs-text');
+    const name = make('span', 'cs-name');
+    name.append(make('span', 'cs-name-text', t(`connectorCategory_${category}`)));
+    text.append(name, make('span', 'cs-category-who', members.slice(0, 3).map((connector) => connector.name).join(t('connectorListJoin'))));
+    const count = make('span', 'cs-connect', String(members.length));
+    const chevron = make('span', 'cs-connect-arrow');
+    chevron.innerHTML = CHEVRON;
+    count.append(chevron);
+    const main = make('span', 'cs-row-main');
+    main.append(marks, text, count);
+    element.append(main);
+    // A group opens at the top of the page (the search and the tabs stay in sight); going back returns to where the person was on the front page.
+    element.addEventListener('click', () => {
+      const scroller = element.closest('.cs-body');
+      state.frontScroll = scroller?.scrollTop || 0;
+      view.category = category;
+      redraw();
+      if (scroller) scroller.scrollTop = 0;
+    });
+    return element;
   };
 
   /**

@@ -180,7 +180,7 @@ export async function discover(endpoint, { fetchImpl = fetch, timeoutMs = DEFAUL
  * for a client known only by a metadata document, may show just the address of the redirect (Notion does). `identity`: { clientUri, logoUri, tosUri,
  * policyUri } told to the service in a registration. Returns { clientId, clientSecret?, how }.
  */
-export async function resolveClient({ connectorId, metadata, redirectUri, cimdUrl, preregistered = {}, clientStore = null, clientName = 'Noureon', identity = {}, prefer = '', fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function resolveClient({ connectorId, metadata, redirectUri, cimdUrl, preregistered = {}, clientStore = null, clientName = 'Noureon', identity = {}, prefer = '', scopes = [], fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const hand = preregistered[connectorId];
   if (hand?.clientId) return { clientId: hand.clientId, ...(hand.clientSecret ? { clientSecret: hand.clientSecret } : {}), how: 'preregistered' };
   const useCimd = Boolean(metadata.cimd && cimdUrl);
@@ -211,6 +211,12 @@ export async function resolveClient({ connectorId, metadata, redirectUri, cimdUr
     let response = await post(full);
     // A service that does not take the optional words about us (an address, a picture, the terms) says the request is not right: it is asked again with only what a registration needs.
     if ((response.status === 400 || response.status === 422) && Object.keys(full).length > Object.keys(minimal).length) response = await post(minimal);
+    // Some services take no client without a secret, or want the scopes said at registration (Gong does both): one more try, with the way they announce and the scopes of the connector.
+    const announced = Array.isArray(metadata.authMethods) ? metadata.authMethods : [];
+    const way = announced.length && !announced.includes('none') ? ['client_secret_basic', 'client_secret_post'].find((method) => announced.includes(method)) : '';
+    if ((response.status === 400 || response.status === 422) && (way || scopes.length)) {
+      response = await post({ ...full, ...(way ? { token_endpoint_auth_method: way } : {}), ...(scopes.length ? { scope: scopes.join(' ') } : {}) });
+    }
     let body = null;
     try {
       body = JSON.parse(await readText(response));
