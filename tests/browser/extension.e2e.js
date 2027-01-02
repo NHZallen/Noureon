@@ -455,3 +455,38 @@ test('a page where another extension shows a window of its own (a password manag
   await loader.releaseUnused();
   await shown(true);
 }, { beside: true }));
+
+test('the work can be followed with the eye: the mouse goes to a field and presses it, the letters are typed, the page slides; a login too', { timeout: 60_000 }, () => withExtension(async ({ links, computer, shop, frame, context }) => {
+  const loader = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', language: 'en', emit() {}, ask: async (_kind, info) => { await frame().evaluate((origin) => window.link.ask('fill', { kind: 'login', origin, username: 'ann@example.test', password: 'Hunter2-secret' }, 20_000), info.origin); return { method: 'password', filled: ['username', 'password'] }; } });
+  loader.prewarm();
+  const call = async (name, args = {}) => { const result = await loader.run({ name, args }); return typeof result === 'string' ? result : result.content; };
+  const watch = () => shop.evaluate(() => {
+    window.seen = { keys: [], inputs: [], moves: 0, clicks: [], scrolls: 0 };
+    addEventListener('keydown', (event) => { if (event.isTrusted) seen.keys.push(event.key); }, true);
+    addEventListener('input', (event) => seen.inputs.push(event.target.value.length), true);
+    addEventListener('mousemove', () => { seen.moves += 1; }, true);
+    addEventListener('click', (event) => { if (event.isTrusted) seen.clicks.push(event.target.type); }, true);
+    addEventListener('scroll', () => { seen.scrolls += 1; }, true);
+  });
+  const seen = () => shop.evaluate(() => window.seen);
+  await watch();
+  const page = await call('browser_snapshot');
+  await call('browser_type', { ref: Number(/\[(\d+)\] \w+ "Your name"/.exec(page)[1]), text: 'Ann 王!' });
+  assert.equal(await shop.locator('input').first().inputValue(), 'Ann 王!');
+  const typed = await seen();
+  assert.deepEqual([typed.keys, typed.inputs, typed.clicks], [['A', 'n', 'n', ' ', '!'], [1, 2, 3, 4, 5, 6], ['text']]);
+  assert.ok(typed.moves > 4, `the mouse moved ${typed.moves} times`);
+  await call('browser_scroll', { direction: 'down' });
+  const { scrolls } = await seen();
+  assert.ok(scrolls > 4, `it slides: ${scrolls}`);
+  await context.route('https://login.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Sign in</title><form><label>Email <input type="email" id="user"></label><label>Password <input type="password" id="pass"></label><button>Sign in</button></form>' }));
+  await shop.goto('https://login.test/');
+  await watch();
+  await call('browser_snapshot');
+  assert.match(await call('browser_request_login'), /typed into the page/);
+  assert.deepEqual([await shop.locator('#user').inputValue(), await shop.locator('#pass').inputValue()], ['ann@example.test', 'Hunter2-secret']);
+  const signed = await seen();
+  assert.equal(signed.keys.length, 'ann@example.test'.length + 'Hunter2-secret'.length);
+  assert.deepEqual(signed.clicks, ['email', 'password'], 'each field is pressed before it is filled');
+  await loader.releaseUnused();
+}));

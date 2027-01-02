@@ -69,6 +69,7 @@
 | `extension/src/tab-scope.js` | 哪些分頁屬於這個任務 |
 | `extension/src/act.js` | 一個動作；不在清單裡的動作一律拒絕 |
 | `extension/src/pointer.js` | 頁面上的游標 |
+| `extension/src/hands.js` | 看得到的操作：游標走到東西上再按、先點欄位再打字、頁面用滑的（只在使用者自己的 Chrome；雲端瀏覽器照原本的速度） |
 | `extension/src/foreign-frames.js` | 其他插件插進頁面的小視窗（密碼管理員等）：模型操作時先移開，做完或輪到使用者時放回去 |
 | `extension/src/panel.js`、`extension/static/` | 側邊欄、圖示、五種語言的名稱與說明 |
 | `scripts/build-extension.mjs` | 打包。`--site`、`--api` 換成測試站 |
@@ -151,3 +152,4 @@
 - 輸入卡（插件 0.3.2）：問題事件 `login`、`code`、`card` 在插件裡多 `own: true`、`origin`；回答只說填了什麼：`login { method: 'password', filled, save, saved }`、`code { filled: true }`、`card` 不變。帶著密碼或驗證碼的回答伺服器不收。頁面要的插件能力 `NEEDS = 3`（多 `fill`），舊插件會顯示「插件要更新」。新動作 `fill-held`：帳號和密碼分兩頁時，第二頁不再問，插件只在記憶體裡留 5 分鐘、填完密碼就丟。密碼庫的路由多讓「連接過電腦的人」使用（原本只有雲端瀏覽器的受邀者）；設定頁看得到、刪得掉。不在側邊欄的頁面（例如網站上看同一則對話）只會說「請到電腦的側邊欄輸入」。
 - 自動模式：改密碼、改設定不再由伺服器硬擋，改成模型照規則判斷；付款和刪除照舊由伺服器再擋一次。
 - 插件 0.3.3（2027-01-03，Allen 試過 0.3.2 之後）：Chrome 不准一個插件操作裡面有其他插件視窗的頁面（`Cannot access a chrome-extension:// URL of different extension`），裝了 1Password 的人一到登入頁，每個動作都馬上被擋。現在操作前先把那些視窗移開（封閉的 shadow root 用 `chrome.dom.openOrClosedShadowRoot` 找），動作做到一半才冒出來的就移開再送一次；做完、或請使用者自己動手時放回去。使用者按 Chrome 的「取消」後，游標、❌ 和還開著的提問都會收掉（拿掉游標不再靠偵錯連線）。伺服器的提問事件一律帶 `own`，不會再畫成雲端瀏覽器的卡片。
+- 插件 0.3.4（2027-01-03）：操作看得到。打字、填帳密、驗證碼、卡片前，游標一定先走過去點欄位；字用鍵盤打出來但打得快（一組帳密一兩秒，長文字兩三秒，一次打幾個字；中文、表情符號照輸入法的方式進去）；按下前後有停頓，捲動用滑的（沒人在看的分頁不滑）。模型被要求用網站自己的連結、選單和搜尋欄，不要自己拼網址跳過去。共用的 `cdp-actions.mjs` 只多了 `cdp.show`、`cdp.reach`、`cdp.slides` 三個可有可無的掛點，雲端瀏覽器沒有它們，行為不變，主機不用更新。這不是用來躲偵測的：網站仍然可能看得出來。

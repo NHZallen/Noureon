@@ -5,6 +5,7 @@
 // Only the tabs of the task are there for the model (`scope`): the one the person was on when they asked, and those the model opened. The others are not listed, read or touched.
 
 import { createForeignFrames, isCutOff } from './foreign-frames.js';
+import { createHands } from './hands.js';
 import { resize } from './pictures.js';
 import { createPointer } from './pointer.js';
 
@@ -53,7 +54,11 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
       return chrome.debugger.sendCommand(source, method, params);
     }
   }
-  const pointer = createPointer({ run: (tabId, method, params) => raw({ tabId }, method, params), isSeen: async (tabId) => (await chrome.tabs.get(tabId)).active, inject: (tabId, func) => chrome.scripting.executeScript({ target: { tabId }, func }) });
+  const pointer = createPointer({ run: (tabId, method, params) => raw({ tabId }, method, params), inject: (tabId, func) => chrome.scripting.executeScript({ target: { tabId }, func }) });
+  const isSeen = async (tabId) => (await chrome.tabs.get(tabId)).active;
+  const hands = createHands({ raw: (tabId, method, params, sessionId) => raw(sessionId ? { tabId, sessionId } : { tabId }, method, params), draw: pointer.draw, isSeen });
+  /** The tab of a session, and the session itself when it is that of a frame in it. */
+  const placeOf = (sessionId) => { const source = sourceOf(sessionId); return [source.tabId, source.sessionId]; };
   // A picture as large as the window is on the screen, not twice that: a screen with fine dots would make it four times as heavy for the model, with nothing more to be read in it. It is made smaller here,
   // after it was taken: asked for smaller (`clip` with a scale), Chrome draws the page itself at that size for a moment, in front of the person (Allen's recording of 2027-01-02, a screen of 125%).
   async function takePicture(source, params) {
@@ -79,6 +84,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     if (!attached.delete(source.tabId) && !scope.has(source.tabId)) return;
     if (reason === 'canceled_by_user') letGo = true;
     pointer.gone(source.tabId);
+    hands.forget(source.tabId);
     for (const [id, frame] of frames) if (frame.tabId === source.tabId) frames.delete(id);
     onDetached(source.tabId, reason);
   };
@@ -144,7 +150,8 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
         if (!own) throw new Error(`${method}: not possible in the person's own browser`);
         return own(params);
       }
-      if (method === 'Input.dispatchMouseEvent') await pointer.mouse(sourceOf(sessionId).tabId, params);
+      if (method === 'Input.dispatchMouseEvent') await hands.mouse(sourceOf(sessionId).tabId, params);
+      if (method === 'Input.insertText') { const [tabId, frame] = placeOf(sessionId); await hands.type(tabId, params.text, frame); return {}; }
       let timer;
       const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${method} took more than ${limitMs / 1000} s`)), limitMs); });
       try {
@@ -161,6 +168,10 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     listeners.add(listener);
     return {
       send, events, devtools: null, close: () => listeners.delete(listener),
+      // (What the actions do for an eye that follows them: cdp-actions.mjs asks for these where there is one.)
+      show: (sessionId, objectId) => { const [tabId, frame] = placeOf(sessionId); return hands.show(tabId, objectId, frame); },
+      reach: (sessionId, objectId, point) => { const [tabId, frame] = placeOf(sessionId); return hands.reach(tabId, objectId, frame, point); },
+      slides: (sessionId) => isSeen(sourceOf(sessionId).tabId).catch(() => false),
       front: async (pages) => pages.find((page) => tabOf(page.targetId) === scope.front) || pages[0]
     };
   }

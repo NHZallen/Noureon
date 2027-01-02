@@ -588,6 +588,7 @@ async function fillLogin(cdp, action, targetId, sessionId) {
   for (const [kind, text, element] of [['username', username, of('user')], ['password', password, of('password')]]) {
     if (!text || !element?.objectId) continue;
     await markSecret(cdp, sessionId, element.objectId);
+    await cdp.reach?.(sessionId, element.objectId);
     const focused = await cdp.send('Runtime.callFunctionOn', { objectId: element.objectId, functionDeclaration: 'function () { this.scrollIntoView({ block: "center" }); this.focus(); if (typeof this.select === "function") this.select(); return document.activeElement === this; }', returnByValue: true }, sessionId);
     if (focused.result?.value !== true) continue;
     await cdp.send('Input.insertText', { text }, sessionId);
@@ -622,6 +623,7 @@ async function fillCode(cdp, action, targetId, sessionId) {
   const boxes = list?.objectId ? (await cdp.send('Runtime.getProperties', { objectId: list.objectId, ownProperties: true }, sessionId)).result.filter((p) => /^\d+$/.test(p.name)).map((p) => p.value) : [];
   if (!boxes.length) throw new Error('no code field can be seen on this page');
   for (const box of boxes) await markSecret(cdp, sessionId, box.objectId);
+  await cdp.reach?.(sessionId, boxes[0].objectId);
   const focus = (objectId) => cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { this.scrollIntoView({ block: "center" }); this.focus(); if (typeof this.select === "function") this.select(); return document.activeElement === this; }', returnByValue: true }, sessionId);
   if (boxes.length === 1) {
     if ((await focus(boxes[0].objectId)).result?.value !== true) throw new Error('the code field cannot take text');
@@ -695,6 +697,7 @@ async function typeCardFields(cdp, frameSession, of, values, keys, filled, missi
     } else {
       // The card itself is drawn as dots; the address that goes with it is an ordinary field.
       if (['number', 'exp', 'expMonth', 'expYear', 'cvc', 'name'].includes(key)) await markSecret(cdp, frameSession, element.objectId);
+      await cdp.reach?.(frameSession, element.objectId);
       const focused = await cdp.send('Runtime.callFunctionOn', { objectId: element.objectId, functionDeclaration: 'function () { this.scrollIntoView({ block: "center" }); this.focus(); if (typeof this.select === "function") this.select(); return document.activeElement === this; }', returnByValue: true }, frameSession);
       if (focused.result?.value !== true) { missing.push(key); continue; }
       await cdp.send('Input.insertText', { text: String(value) }, frameSession);
@@ -914,10 +917,10 @@ async function scrollSession(cdp, sessionId) {
 }
 
 // The part of the page a thing is in, moved: the nearest box around it that scrolls that way, else its page.
-async function scrollBox(cdp, sessionId, action) {
+async function scrollBox(cdp, sessionId, action, slides) {
   const place = await findRef(cdp, sessionId, checkRef(action.ref));
   const object = await objectOf(cdp, place);
-  const answer = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: `function (direction) {
+  const answer = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: `function (direction, slides) {
     const win = this.ownerDocument.defaultView;
     const across = direction === 'left' || direction === 'right';
     let box = null;
@@ -929,9 +932,10 @@ async function scrollBox(cdp, sessionId, action) {
     if (!box || box === this.ownerDocument.body || box === this.ownerDocument.documentElement) box = root;
     const view = box === root ? { width: win.innerWidth, height: win.innerHeight } : { width: box.clientWidth, height: box.clientHeight };
     const from = [box.scrollLeft, box.scrollTop];
-    box.scrollBy({ ...{ up: { top: -view.height * 0.8 }, down: { top: view.height * 0.8 }, left: { left: -view.width * 0.8 }, right: { left: view.width * 0.8 }, top: { top: -box.scrollHeight }, bottom: { top: box.scrollHeight } }[direction], behavior: 'instant' });
-    return Math.abs(box.scrollLeft - from[0]) + Math.abs(box.scrollTop - from[1]) >= 1;
-  }`, arguments: [{ value: action.direction }], returnByValue: true }, place.sessionId);
+    box.scrollBy({ ...{ up: { top: -view.height * 0.8 }, down: { top: view.height * 0.8 }, left: { left: -view.width * 0.8 }, right: { left: view.width * 0.8 }, top: { top: -box.scrollHeight }, bottom: { top: box.scrollHeight } }[direction], behavior: slides ? 'smooth' : 'instant' });
+    const moved = () => Math.abs(box.scrollLeft - from[0]) + Math.abs(box.scrollTop - from[1]) >= 1;
+    return slides ? new Promise((resolve) => { let last = NaN; let still = 0; let left = 40; const look = () => { const here = box.scrollLeft + box.scrollTop; still = here === last ? still + 1 : 0; last = here; if (still > 3 || (left -= 1) < 0) resolve(moved()); else setTimeout(look, 30); }; look(); }) : moved();
+  }`, arguments: [{ value: action.direction }, { value: slides }], awaitPromise: true, returnByValue: true }, place.sessionId);
   await cdp.send('Runtime.evaluate', { expression: QUIET_LIST_PROBE, awaitPromise: true, returnByValue: true }, place.sessionId, 4000).catch(() => null);
   return answer.result?.value === true;
 }
@@ -999,6 +1003,7 @@ async function pageAction(cdp, action, targetId, sessionId) {
       await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { this.click(); }', userGesture: true }, place.sessionId);
       return { ok: true, tabId: targetId, ...(await settle(cdp, sessionId, { place, tab: { targetId, before } })) };
     }
+    if (cdp.show) await cdp.show(place.sessionId, (await objectOf(cdp, place)).objectId);
     const { x, y } = await openPointOf(cdp, sessionId, place);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, sessionId);
@@ -1022,7 +1027,9 @@ async function pageAction(cdp, action, targetId, sessionId) {
     if (password) throw new Error('a password field is filled with the login tool, not typed into');
     if (['card', 'code', 'bank'].includes(kind)) throw new Error('a field for a card, a code or a bank number is filled by the user (browser_request_payment, browser_request_code, or taking over), not typed into');
     // Where the field is (the circle of the model goes there); a field that cannot be measured only has no circle.
-    const at = await pointOf(cdp, sessionId, place).then((point) => screenPointOf(cdp, sessionId, point.x, point.y), () => null);
+    await cdp.show?.(place.sessionId, objectId);
+    const point = await pointOf(cdp, sessionId, place).catch(() => null);
+    const at = point && await screenPointOf(cdp, sessionId, point.x, point.y).catch(() => null);
     const before = action.submit ? await pagesOf(cdp) : null;
     const chosen = (await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: CHOOSE_FN, arguments: [{ value: action.text }], returnByValue: true }, place.sessionId)).result?.value;
     if (chosen?.disabled) throw new Error('that field is switched off');
@@ -1032,6 +1039,7 @@ async function pageAction(cdp, action, targetId, sessionId) {
       if (action.submit) await pressKey(cdp, place.sessionId, 'Enter');
       return { ok: true, tabId: targetId, ...(at ? { at } : {}), value: clip(chosen.value, 80), ...(await settle(cdp, sessionId, { place, tab: before && { targetId, before } })) };
     }
+    if (point) await cdp.reach?.(place.sessionId, objectId, point);
     const focused = await cdp.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { this.focus(); if (typeof this.select === "function") this.select(); return this.getRootNode().activeElement !== this ? "" : this.isContentEditable && this.innerText.trim() ? "written" : "yes"; }', returnByValue: true }, place.sessionId);
     if (!focused.result?.value) throw new Error('that element cannot take text (if it is a list that opens, click it, then click the choice)');
     // An editor of the page (a post, a mail) has no text to select as a field has: everything in it is selected the way Ctrl+A does it, so that the new text takes its place.
@@ -1053,7 +1061,9 @@ async function pageAction(cdp, action, targetId, sessionId) {
     if (!['up', 'down', 'left', 'right', 'top', 'bottom'].includes(action.direction)) throw new Error('direction is up, down, left, right, top or bottom');
     // `by`: how many pixels down the last look ended (page-look.mjs `part.to`): the scroll goes on there, at least a part of a window.
     const by = Number.isFinite(action.by) && action.by > 0 ? Math.floor(action.by) : 0;
-    if (action.ref !== undefined) return { ok: true, tabId: targetId, moved: await scrollBox(cdp, sessionId, action), scroll: await scrollState(cdp, sessionId) };
+    // (Where somebody looks at the page it slides; the answer waits until it stands still.)
+    const slides = await cdp.slides?.(sessionId) === true;
+    if (action.ref !== undefined) return { ok: true, tabId: targetId, moved: await scrollBox(cdp, sessionId, action, slides), scroll: await scrollState(cdp, sessionId) };
     const session = await scrollSession(cdp, sessionId);
     const moved = await cdp.send('Runtime.evaluate', { expression: withScroller(`(win, root, box) => {
       const y = () => Math.round(box === root ? win.scrollY : box.scrollTop);
@@ -1061,9 +1071,10 @@ async function pageAction(cdp, action, targetId, sessionId) {
       const width = box === root ? win.innerWidth : box.clientWidth;
       const from = [y(), box.scrollLeft];
       const go = { up: { top: -view * 0.8 }, down: { top: ${by} ? Math.min(view * ${MOST_WINDOWS}, Math.max(view * 0.3, ${by} - 40)) : view * 0.8 }, left: { left: -width * 0.8 }, right: { left: width * 0.8 }, top: { top: -box.scrollHeight }, bottom: { top: box.scrollHeight } }[${JSON.stringify(action.direction)}];
-      (box === root ? win : box).scrollBy({ ...go, behavior: 'instant' });
-      return JSON.stringify([from, [y(), box.scrollLeft]]);
-    }`), returnByValue: true }, session);
+      (box === root ? win : box).scrollBy({ ...go, behavior: '${slides ? 'smooth' : 'instant'}' });
+      const said = () => JSON.stringify([from, [y(), box.scrollLeft]]);
+      return ${slides} ? new Promise((resolve) => { let last = ''; let still = 0; let left = 40; const look = () => { const here = said(); still = here === last ? still + 1 : 0; last = here; if (still > 3 || (left -= 1) < 0) resolve(here); else setTimeout(look, 30); }; look(); }) : said();
+    }`), awaitPromise: true, returnByValue: true }, session);
     const [from, to] = JSON.parse(moved.result?.value || '[[0,0],[0,0]]');
     // A list that brings in more when its end is near is given a moment; a page that adds nothing is not waited for longer.
     await cdp.send('Runtime.evaluate', { expression: QUIET_LIST_PROBE, awaitPromise: true, returnByValue: true }, session, 4000).catch(() => null);

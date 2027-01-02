@@ -2,8 +2,6 @@
 // gone with the task.
 
 const WORLD = 'noureon-pointer';
-// How long the arrow is on its way; a click waits for it only where the person can see it.
-const WAY_MS = 220;
 
 // Runs in the page. (A single host element with a closed shadow root: the styles of the page do not reach it, and its own do not reach the page.)
 function draw(x, y, press, way) {
@@ -14,7 +12,7 @@ function draw(x, y, press, way) {
     host.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
     const root = host.attachShadow({ mode: 'closed' });
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`.arrow{position:absolute;left:0;top:0;width:26px;height:26px;opacity:0;transition:transform ${way}ms cubic-bezier(.45,.05,.25,1),opacity .2s}
+    sheet.replaceSync(`.arrow{position:absolute;left:0;top:0;width:26px;height:26px;opacity:0}
       svg{display:block;width:26px;height:26px;fill:#111;stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
       .ring{position:absolute;left:-10px;top:-10px;width:28px;height:28px;box-sizing:border-box;border-radius:50%;border:2px solid #111;opacity:0}`);
     root.adoptedStyleSheets = [sheet];
@@ -34,6 +32,7 @@ function draw(x, y, press, way) {
     return { host, arrow, ring };
   })());
   if (!own.host.isConnected) document.documentElement.append(own.host);
+  own.arrow.style.transition = `transform ${way}ms cubic-bezier(.4,0,.6,1),opacity .2s`;
   own.arrow.style.transform = `translate(${x - 4}px, ${y - 3}px)`;
   own.arrow.style.opacity = '1';
   if (press) own.ring.animate([{ opacity: 0.9, transform: 'scale(.4)' }, { opacity: 0, transform: 'scale(1.6)' }], { duration: 450, easing: 'ease-out' });
@@ -43,10 +42,10 @@ function draw(x, y, press, way) {
 function sweep() { document.querySelectorAll('[data-noureon-pointer]').forEach((host) => host.remove()); }
 
 /**
- * `run(tabId, method, params)` is one command of the debugger; `isSeen(tabId)` whether the person has the tab in front of them. `inject(tabId, func)` runs something in the page without the debugger: with
+ * `run(tabId, method, params)` is one command of the debugger. `inject(tabId, func)` runs something in the page without the debugger: with
  * Cancel in the bar of Chrome the person takes the debugger away, and the arrow has to go all the same (Allen, 2027-01-03).
  */
-export function createPointer({ run, isSeen, inject }) {
+export function createPointer({ run, inject }) {
   const worlds = new Map(); // tab -> the number of its world (gone when the page changes)
   async function evaluate(tabId, expression) {
     for (let tries = 0; tries < 2; tries += 1) {
@@ -59,12 +58,9 @@ export function createPointer({ run, isSeen, inject }) {
     return null;
   }
   return {
-    async mouse(tabId, { type, x, y }) {
-      if (type !== 'mouseMoved' && type !== 'mousePressed') return;
-      try {
-        await evaluate(tabId, `(${draw})(${Number(x)}, ${Number(y)}, ${type === 'mousePressed'}, ${WAY_MS})`);
-        if (type === 'mouseMoved' && await isSeen(tabId)) await new Promise((resolve) => setTimeout(resolve, WAY_MS));
-      } catch { /* the arrow is only to be looked at */ }
+    /** The arrow goes to a place of the window in `way` ms (not waited for), or presses there. */
+    async draw(tabId, x, y, { press = false, way = 0 } = {}) {
+      try { await evaluate(tabId, `(${draw})(${Number(x)}, ${Number(y)}, ${press}, ${Math.round(way)})`); } catch { /* the arrow is only to be looked at */ }
     },
     /** The arrow goes from a page. (Not waited for: a page that does not answer does not hold the end of the work.) */
     gone(tabId) {
