@@ -1,15 +1,8 @@
-// The settings of the side panel: how much the model may do before it asks, the rules of the automatic mode, the sites that are not asked about or not worked on, the shortcuts and the connection.
+// The settings of the side panel: how much the model may do before it asks, the sites that are not asked about or not worked on, the shortcuts and the connection.
 import { BROWSER_MODES, modeOf, siteOf, withSite } from '../../../shared/browser/asking.js';
 import { card, choices, field, glyph, iconButton, label, make, pageIcon, row } from './panel-parts.js';
 import { siteIconUrl } from '../../../shared/run-record/site-icon.js';
 
-const ASKS = [['doLook', 'none', 'none', 'none'], ['doClick', 'asks', 'none', 'none'], ['doSend', 'asks', 'modelDecides', 'none'], ['doAccount', 'asks', 'modelDecides', 'none'], ['doPay', 'asks', 'asks', 'asks'], ['doDelete', 'asks', 'asks', 'asks']];
-const RULES = [
-  ['rulesAlways', [['card', 'rulePay'], ['trash', 'ruleDelete']]],
-  ['rulesFirst', [['hand', 'ruleSend'], ['hand', 'ruleShare'], ['hand', 'ruleAccount'], ['hand', 'ruleApps'], ['hand', 'rulePersonal'], ['hand', 'ruleDownload'], ['hand', 'ruleUndo']]],
-  ['rulesFree', [['check', 'ruleLook'], ['check', 'ruleCart'], ['check', 'ruleFill']]],
-  ['rulesHow', [['auto', 'ruleEffect'], ['auto', 'rulePageText'], ['auto', 'ruleUnsure'], ['auto', 'ruleTold']]]
-];
 export const MODE_ICONS = { ask: 'hand', auto: 'auto', all: 'fast' };
 const SHORTCUTS = [['shortcutPanel', 'Alt+N'], ['shortcutStop', 'Esc'], ['shortcutLine', 'Shift+Enter']];
 
@@ -17,31 +10,12 @@ export function createSettingPages(ctx) {
   const { document, text, app, link } = ctx;
   const config = () => app.configAccess.getConfig();
   const change = (values) => { app.configAccess.mutateConfig(values); void app.saveConfig(); };
-  const options = () => BROWSER_MODES.map((value) => ({ value, title: text(value), note: text(`${value}Note`) }));
+  const options = () => BROWSER_MODES.map((value) => ({ value, title: text(value) }));
   const count = (number) => [make(document, 'span', 'pn-time', String(number)), glyph(document, 'right')];
 
-  function mode({ body, foot, pages }) {
-    const now = ctx.mode();
-    const table = make(document, 'table', 'pn-table');
-    const line = (cells, tag) => {
-      const tr = make(document, 'tr');
-      cells.forEach((words, at) => { const cell = make(document, tag, at && BROWSER_MODES[at - 1] === ctx.mode() ? 'is-on' : '', words); if (words === '—') cell.classList.add('is-no'); tr.append(cell); });
-      return tr;
-    };
-    const fill = () => table.replaceChildren(line(['', ...BROWSER_MODES.map((value) => text(value))], 'th'), ...ASKS.map(([what, ...cells]) => line([text(what), ...cells.map((cell) => (cell === 'none' ? '—' : text(cell)))], 'td')));
-    fill();
-    body.append(choices(document, options(), now, (value) => { ctx.setMode(value); fill(); }), label(document, text('whenAsks')), table);
-    foot.append(row(document, { lead: 'auto', title: text('rules'), end: [glyph(document, 'right')], onPress: () => pages.show('rules', { over: true }) }));
+  function mode({ body }) {
+    body.append(choices(document, options(), ctx.mode(), (value) => ctx.setMode(value)));
     return { title: text('modeTitle') };
-  }
-
-  function rules({ body }) {
-    for (const [title, lines] of RULES) {
-      const list = make(document, 'div', 'pn-rules');
-      for (const [icon, key] of lines) { const one = make(document, 'div'); one.append(glyph(document, icon), make(document, 'span', '', text(key))); list.append(one); }
-      body.append(label(document, text(title)), list);
-    }
-    return { title: text('rules') };
   }
 
   const sitesOf = (key) => (Array.isArray(config()[key]) ? config()[key] : []);
@@ -103,5 +77,5 @@ export function createSettingPages(ctx) {
     );
     return { title: text('settings') };
   }
-  return { mode, rules, allow, block, prefs };
+  return { mode, allow, block, prefs };
 }

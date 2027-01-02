@@ -146,4 +146,5 @@
 - 帳號設定多 `browserMode`、`browserAllow`、`browserBlock`。
 - 第四、五批多的：伺服器位址 `GET /v1/computer/list`、`POST /v1/computer/disconnect`；`ticket` 多收 `name`、`connect`，可能回 `{ connect: true }`（第一批的插件配新伺服器：拿不到票，側邊欄會說要更新）。步驟多 `ownDownload`、`ownUpload`。引用多 `quoteReference.page`；舊頁面會當成一般引用顯示。
 - 插件自己的登入：多 `POST /v1/computer/connect { device, name?, session? }`（10 分鐘內的登入才收）；`ticket` 不再收 `connect`（舊頁面按「連接」會一直要登入，重新整理就好）；`computers` 多 `login_session`（`20270102120000_computers_login.sql`，正式環境上線前兩個更新都要套）。插件檔不用換。
+- 2027-01-03（Allen 試過 0.3.0 之後，插件 0.3.1）：旁邊是空白分頁或搜尋引擎首頁（還沒搜尋）時，模型直接在那一頁開，不另外開分頁（`own-browser.js` 的 `isStart`）。授權模式頁只剩三個選項，說明、對照表和規範都不給使用者看（規則照舊給模型，付款和刪除照舊都問）；網站設定頁也一樣。側邊欄不顯示「瀏覽器代理」標籤。長網址會換行，表格自己滑，回答不再有左右拉桿。
 - 自動模式：改密碼、改設定不再由伺服器硬擋，改成模型照規則判斷；付款和刪除照舊由伺服器再擋一次。

@@ -9,6 +9,10 @@ import { createPointer } from './pointer.js';
 
 const PROTOCOL = '1.3';
 const NEW_TAB = /^(chrome:\/\/(newtab|new-tab-page(-third-party)?)\/?.*|about:blank)?$/;
+// A tab somebody opened to go somewhere: a new one, or the front page of a search engine with nothing asked yet. The model goes on in it and opens no other beside it (Allen, 2027-01-03).
+const START = /^https?:\/\/((www\.)?google\.[a-z.]{2,6}\/(webhp)?|(www\.)?bing\.com\/|(www\.)?duckduckgo\.com\/|search\.brave\.com\/|(www\.)?ecosia\.org\/|(www\.)?startpage\.com\/)(#.*)?$/;
+const asked = (url) => { try { return new URL(url).searchParams.has('q'); } catch { return false; } };
+export const isStart = (url = '') => NEW_TAB.test(url) || (START.test(url.replace(/\?[^#]*/, '')) && !asked(url));
 const KEPT_EVENTS = 400;
 const WIDEST = 1440;
 
@@ -99,7 +103,11 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   // What DevTools answers for the browser as a whole.
   const BROWSER = {
     'Target.getTargets': async () => ({ targetInfos: (await scope.tabs()).map(infoOf) }),
-    'Target.createTarget': async ({ url = 'about:blank', background = false }) => ({ targetId: targetOf((await scope.create({ url, background })).id) }),
+    'Target.createTarget': async ({ url = 'about:blank', background = false }) => {
+      const front = background || url === 'about:blank' || scope.front === null ? null : await chrome.tabs.get(scope.front).catch(() => null);
+      if (front && isStart(front.url)) { await chrome.tabs.update(front.id, { url }); return { targetId: targetOf(front.id) }; }
+      return { targetId: targetOf((await scope.create({ url, background })).id) };
+    },
     'Target.attachToTarget': async ({ targetId }) => ({ sessionId: await attach(inScope(targetId)) }),
     'Target.activateTarget': async ({ targetId }) => { await scope.goTo(inScope(targetId)); return {}; },
     // (Going back from a tab that has no page before it goes to the tab it came from; this one stays for the person. Only `closing` closes.)

@@ -26,9 +26,8 @@ export function createBrowserModePages({ make, configAccess, saveConfig, languag
     select.setAttribute('aria-label', text('modeTitle'));
     for (const mode of BROWSER_MODES) { const option = el('option', '', text(mode)); option.value = mode; select.append(option); }
     select.value = modeOf(config().browserMode);
-    const words = body(text('modeTitle'), text(`${select.value}Note`));
-    select.addEventListener('change', () => { words.querySelector('.ba-desc').textContent = text(`${select.value}Note`); void change({ browserMode: select.value }); });
-    card.append(row(mark(SHIELD), words, select));
+    select.addEventListener('change', () => { void change({ browserMode: select.value }); });
+    card.append(row(mark(SHIELD), body(text('modeTitle')), select));
     for (const [view, { key, title, paths }] of Object.entries(LISTS)) card.append(entry({ paths, title: text(title), note: String(sitesOf(config()[key]).length), onPress: () => goTo(view) }));
     section.append(card);
     return section;

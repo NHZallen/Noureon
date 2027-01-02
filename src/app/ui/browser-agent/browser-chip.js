@@ -2,6 +2,7 @@
 // a chip with its mark and its name stands among the chips of the box, and a press on its cross turns it off. It is the sign that it is on, so there is no line in the corner of the screen when it is
 // switched (ui/browser-agent/browser-agent-menu.js only says so when it cannot be done).
 
+import { isSidePanel } from '../../runtime/side-panel/panel-place.js';
 import { isBrowserOn, setBrowserOn } from '../../runtime/server-reply/browser-switch.js';
 
 export const BROWSER_CHIP_ID = 'browser-agent-indicator';
@@ -20,6 +21,8 @@ export function addBrowserIndicator({ map, conv, canUse, text, iconHtml, chipClo
     listening = true;
     win.addEventListener(BROWSER_SWITCH_EVENT, () => { try { rerender?.(); } catch { /* the chips are drawn at the next change */ } });
   }
+  // (In the side panel of the extension the browser is the person's own, and always there.)
+  if (isSidePanel(win)) return;
   if (!conv || conv.retentionMode === 'ephemeral' || !canUse || !isBrowserOn(conv.id)) return;
   const label = text('baMenuLabel', 'Browser agent');
   const closeId = 'close-browser-agent-btn-input';

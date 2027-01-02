@@ -1,23 +1,22 @@
 // One action of the model in the person's own browser: the actions of browser-host/cdp-actions.mjs, with what is different here around them.
 
 import { runAction } from '../../browser-host/cdp-actions.mjs';
-import { tabOf, targetOf } from './own-browser.js';
+import { isStart, tabOf, targetOf } from './own-browser.js';
 
 const LIMIT_MS = 50_000;
 // The model never types a secret into a page here: the person does that themselves. (What is not in this list is refused, whoever asks.)
 const ALLOWED = new Set(['upload', 'download', 'navigate', 'wait', 'snapshot', 'screenshot', 'text', 'click', 'hover', 'type', 'press', 'scroll', 'back', 'tabs']);
 const TAB_OPS = new Set(['list', 'new', 'activate', 'close', 'reload']);
-const EMPTY = /^(about:blank|chrome:\/\/(newtab|new-tab-page(-third-party)?)\/?.*)?$/;
 
 export function createActor({ chrome, browser, scope }) {
   // (A picture and the reading of a page go together: the dots stay until the last look is done.)
   let looking = 0;
-  /** Opens an address without taking the page the person was on away from them: that one is only left when the model itself opened it, or when it is empty. */
+  /** Opens an address without taking the page the person was on away from them: that one is only left when the model itself opened it, or when there is nothing on it yet. */
   async function placeFor(action) {
     if (action.type === 'download' && action.url) return { ...action, tabId: targetOf((await scope.create({ url: 'about:blank', background: true })).id) };
     if (action.type !== 'navigate' || action.tabId) return action;
     const front = scope.front === null ? null : await chrome.tabs.get(scope.front).catch(() => null);
-    if (front && (scope.isOwn(front.id) || EMPTY.test(front.url || ''))) return action;
+    if (front && (scope.isOwn(front.id) || isStart(front.url))) return action;
     const made = await scope.create({ url: 'about:blank' });
     return { ...action, tabId: targetOf(made.id) };
   }

@@ -296,6 +296,27 @@ test('files go into a page and come out of it, what is marked on a page is asked
   await loader.releaseUnused();
 }));
 
+test('a tab with nothing on it yet is the one the model goes on in; another page of the person is left alone', { timeout: 60_000 }, () => withExtension(async ({ base, links, context, shop, computer }) => {
+  await context.route('https://www.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Google</title><input>' }));
+  const count = () => context.pages().length;
+  for (const [address, call, stays] of [
+    ['https://www.google.com/', { name: 'browser_open', args: { url: `${base}/more` } }, true],
+    ['https://www.google.com/', { name: 'browser_tabs', args: { op: 'new', url: `${base}/more` } }, true],
+    ['about:blank', { name: 'browser_open', args: { url: `${base}/more` } }, true],
+    ['https://www.google.com/search?q=plums', { name: 'browser_open', args: { url: `${base}/more` } }, false]
+  ]) {
+    await shop.goto(address);
+    const before = count();
+    const loader = createComputerLoader({ links, device: computer.id, page: null, userId: USER, conversationId: `c-${address}-${call.name}`, language: 'en', emit() {}, ask: null });
+    loader.prewarm();
+    await loader.run(call);
+    await shop.waitForTimeout(300);
+    assert.deepEqual([count() - before, new URL(shop.url()).pathname], stays ? [0, '/more'] : [1, '/search'], `${address} ${call.name}`);
+    await loader.releaseUnused();
+    await shop.bringToFront();
+  }
+}));
+
 test('the person ends the work with Cancel in the bar of Chrome; a ticket that is over is asked for again', { timeout: 60_000 }, () => withExtension(async ({ links, worker, computer }) => {
   const events = [];
   const start = () => { const loader = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', language: 'en', emit: (event) => events.push(event), ask: null }); loader.prewarm(); return loader; };

@@ -28,7 +28,7 @@ test('the panel: the page beside it, its full pages, a message with that page ab
     await context.route('https://openrouter.ai/**', (route) => {
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-      const answer = [{ choices: [{ delta: { content: 'Three bowls are cheaper.' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }] }];
+      const answer = [{ choices: [{ delta: { content: `Three bowls are cheaper.\n\nhttps://shop.test/${'bowls'.repeat(30)}\n\n| Bowl | Price | Was | Made in |\n| --- | --- | --- | --- |\n| Celadon | 1,280 | 1,680 | Yingge |` } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }] }];
       return route.fulfill({ status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: `${answer.map((piece) => `data: ${JSON.stringify(piece)}\n\n`).join('')}data: [DONE]\n\n` });
     });
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
@@ -66,10 +66,7 @@ test('the panel: the page beside it, its full pages, a message with that page ab
     assert.deepEqual(await app.locator('.pn-chip .pn-el').allInnerTexts(), ['Inbox', 'Winter sale']);
     await app.locator('#chat-workspace').getByTitle('Permission mode').click();
     await sheet.getByRole('radio', { name: /Ask every step/ }).click();
-    await sheet.getByText('Rules of the automatic mode').click();
-    assert.match(await sheet.innerText(), /Payments, orders/);
-    await panel.keyboard.press('Escape');
-    assert.match(await sheet.innerText(), /When it asks you first/);
+    assert.equal((await sheet.innerText()).trim().split(/\n+/).join(' | '), 'Permission mode | Ask every step | Automatic | Never ask');
     await sheet.getByLabel('Close').click();
     assert.equal(await sheet.count(), 0);
     assert.match(await app.locator('#chat-workspace').getByTitle('Permission mode').innerText(), /Ask every step/);
@@ -98,6 +95,9 @@ test('the panel: the page beside it, its full pages, a message with that page ab
     await app.getByText('Sum up this page').click();
     await app.getByText('Three bowls are cheaper.').waitFor();
     assert.equal(await app.locator('.pn-beside').innerText(), 'Winter sale');
+    // A long address breaks: the reply never slides sideways under its buttons.
+    assert.deepEqual(await app.locator('.model-message .prose').last().evaluate((reply) => [reply.scrollWidth <= reply.clientWidth, getComputedStyle(reply).overflowX]), [true, 'visible']);
+    assert.equal(await app.locator('#browser-agent-indicator').count(), 0);
     // The pictures of the steps: the last three of them at the end of the line that stands for the steps, and a press shows them large, one after the other.
     const shots = Array.from({ length: 5 }, (_, at) => `00000000-0000-4000-8000-00000000000${at}`);
     await worker.evaluate(async (names) => {
