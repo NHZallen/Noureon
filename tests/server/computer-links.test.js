@@ -85,7 +85,7 @@ test('a reply that needs no page leaves the browser alone; the steps are a row e
   assert.match(await loader.run({ name: 'browser_lend', args: {} }), /not possible/);
   await loader.releaseUnused();
   assert.deepEqual(sent[0], { type: 'begin', name: 'Noureon', conversation: 'c' });
-  assert.deepEqual(sent.at(-1), { type: 'end', mark: 'done' });
+  assert.deepEqual(sent.at(-1), { type: 'end', mark: 'done', conversation: 'c' });
   assert.equal(sent.filter((action) => action.type === 'end').length, 1);
 });
 

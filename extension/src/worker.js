@@ -12,11 +12,12 @@ import { createTabScope } from './tab-scope.js';
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
-const scope = createTabScope({ chrome });
+// The person closed what was being worked: nobody wants it done any more. (A tab the model closes because it was asked to is none of that.)
+const scope = createTabScope({ chrome, onLeft: (tabId) => { if (browser.closing !== tabId) void finish({ byUser: true }); } });
 const pictures = createPictures({ chrome });
 // Cancel in the bar Chrome shows while a page is worked ends the whole work, not that tab alone. (A tab that was closed, or that the person opened the developer tools on, is only gone.)
 const onDetached = (_tabId, reason) => { if (reason === 'canceled_by_user') void finish({ byUser: true }); };
-const browser = createOwnBrowser({ chrome, scope, onDetached });
+const browser = createOwnBrowser({ chrome, scope, onDetached, mayHold: () => panels.size > 0 });
 const runAction = createSteady({ chrome, browser, scope });
 const filler = createFiller({ chrome, browser, scope, runAction });
 const act = createActor({ chrome, browser, scope, filler, runAction });
@@ -50,15 +51,21 @@ async function begin(name, conversation) {
   browser.begin();
   await scope.begin({ tab, name, conversation, more: (await Promise.all(asked.more.map((id) => chrome.tabs.get(id).catch(() => null)))).filter((one) => one && READABLE.test(one.url || '')) });
   keepLine();
+  stirred();
   tellAll();
   return { ok: true };
 }
+// A work the server forgot (it was started anew meanwhile) ends by itself: no question waits longer than ten minutes, and no action takes as long.
+const QUIET_MS = 12 * 60_000;
+let quiet = null;
+const stirred = () => { clearTimeout(quiet); quiet = scope.running ? setTimeout(() => { if (scope.running) void finish(); }, QUIET_MS) : null; };
 async function finish({ byUser = false, mark = '' } = {}) {
   // (The server is told first, and not waited for: what is on the screen of the person is put right at once.)
   const told = byUser ? channel.ended() : null;
   filler.forget();
   await browser.release();
   await scope.end(mark);
+  stirred();
   await told;
   // (A question the server took back meanwhile may have left its mark.)
   if (byUser && !scope.running) await scope.mark('');
@@ -72,8 +79,10 @@ const channel = createChannel({
   onAction: async (action) => {
     await restored;
     if (action.type === 'begin') return begin(String(action.name || 'Noureon').slice(0, 60), String(action.conversation || ''));
-    if (action.type === 'end') return finish({ mark: action.mark });
-    if (action.type === 'mark') { await scope.mark(action.mark); if (action.mark === 'need') await browser.toPerson(); return { ok: true }; }
+    // (The end of a reply of another chat is not the end of the work of this one.)
+    if (action.type === 'end') return action.conversation && scope.conversation && action.conversation !== scope.conversation ? { ok: true } : finish({ mark: action.mark });
+    if (action.type === 'mark') { await scope.mark(action.mark); stirred(); if (action.mark === 'need') { await browser.toPerson(); if (!panels.size) await browser.rest(); } return { ok: true }; }
+    stirred();
     const before = scope.front;
     const result = await act(action);
     if (scope.front !== before) tellAll();
@@ -146,6 +155,8 @@ chrome.runtime.onConnect.addListener((port) => {
     const windowId = panels.get(port);
     panels.delete(port);
     keepLine();
+    // (With the panel closed nothing is held: a work that still goes on has its own tab, and one that waits for an answer waits without it.)
+    if (!panels.size) void (scope.waits ? browser.rest() : browser.unhold());
     if (windowId && ![...panels.values()].includes(windowId)) void restored.then(() => scope.close(windowId));
   });
   port.onMessage.addListener(async (message) => {

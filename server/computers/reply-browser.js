@@ -40,17 +40,19 @@ export const computerInstruction = ({ page = null, more = [], rules = askingRule
 ].filter(Boolean).join('\n');
 
 /** The `sessions` of a reply (browser-tools.js) for a computer. The work begins with the first action, not before: a reply that needs no page leaves the tabs as they are. */
-export function createComputerSessions({ computer, name = 'Noureon', conversationId = '', mayClose = () => false, makeId = randomUUID }) {
+export function createComputerSessions({ computer, name = 'Noureon', conversationId = '', mayClose = () => false, goesOn = false, makeId = randomUUID }) {
   let id = null;
   let begun = null;
   // (Ended twice, by the loader and by the end of the reply: the second waits for the first.)
   let ending = Promise.resolve(false);
+  let begunBefore = goesOn;
   let shot = ''; // the name of the picture the extension kept of the last look (the picture itself stays on their computer)
   // The last thing that was done did not work: the person is needed (the mark of the group says so).
   let failed = false;
   const end = (mark = '') => {
-    if (begun) ending = computer.call({ type: 'end', mark }, { wait: 5_000 }).then(() => false, () => false);
-    id = null; begun = null;
+    // (A reply that went on after the server was started anew may have begun its work before that: the computer is told all the same.)
+    if (begun || begunBefore) ending = computer.call({ type: 'end', mark, conversation: conversationId }, { wait: 5_000 }).then(() => false, () => false);
+    id = null; begun = null; begunBefore = false;
     return ending;
   };
   return {
@@ -78,11 +80,11 @@ export function createComputerSessions({ computer, name = 'Noureon', conversatio
 }
 
 /** The loader of a reply made in the extension. `links.of(userId, device)` is the computer, `page` what the person had in front of them: { title, url }. `onEnded()`: the person ended the work there (a question that is open is asked for nothing). */
-export function createComputerLoader({ links, device, page = null, more = [], name = 'Noureon', userId, conversationId, emit, onEnded = () => {}, ...rest }) {
+export function createComputerLoader({ links, device, page = null, more = [], name = 'Noureon', userId, conversationId, emit, onEnded = () => {}, goesOn = false, ...rest }) {
   const computer = links.of(userId, device);
   let closing = false;
   let unanswered = false;
-  const sessions = createComputerSessions({ computer, name, conversationId, mayClose: () => closing });
+  const sessions = createComputerSessions({ computer, name, conversationId, mayClose: () => closing, goesOn });
   // (There is no picture of the screen to join: the person has the real one beside the panel.)
   const tell = (event) => {
     if (event.event !== 'ask' && event.event !== 'answer') return;
@@ -93,7 +95,8 @@ export function createComputerLoader({ links, device, page = null, more = [], na
   const loader = createBrowserLoader({ ...rest, sessions, userId, conversationId, emit: tell, fillsThere: true, maxDownloadBytes: MAX_FILE, keepLogin: false });
   let last = { key: '', title: '' };
   let untold = false; // the row of the last step has no picture yet
-  const stopHearing = computer.onEnded(() => { void loader.endByUser().catch(() => {}); onEnded(); });
+  let endedThere = false; // the person ended it at their computer (and did not cut the computer off)
+  const stopHearing = computer.onEnded((reason) => { endedThere = reason === 'user'; void loader.endByUser().catch(() => {}); onEnded(); });
   return {
     __proto__: loader,
     /** A question to the person, and its answer, on the way to the page (the questions are made outside of the loader: server/executor.js). */
@@ -114,7 +117,8 @@ export function createComputerLoader({ links, device, page = null, more = [], na
     },
     async run(call) {
       if (LEFT_OUT.has(call.name)) return 'That is not possible in the browser of the user.';
-      if (!(await computer.there())) return 'The browser of the user is not connected (their computer is off, or Chrome was closed). Do not call a browser tool again in this reply: answer with what you have and say so.';
+      // (Ended by the person: that is why it is not there any more, and what the model is told.)
+      if (!endedThere && !(await computer.there())) return 'The browser of the user is not connected (their computer is off, or Chrome was closed). Do not call a browser tool again in this reply: answer with what you have and say so.';
       closing = call.name === 'browser_tabs' && call.args?.op === 'close';
       sessions.takeShot();
       try { return await loader.run(call); } finally {

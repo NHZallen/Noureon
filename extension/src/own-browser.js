@@ -35,7 +35,7 @@ export const tabOf = (targetId) => { const found = /^t(\d+)$/.exec(String(target
  * `scope` (tab-scope.js) says which tabs belong to the task and which one the model is in. `onDetached(tabId, reason)` hears that Chrome let a tab go: the person pressed Cancel in the bar ("canceled_by_user"),
  * opened the developer tools on it, or closed it.
  */
-export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
+export function createOwnBrowser({ chrome, scope, onDetached = () => {}, mayHold = () => true }) {
   const attached = new Map(); // tab -> the promise of its attachment
   const frames = new Map(); // the session of a frame of another site -> its tab and what Chrome said of it
   const listeners = new Set();
@@ -47,13 +47,20 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   let holding = null; // the promise of it: { targetId } or null
   let heldNow = false;
   let presses = 0; // of the mouse and of single keys, so far
-  const hold = () => (holding ||= (async () => {
+  const hold = () => (mayHold() ? holding ||= (async () => {
     const own = (await chrome.debugger.getTargets()).find((target) => target.type === 'worker' && target.url.startsWith(chrome.runtime.getURL('')));
     if (!own) return null;
     await chrome.debugger.attach({ targetId: own.id }, PROTOCOL);
     heldNow = true;
     return { targetId: own.id };
-  })().catch(() => null));
+  })().catch(() => null) : null);
+  async function unhold() {
+    const held = holding;
+    holding = null;
+    const own = await held;
+    if (own) await chrome.debugger.detach(own).catch(() => {});
+    heldNow = false;
+  }
   const othersBack = async () => foreign.back((await scope.tabs()).map((tab) => tab.id));
 
   const sourceOf = (sessionId) => {
@@ -225,6 +232,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     get attached() { return [...attached.keys()]; },
     get presses() { return presses; },
     get isLetGo() { return letGo; },
+    get closing() { return closing; },
     /** Whether this background page is attached itself (the bar of Chrome stays as long as it is). */
     get holds() { return Boolean(heldNow); },
     /**
@@ -237,17 +245,25 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
       const parts = [{ tabId }, ...[...frames].filter(([, frame]) => frame.tabId === tabId).map(([sessionId]) => ({ tabId, sessionId }))];
       await Promise.all(parts.map((part) => raw(part, 'Runtime.evaluate', { expression }).catch(() => {})));
     },
+    /** Nothing keeps the bar of Chrome there any more but a tab that is being worked. */
+    unhold,
+    /** Nobody is going to do anything for now (the person is waited for, with the panel closed): every tab is let go, and the next action takes it again. */
+    async rest() {
+      const tabs = [...attached.keys()];
+      attached.clear(); frames.clear();
+      await Promise.all(tabs.map((tabId) => chrome.debugger.detach({ tabId }).catch(() => {})));
+      await unhold();
+    },
     /** Lets every tab go: the bar of Chrome disappears. */
     async release() {
       letGo = true;
       const tabs = [...attached.keys()];
       attached.clear(); frames.clear();
-      const held = holding;
-      holding = null;
       await Promise.all(tabs.map(async (tabId) => { pointer.gone(tabId); await chrome.debugger.detach({ tabId }).catch(() => {}); }));
-      const own = await held;
-      if (own) await chrome.debugger.detach(own).catch(() => {});
-      heldNow = false;
+      await unhold();
+      // (And whatever is left from a background page that was started anew in between: nobody else's can be let go from here.)
+      const left = (await chrome.debugger.getTargets().catch(() => [])).filter((target) => target.attached);
+      await Promise.all(left.map((target) => chrome.debugger.detach(target.tabId ? { tabId: target.tabId } : { targetId: target.id }).catch(() => {})));
       void othersBack();
     }
   };

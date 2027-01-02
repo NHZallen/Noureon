@@ -13,7 +13,8 @@ const SOON_MS = 1500;
 const NAME = 'Noureon';
 const MARKED = /^(?:❌|✅) /;
 
-export function createTabScope({ chrome, now = Date.now }) {
+/** `onLeft(tabId)`: the person closed what was being worked, the last tab of it or its whole group. */
+export function createTabScope({ chrome, now = Date.now, onLeft = () => {} }) {
   let task = null; // { running, conversation, tabs: [id], own: [id], front, groupId, windowId, name, mark }
   // The groups made here: id -> { windowId, name, mark, used }. Chrome keeps the groups themselves (also over a restart); one that has a mark of ours, or our name, is known again.
   let groups = {};
@@ -55,6 +56,7 @@ export function createTabScope({ chrome, now = Date.now }) {
     try {
       if (!task.groupId) task.groupId = await make(tab);
       else if (tab.groupId !== task.groupId) await chrome.tabs.group({ tabIds: [tab.id], groupId: task.groupId });
+      if (!(task.inGroup ||= []).includes(tab.id)) task.inGroup.push(tab.id);
     } catch { /* a window without groups (an app window) */ }
   }
   async function take(tab, { own = false } = {}) {
@@ -70,6 +72,10 @@ export function createTabScope({ chrome, now = Date.now }) {
     task.own = task.own.filter((id) => id !== tabId);
     if (task.front === tabId) task.front = task.tabs.at(-1) ?? null;
     void save();
+    if (!task.running) return;
+    const grouped = (task.inGroup || []).includes(tabId);
+    task.inGroup = (task.inGroup || []).filter((id) => id !== tabId);
+    if (!task.tabs.length || (grouped && !task.inGroup.length)) onLeft(tabId);
   });
   // The person took the group apart, or closed it: the next work makes a new one.
   chrome.tabGroups.onRemoved.addListener((gone) => { delete groups[gone.id]; if (task?.groupId === gone.id) task.groupId = null; void save(); });
@@ -110,6 +116,7 @@ export function createTabScope({ chrome, now = Date.now }) {
     get front() { return task?.front ?? null; },
     get windowId() { return task?.windowId ?? null; },
     get conversation() { return task?.conversation ?? ''; },
+    get waits() { return task?.mark === 'need'; },
     has: (tabId) => Boolean(task?.tabs.includes(tabId)),
     block(sites) { blocked = (Array.isArray(sites) ? sites : []).filter((site) => typeof site === 'string').slice(0, 200); void chrome.storage.session.set({ blocked }); },
     /** Whether the page of an address is on one of those sites. */

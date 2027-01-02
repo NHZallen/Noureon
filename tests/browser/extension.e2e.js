@@ -528,3 +528,30 @@ test('a login is filled also when the window of another extension comes into the
   assert.deepEqual([await shop.locator('#user').inputValue(), await shop.locator('#pass').inputValue()], ['ann@example.test', 'Hunter2-secret']);
   await loader.releaseUnused();
 }, { beside: true }));
+
+test('closed by the person, it is over: the panel holds nothing any more, and the tab that was worked ends the work', { timeout: 60_000 }, () => withExtension(async ({ links, computer, shop, worker, panel }) => {
+  const loader = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', language: 'en', emit() {}, ask: null });
+  loader.prewarm();
+  const look = async () => { const result = await loader.run({ name: 'browser_snapshot', args: {} }); return typeof result === 'string' ? result : result.content; };
+  const state = () => worker.evaluate(() => [globalThis.tryBrowser.holds, globalThis.tryBrowser.attached.length, globalThis.tryScope.running]);
+  const comesTo = async (wanted, why) => { let now; for (let waited = 0; waited < 60; waited += 1) { now = await state(); if (JSON.stringify(now) === JSON.stringify(wanted)) return; await new Promise((resolve) => setTimeout(resolve, 50)); } assert.deepEqual(now, wanted, why); };
+  assert.match(await look(), /Fruit/);
+  await comesTo([true, 1, true], 'at work');
+  await panel.close();
+  await comesTo([false, 1, true], 'the panel is closed: only the tab that is worked is attached');
+  assert.match(await look(), /Fruit/, 'the work goes on');
+  await comesTo([false, 1, true], 'and nothing more is held');
+  await links.of(USER, computer.id).call({ type: 'mark', mark: 'need' });
+  await comesTo([false, 0, true], 'the person is waited for: nothing is attached');
+  await links.of(USER, computer.id).call({ type: 'mark', mark: '' });
+  assert.match(await look(), /Fruit/);
+  // (The end of a reply of another chat changes nothing.)
+  await links.of(USER, computer.id).call({ type: 'end', mark: 'done', conversation: 'another' });
+  await comesTo([false, 1, true], 'still at work');
+  await shop.close();
+  await comesTo([false, 0, false], 'the tab was closed: the work is over');
+  for (let waited = 0; waited < 40 && !loader.endedByUser; waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(loader.endedByUser, true);
+  assert.match(await look(), /ended the browser/);
+  await loader.releaseUnused();
+}));
