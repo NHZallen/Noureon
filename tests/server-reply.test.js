@@ -549,6 +549,16 @@ test('a reply with Python is handed over with the Design menu\'s choices and the
   assert.deepEqual(JSON.parse(calls[2].options.body).tools, { webSearch: 'off', narration: true, advanced: false }, 'a reply without Python carries neither');
 });
 
+test('words that turn out to be said between two steps stand among the steps before they are taken out of the answer', async () => {
+  const line = 'I will look.';
+  const { reply } = liveHarness({ events: [{ a: line }, { ev: { type: 'note', text: line, chars: line.length } }, { a: 'Done.' }, { done: 'complete' }], rows: [{ parts: [{ text: 'Done.' }], status: 'complete', metadata: null }] });
+  const { run } = await reply.start(startArgs({ advanced: false }));
+  const order = [];
+  await run.follow({ onText: (text) => order.push(text), onEvent: (event) => order.push(event.type), onCut: (chars) => order.push(`cut ${chars}`) });
+  // (The other way round the chat is shorter for a moment, falls down and is brought up again.)
+  assert.deepEqual(order.slice(0, 3), [line, 'note', `cut ${line.length}`]);
+});
+
 test('the steps of a reply with Python reach the page as they happen, a page that joins late is given the ones so far, and the files come back as parts', async () => {
   const marker = { __astraCloudAsset: { path: 'u/abc', mimeType: 'image/png', encoding: 'base64' } };
   const finished = { parts: [{ text: 'Done.' }, { sandboxFile: { id: 'f1', name: 'chart.png', mimeType: 'image/png', size: 3, data: marker } }], status: 'complete', metadata: null };

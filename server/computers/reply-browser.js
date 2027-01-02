@@ -95,6 +95,8 @@ export function createComputerLoader({ links, device, page = null, more = [], na
   const stopHearing = computer.onEnded(() => { void loader.endByUser().catch(() => {}); });
   return {
     __proto__: loader,
+    /** A question to the person, and its answer, on the way to the page (the questions are made outside of the loader: server/executor.js). */
+    asked: tell,
     get tools() { return loader.tools.filter((tool) => !LEFT_OUT.has(tool.name)).map((tool) => (RETOLD[tool.name] ? { ...tool, description: RETOLD[tool.name] } : tool)); },
     get instruction() { return computerInstruction({ page, more, rules: rest.modes?.rules }); },
     // The steps are rows of the list like the ones of any tool (there is no card), each with what it is about: the page that was looked at, the thing that was clicked. A look that follows a step at once is part of it.

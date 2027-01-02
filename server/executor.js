@@ -614,7 +614,8 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
     try {
       if (await browserAllowed) {
         // The questions to the person (a confirmation, a login, a code): the reply waits, and the time it waits is not the reply's time.
-        const browserAsker = createBrowserAsk({ emit: (event) => emitEvent(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
+        // (In the person's own browser the loader tells them: it says whose browser it is, and the group of the tabs shows that the person is waited for.)
+        const browserAsker = createBrowserAsk({ emit: (event) => (browserLoader?.asked || emitEvent)(event), signal, now, onWaited: (waited) => { startedAt += waited; onPaused(waited); onLive({ tm: Math.max(0, now() - startedAt) }); } });
         if (browserControl) browserControl.answer = browserAsker.answer;
         if (browserControl) browserControl.glance = () => browserLoader?.glance?.() || null;
         const { browserApart, browserFirst } = spec.tools;

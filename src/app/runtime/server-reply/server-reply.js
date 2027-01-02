@@ -597,8 +597,9 @@ export function createServerReply({
         else if (typeof event.dp === 'string') onDocumentPhase(event.dp);
         else if (Number.isFinite(event.tm)) onTiming(event.tm);
         else if (event.ev) {
-          if (event.ev.type === 'note') takeBack(event.ev.chars);
+          // (Words that move up among the steps stand there before they are taken from under them: the other way round the chat was shorter for a moment, fell down and was brought up again.)
           onEvent(withFileBytes(event.ev));
+          if (event.ev.type === 'note') takeBack(event.ev.chars);
         }
         else if (event.seg) return 'segment';
         else if (typeof event.a === 'string') {

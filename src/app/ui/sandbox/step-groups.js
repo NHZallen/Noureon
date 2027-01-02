@@ -118,7 +118,10 @@ export function createLiveGroups(document, ledger, language) {
     if (rows.length > 1) {
       const place = element(document, 'div');
       holder.insertBefore(place, rows[0]);
-      place.replaceWith(groupElement(document, rows, language));
+      // (It stands where its rows stood: it does not come in.)
+      const group = groupElement(document, rows, language);
+      kept([group]);
+      place.replaceWith(group);
     }
     if (holder !== ledger.list) holder.replaceWith(...holder.childNodes);
   };

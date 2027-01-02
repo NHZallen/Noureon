@@ -207,7 +207,8 @@ html[data-side-panel] .cli-menu-group { display: block; padding: 1rem 0.125rem 0
 html[data-side-panel] .sandbox-run-summary { font-size: 0.8125rem; }
 /* (Under way the rows themselves say what is being done.) */
 html[data-side-panel] .ledger-row.is-grouped.is-running > .ledger-row-head { display: none; }
-html[data-side-panel] .step-note { font-size: 0.9375rem; }
+/* (As far under the step before it as words that are being written: a line that moves up among the steps stands where it was.) */
+html[data-side-panel] .step-note { margin-top: 0.9125rem; font-size: 0.9375rem; }
 html[data-side-panel] .ledger-row[data-kind^='own-']:not(.step-group) { position: relative; }
 html[data-side-panel] .ledger-row[data-kind^='own-'] > .ledger-row-head { min-height: 2.625rem; font-size: 0.875rem; }
 html[data-side-panel] .ledger-row[data-kind^='own-'] > .ledger-row-head .ledger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
