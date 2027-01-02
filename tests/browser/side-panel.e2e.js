@@ -98,6 +98,8 @@ test('the panel: the page beside it, its full pages, a message with that page ab
     // A long address breaks: the reply never slides sideways under its buttons.
     assert.deepEqual(await app.locator('.model-message .prose').last().evaluate((reply) => [reply.scrollWidth <= reply.clientWidth, getComputedStyle(reply).overflowX]), [true, 'visible']);
     assert.equal(await app.locator('#browser-agent-indicator').count(), 0);
+    // The buttons of the person's own message have a place of their own: under the steps of the reply they were gone before the mouse was on them (Allen's recording of 2027-01-03).
+    assert.ok(await app.locator('.user-message-actions').last().evaluate((buttons) => buttons.getBoundingClientRect().height >= 28 && buttons.getBoundingClientRect().bottom <= document.querySelector('.model-message').getBoundingClientRect().top + 1));
     // The pictures of the steps: the last three of them at the end of the line that stands for the steps, and a press shows them large, one after the other.
     const shots = Array.from({ length: 5 }, (_, at) => `00000000-0000-4000-8000-00000000000${at}`);
     await worker.evaluate(async (names) => {

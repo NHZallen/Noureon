@@ -1,7 +1,7 @@
 // The extension in a real Chromium, from the server to the page and back (docs/superpowers/specs/2027-01-02-browser-extension-design.md): the routes of the server, the panel with the real link of the page in
 // it, the background page, and the loader a reply uses. Only the sign-in service and the model are made up.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,7 +40,32 @@ function computersTable() {
   };
 }
 
-async function withExtension(run) {
+// A password manager of somebody else: beside a field that has the keyboard it puts a window of its own, in a closed shadow root.
+async function otherExtension(folder) {
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'Keys', version: '1', content_scripts: [{ matches: ['<all_urls>'], js: ['page.js'] }], web_accessible_resources: [{ resources: ['menu.html'], matches: ['<all_urls>'] }] }));
+  await writeFile(path.join(folder, 'menu.html'), '<!doctype html><p>Your logins');
+  await writeFile(path.join(folder, 'page.js'), `
+    let host = null;
+    addEventListener('focusin', (event) => {
+      if (event.target.localName !== 'input' || host?.isConnected) return;
+      host = document.createElement('div');
+      host.id = 'keys-menu';
+      document.documentElement.append(host);
+      const late = Number(event.target.dataset.late || 0);
+      if (late) setTimeout(() => fill(host), late); else fill(host);
+    });
+    function fill(host) {
+      const root = host.attachShadow({ mode: 'closed' });
+      const menu = document.createElement('iframe');
+      menu.src = chrome.runtime.getURL('menu.html');
+      root.append(menu);
+      setInterval(() => { host.dataset.shown = menu.isConnected; }, 30);
+    }`);
+  return folder;
+}
+
+async function withExtension(run, { beside = false } = {}) {
   const links = createComputerLinks({ rejoinMs: 3000 });
   const config = loadConfig({ SUPABASE_URL: 'https://project.supabase.example', SUPABASE_ANON_KEY: 'anon', SOURCE_COMMIT: 'abc123' });
   const fetchImpl = async (_url, options) => (options.headers.Authorization === `Bearer ${TOKEN}` ? new Response(JSON.stringify({ id: USER }), { status: 200 }) : new Response('{}', { status: 401 }));
@@ -80,7 +105,8 @@ async function withExtension(run) {
   const base = `http://site.localhost:${sitePort}`;
   const folder = await mkdtemp(path.join(os.tmpdir(), 'noureon-extension-'));
   const out = await buildExtension({ site: base, api: apiUrl, out: path.join(folder, 'built'), forTests: true });
-  const context = await chromium.launchPersistentContext(path.join(folder, 'profile'), { executablePath: findChromium(), headless: false, viewport: null, args: ['--headless=new', '--no-sandbox', '--force-device-scale-factor=1.25', `--disable-extensions-except=${out}`, `--load-extension=${out}`] });
+  const loaded = [out, ...(beside ? [await otherExtension(path.join(folder, 'other'))] : [])].join(',');
+  const context = await chromium.launchPersistentContext(path.join(folder, 'profile'), { executablePath: findChromium(), headless: false, viewport: null, args: ['--headless=new', '--no-sandbox', '--force-device-scale-factor=1.25', `--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`] });
   try {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
     const shop = context.pages()[0] || await context.newPage();
@@ -369,15 +395,24 @@ test('a login, a code and a card typed in the panel go into the page; the model 
   assert.deepEqual(await fill('login', 'https://shop.test'), { ok: false }, 'nothing is filled when no work goes on');
 }));
 
-test('the person ends the work with Cancel in the bar of Chrome; a ticket that is over is asked for again', { timeout: 60_000 }, () => withExtension(async ({ links, worker, computer }) => {
+test('the person ends the work with Cancel in the bar of Chrome; a ticket that is over is asked for again', { timeout: 60_000 }, () => withExtension(async ({ links, worker, computer, shop }) => {
   const events = [];
   const start = () => { const loader = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', language: 'en', emit: (event) => events.push(event), ask: null }); loader.prewarm(); return loader; };
   let loader = start();
-  assert.match((await loader.run({ name: 'browser_snapshot', args: {} })).content, /Fruit/);
-  // (What Chrome says when Cancel is pressed; the button itself is not in the page.)
-  await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true }); tryDetached(tab.id, 'canceled_by_user'); });
+  const look = (await loader.run({ name: 'browser_snapshot', args: {} })).content;
+  assert.match(look, /Fruit/);
+  await loader.run({ name: 'browser_click', args: { ref: Number(/\[(\d+)\] \w+ "Add pears"/.exec(look)[1]) } });
+  const arrows = () => shop.locator('[data-noureon-pointer]').count();
+  const title = () => worker.evaluate(async () => (await chrome.tabGroups.query({}))[0].title);
+  assert.equal(await arrows(), 1);
+  await links.of(USER, computer.id).call({ type: 'mark', mark: 'need' });
+  assert.match(await title(), /^❌/);
+  // (What Chrome does when Cancel is pressed, the debugger is gone and then it says so; the button itself is not in the page.)
+  await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true }); await chrome.debugger.detach({ tabId: tab.id }); tryDetached(tab.id, 'canceled_by_user'); });
   for (let waited = 0; waited < 40 && !loader.endedByUser; waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(loader.endedByUser, true);
+  for (let waited = 0; waited < 40 && (await arrows() || /^❌/.test(await title())); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual([await arrows(), /^❌/.test(await title())], [0, false], 'nothing of the work is left on the page');
   assert.match(await loader.run({ name: 'browser_snapshot', args: {} }), /ended the browser/);
   await loader.releaseUnused();
 
@@ -389,3 +424,34 @@ test('the person ends the work with Cancel in the bar of Chrome; a ticket that i
   assert.match((await loader.run({ name: 'browser_snapshot', args: {} })).content, /Fruit/);
   await loader.releaseUnused();
 }));
+
+test('a page where another extension shows a window of its own (a password manager) is worked all the same', { timeout: 60_000 }, () => withExtension(async ({ links, computer, shop }) => {
+  const loader = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', language: 'en', emit() {}, ask: null });
+  loader.prewarm();
+  const call = async (name, args = {}) => { const began = Date.now(); const result = await loader.run({ name, args }); const words = typeof result === 'string' ? result : result.content; if (process.env.SHOW) console.log(name, Date.now() - began, 'ms', words.slice(0, 160).replace(/\n/g, ' ')); return words; };
+  await shop.locator('input').first().focus();
+  await shop.locator('#keys-menu').waitFor({ state: 'attached' });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const page = await call('browser_snapshot');
+  assert.match(page, /Fruit/, 'the window was there before');
+  const field = Number(/\[(\d+)\] \w+ "Your name"/.exec(page)[1]);
+  assert.doesNotMatch(await call('browser_click', { ref: field }), /did not work|cannot/i, 'the window comes with the click');
+  assert.match(await call('browser_snapshot'), /Fruit/);
+  const shown = (on) => shop.locator(`#keys-menu[data-shown="${on}"]`).waitFor({ state: 'attached', timeout: 3000 });
+  await shown(false);
+  // The person is asked to do something on the page: their password manager is there for them, and the work goes on afterwards.
+  await links.of(USER, computer.id).call({ type: 'mark', mark: 'need' });
+  await shown(true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(loader.endedByUser, false);
+  await links.of(USER, computer.id).call({ type: 'mark', mark: '' });
+  assert.match(await call('browser_snapshot'), /Fruit/);
+  await shown(false);
+  // One that comes so late that nobody waits for it any more.
+  await shop.evaluate(() => { document.querySelector('#keys-menu').remove(); document.activeElement.blur(); document.querySelector('input').dataset.late = '1500'; document.querySelector('input').focus(); });
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  assert.match(await call('browser_snapshot'), /Fruit/);
+  assert.match(await call('browser_scroll', { direction: 'down' }), /Fruit|page is now/);
+  await loader.releaseUnused();
+  await shown(true);
+}, { beside: true }));

@@ -177,16 +177,15 @@ test('while the person is asked the group says so, and not any more once they an
   assert.deepEqual(sent.filter((action) => action.type === 'click').length, 1);
 });
 
-test('every question of a reply asked for in the extension says it is about the person\'s own browser, and the group of the tabs waits with it', async () => {
+const askingReply = async ({ calls, onAsk }) => {
   const links = createComputerLinks({ rejoinMs: 20 });
   const { ticket } = links.admit('ann', DEVICE);
   const look = { ok: true, url: 'https://shop.test/a', title: 'Shop', content: 'Sign in', elements: [], scroll: { y: 0, height: 600, view: 600 }, text: 'Sign in' };
   const { sent } = joinTo(links, ticket, (action) => (action.type === 'snapshot' ? look : action.type === 'screenshot' ? { ok: false, error: 'no' } : { ok: true }));
   const sse = (...objects) => new Response(`${objects.map((object) => `data: ${JSON.stringify(object)}\n\n`).join('')}data: [DONE]\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
-  const calls = [['browser_snapshot', {}], ['browser_request_login', { methods: ['password', 'passkey'] }], ['browser_request_handover', { reason: 'Use your passkey' }], ['browser_request_confirmation', { action: 'payment', question: 'Pay 30?' }]];
   const control = {};
   const events = [];
-  const ANSWERS = { login: { method: 'passkey' }, takeover: { decision: 'done' }, confirm: { decision: 'confirm' } };
+  const asked = [];
   await executeReply({
     spec: {
       protocol: 4, clientVersion: '20.10.0', conversationId: '123e4567-e89b-12d3-a456-426614174000', assistantMessageId: DEVICE, sequence: 1,
@@ -201,16 +200,35 @@ test('every question of a reply asked for in the extension says it is about the 
     onLive: ({ ev }) => {
       if (ev?.type !== 'browser') return;
       events.push(ev);
-      if (ev.event === 'ask') setImmediate(() => control.answer(ev.id, ANSWERS[ev.kind]));
+      if (ev.event === 'ask') setImmediate(() => onAsk(ev, { control, links, ticket }));
     },
-    fetchImpl: async () => {
+    fetchImpl: async (_url, options) => {
+      asked.push(options.body);
       const [name, args] = calls.shift() || [];
       return name
         ? sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: `c${calls.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: 'tool_calls' }] })
         : sse({ choices: [{ delta: { content: 'Done.' } }] });
     }
   });
+  return { events, sent, asked };
+};
+
+test('every question of a reply asked for in the extension says it is about the person\'s own browser, and the group of the tabs waits with it', async () => {
+  const ANSWERS = { login: { method: 'passkey' }, takeover: { decision: 'done' }, confirm: { decision: 'confirm' } };
+  const { events, sent } = await askingReply({
+    calls: [['browser_snapshot', {}], ['browser_request_login', { methods: ['password', 'passkey'] }], ['browser_request_handover', { reason: 'Use your passkey' }], ['browser_request_confirmation', { action: 'payment', question: 'Pay 30?' }]],
+    onAsk: (ev, { control }) => control.answer(ev.id, ANSWERS[ev.kind])
+  });
   // (One without `own` is drawn as the card of the browser of the server: Allen's recording of 2027-01-03.)
   assert.deepEqual(events.map((event) => `${event.event} ${event.kind} ${event.own}`), ['login', 'takeover', 'confirm'].flatMap((kind) => [`ask ${kind} true`, `answer ${kind} true`]));
   assert.deepEqual(sent.filter((action) => action.type === 'mark' || action.type === 'end').map(({ type, mark }) => `${type} ${mark}`), ['mark need', 'mark ', 'mark need', 'mark ', 'mark need', 'mark ', 'end done']);
+});
+
+test('the person ends the work in their Chrome while they are asked something: the question is taken back, and the model hears why', async () => {
+  const { events, asked } = await askingReply({
+    calls: [['browser_snapshot', {}], ['browser_request_handover', { reason: 'Use your passkey' }]],
+    onAsk: (_ev, { links, ticket }) => links.endedByUser(ticket)
+  });
+  assert.deepEqual(events.map((event) => `${event.event} ${event.kind} ${event.decision || ''}`), ['ask takeover ', 'answer takeover cancel']);
+  assert.match(asked.at(-1), /The user ended the browser themselves/);
 });

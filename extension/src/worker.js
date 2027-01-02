@@ -46,16 +46,21 @@ async function begin(name, conversation) {
   if (scope.running) await finish();
   const tab = (asked.tab && await chrome.tabs.get(asked.tab).catch(() => null)) || await tabBeside([...panels.values()].at(-1));
   if (!tab) return { ok: false, error: 'there is no window' };
+  browser.begin();
   await scope.begin({ tab, name, conversation, more: (await Promise.all(asked.more.map((id) => chrome.tabs.get(id).catch(() => null)))).filter((one) => one && READABLE.test(one.url || '')) });
   keepLine();
   tellAll();
   return { ok: true };
 }
 async function finish({ byUser = false, mark = '' } = {}) {
-  if (byUser) await channel.ended();
+  // (The server is told first, and not waited for: what is on the screen of the person is put right at once.)
+  const told = byUser ? channel.ended() : null;
   filler.forget();
   await browser.release();
   await scope.end(mark);
+  await told;
+  // (A question the server took back meanwhile may have left its mark.)
+  if (byUser && !scope.running) await scope.mark('');
   keepLine();
   tellAll();
   return { ok: true };
@@ -67,7 +72,7 @@ const channel = createChannel({
     await restored;
     if (action.type === 'begin') return begin(String(action.name || 'Noureon').slice(0, 60), String(action.conversation || ''));
     if (action.type === 'end') return finish({ mark: action.mark });
-    if (action.type === 'mark') { await scope.mark(action.mark); return { ok: true }; }
+    if (action.type === 'mark') { await scope.mark(action.mark); if (action.mark === 'need') await browser.toPerson(); return { ok: true }; }
     const before = scope.front;
     const result = await act(action);
     if (scope.front !== before) tellAll();
@@ -156,4 +161,4 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-if (__TRY__) Object.assign(globalThis, { tryScope: scope, tryBrowser: browser, tryAct: act, tryDetached: onDetached });
+if (__TRY__) Object.assign(globalThis, { tryScope: scope, tryBrowser: browser, tryAct: act, tryDetached: (tabId, reason) => browser.detached({ tabId }, reason) });

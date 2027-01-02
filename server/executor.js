@@ -621,7 +621,7 @@ export async function executeReply({ spec, secrets, signal, steer = null, onSegm
         const { browserApart, browserFirst } = spec.tools;
         // Asked for in the extension: the person's own Chrome, not a browser of the server.
         const { computer } = spec.tools;
-        const makeBrowser = computer ? (options) => createComputerLoader({ ...options, links: browser.computers, device: computer.id, page: computer.page, more: computer.more }) : createBrowserLoader;
+        const makeBrowser = computer ? (options) => createComputerLoader({ ...options, links: browser.computers, device: computer.id, page: computer.page, more: computer.more, onEnded: () => browserAsker.cancelAll() }) : createBrowserLoader;
         browserLoader = makeBrowser({
           modes: createBrowserModes({ mode: spec.tools.browserMode, allow: spec.tools.browserAllow, block: spec.tools.browserBlock }),
           sessions: browser.sessions, logins: browser.logins, ask: browserAsker.ask, files, userId, conversationId: spec.conversationId, language, signal, maxActions: browser.maxActions, autoLook: browser.autoLook !== false, first: browserFirst === true, keepLogin: spec.tools.browserKeepLogin !== false, inputFiles: () => collectInputFiles({ history: spec.request.history, current: [...parts, ...addedParts], sent: spec.tools.inputs || [], userId, files }),

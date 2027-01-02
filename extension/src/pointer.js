@@ -10,6 +10,7 @@ function draw(x, y, press, way) {
   const own = (globalThis.noureonPointer ||= (() => {
     const host = document.createElement('div');
     host.setAttribute('aria-hidden', 'true');
+    host.setAttribute('data-noureon-pointer', '');
     host.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
     const root = host.attachShadow({ mode: 'closed' });
     const sheet = new CSSStyleSheet();
@@ -38,8 +39,14 @@ function draw(x, y, press, way) {
   if (press) own.ring.animate([{ opacity: 0.9, transform: 'scale(.4)' }, { opacity: 0, transform: 'scale(1.6)' }], { duration: 450, easing: 'ease-out' });
 }
 
-/** `run(tabId, method, params)` is one command of the debugger; `isSeen(tabId)` whether the person has the tab in front of them. */
-export function createPointer({ run, isSeen }) {
+// Runs in the page, in any world of the extension: the elements are the same in all of them.
+function sweep() { document.querySelectorAll('[data-noureon-pointer]').forEach((host) => host.remove()); }
+
+/**
+ * `run(tabId, method, params)` is one command of the debugger; `isSeen(tabId)` whether the person has the tab in front of them. `inject(tabId, func)` runs something in the page without the debugger: with
+ * Cancel in the bar of Chrome the person takes the debugger away, and the arrow has to go all the same (Allen, 2027-01-03).
+ */
+export function createPointer({ run, isSeen, inject }) {
   const worlds = new Map(); // tab -> the number of its world (gone when the page changes)
   async function evaluate(tabId, expression) {
     for (let tries = 0; tries < 2; tries += 1) {
@@ -59,10 +66,10 @@ export function createPointer({ run, isSeen }) {
         if (type === 'mouseMoved' && await isSeen(tabId)) await new Promise((resolve) => setTimeout(resolve, WAY_MS));
       } catch { /* the arrow is only to be looked at */ }
     },
-    async gone(tabId) {
-      if (worlds.has(tabId)) await evaluate(tabId, 'globalThis.noureonPointer?.host.remove()').catch(() => {});
+    /** The arrow goes from a page. (Not waited for: a page that does not answer does not hold the end of the work.) */
+    gone(tabId) {
       worlds.delete(tabId);
-    },
-    forget: (tabId) => worlds.delete(tabId)
+      void Promise.resolve(inject(tabId, sweep)).catch(() => {});
+    }
   };
 }

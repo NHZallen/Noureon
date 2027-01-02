@@ -4,6 +4,7 @@
 //
 // Only the tabs of the task are there for the model (`scope`): the one the person was on when they asked, and those the model opened. The others are not listed, read or touched.
 
+import { createForeignFrames, isCutOff } from './foreign-frames.js';
 import { resize } from './pictures.js';
 import { createPointer } from './pointer.js';
 
@@ -28,6 +29,9 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   const frames = new Map(); // the session of a frame of another site -> its tab and what Chrome said of it
   const listeners = new Set();
   let closing = null;
+  let letGo = false; // the work is over, or the person took the browser away: nothing is attached again until the next work
+  const foreign = createForeignFrames({ chrome });
+  const othersBack = async () => foreign.back((await scope.tabs()).map((tab) => tab.id));
 
   const sourceOf = (sessionId) => {
     const tabId = tabOf(sessionId);
@@ -36,8 +40,20 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     if (!frame) throw new Error('that part of the page is gone');
     return { tabId: frame.tabId, sessionId };
   };
-  const raw = (source, method, params = {}) => chrome.debugger.sendCommand(source, method, params);
-  const pointer = createPointer({ run: (tabId, method, params) => raw({ tabId }, method, params), isSeen: async (tabId) => (await chrome.tabs.get(tabId)).active });
+  // A window of another extension that comes into the page in the middle of an action takes the debugger off it: it is put away, and the command given again.
+  async function raw(source, method, params = {}) {
+    const before = attached.get(source.tabId);
+    try { return await chrome.debugger.sendCommand(source, method, params); } catch (error) {
+      if (source.sessionId || letGo || !isCutOff(error)) throw error;
+      // (Chrome says why a tab was let go a moment after the command failed: with Cancel, it stays let go.)
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      if (letGo || !scope.running) throw error;
+      if (attached.get(source.tabId) === before) attached.delete(source.tabId);
+      await attach(source.tabId);
+      return chrome.debugger.sendCommand(source, method, params);
+    }
+  }
+  const pointer = createPointer({ run: (tabId, method, params) => raw({ tabId }, method, params), isSeen: async (tabId) => (await chrome.tabs.get(tabId)).active, inject: (tabId, func) => chrome.scripting.executeScript({ target: { tabId }, func }) });
   // A picture as large as the window is on the screen, not twice that: a screen with fine dots would make it four times as heavy for the model, with nothing more to be read in it. It is made smaller here,
   // after it was taken: asked for smaller (`clip` with a scale), Chrome draws the page itself at that size for a moment, in front of the person (Allen's recording of 2027-01-02, a screen of 125%).
   async function takePicture(source, params) {
@@ -57,13 +73,16 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     if (method === 'Page.windowOpen') scope.pageOpens(source.tabId);
     for (const listener of listeners) listener(message);
   });
-  chrome.debugger.onDetach.addListener((source, reason) => {
+  const detached = (source, reason) => {
     if (source.sessionId) { frames.delete(source.sessionId); return; }
-    if (!attached.delete(source.tabId)) return;
-    pointer.forget(source.tabId);
+    // (Also for a tab this page does not know it is attached to: the background page may have been started anew meanwhile.)
+    if (!attached.delete(source.tabId) && !scope.has(source.tabId)) return;
+    if (reason === 'canceled_by_user') letGo = true;
+    pointer.gone(source.tabId);
     for (const [id, frame] of frames) if (frame.tabId === source.tabId) frames.delete(id);
     onDetached(source.tabId, reason);
-  });
+  };
+  chrome.debugger.onDetach.addListener(detached);
 
   async function attach(tabId) {
     if (!attached.has(tabId)) {
@@ -71,7 +90,9 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
         const tab = await chrome.tabs.get(tabId);
         // An empty new tab is a page of Chrome, which no extension may reach: it becomes an empty page first.
         if (tab.url !== 'about:blank' && NEW_TAB.test(tab.url || tab.pendingUrl || '')) await toBlank(tabId);
-        await chrome.debugger.attach({ tabId }, PROTOCOL);
+        await foreign.away(tabId);
+        // (One that came back in between: once more.)
+        await chrome.debugger.attach({ tabId }, PROTOCOL).catch(async (error) => { if (!isCutOff(error)) throw error; await foreign.away(tabId); await chrome.debugger.attach({ tabId }, PROTOCOL); });
         // A tab that is not in front draws nothing and many sites then load nothing: told that it is seen, it goes on while the person reads another tab.
         await raw({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
       })();
@@ -146,6 +167,12 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
 
   return {
     connect,
+    /** A work begins. */
+    begin() { letGo = false; },
+    /** The person is asked to do something on the page: what other extensions show there is theirs again (the next action puts it away). */
+    toPerson: () => othersBack(),
+    /** Chrome let go of a tab (also called by the tests: the bar of Chrome cannot be pressed there). */
+    detached,
     /** The one tab that may be closed now (null: none). */
     set closing(tabId) { closing = tabId; },
     get attached() { return [...attached.keys()]; },
@@ -161,9 +188,11 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     },
     /** Lets every tab go: the bar of Chrome disappears. */
     async release() {
+      letGo = true;
       const tabs = [...attached.keys()];
       attached.clear(); frames.clear();
-      await Promise.all(tabs.map(async (tabId) => { await pointer.gone(tabId); await chrome.debugger.detach({ tabId }).catch(() => {}); }));
+      await Promise.all(tabs.map(async (tabId) => { pointer.gone(tabId); await chrome.debugger.detach({ tabId }).catch(() => {}); }));
+      void othersBack();
     }
   };
 }

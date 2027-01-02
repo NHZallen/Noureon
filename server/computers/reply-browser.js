@@ -76,8 +76,8 @@ export function createComputerSessions({ computer, name = 'Noureon', conversatio
   };
 }
 
-/** The loader of a reply made in the extension. `links.of(userId, device)` is the computer, `page` what the person had in front of them: { title, url }. */
-export function createComputerLoader({ links, device, page = null, more = [], name = 'Noureon', userId, conversationId, emit, ...rest }) {
+/** The loader of a reply made in the extension. `links.of(userId, device)` is the computer, `page` what the person had in front of them: { title, url }. `onEnded()`: the person ended the work there (a question that is open is asked for nothing). */
+export function createComputerLoader({ links, device, page = null, more = [], name = 'Noureon', userId, conversationId, emit, onEnded = () => {}, ...rest }) {
   const computer = links.of(userId, device);
   let closing = false;
   let unanswered = false;
@@ -92,7 +92,7 @@ export function createComputerLoader({ links, device, page = null, more = [], na
   const loader = createBrowserLoader({ ...rest, sessions, userId, conversationId, emit: tell, fillsThere: true, maxDownloadBytes: MAX_FILE, keepLogin: false });
   let last = { key: '', title: '' };
   let untold = false; // the row of the last step has no picture yet
-  const stopHearing = computer.onEnded(() => { void loader.endByUser().catch(() => {}); });
+  const stopHearing = computer.onEnded(() => { void loader.endByUser().catch(() => {}); onEnded(); });
   return {
     __proto__: loader,
     /** A question to the person, and its answer, on the way to the page (the questions are made outside of the loader: server/executor.js). */
