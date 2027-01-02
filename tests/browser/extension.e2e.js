@@ -47,6 +47,8 @@ async function otherExtension(folder) {
   await writeFile(path.join(folder, 'menu.html'), '<!doctype html><p>Your logins');
   await writeFile(path.join(folder, 'page.js'), `
     let host = null;
+    // (On one page it has its place ready, closed and empty, long before a field is pressed.)
+    if (location.hostname === 'login.test') { host = document.createElement('keys-menu'); document.documentElement.append(host); addEventListener('focusin', () => { if (!host.dataset.shown) fill(host); }); }
     addEventListener('focusin', (event) => {
       if (event.target.localName !== 'input' || host?.isConnected) return;
       host = document.createElement('div');
@@ -407,12 +409,16 @@ test('the person ends the work with Cancel in the bar of Chrome; a ticket that i
   assert.equal(await arrows(), 1);
   await links.of(USER, computer.id).call({ type: 'mark', mark: 'need' });
   assert.match(await title(), /^❌/);
+  // (Something is attached as long as the work goes on, so that the bar of Chrome does not come and go and the page with it.)
+  const isHeld = () => worker.evaluate(() => globalThis.tryBrowser.holds);
+  assert.equal(await isHeld(), true);
   // (What Chrome does when Cancel is pressed, the debugger is gone and then it says so; the button itself is not in the page.)
   await worker.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true }); await chrome.debugger.detach({ tabId: tab.id }); tryDetached(tab.id, 'canceled_by_user'); });
   for (let waited = 0; waited < 40 && !loader.endedByUser; waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(loader.endedByUser, true);
   for (let waited = 0; waited < 40 && (await arrows() || /^❌/.test(await title())); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual([await arrows(), /^❌/.test(await title())], [0, false], 'nothing of the work is left on the page');
+  assert.equal(await isHeld(), false);
   assert.match(await loader.run({ name: 'browser_snapshot', args: {} }), /ended the browser/);
   await loader.releaseUnused();
 
@@ -435,7 +441,9 @@ test('a page where another extension shows a window of its own (a password manag
   const page = await call('browser_snapshot');
   assert.match(page, /Fruit/, 'the window was there before');
   const field = Number(/\[(\d+)\] \w+ "Your name"/.exec(page)[1]);
+  const began = Date.now();
   assert.doesNotMatch(await call('browser_click', { ref: field }), /did not work|cannot/i, 'the window comes with the click');
+  assert.ok(Date.now() - began < 6000, `nobody waits for a window that was taken out while it loaded: ${Date.now() - began} ms`);
   assert.match(await call('browser_snapshot'), /Fruit/);
   const shown = (on) => shop.locator(`#keys-menu[data-shown="${on}"]`).waitFor({ state: 'attached', timeout: 3000 });
   await shown(false);
@@ -488,5 +496,35 @@ test('the work can be followed with the eye: the mouse goes to a field and press
   const signed = await seen();
   assert.equal(signed.keys.length, 'ann@example.test'.length + 'Hunter2-secret'.length);
   assert.deepEqual(signed.clicks, ['email', 'password'], 'each field is pressed before it is filled');
+  // The user name is covered in the picture the model gets, and never drawn as dots on the page before the eyes of the person.
+  await shop.evaluate(() => { window.looks = new Set(); const look = () => { window.looks.add(getComputedStyle(document.querySelector('#user')).webkitTextSecurity); requestAnimationFrame(look); }; look(); });
+  const picture = await links.of(USER, computer.id).call({ type: 'screenshot', format: 'png' });
+  await call('browser_snapshot');
+  assert.deepEqual(await shop.evaluate(() => [...window.looks]), ['none']);
+  const shades = await shop.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(data)).blob());
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const by = image.width / innerWidth;
+    const box = document.querySelector('#user').getBoundingClientRect();
+    const { data: dots } = context.getImageData(Math.round((box.left + box.width * 0.7) * by), Math.round((box.top + 3) * by), Math.round(box.width * 0.25 * by), Math.round((box.height - 6) * by));
+    return [...new Set(Array.from({ length: dots.length / 4 }, (_, at) => dots[at * 4]))];
+  }, `data:${picture.mime};base64,${picture.base64}`);
+  assert.ok(shades.every((shade) => shade > 220 && shade < 235), `one plain ground: ${shades}`);
   await loader.releaseUnused();
 }));
+
+test('a login is filled also when the window of another extension comes into the page in the middle of it', { timeout: 60_000 }, () => withExtension(async ({ links, computer, shop, frame, context }) => {
+  await context.route('https://login.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Sign in</title><form><label>Email <input type="email" id="user"></label><label>Password <input type="password" id="pass"></label><button>Sign in</button></form>' }));
+  await shop.goto('https://login.test/');
+  const answers = [];
+  const loader = createComputerLoader({ links, device: computer.id, page: computer.page, userId: USER, conversationId: 'c1', language: 'en', emit() {}, ask: async (_kind, info) => { const began = Date.now(); const result = await frame().evaluate((origin) => window.link.ask('fill', { kind: 'login', origin, username: 'ann@example.test', password: 'Hunter2-secret' }, 20_000), info.origin); answers.push({ ...result, ms: Date.now() - began }); return { method: 'password', filled: result?.filled || [] }; } });
+  loader.prewarm();
+  await loader.run({ name: 'browser_snapshot', args: {} });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await loader.run({ name: 'browser_request_login', args: {} });
+  assert.deepEqual([answers[0].ok, answers[0].filled], [true, ['username', 'password']], JSON.stringify(answers));
+  assert.deepEqual([await shop.locator('#user').inputValue(), await shop.locator('#pass').inputValue()], ['ann@example.test', 'Hunter2-secret']);
+  await loader.releaseUnused();
+}, { beside: true }));

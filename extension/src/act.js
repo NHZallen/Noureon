@@ -1,6 +1,5 @@
-// One action of the model in the person's own browser: the actions of browser-host/cdp-actions.mjs, with what is different here around them.
+// One action of the model in the person's own browser: the actions of browser-host/cdp-actions.mjs (`runAction`: steady.js), with what is different here around them.
 
-import { runAction } from '../../browser-host/cdp-actions.mjs';
 import { isStart, tabOf, targetOf } from './own-browser.js';
 
 const LIMIT_MS = 50_000;
@@ -8,7 +7,7 @@ const LIMIT_MS = 50_000;
 const ALLOWED = new Set(['fill-login', 'fill-held', 'upload', 'download', 'navigate', 'wait', 'snapshot', 'screenshot', 'text', 'click', 'hover', 'type', 'press', 'scroll', 'back', 'tabs']);
 const TAB_OPS = new Set(['list', 'new', 'activate', 'close', 'reload']);
 
-export function createActor({ chrome, browser, scope, filler }) {
+export function createActor({ chrome, browser, scope, filler, runAction }) {
   // (A picture and the reading of a page go together: the dots stay until the last look is done.)
   let looking = 0;
   /** Opens an address without taking the page the person was on away from them: that one is only left when the model itself opened it, or when there is nothing on it yet. */
@@ -37,7 +36,7 @@ export function createActor({ chrome, browser, scope, filler }) {
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, error: 'the action took more than 50 s' }), LIMIT_MS); });
     try {
-      return await Promise.race([placeFor(action).then((placed) => { placedAt = tabOf(placed.tabId); return runAction(placed, browser); }), late]);
+      return await Promise.race([placeFor(action).then((placed) => { placedAt = tabOf(placed.tabId); return runAction(placed); }), late]);
     } catch (error) {
       return { ok: false, error: String(error?.message || error).slice(0, 300) };
     } finally {

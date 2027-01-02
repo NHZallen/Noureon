@@ -437,7 +437,18 @@ async function openedTab(cdp, { targetId, before }) {
 
 // `place` is where the action was (findRef); `tab` { targetId, before } are the tabs there were before it: a new one that it opened is what the answer is about.
 async function settle(cdp, sessionId, { place = null, tab = null } = {}) {
-  const since = (method) => cdp.events.slice(cdp.mark || 0).some((e) => e.sessionId === sessionId && e.method === method);
+  const mine = () => cdp.events.slice(cdp.mark || 0).filter((e) => e.sessionId === sessionId);
+  const since = (method) => mine().some((e) => e.method === method);
+  // Loaded, or nothing is left that loads: a frame that was taken out of the page while it loaded never says that it is done (ten seconds were waited for it).
+  const loaded = () => {
+    const going = new Set();
+    for (const { method, params = {} } of mine()) {
+      if (method === 'Page.frameStoppedLoading') return true;
+      if (method === 'Page.frameStartedLoading') going.add(params.frameId);
+      if (method === 'Page.frameDetached' && params.reason !== 'swap') going.delete(params.frameId);
+    }
+    return !going.size;
+  };
   let loading = false;
   for (let waited = 0; waited < NAVIGATION_WINDOW_MS && !loading; waited += 25) {
     loading = since('Page.frameStartedLoading');
@@ -447,14 +458,14 @@ async function settle(cdp, sessionId, { place = null, tab = null } = {}) {
   const opened = tab && await openedTab(cdp, tab);
   if (opened) return opened;
   if (loading) {
-    for (let i = 0; i < 200 && !since('Page.frameStoppedLoading'); i += 1) await wait(50);
+    for (let i = 0; i < 200 && !loaded(); i += 1) await wait(50);
     await wait(60);
   } else {
     // (After an action in a frame of another site, the frame is what changes.)
     await Promise.all([sessionId, ...(place?.frame ? [place.sessionId] : [])].map((session) => cdp.send('Runtime.evaluate', { expression: QUIET_PROBE, awaitPromise: true, returnByValue: true }, session, 4000).catch(() => null)));
     // The page may have started to load while it was being looked at (the old document answers until the new one arrives).
     if (since('Page.frameStartedLoading')) {
-      for (let i = 0; i < 200 && !since('Page.frameStoppedLoading'); i += 1) await wait(50);
+      for (let i = 0; i < 200 && !loaded(); i += 1) await wait(50);
       await wait(60);
     }
   }
@@ -496,7 +507,8 @@ const SECRET_SHEET_SRC = `(d) => {
   d.__nbSecretSheet = true;
 }`;
 // The whole page (and the frames of the same site in it): every field that holds a secret is marked. Gives how many fields there are of each kind.
-const maskPageSrc = (reveal) => `(() => {
+// (`kept`: the fields are marked and look as they did: who takes the picture covers them in it, extension/src/own-browser.js.)
+const maskPageSrc = (reveal, kept = false) => `(() => {
   const REVEAL = ${reveal ? 'true' : 'false'};
   const kindOf = ${FIELD_KIND_SRC};
   const sheetFor = ${SECRET_SHEET_SRC};
@@ -505,7 +517,7 @@ const maskPageSrc = (reveal) => `(() => {
   walk(document, 0);
   const found = {};
   for (const d of docs) {
-    if (d.documentElement) d.documentElement.toggleAttribute('data-nb-reveal', REVEAL);
+    if (d.documentElement) d.documentElement.toggleAttribute('data-nb-reveal', REVEAL || ${kept ? 'true' : 'false'});
     for (const el of d.querySelectorAll('input')) {
       const kind = kindOf(el);
       if (!kind) continue;
@@ -539,7 +551,7 @@ let revealing = false;
 /** Marks the fields of the page that hold a secret, in the page and in the frames of the payment providers (a frame of another site is its own target). `reveal` shows them as typed instead of as dots. */
 export async function maskPage(cdp, sessionId, { reveal = false } = {}) {
   const expression = maskPageSrc(reveal);
-  await cdp.send('Runtime.evaluate', { expression, returnByValue: true }, sessionId, 5000).catch(() => {});
+  await cdp.send('Runtime.evaluate', { expression: cdp.covers ? maskPageSrc(reveal, true) : expression, returnByValue: true }, sessionId, 5000).catch(() => {});
   for (const frame of await paymentFrames(cdp).catch(() => [])) {
     let frameSession;
     try {

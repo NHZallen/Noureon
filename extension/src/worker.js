@@ -1,7 +1,7 @@
 // The background page of the extension: it opens the panel, listens to the server while there is something to listen for (channel.js), does in Chrome what it is told (act.js), and tells the panel what is
 // beside it.
 
-import { runAction } from '../../browser-host/cdp-actions.mjs';
+import { createSteady } from './steady.js';
 import { createActor } from './act.js';
 import { captureOf } from './capture.js';
 import { createChannel } from './channel.js';
@@ -17,8 +17,9 @@ const pictures = createPictures({ chrome });
 // Cancel in the bar Chrome shows while a page is worked ends the whole work, not that tab alone. (A tab that was closed, or that the person opened the developer tools on, is only gone.)
 const onDetached = (_tabId, reason) => { if (reason === 'canceled_by_user') void finish({ byUser: true }); };
 const browser = createOwnBrowser({ chrome, scope, onDetached });
+const runAction = createSteady({ chrome, browser, scope });
 const filler = createFiller({ chrome, browser, scope, runAction });
-const act = createActor({ chrome, browser, scope, filler });
+const act = createActor({ chrome, browser, scope, filler, runAction });
 const panels = new Map(); // the ports of the open panels -> their window
 let asked = { tab: null, more: [] }; // what was beside the panel, and added to the message, when the person sent it
 

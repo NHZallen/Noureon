@@ -16,7 +16,7 @@ export function createFiller({ chrome, browser, scope, runAction, now = Date.now
   const siteInFront = async () => originOf((scope.front === null ? null : await chrome.tabs.get(scope.front).catch(() => null))?.url);
   async function put(action, origin) {
     const tabId = scope.front;
-    try { return await runAction({ ...action, origins: [origin] }, browser); } finally { await browser.uncover(tabId); }
+    try { return await runAction({ ...action, origins: [origin] }); } finally { await browser.uncover(tabId); }
   }
   /** What was typed for a page that had no password field yet goes into the next one of the same site, once. */
   function keep(origin, { username, password }, filled) {

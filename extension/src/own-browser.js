@@ -16,6 +16,16 @@ const START = /^https?:\/\/((www\.)?google\.[a-z.]{2,6}\/(webhp)?|(www\.)?bing\.
 const asked = (url) => { try { return new URL(url).searchParams.has('q'); } catch { return false; } };
 export const isStart = (url = '') => NEW_TAB.test(url) || (START.test(url.replace(/\?[^#]*/, '')) && !asked(url));
 const KEPT_EVENTS = 400;
+// Where the marked fields are in the window (browser-host/cdp-actions.mjs marks them), also in frames of the same site, with how wide the window is and how fine its dots.
+const SECRET_PLACES = `(() => {
+  const places = [];
+  const walk = (doc, left, top, depth) => {
+    for (const field of doc.querySelectorAll('[data-nb-secret]')) { const box = field.getBoundingClientRect(); if (field.value && box.width && box.height) places.push([box.left + left, box.top + top, box.width, box.height].map(Math.round)); }
+    if (depth < 5) for (const frame of doc.querySelectorAll('iframe')) { try { const box = frame.getBoundingClientRect(); if (frame.contentDocument) walk(frame.contentDocument, left + box.left + frame.clientLeft, top + box.top + frame.clientTop, depth + 1); } catch { /* another site */ } }
+  };
+  walk(document, 0, 0, 0);
+  return JSON.stringify({ places, across: innerWidth, dots: devicePixelRatio });
+})()`;
 const WIDEST = 1440;
 
 export const targetOf = (tabId) => `t${tabId}`;
@@ -32,6 +42,18 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   let closing = null;
   let letGo = false; // the work is over, or the person took the browser away: nothing is attached again until the next work
   const foreign = createForeignFrames({ chrome });
+  // The bar Chrome shows while a tab is worked pushes the page down, and the page comes up again when it goes. It is there as long as anything is attached, so this background page itself is, from the first action
+  // to the end of the work: a tab that is let go and taken again in between (a window of another extension, the person's turn) does not move the page (Allen, 2027-01-03).
+  let holding = null; // the promise of it: { targetId } or null
+  let heldNow = false;
+  let presses = 0; // of the mouse and of single keys, so far
+  const hold = () => (holding ||= (async () => {
+    const own = (await chrome.debugger.getTargets()).find((target) => target.type === 'worker' && target.url.startsWith(chrome.runtime.getURL('')));
+    if (!own) return null;
+    await chrome.debugger.attach({ targetId: own.id }, PROTOCOL);
+    heldNow = true;
+    return { targetId: own.id };
+  })().catch(() => null));
   const othersBack = async () => foreign.back((await scope.tabs()).map((tab) => tab.id));
 
   const sourceOf = (sessionId) => {
@@ -51,6 +73,9 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
       if (letGo || !scope.running) throw error;
       if (attached.get(source.tabId) === before) attached.delete(source.tabId);
       await attach(source.tabId);
+      await chrome.debugger.sendCommand(source, 'Page.enable').catch(() => {});
+      // (What was loading when the tab was let go is not told of any more: nobody is to wait for it.)
+      for (const listener of listeners) listener({ method: 'Page.frameStoppedLoading', params: {}, sessionId: targetOf(source.tabId) });
       return chrome.debugger.sendCommand(source, method, params);
     }
   }
@@ -61,12 +86,20 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   const placeOf = (sessionId) => { const source = sourceOf(sessionId); return [source.tabId, source.sessionId]; };
   // A picture as large as the window is on the screen, not twice that: a screen with fine dots would make it four times as heavy for the model, with nothing more to be read in it. It is made smaller here,
   // after it was taken: asked for smaller (`clip` with a scale), Chrome draws the page itself at that size for a moment, in front of the person (Allen's recording of 2027-01-02, a screen of 125%).
+  // The fields with a secret are covered in the picture, and not on the page: drawn as dots there, they blinked before the eyes of the person at every look (Allen, 2027-01-03). Where they are is asked before
+  // and after, as a page may move meanwhile; when it cannot be asked there is no picture.
   async function takePicture(source, params) {
-    const { result } = await raw(source, 'Runtime.evaluate', { expression: 'JSON.stringify([innerWidth, devicePixelRatio])', returnByValue: true }).catch(() => ({ result: {} }));
-    const [width, dots] = JSON.parse(result?.value || '[0,1]');
-    const scale = width ? Math.min(1, WIDEST / width) / dots : 1;
-    const taken = await raw(source, 'Page.captureScreenshot', scale < 0.99 && params.format === 'jpeg' ? { ...params, quality: 92 } : params);
-    return scale < 0.99 ? { ...taken, data: await resize(taken.data, { type: `image/${params.format || 'png'}`, scale, quality: (params.quality || 80) / 100 }) } : taken;
+    const measure = async () => {
+      const { result } = await raw(source, 'Runtime.evaluate', { expression: SECRET_PLACES, returnByValue: true });
+      const told = JSON.parse(result?.value || 'null');
+      if (!told) throw new Error('the page could not be measured');
+      return told;
+    };
+    const before = await measure();
+    const scale = before.across ? Math.min(1, WIDEST / before.across) / before.dots : 1;
+    const taken = await raw(source, 'Page.captureScreenshot', params.format === 'jpeg' ? { ...params, quality: 92 } : params);
+    const covers = [...before.places, ...(await measure()).places];
+    return scale < 0.99 || covers.length ? { ...taken, data: await resize(taken.data, { type: `image/${params.format || 'png'}`, scale: Math.min(1, scale), quality: (params.quality || 80) / 100, covers, across: before.across }) } : taken;
   }
 
   chrome.debugger.onEvent.addListener((source, method, params = {}) => {
@@ -80,6 +113,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
   });
   const detached = (source, reason) => {
     if (source.sessionId) { frames.delete(source.sessionId); return; }
+    if (source.targetId && !source.tabId) { holding = null; heldNow = false; if (reason === 'canceled_by_user') { letGo = true; onDetached(null, reason); } return; }
     // (Also for a tab this page does not know it is attached to: the background page may have been started anew meanwhile.)
     if (!attached.delete(source.tabId) && !scope.has(source.tabId)) return;
     if (reason === 'canceled_by_user') letGo = true;
@@ -92,6 +126,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
 
   async function attach(tabId) {
     if (!attached.has(tabId)) {
+      void hold();
       const making = (async () => {
         const tab = await chrome.tabs.get(tabId);
         // An empty new tab is a page of Chrome, which no extension may reach: it becomes an empty page first.
@@ -150,6 +185,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
         if (!own) throw new Error(`${method}: not possible in the person's own browser`);
         return own(params);
       }
+      if (params.type === 'mousePressed' || (method === 'Input.dispatchKeyEvent' && /eyDown$/.test(params.type))) presses += 1;
       if (method === 'Input.dispatchMouseEvent') await hands.mouse(sourceOf(sessionId).tabId, params);
       if (method === 'Input.insertText') { const [tabId, frame] = placeOf(sessionId); await hands.type(tabId, params.text, frame); return {}; }
       let timer;
@@ -167,7 +203,7 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     };
     listeners.add(listener);
     return {
-      send, events, devtools: null, close: () => listeners.delete(listener),
+      send, events, devtools: null, covers: true, close: () => listeners.delete(listener),
       // (What the actions do for an eye that follows them: cdp-actions.mjs asks for these where there is one.)
       show: (sessionId, objectId) => { const [tabId, frame] = placeOf(sessionId); return hands.show(tabId, objectId, frame); },
       reach: (sessionId, objectId, point) => { const [tabId, frame] = placeOf(sessionId); return hands.reach(tabId, objectId, frame, point); },
@@ -187,6 +223,10 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
     /** The one tab that may be closed now (null: none). */
     set closing(tabId) { closing = tabId; },
     get attached() { return [...attached.keys()]; },
+    get presses() { return presses; },
+    get isLetGo() { return letGo; },
+    /** Whether this background page is attached itself (the bar of Chrome stays as long as it is). */
+    get holds() { return Boolean(heldNow); },
     /**
      * Before every look the fields with a secret (a card, a code, a login) are drawn as dots, so that the model never gets them in a picture (browser-host/cdp-actions.mjs). Here the person types in those
      * fields themselves: when the look is over they are as they were.
@@ -202,7 +242,12 @@ export function createOwnBrowser({ chrome, scope, onDetached = () => {} }) {
       letGo = true;
       const tabs = [...attached.keys()];
       attached.clear(); frames.clear();
+      const held = holding;
+      holding = null;
       await Promise.all(tabs.map(async (tabId) => { pointer.gone(tabId); await chrome.debugger.detach({ tabId }).catch(() => {}); }));
+      const own = await held;
+      if (own) await chrome.debugger.detach(own).catch(() => {});
+      heldNow = false;
       void othersBack();
     }
   };

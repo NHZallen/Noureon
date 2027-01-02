@@ -18,11 +18,22 @@ export async function pictureOfFront(chrome, windowId, options) {
 }
 const shrink = async (blob, width, quality, type = 'image/jpeg') => addressOf(await drawn(blob, (image) => Math.min(1, width / image.width), { type, quality }));
 /** A picture (base64) at another size, as base64. */
-export async function resize(base64, { type, scale, quality }) {
-  const address = await addressOf(await drawn(await (await fetch(`data:${type};base64,${base64}`)).blob(), () => scale, { type, quality }));
+export async function resize(base64, { type, scale, quality, covers = [], across = 0 }) {
+  // `covers`: places of the page (in its own measure, `across` wide) that are not to be seen in the picture: dots on a plain ground, as a field with a password has.
+  const cover = (context, { width }) => {
+    const by = across ? width / across : 1;
+    for (const [x, y, wide, high] of covers) {
+      context.fillStyle = '#e5e5e5';
+      context.fillRect(x * by, y * by, wide * by, high * by);
+      context.fillStyle = '#444';
+      const size = Math.min(high * 0.14, 4) * by;
+      for (let at = 0; at < 8 && (at + 1) * size * 4 < wide * by; at += 1) { context.beginPath(); context.arc((x + 6) * by + (at * 4 + 1) * size, (y + high / 2) * by, size, 0, 7); context.fill(); }
+    }
+  };
+  const address = await addressOf(await drawn(await (await fetch(`data:${type};base64,${base64}`)).blob(), () => scale, { type, quality }, cover));
   return address.slice(address.indexOf(',') + 1);
 }
-async function drawn(blob, scaleOf, options) {
+async function drawn(blob, scaleOf, options, after = null) {
   const image = await createImageBitmap(blob);
   const scale = scaleOf(image);
   const canvas = new OffscreenCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
@@ -30,6 +41,7 @@ async function drawn(blob, scaleOf, options) {
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
+  after?.(context, canvas);
   return canvas.convertToBlob(options);
 }
 async function addressOf(blob) {

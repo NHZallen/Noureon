@@ -40,9 +40,12 @@ function keepAway() {
   }
   watch(document);
   look(document);
+  // (A place that stood ready, and was empty and not to be told from any other element: it is filled when a field is pressed.)
+  const again = () => { for (const ms of [0, 40, 120, 300, 700]) setTimeout(() => { if (globalThis.noureonForeign) for (const place of [...document.documentElement.children, ...(document.body?.children || [])]) look(place); }, ms); };
+  addEventListener('focusin', again, true);
   globalThis.noureonForeign = {
     look,
-    end() { observer.disconnect(); delete globalThis.noureonForeign; for (const { frame, mark } of taken.reverse()) if (mark.isConnected) mark.replaceWith(frame); }
+    end() { observer.disconnect(); removeEventListener('focusin', again, true); delete globalThis.noureonForeign; for (const { frame, mark } of taken.reverse()) if (mark.isConnected) mark.replaceWith(frame); }
   };
 }
 const putBack = () => { globalThis.noureonForeign?.end(); };
