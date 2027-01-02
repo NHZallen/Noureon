@@ -41,6 +41,8 @@
     --text-primary: #111827;
     --text-secondary: #6b7280;
     --text-tertiary: #838a96;
+    /* the signs under a reply (copy, branch, sources): all black, all white in the dark theme */
+    --action-ink: #000000;
 
     /* lines and the states of a row */
     --border-color: #e5e7eb;
@@ -194,6 +196,7 @@
     --text-primary: #ececec;
     --text-secondary: #b0b0b0;
     --text-tertiary: #8c8c8c;
+    --action-ink: #ffffff;
 
     --border-color: rgba(255, 255, 255, 0.12);
     --hover-bg: rgba(255, 255, 255, 0.07);

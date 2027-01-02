@@ -44,16 +44,16 @@
     border: 0;
     border-radius: 9999px;
     background: transparent;
-    color: var(--text-secondary);
+    color: var(--action-ink);
     font: inherit;
     font-size: 0.8rem;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.15s ease;
 }
 
-.sources-button:focus-visible { background: var(--hover-bg); color: var(--text-primary); }
+.sources-button:focus-visible { background: var(--hover-bg); }
 
-@media (hover: hover) { .sources-button:hover { background: var(--hover-bg); color: var(--text-primary); }
+@media (hover: hover) { .sources-button:hover { background: var(--hover-bg); }
 }
 .sources-button-icons { display: inline-flex; align-items: center; }
 .sources-button-icon { width: 1.15rem; height: 1.15rem; box-shadow: 0 0 0 2px var(--chat-bg, #ffffff); background: var(--chat-bg, var(--modal-bg)); }
@@ -61,6 +61,8 @@
 /* A round icon of notes or chats is drawn thin: the one after it covers less of it, so it still reads. */
 .sources-button-icon.is-kind + .sources-button-icon { margin-left: -0.2rem; }
 .message-footer-left { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+/* (Their own black or white: a rule for every svg of the page would paint them the colour of the text, settings.css.) */
+.message-footer-left svg { color: inherit; }
 
 /* A row of the sources list (the sheet and the panel): the site, the page's title, its date, the start of its text. */
 .source-item {
@@ -252,4 +254,4 @@ main.flex-1 > header { z-index: 11; }
 .mi { display: inline-grid; place-items: center; flex: none; }
 .mi-svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .mi-svg.is-fill { fill: currentColor; stroke: none; }
-.sources-button-icon.is-kind { display: inline-grid; place-items: center; background: var(--hover-bg); color: var(--text-primary); border-radius: 9999px; }
+.sources-button-icon.is-kind { display: inline-grid; place-items: center; background: var(--hover-bg); color: var(--action-ink); border-radius: 9999px; }
